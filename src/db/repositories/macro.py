@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -107,12 +107,36 @@ class MacroRepository:
         return (await self.session.execute(q)).scalar_one_or_none()
 
     async def latest_many(self, series_codes: Sequence[str]) -> dict[str, MacroObservation]:
-        out: dict[str, MacroObservation] = {}
-        for code in series_codes:
-            row = await self.latest(code)
-            if row is not None:
-                out[code] = row
-        return out
+        codes = list(dict.fromkeys(series_codes))
+        if not codes:
+            return {}
+        bind = self.session.get_bind()
+        if bind is not None and bind.dialect.name == "postgresql":
+            q = (
+                select(MacroObservation)
+                .where(MacroObservation.series_code.in_(codes))
+                .distinct(MacroObservation.series_code)
+                .order_by(MacroObservation.series_code, MacroObservation.observation_date.desc())
+            )
+        else:
+            ranked = (
+                select(
+                    MacroObservation.id,
+                    func.row_number()
+                    .over(
+                        partition_by=MacroObservation.series_code,
+                        order_by=MacroObservation.observation_date.desc(),
+                    )
+                    .label("rn"),
+                )
+                .where(MacroObservation.series_code.in_(codes))
+                .subquery()
+            )
+            q = select(MacroObservation).join(
+                ranked, and_(MacroObservation.id == ranked.c.id, ranked.c.rn == 1)
+            )
+        rows = (await self.session.execute(q)).scalars().all()
+        return {row.series_code: row for row in rows}
 
     async def history(
         self,
@@ -204,3 +228,14 @@ class MacroRepository:
         q = select(func.count()).select_from(FxBulletin).where(FxBulletin.bulletin_date == day)
         count = (await self.session.execute(q)).scalar_one()
         return bool(count)
+
+    async def existing_fx_dates(self, start_date: date, end_date: date) -> set[date]:
+        """Return distinct ``bulletin_date`` values already stored in ``[start_date, end_date]``."""
+        if end_date < start_date:
+            return set()
+        q = (
+            select(FxBulletin.bulletin_date)
+            .where(FxBulletin.bulletin_date >= start_date, FxBulletin.bulletin_date <= end_date)
+            .distinct()
+        )
+        return set((await self.session.execute(q)).scalars().all())

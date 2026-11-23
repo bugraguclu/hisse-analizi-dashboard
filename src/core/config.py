@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     # Used by Alembic migrations (sync driver, psycopg2).
     database_url_sync: str = "postgresql://hisse:hisse@localhost:5432/hisse_analizi"
     db_echo: bool = False  # log every SQL statement (very noisy; debugging only)
+    db_pool_size: int = 10
+    db_max_overflow: int = 15
+    db_pool_timeout_seconds: float = 30.0
+    db_pool_recycle_seconds: int = 300
+    db_command_timeout_seconds: float = 30.0
+    db_statement_timeout_ms: int = 25000
 
     tz: str = "Europe/Istanbul"
     default_poll_interval_seconds: int = 30
@@ -210,6 +216,12 @@ class Settings(BaseSettings):
     quality_retention_days: int = 90  # data_quality_checks rows older than this are purged
     quality_ingestion_retention_days: int = 30  # ingestion_runs rows older than this are purged
     quality_snapshot_purge_grace_days: int = 14  # data_snapshots kept this long past expires_at
+    quality_news_retention_days: int = 90  # news_items older than this are purged
+    quality_idempotency_grace_days: int = 0  # idempotency_receipts kept this long past expires_at
+    quality_events_retention_days: int = 365  # unreferenced normalized_events/raw_events retention
+    quality_audit_retention_days: int = 180  # audit_log rows older than this are purged
+    quality_housekeeping_batch_size: int = 1000
+    quality_housekeeping_max_batches: int = 20
     quality_refresh_timeout_seconds: float = 120.0  # POST /admin/data/refresh time budget
     # Freshness thresholds (see docs/data-platform.md §7 for the full catalogue).
     quality_quotes_session_warn_minutes: float = 20.0  # in trading hours
@@ -222,7 +234,7 @@ class Settings(BaseSettings):
     quality_ingestion_default_interval_hours: float = 24.0  # ingestion.health: "no run in 2x this"
     quality_integrity_fail_threshold: int = 5  # violating rows beyond this -> fail instead of warn
     quality_stale_active_company_days: int = 3  # is_active company with no quote in N days -> warn
-    quality_price_crosscheck_symbols: int = 5  # cross_source.price_isyatirim: random core symbols
+    quality_price_crosscheck_symbols: int = 5  # cross_source.price_tv_vs_isyatirim: random core symbols
     quality_price_crosscheck_bars: int = 10  # ... over this many recent daily bars
     quality_price_crosscheck_warn_pct: float = 2.0  # relative deviation vs HGDG_KAPANIS
     quality_price_crosscheck_fail_pct: float = 5.0

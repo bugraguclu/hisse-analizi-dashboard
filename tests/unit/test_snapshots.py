@@ -13,6 +13,8 @@ from decimal import Decimal
 import pytest
 
 from src.adapters.utils import MarketDataError
+from src.core.time import utcnow
+from src.db.repositories.platform import SnapshotRepository
 from src.services import snapshots
 
 # ---------------------------------------------------------------------------
@@ -210,3 +212,38 @@ async def test_purge_expired_removes_only_rows_past_the_grace_window(pg_session)
     assert await snapshots.get(pg_session, "test:exp1") is None
     assert await snapshots.get(pg_session, "test:exp2") is not None
     assert await snapshots.get(pg_session, "test:exp3") is not None
+
+
+async def test_purge_expired_preserves_fundamentals_manifests_and_supports_now_grace_days(pg_session):
+    await snapshots.put(
+        pg_session,
+        "fundamentals.statements:THYAO",
+        {"periods": ["2026/06"]},
+        kind="fundamentals.refresh",
+        source="kap",
+        ttl=timedelta(days=-30),
+    )
+    await snapshots.put(
+        pg_session,
+        "custom:refresh-kind",
+        {"ok": True},
+        kind="fundamentals.refresh",
+        source="kap",
+        ttl=timedelta(days=-30),
+    )
+    await snapshots.put(pg_session, "test:transient1", {"v": 1}, kind="test", source="unittest", ttl=timedelta(days=-30))
+    await snapshots.put(pg_session, "test:transient2", {"v": 2}, kind="test", source="unittest", ttl=timedelta(days=-30))
+    await snapshots.put(pg_session, "test:never", {"v": 3}, kind="test", source="unittest", ttl=None)
+
+    repo = SnapshotRepository(pg_session)
+    deleted_batch1 = await repo.purge_expired(now=utcnow(), grace_days=14, batch_size=1)
+    assert deleted_batch1 == 1
+    deleted_batch2 = await repo.purge_expired(now=utcnow(), grace_days=14, batch_size=5)
+    assert deleted_batch2 == 1
+    await pg_session.commit()
+
+    assert await snapshots.get(pg_session, "fundamentals.statements:THYAO") is not None
+    assert await snapshots.get(pg_session, "custom:refresh-kind") is not None
+    assert await snapshots.get(pg_session, "test:never") is not None
+    assert await snapshots.get(pg_session, "test:transient1") is None
+    assert await snapshots.get(pg_session, "test:transient2") is None

@@ -20,9 +20,11 @@ Raising inside the block marks the run ``failed`` (the exception propagates);
 
 from __future__ import annotations
 
+import asyncio
 import uuid
+import zlib
 from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -34,15 +36,66 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.time import utcnow
 from src.db.models import IngestionRun, Source
 from src.db.repository import PollingStateRepository
-from src.db.session import async_session_factory
+from src.db.session import async_session_factory, lock_engine
 
 logger = structlog.get_logger(__name__)
+
+# Advisory lock namespace ("HISS"); the key is a stable hash of the source code.
+_ADVISORY_LOCK_NAMESPACE = 0x48495353
+_BOOKKEEPING_TIMEOUT_SECONDS = 5.0
 
 # Jobs that took over a legacy polling source keep its polling_state row current.
 JOB_SOURCE_CODES: dict[str, str] = {
     "market.bars.daily": "price",
     "fundamentals.statements": "financials",
 }
+
+
+def source_lock_key(source_code: str) -> int:
+    """Advisory lock key, stable across processes (``hash()`` is salted per process)."""
+    return zlib.crc32(source_code.encode("utf-8")) & 0x7FFFFFFF
+
+
+def _consume_task_exception(task: asyncio.Task[Any]) -> None:
+    if not task.cancelled():
+        with suppress(BaseException):
+            task.exception()
+
+
+@asynccontextmanager
+async def source_lock(source_code: str) -> AsyncIterator[bool]:
+    """Non-blocking advisory lock held for the cycle on a dedicated non-pooled connection.
+
+    Yields ``False`` when another process holds it. Unlock is shielded/bounded on
+    exit and any exception or cancellation invalidates the connection so PostgreSQL
+    never retains a leaked session-level advisory lock.
+    """
+    key = source_lock_key(source_code)
+    async with lock_engine.connect() as conn:
+        acquired = bool(
+            (await conn.execute(select(func.pg_try_advisory_lock(_ADVISORY_LOCK_NAMESPACE, key)))).scalar()
+        )
+        await conn.commit()  # do not sit "idle in transaction" for the whole cycle
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                async def _unlock() -> None:
+                    await conn.execute(select(func.pg_advisory_unlock(_ADVISORY_LOCK_NAMESPACE, key)))
+                    await conn.commit()
+
+                unlock_task = asyncio.create_task(_unlock())
+                unlock_task.add_done_callback(_consume_task_exception)
+                try:
+                    await asyncio.wait_for(asyncio.shield(unlock_task), timeout=_BOOKKEEPING_TIMEOUT_SECONDS)
+                except BaseException as e:
+                    if not unlock_task.done():
+                        unlock_task.cancel()
+                    logger.warning("advisory_unlock_failed", source=source_code, error=f"{type(e).__name__}: {e}")
+                    with suppress(BaseException):
+                        await conn.invalidate()
+                    if not isinstance(e, Exception):
+                        raise
 
 
 @dataclass
@@ -106,7 +159,7 @@ async def run_job(job: str, scope: str | None = None) -> AsyncIterator[JobRun]:
     """Record one ingestion run around the ``async with`` block (see module docstring)."""
     run = JobRun(job=job, scope=scope)
     try:
-        await _write(run, finished=False)
+        await asyncio.wait_for(_write(run, finished=False), timeout=_BOOKKEEPING_TIMEOUT_SECONDS)
     except Exception as e:  # bookkeeping must never break ingestion
         logger.warning("ingestion_run_start_not_recorded", job=job, error=str(e))
     try:
@@ -115,10 +168,17 @@ async def run_job(job: str, scope: str | None = None) -> AsyncIterator[JobRun]:
         run.error = f"{type(e).__name__}: {e}"
         raise
     finally:
+        write_task = asyncio.create_task(_write(run, finished=True))
+        write_task.add_done_callback(_consume_task_exception)
+        cancelled_exc: BaseException | None = None
         try:
-            await _write(run, finished=True)
-        except Exception as e:
-            logger.warning("ingestion_run_not_recorded", job=job, error=str(e))
+            await asyncio.wait_for(asyncio.shield(write_task), timeout=_BOOKKEEPING_TIMEOUT_SECONDS)
+        except BaseException as e:
+            if not write_task.done():
+                write_task.cancel()
+            logger.warning("ingestion_run_not_recorded", job=job, error=f"{type(e).__name__}: {e}")
+            if not isinstance(e, Exception):
+                cancelled_exc = e
         logger.info(
             "ingestion_run",
             job=job,
@@ -129,6 +189,8 @@ async def run_job(job: str, scope: str | None = None) -> AsyncIterator[JobRun]:
             items_failed=run.items_failed,
             duration_seconds=round((utcnow() - run.started_at).total_seconds(), 1),
         )
+        if cancelled_exc is not None:
+            raise cancelled_exc
 
 
 async def latest_runs(session: AsyncSession, jobs: Sequence[str] | None = None, per_job: int = 1) -> list[IngestionRun]:

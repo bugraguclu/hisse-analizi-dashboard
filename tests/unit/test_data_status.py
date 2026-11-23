@@ -21,7 +21,23 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from src.api.routers_data import router as data_router
 from src.core.time import utcnow
-from src.db.models import Company, IngestionRun, PriceBar, Quote
+from src.db.models import (
+    AnalystTarget,
+    CapitalIncrease,
+    Company,
+    DataSnapshot,
+    Dividend,
+    ExpectedDisclosure,
+    FinancialFact,
+    FinancialRatio,
+    IndexMembership,
+    IngestionRun,
+    MarketIndex,
+    NewsItem,
+    PriceBar,
+    Quote,
+    Shareholder,
+)
 from src.db.session import get_db
 from src.services import quality_service as qs
 
@@ -186,3 +202,93 @@ async def test_data_quality_endpoint_over_asgi_returns_persisted_checks(pg_sessi
     assert len(body) == 1
     assert body[0]["check_name"] == "freshness.quotes"
     assert body[0]["status"] == "fail"
+
+
+async def test_get_data_status_uses_max_universe_freshness_and_surfaces_enriched_tables_and_jobs(pg_session):
+    now = utcnow()
+    stale_ref = now - timedelta(days=30)
+    company = Company(
+        ticker="ASELS",
+        legal_name="ASELSAN",
+        display_name="ASELSAN",
+        tracking_tier="core",
+        reference_updated_at=stale_ref,
+        last_seen_at=now,
+    )
+    idx = MarketIndex(code="XU100", name_tr="BIST 100")
+    pg_session.add_all([company, idx])
+    await pg_session.flush()
+
+    pg_session.add(IndexMembership(index_code="XU100", ticker="ASELS", company_id=company.id, fetched_at=now))
+    pg_session.add(
+        Dividend(company_id=company.id, ex_date=date(2026, 9, 1), gross_rate_pct=10, source="isyatirim", fetched_at=now)
+    )
+    pg_session.add(
+        CapitalIncrease(
+            company_id=company.id, event_date=date(2026, 9, 2), kind="bonus", source="isyatirim", fetched_at=now
+        )
+    )
+    pg_session.add(
+        Shareholder(company_id=company.id, holder_name="TSKGV", share_pct=74.2, source="isyatirim", fetched_at=now)
+    )
+    pg_session.add(AnalystTarget(company_id=company.id, source="isyatirim", target_mean=120.0, fetched_at=now))
+    pg_session.add(
+        ExpectedDisclosure(
+            company_id=company.id, subject="Finansal", dedup_key="k1", source="kap", fetched_at=now
+        )
+    )
+    pg_session.add(
+        NewsItem(
+            company_id=company.id,
+            title="Haber",
+            url="https://example.com/asels",
+            published_at=now,
+            created_at=now,
+        )
+    )
+    pg_session.add(FinancialFact(company_id=company.id, period="2026/06", computed_at=now))
+    pg_session.add(FinancialRatio(company_id=company.id, period="2026/06", basis="annual", calculated_at=now))
+    pg_session.add(
+        DataSnapshot(key="test:status", kind="test", payload={"ok": True}, source="test", fetched_at=now)
+    )
+    for job_name in ("news", "market.bars.reconcile", "market.bars.reconcile.backfill", "market.accuracy"):
+        pg_session.add(
+            IngestionRun(
+                id=uuid.uuid4(),
+                job=job_name,
+                scope="all",
+                status="ok",
+                started_at=now,
+                finished_at=now,
+            )
+        )
+    await pg_session.commit()
+
+    result = await qs.get_data_status(pg_session)
+    assert {d["domain"] for d in result["domains"]} == {"universe", "market", "fundamentals", "macro", "quality"}
+
+    universe = next(d for d in result["domains"] if d["domain"] == "universe")
+    assert universe["freshness"] == "fresh"
+    assert universe["status"] == "ok"
+    assert "news" in {j["job"] for j in universe["jobs"]}
+    u_tables = {t["table"]: t for t in universe["tables"]}
+    assert u_tables["companies"]["latest"] is not None
+    for tbl in ("dividends", "capital_increases", "shareholders", "analyst_targets", "expected_disclosures", "news_items"):
+        assert u_tables[tbl]["row_count"] == 1
+        assert u_tables[tbl]["latest"] is not None
+
+    market = next(d for d in result["domains"] if d["domain"] == "market")
+    assert {"market.bars.reconcile", "market.bars.reconcile.backfill", "market.accuracy"} <= {
+        j["job"] for j in market["jobs"]
+    }
+
+    fundamentals = next(d for d in result["domains"] if d["domain"] == "fundamentals")
+    assert fundamentals["freshness"] == "fresh"
+    f_tables = {t["table"]: t for t in fundamentals["tables"]}
+    assert f_tables["financial_facts"]["row_count"] == 1
+    assert f_tables["financial_facts"]["latest"] is not None
+    assert f_tables["financial_ratios"]["latest"] is not None
+
+    quality = next(d for d in result["domains"] if d["domain"] == "quality")
+    q_tables = {t["table"]: t for t in quality["tables"]}
+    assert q_tables["data_snapshots"]["latest"] is not None

@@ -12,6 +12,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from src.adapters import tcmb_adapter
 from src.db.models import FxBulletin, MacroObservation
@@ -147,6 +148,64 @@ async def test_has_fx_bulletin(pg_session):
     await pg_session.commit()
     assert await repo.has_fx_bulletin(D1) is True
     assert await repo.has_fx_bulletin(D2) is False
+
+
+async def test_latest_many_postgres_and_sqlite_fallback(pg_session):
+    repo = MacroRepository(pg_session)
+    await repo.upsert_observations(
+        [
+            ObservationRow("tcmb.policy_rate", D1, Decimal("45.00"), "tcmb"),
+            ObservationRow("tcmb.policy_rate", D3, Decimal("46.50"), "tcmb"),
+            ObservationRow("tuik.cpi.yoy", D1, Decimal("31.00"), "tuik"),
+            ObservationRow("tuik.cpi.yoy", D2, Decimal("32.00"), "tuik"),
+        ]
+    )
+    await pg_session.commit()
+
+    assert await repo.latest_many([]) == {}
+    got = await repo.latest_many(["tcmb.policy_rate", "tuik.cpi.yoy", "tcmb.policy_rate", "missing.series"])
+    assert set(got) == {"tcmb.policy_rate", "tuik.cpi.yoy"}
+    assert got["tcmb.policy_rate"].observation_date == D3 and got["tcmb.policy_rate"].value == Decimal("46.500000")
+    assert got["tuik.cpi.yoy"].observation_date == D2 and got["tuik.cpi.yoy"].value == Decimal("32.000000")
+
+    # Exercise SQLite row_number() fallback directly on an in-memory SQLite async engine
+    sqlite_engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with sqlite_engine.begin() as conn:
+        await conn.run_sync(lambda c: MacroObservation.__table__.create(c))
+    sqlite_factory = async_sessionmaker(sqlite_engine, class_=AsyncSession, expire_on_commit=False)
+    try:
+        async with sqlite_factory() as s:
+            s.add_all(
+                [
+                    MacroObservation(series_code="s1", observation_date=D1, value=Decimal("1.0"), source="tcmb"),
+                    MacroObservation(series_code="s1", observation_date=D3, value=Decimal("3.0"), source="tcmb"),
+                    MacroObservation(series_code="s2", observation_date=D2, value=Decimal("2.0"), source="tuik"),
+                ]
+            )
+            await s.commit()
+            sqlite_repo = MacroRepository(s)
+            res = await sqlite_repo.latest_many(["s1", "s2", "s3"])
+            assert set(res) == {"s1", "s2"}
+            assert res["s1"].observation_date == D3 and res["s1"].value == Decimal("3.000000")
+            assert res["s2"].observation_date == D2
+    finally:
+        await sqlite_engine.dispose()
+
+
+async def test_existing_fx_dates_returns_distinct_dates_and_handles_reversed_range(pg_session):
+    repo = MacroRepository(pg_session)
+    await repo.upsert_fx_bulletins(
+        [
+            _fx_row(D1, currency="USD"),
+            _fx_row(D1, currency="EUR"),
+            _fx_row(D3, currency="USD"),
+        ]
+    )
+    await pg_session.commit()
+
+    assert await repo.existing_fx_dates(D1, D3) == {D1, D3}
+    assert await repo.existing_fx_dates(D2, D3) == {D3}
+    assert await repo.existing_fx_dates(D3, D1) == set()
 
 
 # ---------------------------------------------------------------------------

@@ -10,6 +10,7 @@ from src.db.repositories.market import (
     HistoryMarker,
     HistoryMarkerRepository,
     MarketBarRepository,
+    MarketRepository,
     QuoteRepository,
     active_universe,
     enrich_bars,
@@ -203,3 +204,49 @@ async def test_marker_progress_merge_keeps_a_concurrent_refresh_request(pg_sessi
     assert markers["THYAO"].extra == {"refreshed_on": "2026-09-20", "turnover_from": "2023-09-19",
                                       "turnover_done": False}
     assert markers["NEWCO"].extra == {"turnover_from": "2024-01-02"} and markers["NEWCO"].refresh is False
+
+
+async def test_series_many_and_market_repository_alias(pg_session):
+    assert MarketRepository is MarketBarRepository
+    await upsert_bars(
+        pg_session,
+        [
+            _bar(D1, 290.0),
+            _bar(D2, 293.5),
+            {**_bar(D1, 100.0), "symbol": "GARAN"},
+            {**_bar(D3, 105.0), "symbol": "GARAN"},
+        ],
+    )
+    repo = MarketRepository(pg_session)
+    assert await repo.series_many([]) == {}
+    grouped = await repo.series_many(["THYAO", "GARAN", "THYAO", "MISSING"], since=D1, until=D2)
+    assert set(grouped) == {"THYAO", "GARAN"}
+    assert [b.bar_date for b in grouped["THYAO"]] == [D1, D2]
+    assert [b.bar_date for b in grouped["GARAN"]] == [D1]
+
+
+async def test_enrich_bars_bulk_updates_fetched_at_merges_duplicates_and_counts_matches(pg_session):
+    await upsert_bars(pg_session, [_bar(D1, 290.0), _bar(D2, 293.5)])
+    bar_d1 = await _stored(pg_session, D1)
+    old_fetched = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    bar_d1.fetched_at = old_fetched
+    await pg_session.commit()
+
+    repo = MarketBarRepository(pg_session)
+    updated = await repo.enrich_bars(
+        [
+            {"symbol": "THYAO", "bar_date": D1, "turnover": 1_000_000.0},
+            {"symbol": "THYAO", "bar_date": D1, "vwap": 290.5},  # duplicate key merges
+            {"symbol": "THYAO", "bar_date": D2, "volume": 2_000_000},
+            {"symbol": "NOPE", "bar_date": D3, "turnover": 500.0},  # non-existent bar not counted
+        ]
+    )
+    await pg_session.commit()
+    assert updated == 2
+    pg_session.expire_all()
+    refreshed_d1 = await _stored(pg_session, D1)
+    refreshed_d2 = await _stored(pg_session, D2)
+    assert refreshed_d1.turnover == Decimal("1000000.00") and refreshed_d1.vwap == Decimal("290.5000")
+    assert refreshed_d1.close == Decimal("290.0000")
+    assert refreshed_d1.fetched_at > old_fetched
+    assert refreshed_d2.volume == Decimal("2000000")

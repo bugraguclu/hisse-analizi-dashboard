@@ -403,6 +403,7 @@ class PriceBar(Base):
     __table_args__ = (
         UniqueConstraint("symbol", "interval", "bar_date", name="uq_price_bars_symbol_interval_date"),
         Index("ix_price_bars_company_id", "company_id"),
+        Index("ix_price_bars_interval_date", "interval", "bar_date"),
     )
 
     id: Mapped[uuid.UUID] = _pk()
@@ -456,6 +457,7 @@ class FinancialStatement(Base):
         UniqueConstraint("company_id", "source", "period", "statement_type", name="uq_financial_statements_key"),
         Index("ix_financial_statements_company_period", "company_id", "period"),
         Index("ix_financial_statements_period", "period"),
+        Index("ix_financial_statements_fetched_at", "fetched_at"),
     )
 
     id: Mapped[uuid.UUID] = _pk()
@@ -790,6 +792,7 @@ class DataQualityCheck(Base):
         CheckConstraint("status IN ('pass', 'warn', 'fail')", name="ck_data_quality_checks_status"),
         Index("ix_data_quality_checks_name_time", "check_name", "checked_at"),
         Index("ix_data_quality_checks_status_time", "status", "checked_at"),
+        Index("ix_data_quality_checks_name_subject_time", "check_name", "subject", "checked_at"),
     )
 
     id: Mapped[uuid.UUID] = _pk()

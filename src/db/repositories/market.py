@@ -35,6 +35,7 @@ from typing import Any, cast
 from sqlalchemy import (
     Boolean,
     ColumnElement,
+    CursorResult,
     Table,
     and_,
     bindparam,
@@ -183,27 +184,77 @@ async def enrich_bars(session: AsyncSession, rows: Sequence[dict[str, Any]]) -> 
     """Set ``turnover``, ``vwap`` and (official lot counts only) ``volume`` of existing bars.
 
     Keys: symbol, interval, bar_date, turnover, vwap, volume. OHLC is never touched;
-    a ``None`` value keeps the stored one. ``volume`` is passed only with İş Yatırım's
-    official lot count of a finished session (OneEndeks ``quantity``). Callers pass
-    the rows that actually differ (the reconciliation compares first), so the whole
-    batch is one ``executemany``. Returns the number of rows submitted. The caller commits.
+    a ``None`` value keeps the stored one while refreshing ``fetched_at``. Duplicate
+    keys are merged in-order (non-``None`` fields win) and chunked into a single
+    PostgreSQL ``UPDATE ... FROM unnest(...)`` per chunk (with a portable fallback
+    for SQLite). Returns the number of updated rows. The caller commits.
     """
-    params = [
-        {
-            "b_symbol": row["symbol"],
-            "b_interval": str(row.get("interval") or "1d"),
-            "b_bar_date": row["bar_date"],
-            "b_turnover": row.get("turnover"),
-            "b_vwap": row.get("vwap"),
-            "b_volume": row.get("volume"),
-        }
-        for row in rows
-        if row.get("turnover") is not None or row.get("vwap") is not None or row.get("volume") is not None
-    ]
-    if not params:
+    deduped: dict[tuple[str, str, date], dict[str, Any]] = {}
+    for row in rows:
+        turnover = row.get("turnover")
+        vwap = row.get("vwap")
+        volume = row.get("volume")
+        if turnover is None and vwap is None and volume is None:
+            continue
+        key = (str(row["symbol"]), str(row.get("interval") or "1d"), row["bar_date"])
+        existing = deduped.get(key)
+        if existing is None:
+            deduped[key] = {
+                "symbol": key[0],
+                "interval": key[1],
+                "bar_date": key[2],
+                "turnover": turnover,
+                "vwap": vwap,
+                "volume": volume,
+            }
+        else:
+            if turnover is not None:
+                existing["turnover"] = turnover
+            if vwap is not None:
+                existing["vwap"] = vwap
+            if volume is not None:
+                existing["volume"] = volume
+    if not deduped:
         return 0
+
+    items = list(deduped.values())
+    bind = session.get_bind()
+    updated = 0
+    if bind is not None and bind.dialect.name == "postgresql":
+        stmt = text(
+            "UPDATE price_bars AS p "
+            "SET turnover = COALESCE(v.turnover, p.turnover), "
+            "vwap = COALESCE(v.vwap, p.vwap), "
+            "volume = COALESCE(v.volume, p.volume), "
+            "fetched_at = now() "
+            "FROM unnest("
+            "CAST(:symbols AS varchar[]), "
+            "CAST(:intervals AS varchar[]), "
+            "CAST(:bar_dates AS date[]), "
+            "CAST(:turnovers AS numeric(22, 2)[]), "
+            "CAST(:vwaps AS numeric(14, 4)[]), "
+            "CAST(:volumes AS numeric(20, 0)[])"
+            ") AS v(symbol, interval, bar_date, turnover, vwap, volume) "
+            "WHERE p.symbol = v.symbol AND p.interval = v.interval AND p.bar_date = v.bar_date"
+        )
+        for start in range(0, len(items), _BAR_CHUNK):
+            chunk = items[start : start + _BAR_CHUNK]
+            res = await session.execute(
+                stmt,
+                {
+                    "symbols": [r["symbol"] for r in chunk],
+                    "intervals": [r["interval"] for r in chunk],
+                    "bar_dates": [r["bar_date"] for r in chunk],
+                    "turnovers": [r["turnover"] for r in chunk],
+                    "vwaps": [r["vwap"] for r in chunk],
+                    "volumes": [r["volume"] for r in chunk],
+                },
+            )
+            updated += cast(CursorResult, res).rowcount or 0
+        return updated
+
     table = cast(Table, PriceBar.__table__)
-    stmt = (
+    fallback_stmt = (
         update(table)
         .where(
             table.c.symbol == bindparam("b_symbol"),
@@ -214,10 +265,25 @@ async def enrich_bars(session: AsyncSession, rows: Sequence[dict[str, Any]]) -> 
             turnover=func.coalesce(bindparam("b_turnover", type_=table.c.turnover.type), table.c.turnover),
             vwap=func.coalesce(bindparam("b_vwap", type_=table.c.vwap.type), table.c.vwap),
             volume=func.coalesce(bindparam("b_volume", type_=table.c.volume.type), table.c.volume),
+            fetched_at=func.now(),
         )
     )
-    await session.execute(stmt, params)
-    return len(params)
+    for start in range(0, len(items), _BAR_CHUNK):
+        chunk = items[start : start + _BAR_CHUNK]
+        params = [
+            {
+                "b_symbol": r["symbol"],
+                "b_interval": r["interval"],
+                "b_bar_date": r["bar_date"],
+                "b_turnover": r["turnover"],
+                "b_vwap": r["vwap"],
+                "b_volume": r["volume"],
+            }
+            for r in chunk
+        ]
+        res = await session.execute(fallback_stmt, params)
+        updated += cast(CursorResult, res).rowcount or 0
+    return updated
 
 
 @dataclass(frozen=True)
@@ -245,6 +311,32 @@ class MarketBarRepository:
         if until is not None:
             q = q.where(PriceBar.bar_date <= until)
         return (await self.session.execute(q.order_by(PriceBar.bar_date))).scalars().all()
+
+    async def series_many(
+        self,
+        symbols: Sequence[str],
+        *,
+        since: date | None = None,
+        until: date | None = None,
+        interval: str = "1d",
+    ) -> dict[str, list[PriceBar]]:
+        """Bars for multiple ``symbols`` grouped by symbol in ascending date order."""
+        wanted = list(dict.fromkeys(symbols))
+        if not wanted:
+            return {}
+        q = select(PriceBar).where(PriceBar.symbol.in_(wanted), PriceBar.interval == interval)
+        if since is not None:
+            q = q.where(PriceBar.bar_date >= since)
+        if until is not None:
+            q = q.where(PriceBar.bar_date <= until)
+        rows = (await self.session.execute(q.order_by(PriceBar.symbol, PriceBar.bar_date.asc()))).scalars().all()
+        grouped: dict[str, list[PriceBar]] = {}
+        for bar in rows:
+            grouped.setdefault(bar.symbol, []).append(bar)
+        return grouped
+
+    async def enrich_bars(self, rows: Sequence[dict[str, Any]]) -> int:
+        return await enrich_bars(self.session, rows)
 
     async def coverage(self, symbols: Sequence[str] | None = None, interval: str = "1d") -> dict[str, Coverage]:
         q = (
@@ -296,6 +388,9 @@ class MarketBarRepository:
             PriceBar.bar_date.in_(list(bar_dates)),
         )
         return {(bar.symbol, bar.bar_date): bar for bar in (await self.session.execute(q)).scalars().all()}
+
+
+MarketRepository = MarketBarRepository
 
 
 class QuoteRepository:

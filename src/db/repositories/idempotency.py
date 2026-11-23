@@ -1,9 +1,9 @@
 """Transactional request deduplication. Callers commit the receipt and business write together."""
 
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import delete, select, tuple_, update
+from sqlalchemy import CursorResult, delete, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,6 +58,33 @@ class IdempotencyRepository:
         if receipt.response_body is None:
             raise RuntimeError("An incomplete idempotency receipt was committed")
         return receipt.response_body
+
+    async def purge_expired(self, *, before: datetime | None = None, batch_size: int = 1000) -> int:
+        """Delete up to ``batch_size`` expired idempotency receipts (returns deleted count)."""
+        if batch_size <= 0:
+            return 0
+        cutoff = before or utcnow()
+        expired = IdempotencyReceipt.expires_at < cutoff
+        bind = self.db.get_bind()
+        if bind is not None and bind.dialect.name == "postgresql":
+            victims = (
+                select(IdempotencyReceipt.scope, IdempotencyReceipt.request_id)
+                .where(expired)
+                .limit(batch_size)
+                .with_for_update(skip_locked=True)
+            )
+        else:
+            victims = (
+                select(IdempotencyReceipt.scope, IdempotencyReceipt.request_id)
+                .where(expired)
+                .limit(batch_size)
+            )
+        result = await self.db.execute(
+            delete(IdempotencyReceipt).where(
+                tuple_(IdempotencyReceipt.scope, IdempotencyReceipt.request_id).in_(victims)
+            )
+        )
+        return cast(CursorResult, result).rowcount or 0
 
     async def complete(self, scope: str, request_id: str, body: dict[str, Any]) -> None:
         await self.db.execute(update(IdempotencyReceipt).where(
