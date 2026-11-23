@@ -214,11 +214,40 @@ async def ingest_inflation(session: AsyncSession) -> dict[str, Any]:
     return {"series": counts, "rows_upserted": written, "errors": errors}
 
 
+_FX_INCREMENTAL_LOOKBACK_DAYS = 7
+_FX_BACKFILL_HEAD_TOLERANCE_DAYS = 10
+
+
 async def ingest_fx(session: AsyncSession, *, backfill_days: int | None = None) -> dict[str, Any]:
-    """``macro.fx`` job: TCMB daily bulletin, all currencies in the XML."""
+    """``macro.fx`` job: incremental TCMB daily FX bulletin ingestion.
+
+    Queries already-stored dates via :meth:`MacroRepository.existing_fx_dates` so
+    daily runs and pre-publication hourly retries only fetch missing trailing days
+    instead of re-requesting the full 730-day archive every time.
+    """
     days = backfill_days if backfill_days is not None else settings.macro_fx_backfill_days
+    repo = MacroRepository(session)
+    today = datetime.now(ISTANBUL_TZ).date()
+    window_start = today - timedelta(days=max(0, days))
+    existing = await repo.existing_fx_dates(window_start, today)
     try:
-        bulletins = await tcmb_adapter.fetch_fx_backfill(days, concurrency=settings.macro_fx_archive_concurrency)
+        if not existing:
+            bulletins = await tcmb_adapter.fetch_fx_backfill(
+                days, concurrency=settings.macro_fx_archive_concurrency
+            )
+        else:
+            earliest_existing = min(existing)
+            latest_existing = max(existing)
+            if earliest_existing <= window_start + timedelta(days=_FX_BACKFILL_HEAD_TOLERANCE_DAYS):
+                scan_from = max(window_start, latest_existing - timedelta(days=_FX_INCREMENTAL_LOOKBACK_DAYS))
+                effective_days = max(0, (today - scan_from).days)
+            else:
+                effective_days = days
+            bulletins = await tcmb_adapter.fetch_fx_backfill(
+                effective_days,
+                concurrency=settings.macro_fx_archive_concurrency,
+                existing_dates=existing,
+            )
     except Exception as e:
         error = f"{type(e).__name__}: {e}"
         logger.warning("macro_ingest_fx_failed", error=error)
@@ -243,7 +272,6 @@ async def ingest_fx(session: AsyncSession, *, backfill_days: int | None = None) 
                 )
             )
             currency_counts[code] = currency_counts.get(code, 0) + 1
-    repo = MacroRepository(session)
     written = await repo.upsert_fx_bulletins(rows)
     await session.commit()
     return {"currencies": currency_counts, "rows_upserted": written, "bulletin_days": len(bulletins), "errors": {}}

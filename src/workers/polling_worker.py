@@ -19,14 +19,11 @@ Concurrency / resilience model:
 
 import asyncio
 import random
-import zlib
-from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import func, select
 
 from src.adapters.base import RawEventData
 from src.adapters.financial_adapter import FinancialAdapter
@@ -36,8 +33,9 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.db.models import Company, PollingState, Source
 from src.db.repository import CompanyRepository, PollingStateRepository, SourceRepository
-from src.db.session import async_session_factory, engine
+from src.db.session import async_session_factory
 from src.services.event_service import EventService, FinancialService, PriceService
+from src.services.ingestion import _ADVISORY_LOCK_NAMESPACE, source_lock, source_lock_key
 
 logger = structlog.get_logger(__name__)
 
@@ -52,18 +50,13 @@ DEFAULT_INTERVALS: dict[str, int] = {"kap": 60, "price": 300, "financials": 3600
 _SHARED_FETCH_SOURCES = frozenset({"kap"})
 MIN_INTERVAL_SECONDS = 10
 
-# Advisory lock namespace ("HISS"); the key is a stable hash of the source code.
-_ADVISORY_LOCK_NAMESPACE = 0x48495353
 _INTER_COMPANY_DELAY_SECONDS = 0.5
 # KAP disclosure indexes are global and monotonic. The cursor only advances to
 # disclosures published before the cycle started (minus clock-skew margin): later ones
 # may have been missed by companies polled early in the cycle.
 _CURSOR_SAFETY_MARGIN = timedelta(minutes=5)
 
-
-def source_lock_key(source_code: str) -> int:
-    """Advisory lock key, stable across processes (``hash()`` is salted per process)."""
-    return zlib.crc32(source_code.encode("utf-8")) & 0x7FFFFFFF
+__all__ = ["_ADVISORY_LOCK_NAMESPACE", "source_lock", "source_lock_key"]
 
 
 def _lock_id(source_code: str) -> int:
@@ -108,32 +101,6 @@ def kap_cursor_candidate(events: Sequence[RawEventData], cycle_started_at: datet
         if e.external_id and e.external_id.isdigit() and e.published_at is not None and e.published_at < cutoff
     ]
     return max(indexes) if indexes else None
-
-
-@asynccontextmanager
-async def source_lock(source_code: str) -> AsyncIterator[bool]:
-    """Non-blocking advisory lock held for the whole cycle on one dedicated connection.
-
-    Yields False when another process holds it. The lock is released on the same
-    connection (session-level locks belong to the connection); if that fails the
-    connection is invalidated, which releases the lock server-side.
-    """
-    key = source_lock_key(source_code)
-    async with engine.connect() as conn:
-        acquired = bool(
-            (await conn.execute(select(func.pg_try_advisory_lock(_ADVISORY_LOCK_NAMESPACE, key)))).scalar()
-        )
-        await conn.commit()  # do not sit "idle in transaction" for the whole cycle
-        try:
-            yield acquired
-        finally:
-            if acquired:
-                try:
-                    await conn.execute(select(func.pg_advisory_unlock(_ADVISORY_LOCK_NAMESPACE, key)))
-                    await conn.commit()
-                except Exception as e:
-                    logger.warning("advisory_unlock_failed", source=source_code, error=str(e))
-                    await conn.invalidate()
 
 
 async def _poll_company(

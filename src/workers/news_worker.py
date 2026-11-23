@@ -22,9 +22,11 @@ from src.core.config import settings
 from src.db.models import Company
 from src.db.session import async_session_factory
 from src.services import news_service
+from src.services.ingestion import run_job, source_lock
 
 logger = structlog.get_logger(__name__)
 
+JOB_NEWS = "news"
 _COMPANY_TIMEOUT = 120.0
 _MIN_BACKOFF = 60.0
 _JITTER = 0.1
@@ -51,40 +53,70 @@ def exclusion_names(companies: list[tuple[str, str]]) -> dict[str, list[str]]:
 
 
 async def _poll_once() -> int:
-    async with async_session_factory() as session:
-        # Haber taraması yalnızca çekirdek (BIST 100) şirketler için; evren ~600 şirkete büyüdü.
-        companies = list(
-            (await session.execute(select(Company).where(Company.is_active.is_(True), Company.tracking_tier == "core")))
-            .scalars()
-            .all()
-        )
-    excluded = exclusion_names([(str(c.ticker), str(c.display_name or c.ticker)) for c in companies])
-
-    sem = asyncio.Semaphore(max(1, settings.news_fetch_concurrency))
-    counts: list[int] = []
-
-    async def _one(company: Company) -> None:
-        ticker = str(company.ticker)
-        async with sem:
-            try:
-                async with async_session_factory() as session:
-                    # Company nesnesini bu session'a bağla
-                    attached = await session.get(Company, company.id)
-                    if attached is not None:
-                        added = await asyncio.wait_for(
-                            news_service.ingest_for_company(session, attached, excluded.get(ticker, [])),
-                            timeout=_COMPANY_TIMEOUT,
+    async with source_lock(JOB_NEWS) as acquired:
+        if not acquired:
+            logger.info("news_poll_skipped_locked")
+            return 0
+        async with run_job(JOB_NEWS, scope="core") as run:
+            async with async_session_factory() as session:
+                # Haber taraması yalnızca çekirdek (BIST 100) şirketler için; evren ~600 şirkete büyüdü.
+                companies = list(
+                    (
+                        await session.execute(
+                            select(Company).where(Company.is_active.is_(True), Company.tracking_tier == "core")
                         )
-                        counts.append(added)
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                logger.warning("news_poll_company_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
+                    )
+                    .scalars()
+                    .all()
+                )
+            excluded = exclusion_names([(str(c.ticker), str(c.display_name or c.ticker)) for c in companies])
 
-    await asyncio.gather(*(_one(c) for c in companies))
-    total_new = sum(counts)
-    logger.info("news_poll_cycle_done", companies=len(companies), new_items=total_new)
-    return total_new
+            sem = asyncio.Semaphore(max(1, settings.news_fetch_concurrency))
+            counts: list[int] = []
+            failures: dict[str, str] = {}
+
+            async def _one(company: Company) -> None:
+                ticker = str(company.ticker)
+                async with sem:
+                    try:
+                        async with async_session_factory() as session:
+                            # Company nesnesini bu session'a bağla
+                            attached = await session.get(Company, company.id)
+                            if attached is not None:
+                                added = await asyncio.wait_for(
+                                    news_service.ingest_for_company(session, attached, excluded.get(ticker, [])),
+                                    timeout=_COMPANY_TIMEOUT,
+                                )
+                                counts.append(added)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as e:
+                        error_text = f"{type(e).__name__}: {e}"[:300]
+                        failures[ticker] = error_text
+                        logger.warning("news_poll_company_error", ticker=ticker, error=error_text)
+
+            await asyncio.gather(*(_one(c) for c in companies))
+            total_new = sum(counts)
+            run.items_total = len(companies)
+            run.items_failed = len(failures)
+            run.items_ok = len(companies) - len(failures)
+            run.details = {
+                "new_items": total_new,
+                "failed_tickers": sorted(failures)[:20],
+                **({"sample_error": next(iter(failures.values()))} if failures else {}),
+            }
+            logger.info(
+                "news_poll_cycle_done",
+                companies=len(companies),
+                ok=run.items_ok,
+                failed=run.items_failed,
+                new_items=total_new,
+            )
+            if companies and len(failures) == len(companies):
+                raise RuntimeError(
+                    f"all {len(companies)} companies failed; first error: {next(iter(failures.values()))}"
+                )
+            return total_new
 
 
 def _next_delay(interval: float, consecutive_failures: int) -> float:

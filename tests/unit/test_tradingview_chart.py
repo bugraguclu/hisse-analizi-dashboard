@@ -258,3 +258,76 @@ def test_start_trims_like_the_provider(server, one_shot):
     frame = tvc.get_history("XU100", interval="1d", start=datetime(2026, 9, 22))
 
     assert frame.index.tolist() == [pd.Timestamp("2026-09-23 10:00", tz="Europe/Istanbul")]
+
+
+def test_aware_start_and_end_work_for_ws_and_fallback(server, one_shot):
+    from datetime import UTC
+
+    start_ist = datetime(2026, 9, 22, 0, 0, tzinfo=tvc.ISTANBUL_TZ)
+    end_utc = datetime(2026, 9, 23, 12, 0, tzinfo=UTC)
+    frame = tvc.get_history("XU100", interval="1d", start=start_ist, end=end_utc)
+    assert frame.index.tolist() == [pd.Timestamp("2026-09-23 10:00", tz="Europe/Istanbul")]
+    assert one_shot == []
+
+    # Fallback path with aware start/end also succeeds without borsapy TypeError
+    server.behaviour["BIST:THYAO"] = "drop"
+    fallback = tvc.get_history("THYAO", interval="1d", start=start_ist, end=end_utc)
+    assert fallback["Close"].tolist() == [1.0]
+    assert one_shot == [("THYAO", "1d", "BIST")]
+
+
+def test_close_chart_client_shuts_down_socket_and_reconnects(server, one_shot):
+    tvc.get_history("THYAO", period="1mo", interval="1d")
+    assert len(server.sockets) == 1
+    assert not server.sockets[0].closed
+
+    tvc.close_chart_client("test_shutdown")
+    assert server.sockets[0].closed
+
+    # Next call transparently opens a fresh websocket
+    assert tvc.get_history("THYAO", period="1mo", interval="1d")["Close"].iloc[-1] == 309.5
+    assert len(server.sockets) == 2
+
+
+def test_get_auth_token_runs_outside_client_lock_and_close_during_connect_cleans_up(server, one_shot, monkeypatch):
+    entered_auth = threading.Event()
+    release_auth = threading.Event()
+    provider = get_tradingview_provider()
+
+    def slow_auth_token() -> str:
+        entered_auth.set()
+        assert release_auth.wait(timeout=3.0)
+        return "unauthorized_user_token"
+
+    monkeypatch.setattr(provider, "_get_auth_token", slow_auth_token)
+
+    errors: list[BaseException] = []
+
+    def _run_fetch() -> None:
+        try:
+            tvc.get_history("THYAO", period="1mo", interval="1d")
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    thread = threading.Thread(target=_run_fetch)
+    thread.start()
+    assert entered_auth.wait(timeout=3.0)
+
+    # Critical assertion: self._lock is NOT held while _get_auth_token() is blocked!
+    acquired = tvc._client._lock.acquire(blocking=False)
+    try:
+        assert acquired is True
+    finally:
+        if acquired:
+            tvc._client._lock.release()
+
+    # Closing while connect is in flight does not deadlock and closes the late socket on completion.
+    tvc.close_chart_client("shutdown_during_auth")
+    release_auth.set()
+    thread.join(timeout=5.0)
+    assert not thread.is_alive()
+    assert not errors
+    # The connection created during shutdown was closed immediately instead of leaked,
+    # and the call fell back to one-shot cleanly.
+    assert len(server.sockets) == 1 and server.sockets[0].closed
+    assert one_shot == [("THYAO", "1d", "BIST")]

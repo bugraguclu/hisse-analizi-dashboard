@@ -281,6 +281,49 @@ async def test_ingest_fx_skips_currencies_with_no_rate_at_all(pg_session, monkey
     assert result["bulletin_days"] == 1
 
 
+async def test_ingest_fx_uses_incremental_delta_when_store_is_populated(pg_session, monkeypatch):
+    from datetime import timedelta
+
+    today = datetime.now(macro_service.ISTANBUL_TZ).date()
+    d_old = today - timedelta(days=28)
+    d_prev = today - timedelta(days=1)
+    repo = MacroRepository(pg_session)
+    await repo.upsert_fx_bulletins([_fx_row(d_old, selling="47.00"), _fx_row(d_prev, selling="48.50")])
+    await pg_session.commit()
+
+    captured: list[tuple[int, set[date] | None]] = []
+
+    async def fake_backfill(days, *, concurrency=6, existing_dates=None):
+        captured.append((days, set(existing_dates) if existing_dates is not None else None))
+        return [
+            tcmb_adapter.FxBulletinData(
+                bulletin_date=today,
+                rates={"USD": {"quoted_unit": 1, "forex_buying": Decimal("48.9"), "forex_selling": Decimal("49.0")}},
+            )
+        ]
+
+    monkeypatch.setattr(tcmb_adapter, "fetch_fx_backfill", fake_backfill)
+
+    # 1) When stored history covers near window_start (d_old within 10d of today-30d),
+    #    only the short trailing lookback window is scanned with existing_dates passed.
+    res = await macro_service.ingest_fx(pg_session, backfill_days=30)
+    assert res["errors"] == {}
+    assert res["bulletin_days"] == 1
+    assert len(captured) == 1
+    effective_days, passed_existing = captured[0]
+    assert effective_days <= 10  # trailing lookback (~8 days), NOT 30
+    assert passed_existing == {d_old, d_prev}
+
+    # 2) When backfill_days is widened far beyond earliest stored date (e.g. 365 days),
+    #    full window is requested while still skipping all existing_dates.
+    captured.clear()
+    await macro_service.ingest_fx(pg_session, backfill_days=365)
+    assert len(captured) == 1
+    effective_days2, passed_existing2 = captured[0]
+    assert effective_days2 == 365
+    assert passed_existing2 == {d_old, d_prev, today}
+
+
 def _fut(value):
     async def _coro(*_args, **_kwargs):
         return value

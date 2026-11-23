@@ -128,6 +128,8 @@ class Settings(BaseSettings):
     # worker is not replica-aware.
     worker_single_replica: bool = True
     worker_shutdown_timeout_seconds: float = 8.0  # fits Docker's default 10 s stop timeout
+    worker_heartbeat_path: str = "/tmp/hisse-worker-heartbeat"  # empty disables file heartbeat
+    worker_heartbeat_interval_seconds: float = 30.0
 
     # Market store (data-infra WS2): quotes + daily bars (src/workers/market_worker.py) and
     # store-first reads (src/services/market_service.py). Times are Europe/Istanbul, weekdays.

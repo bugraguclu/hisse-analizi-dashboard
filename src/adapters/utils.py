@@ -7,6 +7,7 @@ All adapters should use these instead of maintaining local copies.
 import asyncio
 import functools
 import math
+import random
 import re
 import time
 from collections import OrderedDict
@@ -270,6 +271,87 @@ async def close_http_client() -> None:
         _http_client = None
 
 
+_RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+_HTTP_RETRY_BASE_DELAY = 0.25
+_HTTP_RETRY_MAX_DELAY = 4.0
+
+
+def _retry_delay(attempt: int, base_delay: float, max_delay: float, response: httpx.Response | None = None) -> float:
+    if response is not None:
+        raw_after = response.headers.get("Retry-After")
+        if raw_after:
+            try:
+                parsed = float(raw_after.strip())
+                if parsed > 0:
+                    return min(max_delay, parsed)
+            except ValueError:
+                pass
+    delay: float = min(max_delay, max(0.0, base_delay) * float(2**attempt))
+    return delay * random.uniform(0.8, 1.2)
+
+
+async def request_with_retry(
+    client: Any,
+    method: str,
+    url: str,
+    *,
+    max_attempts: int = 3,
+    base_delay: float | None = None,
+    max_delay: float = _HTTP_RETRY_MAX_DELAY,
+    retry_statuses: frozenset[int] = _RETRYABLE_STATUS_CODES,
+    **kwargs: Any,
+) -> httpx.Response:
+    """Execute an HTTP request with bounded exponential backoff on transient failures.
+
+    Retries ``httpx.TransportError`` and ``retry_statuses`` (default: 429/5xx).
+    Non-retryable statuses (e.g. 400, 404) return immediately. On exhaustion,
+    returns the last HTTP response or re-raises the last transport exception.
+    """
+    attempts = max(1, max_attempts)
+    delay_base = _HTTP_RETRY_BASE_DELAY if base_delay is None else base_delay
+    verb = method.lower()
+    method_fn = getattr(client, verb, None)
+
+    for attempt in range(attempts):
+        try:
+            if callable(method_fn):
+                response = cast(httpx.Response, await method_fn(url, **kwargs))
+            else:
+                response = cast(httpx.Response, await client.request(method, url, **kwargs))
+        except httpx.TransportError as exc:
+            if attempt + 1 >= attempts:
+                raise
+            wait = _retry_delay(attempt, delay_base, max_delay)
+            logger.debug(
+                "http_request_retry",
+                method=method.upper(),
+                url=url,
+                attempt=attempt + 1,
+                error=f"{type(exc).__name__}: {exc}",
+                wait_seconds=round(wait, 3),
+            )
+            if wait > 0:
+                await asyncio.sleep(wait)
+            continue
+
+        if response.status_code not in retry_statuses or attempt + 1 >= attempts:
+            return response
+
+        wait = _retry_delay(attempt, delay_base, max_delay, response)
+        logger.debug(
+            "http_request_retry",
+            method=method.upper(),
+            url=url,
+            attempt=attempt + 1,
+            status=response.status_code,
+            wait_seconds=round(wait, 3),
+        )
+        if wait > 0:
+            await asyncio.sleep(wait)
+
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
 # ---------------------------------------------------------------------------
 # Thread Offload (replaces asyncio.get_event_loop().run_in_executor)
 # ---------------------------------------------------------------------------
@@ -519,7 +601,9 @@ async def tradingview_scan(
         "options": {"lang": "tr"},
     }
     try:
-        response = await get_http_client().post(
+        response = await request_with_retry(
+            get_http_client(),
+            "POST",
             TRADINGVIEW_SCAN_URL,
             json=payload,
             headers=_TRADINGVIEW_HEADERS,

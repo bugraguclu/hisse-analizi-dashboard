@@ -26,11 +26,12 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
+import httpx
 import structlog
 from bs4 import BeautifulSoup
 from dateutil import parser as date_parser
 
-from src.adapters.utils import get_http_client
+from src.adapters.utils import get_http_client, request_with_retry
 
 logger = structlog.get_logger(__name__)
 
@@ -293,12 +294,13 @@ async def fetch_news(
     """Bir hisse için ilgili Google News RSS sonuçlarını döndürür (yeniden eskiye).
 
     Dönen kayıt: {title, url, snippet, source_name, published_at (UTC)}
+    Upstream HTTP/ağ hatalarını (429/5xx/bağlantı hatası) bastırmaz, yukarı fırlatır.
     """
     url = _RSS_URL.format(query=quote(build_query(ticker, company_name)))
     try:
-        resp = await get_http_client().get(url)
+        resp = await request_with_retry(get_http_client(), "GET", url, max_attempts=2)
         resp.raise_for_status()
-    except Exception as e:
+    except httpx.HTTPError as e:
         logger.warning("news_rss_fetch_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
-        return []
+        raise
     return parse_feed(resp.text, ticker, company_name, exclude_names=exclude_names, limit=limit)

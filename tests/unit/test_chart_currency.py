@@ -257,3 +257,19 @@ def test_currency_try_keeps_the_default_call(client, recorded):
 def test_unknown_currency_is_422(client, recorded, path, currency):
     assert client.get(f"{path}?currency={currency}").status_code == 422
     assert not recorded
+
+
+def test_fx_history_sync_passes_timezone_aware_istanbul_start(monkeypatch):
+    seen: list[datetime | None] = []
+
+    def fake_get_history(symbol, *, period="1mo", interval="1d", start=None, end=None, exchange="BIST"):
+        seen.append(start)
+        return pd.DataFrame()
+
+    monkeypatch.setattr(chart_currency.tradingview_chart, "get_history", fake_get_history)
+    chart_currency._fx_history_sync("15m")
+    chart_currency._fx_history_sync("1wk")
+
+    assert len(seen) == 2
+    assert seen[0] is not None and seen[0].tzinfo == ISTANBUL_TZ
+    assert seen[1] is not None and seen[1].tzinfo == ISTANBUL_TZ

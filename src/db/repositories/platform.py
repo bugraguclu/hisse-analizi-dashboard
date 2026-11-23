@@ -21,6 +21,7 @@ from typing import Any, cast
 
 from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -65,7 +66,9 @@ class SnapshotRepository:
         fetched_at: datetime,
         expires_at: datetime | None,
     ) -> DataSnapshot:
-        stmt = pg_insert(DataSnapshot).values(
+        bind = self.session.get_bind()
+        insert_fn = sqlite_insert if bind is not None and bind.dialect.name == "sqlite" else pg_insert
+        stmt = insert_fn(DataSnapshot).values(
             key=key, kind=kind, payload=payload, source=source, fetched_at=fetched_at, expires_at=expires_at,
         )
         stmt = stmt.on_conflict_do_update(
@@ -94,7 +97,8 @@ class SnapshotRepository:
     ) -> int:
         """Delete transient snapshots whose ``expires_at`` is older than ``before`` (or
         ``now - timedelta(days=grace_days)``). Persistent manifests (``expires_at IS NULL``,
-        ``fundamentals.statements:*``, ``kind == "fundamentals.refresh"``) are always exempt."""
+        ``fundamentals.statements:*``, ``kind == "fundamentals.refresh"``,
+        ``reference.company:*``, ``kind == "reference.company"``) are always exempt."""
         if before is None:
             if grace_days is None:
                 raise ValueError("either 'before' or 'grace_days' must be provided")
@@ -104,6 +108,8 @@ class SnapshotRepository:
             DataSnapshot.expires_at < before,
             ~DataSnapshot.key.startswith("fundamentals.statements:"),
             DataSnapshot.kind != "fundamentals.refresh",
+            ~DataSnapshot.key.startswith("reference.company:"),
+            DataSnapshot.kind != "reference.company",
         )
         if batch_size is not None:
             if batch_size <= 0:

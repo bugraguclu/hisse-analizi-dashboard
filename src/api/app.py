@@ -51,9 +51,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # They run in a dedicated worker process via: python -m src.workers.run_workers
     # See docker-compose.yml 'worker' service.
     yield
-    # Graceful shutdown: shared HTTP client + DB connection pool
+    # Graceful shutdown: TradingView chart WS + shared HTTP client + DB connection pool
+    from src.adapters.tradingview_chart import close_chart_client
     from src.adapters.utils import close_http_client
 
+    close_chart_client("api_shutdown")
     await close_http_client()
     await dispose_engine()
 

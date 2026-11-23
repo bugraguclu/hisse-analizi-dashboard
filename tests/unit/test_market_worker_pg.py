@@ -168,7 +168,8 @@ async def test_backfill_loads_history_records_markers_and_retries_failures_tomor
         calls.append(symbol)
         if symbol == "KONTR":
             raise price.MarketDataError("Fiyat geçmişi sağlayıcıdan alınamadı", status_code=503)
-        return frame[frame.index >= pd.Timestamp(start, tz=ISTANBUL_TZ)]
+        assert start is not None and start.tzinfo is not None
+        return frame[frame.index >= pd.Timestamp(start).tz_convert(ISTANBUL_TZ)]
 
     async def two_targets(symbols=None, include_indices=True):
         return [mw.Target("THYAO", store["ids"]["THYAO"], "universe", "stock"),
@@ -303,3 +304,73 @@ async def test_daily_job_before_the_open_skips_the_official_pass_on_reset_rows(s
         select(PriceBar).where(PriceBar.symbol == "THYAO", PriceBar.bar_date == date(2026, 9, 23))
     )).scalar_one()
     assert bar.volume == Decimal("34150549") and bar.turnover is None  # nothing zeroed
+
+
+async def test_last_success_uses_finished_at_to_prevent_duplicate_daily_runs(store):
+    from src.db.models import IngestionRun
+
+    session = store["session"]
+    # Run started 1s BEFORE 18:40 schedule, finished 15s AFTER 18:40
+    session.add(
+        IngestionRun(
+            job=mw.JOB_BARS_DAILY,
+            status="ok",
+            started_at=datetime(2026, 9, 23, 18, 39, 59, tzinfo=ISTANBUL_TZ),
+            finished_at=datetime(2026, 9, 23, 18, 40, 15, tzinfo=ISTANBUL_TZ),
+        )
+    )
+    await session.commit()
+
+    last_ok = await mw._last_success(mw.JOB_BARS_DAILY)
+    assert last_ok is not None
+    # Using finished_at (18:40:15 >= 18:40:00) means daily_job_due is False at 18:41!
+    assert mw.daily_job_due(datetime(2026, 9, 23, 18, 41, tzinfo=ISTANBUL_TZ), last_ok, "18:40", "18:40") is False
+    # Naive last_success timestamp is also handled cleanly without TypeError
+    assert mw.daily_job_due(datetime(2026, 9, 23, 18, 41, tzinfo=ISTANBUL_TZ), datetime(2026, 9, 23, 15, 45), "18:40", "18:40") is False
+
+
+async def test_run_reconcile_batches_stored_bars_via_series_many(store, monkeypatch):
+    session = store["session"]
+    await upsert_bars(
+        session,
+        [
+            {"symbol": "THYAO", "bar_date": date(2026, 9, 23), "open": 298.0, "high": 299.0, "low": 297.0,
+             "close": 298.5, "volume": 1000, "source": "tradingview"},
+            {"symbol": "KONTR", "bar_date": date(2026, 9, 23), "open": 40.0, "high": 41.0, "low": 39.5,
+             "close": 40.1, "volume": 500, "source": "tradingview"},
+        ],
+    )
+    await session.commit()
+
+    async def fake_history(symbol, start, end):
+        close = 298.5 if symbol == "THYAO" else 40.1
+        return [
+            parse_history_row(
+                symbol,
+                {
+                    "HGDG_TARIH": "23-09-2026",
+                    "HG_KAPANIS": close,
+                    "HG_AOF": close,
+                    "HG_HACIM": close * 1000,
+                    "HG_MIN": close - 1,
+                    "HG_MAX": close + 1,
+                    "HGDG_KAPANIS": close,
+                    "SERMAYE": 1e9,
+                },
+            )
+        ]
+
+    async def fail_series(*_args, **_kwargs):
+        raise AssertionError("run_reconcile must batch via series_many instead of per-symbol series()")
+
+    monkeypatch.setattr(mw, "fetch_daily_history", fake_history)
+    monkeypatch.setattr(mw.MarketBarRepository, "series", fail_series)
+    monkeypatch.setattr(mw, "apply_official_lots", lambda *a, **k: _async_val({"checked": 0, "updated": 0}))
+
+    result = await mw.run_reconcile(["THYAO", "KONTR"], now=AFTER_CLOSE)
+    assert result["sessions_compared"] == 2
+    assert result["enriched"] == 2
+
+
+async def _async_val(value):
+    return value

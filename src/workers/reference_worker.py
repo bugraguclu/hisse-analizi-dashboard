@@ -13,7 +13,8 @@ Zamanlama (Europe/Istanbul, ``REFERENCE_*`` ayarları):
   ``REFERENCE_CONCURRENCY`` (2) şirket, her şirketten sonra ``REFERENCE_COMPANY_DELAY_SECONDS``
   bekleme; KAP istekleri ayrıca süreç genelindeki KAP kapısından geçer.
 * Eksik biten yenileme ``REFERENCE_RETRY_FAILED_HOURS`` (6 sa) boyunca tekrar denenmez
-  (bellekte tutulur; süreç yeniden başlarsa hemen denenir).
+  (``data_snapshots`` tablosunda ``reference.company:<TICKER>`` anahtarıyla kalıcı tutulur;
+  süreç yeniden başlasa da backoff korunur).
 
 ``universe.sync`` PostgreSQL advisory kilidiyle korunur (``polling_worker.source_lock``), böylece
 yönetici tetiklemesi ile worker aynı anda senkronize etmez.
@@ -32,7 +33,7 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.db.repositories.reference import UniverseRepository
 from src.db.session import async_session_factory
-from src.services.reference_service import refresh_company
+from src.services.reference_service import load_reference_retry_after, refresh_company
 from src.services.universe_service import JOB_UNIVERSE_SYNC, last_successful_sync, sync_universe
 from src.workers.polling_worker import sleep_or_stop, source_lock
 
@@ -108,9 +109,15 @@ async def refresh_many(
 
 
 async def due_core_tickers(limit: int | None) -> list[str]:
-    refreshed_before = utcnow() - timedelta(days=settings.reference_company_refresh_days)
+    now = utcnow()
+    refreshed_before = now - timedelta(days=settings.reference_company_refresh_days)
     async with async_session_factory() as session:
-        return await UniverseRepository(session).due_core_tickers(refreshed_before=refreshed_before, limit=limit)
+        due = await UniverseRepository(session).due_core_tickers(refreshed_before=refreshed_before, limit=None)
+        if not due:
+            return []
+        persisted_retry = await load_reference_retry_after(session, due)
+    eligible = [ticker for ticker in due if (deadline := persisted_retry.get(ticker)) is None or deadline <= now]
+    return eligible[:limit] if limit is not None else eligible
 
 
 async def refresh_tick(stop: asyncio.Event, retry_after: dict[str, float]) -> list[dict[str, Any]]:

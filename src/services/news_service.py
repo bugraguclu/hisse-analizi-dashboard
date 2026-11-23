@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import structlog
 from sqlalchemy import desc, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters.news import fetch_news, fold
@@ -24,6 +25,7 @@ from src.db.models import Company, NewsItem
 logger = structlog.get_logger(__name__)
 
 _TITLE_DEDUP_WINDOW = timedelta(days=35)
+_BULK_INSERT_CHUNK_SIZE = 500
 
 
 def title_key(title: str) -> str:
@@ -39,12 +41,69 @@ async def _recent_title_keys(session: AsyncSession, company_id: Any) -> set[str]
     return {title_key(str(title)) for (title,) in rows.all()}
 
 
+def _is_sqlite(session: AsyncSession) -> bool:
+    bind = session.get_bind()
+    return bind is not None and bind.dialect.name == "sqlite"
+
+
+async def save_company_news(
+    session: AsyncSession,
+    company: Company,
+    items: Sequence[Mapping[str, Any]],
+) -> list[NewsItem]:
+    """Deduplicate by recent title + URL and bulk-upsert news items for ``company``.
+
+    Callers commit the session; returns the newly inserted :class:`NewsItem` rows.
+    """
+    if not items:
+        return []
+
+    seen_titles = await _recent_title_keys(session, company.id)
+    seen_urls: set[str] = set()
+    rows_to_insert: list[dict[str, Any]] = []
+    for item in items:
+        title = str(item.get("title") or "")
+        url = str(item.get("url") or "")
+        key = title_key(title)
+        if not key or not url or key in seen_titles or url in seen_urls:
+            continue
+        seen_titles.add(key)
+        seen_urls.add(url)
+        rows_to_insert.append(
+            {
+                "id": uuid.uuid4(),
+                "company_id": company.id,
+                "title": title,
+                "url": url,
+                "snippet": item.get("snippet") or None,
+                "source_name": item.get("source_name") or None,
+                "published_at": item["published_at"],
+            }
+        )
+
+    if not rows_to_insert:
+        return []
+
+    insert_fn = sqlite_insert if _is_sqlite(session) else pg_insert
+    inserted: list[NewsItem] = []
+    for offset in range(0, len(rows_to_insert), _BULK_INSERT_CHUNK_SIZE):
+        chunk = rows_to_insert[offset : offset + _BULK_INSERT_CHUNK_SIZE]
+        stmt = (
+            insert_fn(NewsItem)
+            .values(chunk)
+            .on_conflict_do_nothing(index_elements=["url"])
+            .returning(NewsItem)
+        )
+        inserted.extend((await session.execute(stmt)).scalars().all())
+    return inserted
+
+
 async def ingest_for_company(
     session: AsyncSession,
     company: Company,
     exclude_names: Sequence[str] = (),
 ) -> int:
-    """Bir şirketin haberlerini çeker ve dedup ile kaydeder.
+    """Bir şirketin haberlerini çeker ve dedup ile toplu olarak kaydeder.
 
     ``exclude_names``: adı bu şirketin adını içeren diğer şirketler (ör. AKSA için
     "Aksa Enerji") — onların haberleri bu şirkete yazılmaz.
@@ -56,29 +115,7 @@ async def ingest_for_company(
 
     new_items: list[NewsItem] = []
     if items:
-        seen_titles = await _recent_title_keys(session, company.id)
-        for item in items:
-            key = title_key(item["title"])
-            if not key or key in seen_titles:
-                continue
-            seen_titles.add(key)
-            stmt = (
-                pg_insert(NewsItem)
-                .values(
-                    id=uuid.uuid4(),
-                    company_id=company.id,
-                    title=item["title"],
-                    url=item["url"],
-                    snippet=item["snippet"] or None,
-                    source_name=item["source_name"] or None,
-                    published_at=item["published_at"],
-                )
-                .on_conflict_do_nothing(index_elements=["url"])
-                .returning(NewsItem)
-            )
-            inserted = (await session.execute(stmt)).scalar_one_or_none()
-            if inserted is not None:
-                new_items.append(inserted)
+        new_items = await save_company_news(session, company, items)
         await session.commit()
 
     logger.info("news_ingested", ticker=ticker, new=len(new_items), fetched=len(items))

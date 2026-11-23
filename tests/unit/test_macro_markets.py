@@ -389,3 +389,27 @@ async def test_get_market_history_success(monkeypatch):
     assert "error" not in result
     assert result["key"] == "usdtry"
     assert result["points"][0] == {"date": "2026-06-22", "close": 386.0}
+
+
+async def test_global_scan_retries_transient_errors_and_succeeds(monkeypatch):
+    from src.adapters import utils
+
+    monkeypatch.setattr(utils, "_HTTP_RETRY_BASE_DELAY", 0.0)
+
+    class _FlakyPostClient:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def post(self, url, json=None, headers=None, timeout=None):
+            self.calls += 1
+            if self.calls == 1:
+                raise httpx.ConnectError("blip")
+            if self.calls == 2:
+                return _scan_response(429, {})
+            return _scan_response(200, {"data": [{"s": "FX_IDC:USDTRY", "d": [41.5]}]})
+
+    client = _FlakyPostClient()
+    monkeypatch.setattr(mm, "get_http_client", lambda: client)
+    rows = await mm._global_scan(["FX_IDC:USDTRY"], ("close",))
+    assert rows == {"FX_IDC:USDTRY": {"close": 41.5}}
+    assert client.calls == 3
