@@ -96,13 +96,14 @@ class TTLCache:
     """In-memory TTL cache bounded by LRU eviction. Safe in asyncio context.
 
     Does NOT cache errors — only successful (non-None) results.
-    Entries beyond max_size evict the least recently used key, so the cache
-    cannot grow without bound even if expired keys are never read again.
+    Entries beyond max_size evict expired entries first, then the least
+    recently used live key, so the cache cannot grow without bound and expired
+    entries never push out fresh values.
     """
 
     def __init__(self, max_size: int = 1000):
         self._store: OrderedDict[str, tuple[float, Any]] = OrderedDict()
-        self._max_size = max_size
+        self._max_size = max(1, max_size)
 
     def get(self, key: str) -> tuple[bool, Any]:
         """Returns (hit, value). hit=False means cache miss or expired."""
@@ -117,9 +118,14 @@ class TTLCache:
         return True, value
 
     def set(self, key: str, value: Any, ttl_seconds: float) -> None:
+        now = time.monotonic()
         if key in self._store:
             self._store.move_to_end(key)
-        self._store[key] = (time.monotonic() + ttl_seconds, value)
+        self._store[key] = (now + ttl_seconds, value)
+        if len(self._store) > self._max_size:
+            expired = [k for k, (exp, _) in self._store.items() if now > exp]
+            for k in expired:
+                del self._store[k]
         while len(self._store) > self._max_size:
             self._store.popitem(last=False)
 
@@ -133,9 +139,132 @@ class TTLCache:
     def size(self) -> int:
         return len(self._store)
 
+    @property
+    def max_size(self) -> int:
+        return self._max_size
 
-# Module-level cache instance shared by all adapters
-adapter_cache = TTLCache()
+
+# Domain-isolated cache partitions so high-cardinality traffic (e.g. symbol
+# search, technical indicators, FX archive backfill) cannot evict shared
+# reference/universe entries (KAP directory, sector DB inputs, screener universe).
+_DEFAULT_PARTITION_LIMITS: dict[str, int] = {
+    "core_reference": 512,
+    "macro": 1500,
+    "market": 2500,
+    "fundamentals": 2500,
+    "technical": 2500,
+    "search_screener": 1024,
+    "default": 1024,
+}
+
+_PREFIX_TO_PARTITION: dict[str, str] = {
+    # Shared low-cardinality reference & universe entries
+    "sectors": "core_reference",
+    "screener_universe": "core_reference",
+    "companies_list": "core_reference",
+    "market_extras": "core_reference",
+    "market_paid_in": "core_reference",
+    "kap_directory": "core_reference",
+    "kap_members": "core_reference",
+    "kap_sectors": "core_reference",
+    "kap_markets": "core_reference",
+    "bist_index_file": "core_reference",
+    "macro_tcmb_calendar": "core_reference",
+    "macro_indicators": "core_reference",
+    "macro_markets": "core_reference",
+    # Macro time series, FX archive & calendar
+    "macro": "macro",
+    "macro_tcmb_history": "macro",
+    "macro_fx_today": "macro",
+    "macro_fx_archive": "macro",
+    "macro_market_bars": "macro",
+    "macro_calendar_country": "macro",
+    "macro_calendar_tv_month": "macro",
+    "macro_calendar_tv_month_archive": "macro",
+    # Market quotes, bars, chart windows & official capital figures
+    "bars": "market",
+    "fx_bars": "market",
+    "quotes": "market",
+    "company_metrics": "market",
+    "index": "market",
+    "ticker_history": "market",
+    "stream": "market",
+    "market_daily": "market",
+    "market_quotes": "market",
+    "market_stored_daily": "market",
+    "market_official": "market",
+    "market_capital": "market",
+    # Fundamentals & KAP disclosures
+    "fund": "fundamentals",
+    "fund_snapshot": "fundamentals",
+    "fund_metrics": "fundamentals",
+    "fund_profile": "fundamentals",
+    "fund_sermaye": "fundamentals",
+    "fund_targets_raw": "fundamentals",
+    "fund_earnings_raw": "fundamentals",
+    "fund_disclosures_raw": "fundamentals",
+    "ref_current_price": "fundamentals",
+    "kap_financials": "fundamentals",
+    "isy_quarterly": "fundamentals",
+    "kap": "fundamentals",
+    "kap-content": "fundamentals",
+    # Technical indicators & signals
+    "tech": "technical",
+    # High-cardinality user queries & screeners
+    "search": "search_screener",
+    "screener": "search_screener",
+    "scanner": "search_screener",
+}
+
+
+class PartitionedTTLCache:
+    """Namespace-partitioned :class:`TTLCache` with the same get/set/clear interface."""
+
+    def __init__(
+        self,
+        partition_limits: dict[str, int] | None = None,
+        prefix_map: dict[str, str] | None = None,
+    ) -> None:
+        limits = dict(_DEFAULT_PARTITION_LIMITS if partition_limits is None else partition_limits)
+        limits.setdefault("default", 1024)
+        self._prefix_map = dict(_PREFIX_TO_PARTITION if prefix_map is None else prefix_map)
+        self._partitions: dict[str, TTLCache] = {name: TTLCache(max_size=cap) for name, cap in limits.items()}
+
+    def partition_for(self, key: str) -> str:
+        prefix = key.split(":", 1)[0]
+        partition = self._prefix_map.get(prefix, "default")
+        return partition if partition in self._partitions else "default"
+
+    def _bucket(self, key: str) -> TTLCache:
+        return self._partitions[self.partition_for(key)]
+
+    def get(self, key: str) -> tuple[bool, Any]:
+        return self._bucket(key).get(key)
+
+    def set(self, key: str, value: Any, ttl_seconds: float) -> None:
+        self._bucket(key).set(key, value, ttl_seconds)
+
+    def invalidate(self, key: str) -> None:
+        self._bucket(key).invalidate(key)
+
+    def clear(self) -> None:
+        for cache in self._partitions.values():
+            cache.clear()
+
+    @property
+    def size(self) -> int:
+        return sum(cache.size for cache in self._partitions.values())
+
+    @property
+    def max_size(self) -> int:
+        return sum(cache.max_size for cache in self._partitions.values())
+
+    def partition_sizes(self) -> dict[str, int]:
+        return {name: cache.size for name, cache in self._partitions.items()}
+
+
+# Module-level partitioned cache instance shared by all adapters
+adapter_cache = PartitionedTTLCache()
 _inflight_requests: dict[str, asyncio.Task[Any]] = {}
 
 # TTL constants (seconds)

@@ -186,7 +186,7 @@ class Settings(BaseSettings):
     fundamentals_kap_min_interval_seconds: float = 3.0
     fundamentals_kap_block_seconds: float = 420.0
     fundamentals_isy_concurrency: int = 3  # İş Yatırım MaliTablo companies fetched in parallel
-    fundamentals_live_timeout_seconds: float = 30.0  # API request waits at most this for a refresh
+    fundamentals_live_timeout_seconds: float = 20.0  # API request waits at most this (< 30s Next.js proxy) before stale fallback
     fundamentals_quote_max_age_hours: float = 96.0  # quotes-table price accepted for ratios
     fundamentals_worker_enabled: bool = True
 

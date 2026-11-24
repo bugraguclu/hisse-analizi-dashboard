@@ -21,9 +21,11 @@ writing :class:`~src.db.models.DataQualityCheck` rows.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
-from collections.abc import Awaitable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import date, datetime, time as dtime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -32,13 +34,20 @@ from zoneinfo import ZoneInfo
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.adapters import evds_adapter, macro as macro_adapter, tcmb_adapter
-from src.adapters.utils import InvalidInputError, df_to_records, error_payload, run_sync, upstream_failure
+from src.adapters import (
+    economic_calendar as calendar_adapter,
+    evds_adapter,
+    macro as macro_adapter,
+    macro_markets as markets_adapter,
+    tcmb_adapter,
+)
+from src.adapters.utils import InvalidInputError, MarketDataError, df_to_records, error_payload, run_sync, upstream_failure
 from src.core.config import settings
 from src.core.meta import DataMeta, with_meta
 from src.core.time import utcnow
 from src.db.models import DataQualityCheck, FxBulletin, MacroObservation
 from src.db.repositories.macro import FxBulletinRow, MacroRepository, ObservationRow
+from src.services import snapshots
 
 logger = structlog.get_logger(__name__)
 
@@ -733,6 +742,354 @@ async def get_fx_store_first(session: AsyncSession, currency: str = "USD") -> di
             ),
         )
     return live
+
+
+_BULLETIN_PRIORITY: tuple[str, ...] = ("USD", "EUR", "GBP", "CHF", "JPY", "CNY", "RUB", "SAR", "AUD", "CAD")
+_BULLETIN_RANK: dict[str, int] = {code: idx for idx, code in enumerate(_BULLETIN_PRIORITY)}
+_BULLETIN_PARTIAL_PREV_THRESHOLD = 5
+
+
+def _bulletin_payload_from_rows(
+    current_date: date,
+    current_rows: Sequence[FxBulletin],
+    previous_date: date | None,
+    previous_rows: Sequence[FxBulletin],
+) -> dict[str, Any]:
+    prev_selling_by_code: dict[str, float] = {
+        r.currency: float(r.forex_selling) for r in previous_rows if r.forex_selling is not None
+    }
+    rates: list[dict[str, Any]] = []
+    for row in current_rows:
+        selling = float(row.forex_selling) if row.forex_selling is not None else None
+        prev_selling = prev_selling_by_code.get(row.currency)
+        change_pct = None
+        if selling is not None and prev_selling:
+            change_pct = round((selling - prev_selling) / prev_selling * 100, 4)
+        rates.append(
+            {
+                "currency": row.currency,
+                "unit": 1,
+                "quoted_unit": row.quoted_unit,
+                "name": _CURRENCY_NAMES.get(row.currency, row.currency),
+                "forex_buying": float(row.forex_buying) if row.forex_buying is not None else None,
+                "forex_selling": selling,
+                "banknote_buying": float(row.banknote_buying) if row.banknote_buying is not None else None,
+                "banknote_selling": float(row.banknote_selling) if row.banknote_selling is not None else None,
+                "previous_selling": prev_selling,
+                "change_percent": change_pct,
+            }
+        )
+    rates.sort(key=lambda r: (_BULLETIN_RANK.get(r["currency"], len(_BULLETIN_RANK)), r["currency"]))
+    return {
+        "source": "TCMB",
+        "source_url": TCMB_FX_PAGE_URL,
+        "date": current_date.isoformat(),
+        "previous_date": previous_date.isoformat() if previous_date is not None else None,
+        "rates": rates,
+    }
+
+
+async def _store_fx_bulletin(
+    session: AsyncSession,
+) -> tuple[dict[str, Any] | None, datetime | None, bool]:
+    """Build ``get_fx_bulletin()``-shaped payload from ``fx_bulletins``.
+
+    Returns ``(payload, oldest_fetched_at, is_complete)``. If the latest stored date
+    only has a single currency (e.g. a single-currency write-through from ``/macro/fx/USD``)
+    while the prior date has a full bulletin, ``is_complete`` is ``False`` and the prior
+    full bulletin is returned as the stale fallback candidate.
+    """
+    repo = MacroRepository(session)
+    dates = await repo.latest_fx_bulletin_dates(limit=3)
+    if not dates:
+        return None, None, False
+    rows = await repo.fx_bulletins_for_dates(dates)
+    by_date: dict[date, list[FxBulletin]] = {}
+    for row in rows:
+        by_date.setdefault(row.bulletin_date, []).append(row)
+
+    latest_date = dates[0]
+    latest_rows = by_date.get(latest_date, [])
+    prev_date = dates[1] if len(dates) > 1 else None
+    prev_rows = by_date.get(prev_date, []) if prev_date is not None else []
+    if not latest_rows:
+        return None, None, False
+
+    if len(latest_rows) < _BULLETIN_PARTIAL_PREV_THRESHOLD:
+        if len(prev_rows) >= _BULLETIN_PARTIAL_PREV_THRESHOLD:
+            older_date = dates[2] if len(dates) > 2 else None
+            older_rows = by_date.get(older_date, []) if older_date is not None else []
+            assert prev_date is not None
+            fallback = _bulletin_payload_from_rows(prev_date, prev_rows, older_date, older_rows)
+            return fallback, min(r.fetched_at for r in prev_rows), False
+        partial = _bulletin_payload_from_rows(latest_date, latest_rows, prev_date, prev_rows)
+        return partial, min(r.fetched_at for r in latest_rows), False
+
+    payload = _bulletin_payload_from_rows(latest_date, latest_rows, prev_date, prev_rows)
+    return payload, min(r.fetched_at for r in latest_rows), True
+
+
+async def _write_through_fx_bulletin(session: AsyncSession, payload: dict[str, Any]) -> None:
+    day = _parse_iso_date(payload.get("date"))
+    if day is None:
+        return
+    rows: list[FxBulletinRow] = []
+    for entry in payload.get("rates") or []:
+        if not isinstance(entry, dict):
+            continue
+        code = str(entry.get("currency") or "").strip().upper()
+        if not code:
+            continue
+        selling = _decimal_or_none(entry.get("forex_selling"))
+        buying = _decimal_or_none(entry.get("forex_buying"))
+        if selling is None and buying is None:
+            continue
+        rows.append(
+            FxBulletinRow(
+                bulletin_date=day,
+                currency=code,
+                quoted_unit=int(entry.get("quoted_unit") or 1),
+                forex_buying=buying,
+                forex_selling=selling,
+                banknote_buying=_decimal_or_none(entry.get("banknote_buying")),
+                banknote_selling=_decimal_or_none(entry.get("banknote_selling")),
+                source="tcmb",
+            )
+        )
+    if rows:
+        await MacroRepository(session).upsert_fx_bulletins(rows)
+        await session.commit()
+
+
+async def get_fx_bulletin_store_first(
+    session: AsyncSession,
+    *,
+    fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    """Store-first replacement for ``src.adapters.macro.get_fx_bulletin()`` backed by ``fx_bulletins``."""
+    now = utcnow()
+    store_payload, oldest_fetched_at, is_complete = await _store_fx_bulletin(session)
+    aware_fetched = snapshots._aware_utc(oldest_fetched_at) if oldest_fetched_at is not None else None
+    if (
+        store_payload is not None
+        and aware_fetched is not None
+        and is_complete
+        and (now - aware_fetched) <= _fx_max_age(now)
+    ):
+        return with_meta(
+            store_payload,
+            DataMeta(
+                source="tcmb",
+                source_url=TCMB_FX_PAGE_URL,
+                as_of=store_payload["date"],
+                fetched_at=aware_fetched,
+                served_from="store",
+            ),
+        )
+
+    fetch_fn = fetch or macro_adapter.get_fx_bulletin
+    live = await _call_live(fetch_fn(), _MSG_FX)
+    if upstream_failure(live) is None and live.get("rates"):
+        await _write_through_fx_bulletin(session, live)
+        return with_meta(
+            live,
+            DataMeta(
+                source="tcmb",
+                source_url=live.get("source_url") or TCMB_FX_PAGE_URL,
+                as_of=live.get("date"),
+                fetched_at=utcnow(),
+                served_from="live",
+            ),
+        )
+
+    if store_payload is not None and aware_fetched is not None:
+        return with_meta(
+            store_payload,
+            DataMeta(
+                source="tcmb",
+                source_url=TCMB_FX_PAGE_URL,
+                as_of=store_payload["date"],
+                fetched_at=aware_fetched,
+                served_from="stale",
+                stale=True,
+                notes=[_STALE_NOTE],
+            ),
+        )
+    return live
+
+
+# ---------------------------------------------------------------------------
+# Snapshot-backed reads for live-only macro endpoints (data_snapshots)
+# ---------------------------------------------------------------------------
+
+def _refresh_tcmb_calendar_status(payload: dict[str, Any]) -> dict[str, Any]:
+    """Recompute ``next`` / ``last`` against current Istanbul time when serving a cached TCMB calendar."""
+    events = payload.get("events")
+    if not isinstance(events, list):
+        return payload
+    try:
+        upcoming, past = macro_adapter._calendar_status(events, datetime.now(ISTANBUL_TZ))
+    except Exception:
+        return payload
+    return {**payload, "next": upcoming, "last": past}
+
+
+async def get_tcmb_calendar_store_first(
+    session: AsyncSession | None = None,
+    *,
+    session_factory: snapshots.SessionFactory | None = None,
+    fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    return await snapshots.read_through(
+        "macro.tcmb_calendar",
+        fetch or macro_adapter.get_tcmb_calendar,
+        kind="macro.tcmb_calendar",
+        source="tcmb",
+        max_age=timedelta(seconds=macro_adapter.TTL_TCMB_CALENDAR),
+        ttl=timedelta(days=30),
+        session=session,
+        session_factory=session_factory,
+        source_url=macro_adapter.TCMB_CALENDAR_URL,
+        is_valid=lambda p: bool(p.get("events")),
+        transform_stored=_refresh_tcmb_calendar_status,
+    )
+
+
+async def get_market_snapshot_store_first(
+    session: AsyncSession | None = None,
+    *,
+    session_factory: snapshots.SessionFactory | None = None,
+    fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    return await snapshots.read_through(
+        "macro.markets",
+        fetch or markets_adapter.get_market_snapshot,
+        kind="macro.markets",
+        source="tradingview",
+        max_age=timedelta(seconds=markets_adapter.TTL_MARKET_SNAPSHOT),
+        ttl=timedelta(days=7),
+        session=session,
+        session_factory=session_factory,
+        as_of=lambda p: p.get("as_of"),
+        is_valid=lambda p: bool(p.get("instruments")),
+    )
+
+
+async def get_market_history_store_first(
+    key: str,
+    period: str = "1y",
+    *,
+    session: AsyncSession | None = None,
+    session_factory: snapshots.SessionFactory | None = None,
+    fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    normalized = (key or "").strip().lower()
+    if normalized not in markets_adapter.INSTRUMENTS_BY_KEY:
+        exc = MarketDataError(f"Bilinmeyen piyasa göstergesi: {key}", status_code=404)
+        return {"key": normalized, "points": [], **error_payload(exc, markets_adapter._MSG_HISTORY)}
+    try:
+        spec = markets_adapter.resolve_history_period(period)
+    except MarketDataError as exc:
+        return {"key": normalized, "points": [], **error_payload(exc, markets_adapter._MSG_HISTORY)}
+
+    def _last_point_date(payload: dict[str, Any]) -> str | None:
+        points = payload.get("points")
+        if isinstance(points, list) and points and isinstance(points[-1], dict):
+            return points[-1].get("date")
+        return None
+
+    return await snapshots.read_through(
+        f"macro.market_history:{normalized}:{spec.key}",
+        fetch or (lambda: markets_adapter.get_market_history(normalized, spec.key)),
+        kind="macro.market_history",
+        source="tradingview",
+        max_age=timedelta(seconds=markets_adapter.TTL_MARKET_HISTORY),
+        ttl=timedelta(days=7),
+        session=session,
+        session_factory=session_factory,
+        as_of=_last_point_date,
+        is_valid=lambda p: bool(p.get("points")),
+    )
+
+
+async def get_macro_indicators_store_first(
+    session: AsyncSession | None = None,
+    *,
+    session_factory: snapshots.SessionFactory | None = None,
+    fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    return await snapshots.read_through(
+        "macro.indicators",
+        fetch or markets_adapter.get_macro_indicators,
+        kind="macro.indicators",
+        source="tradingview",
+        max_age=timedelta(seconds=markets_adapter.TTL_INDICATORS),
+        ttl=timedelta(days=30),
+        session=session,
+        session_factory=session_factory,
+        as_of=lambda p: p.get("as_of"),
+        is_valid=lambda p: bool(p.get("indicators")),
+    )
+
+
+def _calendar_snapshot_key(
+    query: calendar_adapter.CalendarQuery,
+    window_start: date,
+    window_end: date,
+) -> str:
+    canonical = json.dumps(
+        {
+            "countries": list(query.countries),
+            "start": window_start.isoformat(),
+            "end": window_end.isoformat(),
+            "importance": list(query.importance),
+            "tags": list(query.tags),
+            "q": query.q,
+        },
+        ensure_ascii=True,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:20]
+    return f"macro.calendar:{digest}"
+
+
+async def get_economic_calendar_store_first(
+    countries: str | Sequence[str] | None = None,
+    *,
+    start: str | date | None = None,
+    end: str | date | None = None,
+    importance: str | Sequence[str] | None = None,
+    tags: str | Sequence[str] | None = None,
+    q: str | None = None,
+    session: AsyncSession | None = None,
+    session_factory: snapshots.SessionFactory | None = None,
+    fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    try:
+        query = calendar_adapter.CalendarQuery.parse(countries, start, end, importance, tags, q)
+        window_start, window_end = calendar_adapter.resolve_window(query.start, query.end, calendar_adapter._today())
+    except InvalidInputError as exc:
+        return error_payload(exc, "Geçersiz takvim filtresi")
+
+    key = _calendar_snapshot_key(query, window_start, window_end)
+    return await snapshots.read_through(
+        key,
+        fetch
+        or (
+            lambda: calendar_adapter.get_economic_calendar(
+                countries, start=start, end=end, importance=importance, tags=tags, q=q
+            )
+        ),
+        kind="macro.calendar",
+        source="tradingview",
+        max_age=timedelta(seconds=calendar_adapter.TTL_CALENDAR),
+        ttl=timedelta(days=7),
+        session=session,
+        session_factory=session_factory,
+        as_of=lambda p: p.get("as_of"),
+        is_valid=lambda p: not (not p.get("providers") and bool(p.get("unavailable_months"))),
+    )
 
 
 # ---------------------------------------------------------------------------

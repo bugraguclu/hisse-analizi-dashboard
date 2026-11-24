@@ -239,3 +239,27 @@ class MacroRepository:
             .distinct()
         )
         return set((await self.session.execute(q)).scalars().all())
+
+    async def latest_fx_bulletin_dates(self, limit: int = 2) -> list[date]:
+        """Return up to ``limit`` most recent distinct ``bulletin_date`` values, newest first."""
+        if limit <= 0:
+            return []
+        q = (
+            select(FxBulletin.bulletin_date)
+            .distinct()
+            .order_by(FxBulletin.bulletin_date.desc())
+            .limit(limit)
+        )
+        return list((await self.session.execute(q)).scalars().all())
+
+    async def fx_bulletins_for_dates(self, dates: Sequence[date]) -> list[FxBulletin]:
+        """Return all ``fx_bulletins`` rows matching ``dates``."""
+        unique = list(dict.fromkeys(dates))
+        if not unique:
+            return []
+        q = (
+            select(FxBulletin)
+            .where(FxBulletin.bulletin_date.in_(unique))
+            .order_by(FxBulletin.bulletin_date.desc(), FxBulletin.currency.asc())
+        )
+        return list((await self.session.execute(q)).scalars().all())

@@ -52,6 +52,7 @@ from src.adapters.fundamentals_reference import (  # noqa: F401
     _fetch_earnings_dates,
     _get_price_targets_raw,
     _get_sermaye_items,
+    fetch_live_news_strict,
     get_analyst_price_targets,
     get_dividends,
     get_earnings_dates,

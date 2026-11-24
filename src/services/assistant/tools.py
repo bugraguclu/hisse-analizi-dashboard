@@ -26,7 +26,7 @@ from src.adapters.economic_calendar import get_economic_calendar
 from src.adapters.fundamentals import get_fast_info, get_live_news
 from src.adapters.macro import get_inflation, get_policy_rate
 from src.adapters.macro_markets import get_market_snapshot
-from src.adapters.technical import get_ta_signals
+from src.adapters.technical import get_ta_signals, get_ta_signals_store_first
 from src.adapters.utils import InvalidInputError, normalize_symbol, upstream_failure
 from src.core.config import settings
 from src.db.models import Company
@@ -266,7 +266,9 @@ async def get_scorecard(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
         pass
     signal = None
     try:
-        signals = await get_ta_signals(ticker)
+        signals = await get_ta_signals_store_first(
+            ticker, session_factory=ctx.session_factory, fetch=lambda: get_ta_signals(ticker)
+        )
         if isinstance(signals, dict) and not upstream_failure(signals):
             signal = ((signals.get("signals") or {}).get("summary") or {}).get("recommendation")
     except Exception:  # noqa: BLE001
@@ -279,7 +281,12 @@ async def get_scorecard(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
 
 async def get_technical_summary(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     ticker = _ticker(args)
-    payload = _ok(await get_ta_signals(ticker), f"{ticker} teknik göstergeleri")
+    payload = _ok(
+        await get_ta_signals_store_first(
+            ticker, session_factory=ctx.session_factory, fetch=lambda: get_ta_signals(ticker)
+        ),
+        f"{ticker} teknik göstergeleri",
+    )
     signals = payload.get("signals") or {}
 
     def group(name: str) -> dict[str, Any]:
@@ -464,7 +471,9 @@ async def get_macro_overview(args: dict[str, Any], ctx: ToolContext) -> dict[str
     policy = await _store_first(macro_service.get_policy_rate_store_first, get_policy_rate, ctx)
     inflation = await _store_first(macro_service.get_inflation_store_first, get_inflation, ctx)
     try:
-        markets = await get_market_snapshot()
+        markets = await macro_service.get_market_snapshot_store_first(
+            session_factory=ctx.session_factory, fetch=get_market_snapshot
+        )
     except Exception:  # noqa: BLE001
         markets = {}
     instruments = []
@@ -502,7 +511,18 @@ async def get_economic_calendar_tool(args: dict[str, Any], ctx: ToolContext) -> 
     importance = args.get("importance")
     importance = importance if importance in ("low", "mid", "high") else "mid,high"
     payload = _ok(
-        await get_economic_calendar(countries, start=start.isoformat(), end=end.isoformat(), importance=importance, tags=None, q=None),
+        await macro_service.get_economic_calendar_store_first(
+            countries,
+            start=start.isoformat(),
+            end=end.isoformat(),
+            importance=importance,
+            tags=None,
+            q=None,
+            session_factory=ctx.session_factory,
+            fetch=lambda: get_economic_calendar(
+                countries, start=start.isoformat(), end=end.isoformat(), importance=importance, tags=None, q=None
+            ),
+        ),
         "Ekonomik takvim",
     )
     rows = []

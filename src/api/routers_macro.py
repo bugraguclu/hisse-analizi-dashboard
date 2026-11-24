@@ -43,9 +43,9 @@ async def policy_rate(db: DB):
 
 
 @macro_router.get("/tcmb-calendar")
-async def tcmb_calendar():
-    """TCMB PPK toplantıları / özetleri, Enflasyon Raporu ve FİR tarihleri; türe göre sıradaki ve son olay."""
-    return _respond(await get_tcmb_calendar())
+async def tcmb_calendar(db: DB):
+    """TCMB PPK toplantıları / özetleri, Enflasyon Raporu ve FİR tarihleri; türe göre sıradaki ve son olay (depo öncelikli)."""
+    return _respond(await macro_service.get_tcmb_calendar_store_first(db, fetch=get_tcmb_calendar))
 
 
 @macro_router.get("/inflation")
@@ -55,9 +55,9 @@ async def inflation(db: DB):
 
 
 @macro_router.get("/fx-bulletin")
-async def fx_bulletin():
-    """TCMB gösterge niteliğindeki günlük kur bülteni: tüm dövizler + önceki bültene göre değişim."""
-    return _respond(await get_fx_bulletin())
+async def fx_bulletin(db: DB):
+    """TCMB gösterge niteliğindeki günlük kur bülteni: tüm dövizler + önceki bültene göre değişim; depo öncelikli."""
+    return _respond(await macro_service.get_fx_bulletin_store_first(db, fetch=get_fx_bulletin))
 
 
 @macro_router.get("/fx/{currency}")
@@ -67,28 +67,34 @@ async def fx_rates(db: DB, currency: str = "USD"):
 
 
 @macro_router.get("/markets")
-async def market_snapshot():
-    """Tahvil getirileri (basit yıllık), döviz, altın/gümüş, Brent, DXY — son değer ve günlük değişim."""
-    return _respond(await get_market_snapshot())
+async def market_snapshot(db: DB):
+    """Tahvil getirileri (basit yıllık), döviz, altın/gümüş, Brent, DXY — son değer ve günlük değişim; depo öncelikli."""
+    return _respond(await macro_service.get_market_snapshot_store_first(db, fetch=get_market_snapshot))
 
 
 @macro_router.get("/markets/{key}/history")
 async def market_history(
+    db: DB,
     key: Annotated[str, Path(min_length=2, max_length=20, pattern=r"^[A-Za-z0-9_]+$")],
     period: Annotated[str, Query(max_length=5, description="1ay, 3ay, 6ay, ytd, 1y, 2y, 5y")] = "1y",
 ):
-    """Piyasa göstergesinin kapanış geçmişi (gerçek takvim penceresi) ve dönem değişimi."""
-    return _respond(await get_market_history(key, period))
+    """Piyasa göstergesinin kapanış geçmişi (gerçek takvim penceresi) ve dönem değişimi; depo öncelikli."""
+    return _respond(
+        await macro_service.get_market_history_store_first(
+            key, period, session=db, fetch=lambda: get_market_history(key, period)
+        )
+    )
 
 
 @macro_router.get("/indicators")
-async def macro_indicators():
-    """Büyüme, istihdam, dış denge, rezerv ve maliye göstergeleri (son iki gözlem, referans dönemi)."""
-    return _respond(await get_macro_indicators())
+async def macro_indicators(db: DB):
+    """Büyüme, istihdam, dış denge, rezerv ve maliye göstergeleri (son iki gözlem, referans dönemi); depo öncelikli."""
+    return _respond(await macro_service.get_macro_indicators_store_first(db, fetch=get_macro_indicators))
 
 
 @macro_router.get("/calendar")
 async def economic_calendar(
+    db: DB,
     countries: Annotated[
         str | None,
         Query(max_length=100, description="Ülke kodları, virgülle (TR,US,EU,DE,GB,...) ya da 'all'. Varsayılan: TR,US"),
@@ -110,14 +116,18 @@ async def economic_calendar(
         str | None, Query(min_length=2, max_length=100, description="Olay / ülke adında arama (Türkçe karakter duyarsız)")
     ] = None,
 ):
-    """Ekonomik takvim (TradingView; Türkçe adlar doviz.com'dan), zamana göre sıralı.
-
-    Pencere varsayılan olarak geçen aydan gelecek aya kadardır (en fazla 124 gün);
-    satırlarda gerçekleşen / beklenti / önceki değerler (``*_value`` + ``unit``/``scale``),
-    İngilizce ve Türkçe ad (``title_en`` / ``title_tr``), konu etiketleri (``tags``) ve
-    merkez bankası faiz kararı işareti (``key_event``) bulunur. ``window`` istenen gün
-    aralığı, ``unavailable_months`` kaynağa ulaşılamayan aylardır.
-    """
+    """Ekonomik takvim (TradingView; Türkçe adlar doviz.com'dan), zamana göre sıralı; depo öncelikli."""
     return _respond(
-        await get_economic_calendar(countries, start=start, end=end, importance=importance, tags=tags, q=q)
+        await macro_service.get_economic_calendar_store_first(
+            countries,
+            start=start,
+            end=end,
+            importance=importance,
+            tags=tags,
+            q=q,
+            session=db,
+            fetch=lambda: get_economic_calendar(
+                countries, start=start, end=end, importance=importance, tags=tags, q=q
+            ),
+        )
     )
