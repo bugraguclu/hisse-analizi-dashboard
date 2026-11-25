@@ -261,7 +261,7 @@ export const SCREENER_PRESETS: readonly PresetDef[] = [
   { id: "top_gainers", label: "En çok yükselenler", ruleSummary: "Günlük değişim > %0", group: "performance", ranges: { chg: { min: FLAT_EPSILON } }, sort: ["change_pct", "desc"], highlightMetric: "change_pct" },
   { id: "top_losers", label: "En çok düşenler", ruleSummary: "Günlük değişim < %0", group: "performance", ranges: { chg: { max: -FLAT_EPSILON } }, sort: ["change_pct", "asc"], highlightMetric: "change_pct" },
   { id: "day_gainers", label: "Günün yükselenleri", ruleSummary: "Günlük değişim ≥ %5", group: "performance", ranges: { chg: { min: 5 } }, sort: ["change_pct", "desc"], highlightMetric: "change_pct" },
-  { id: "day_losers", label: "Günün düşenleri", ruleSummary: "Günlük değişim ≤ -%5", group: "performance", ranges: { chg: { max: -5 } }, sort: ["change_pct", "asc"], highlightMetric: "change_pct" },
+  { id: "day_losers", label: "Günün düşenleri", ruleSummary: "Günlük değişim ≤ −%5", group: "performance", ranges: { chg: { max: -5 } }, sort: ["change_pct", "asc"], highlightMetric: "change_pct" },
   { id: "week_gainers", label: "Haftanın yükselenleri", ruleSummary: "1 hafta getiri ≥ %10", group: "performance", ranges: { p1w: { min: 10 } }, sort: ["perf_1w", "desc"], highlightMetric: "perf_1w" },
 
   { id: "buy_rec", label: "AL önerisi", ruleSummary: "İş Yatırım önerisi: AL", group: "analyst", rec: "AL", sort: ["upside", "desc"], highlightMetric: "upside" },

@@ -41,41 +41,23 @@ async function resolveDefaultStore(): Promise<KeyValueStore> {
   return defaultStorePromise;
 }
 
-const INDEX_KEY = `${CACHE_PREFIX}__index`;
-/** Snapshots kept on the device; per-ticker/period entries would otherwise grow without bound. */
-export const MAX_CACHE_ENTRIES = 48;
+/** Index key written by older builds (which capped the cache at 48 entries); removed once. */
+const LEGACY_INDEX_KEY = `${CACHE_PREFIX}__index`;
 
-export function createSnapshotCache(store?: KeyValueStore, maxEntries = MAX_CACHE_ENTRIES) {
+/**
+ * Every snapshot is kept on the device with no entry cap: one key per ticker/period,
+ * and a newer write to the same key simply replaces the older one.
+ */
+export function createSnapshotCache(store?: KeyValueStore) {
   const getStore = async () => store ?? resolveDefaultStore();
-  // Index updates are serialised so concurrent writes never lose each other's keys.
-  let indexQueue: Promise<void> = Promise.resolve();
-
-  const touchIndex = (key: string) => {
-    indexQueue = indexQueue
-      .then(async () => {
-        const kv = await getStore();
-        let index: Record<string, number> = {};
-        try {
-          const parsed = JSON.parse((await kv.getItem(INDEX_KEY)) ?? "{}") as unknown;
-          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-            index = parsed as Record<string, number>;
-          }
-        } catch {
-          index = {};
-        }
-        index[key] = Date.now();
-        const keys = Object.keys(index).sort((a, b) => (index[a] ?? 0) - (index[b] ?? 0));
-        const evicted = keys.slice(0, Math.max(0, keys.length - maxEntries));
-        for (const old of evicted) {
-          delete index[old];
-          await kv.removeItem(`${CACHE_PREFIX}${old}`);
-        }
-        await kv.setItem(INDEX_KEY, JSON.stringify(index));
-      })
+  let legacyCleanup: Promise<void> | null = null;
+  const dropLegacyIndex = () => {
+    legacyCleanup ??= getStore()
+      .then((kv) => kv.removeItem(LEGACY_INDEX_KEY))
       .catch(() => {
-        // Eviction is best effort; a failed index update never blocks rendering.
+        // Best effort; a leftover index key is harmless.
       });
-    return indexQueue;
+    return legacyCleanup;
   };
 
   return {
@@ -99,7 +81,7 @@ export function createSnapshotCache(store?: KeyValueStore, maxEntries = MAX_CACH
       try {
         const kv = await getStore();
         await kv.setItem(`${CACHE_PREFIX}${key}`, JSON.stringify(entry));
-        await touchIndex(key);
+        await dropLegacyIndex();
       } catch {
         // Storage quota / availability failures never block live UI rendering.
       }

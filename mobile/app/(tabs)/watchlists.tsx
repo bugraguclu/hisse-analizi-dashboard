@@ -33,7 +33,7 @@ import {
 } from "../../components/ui";
 import { useAppContext } from "../../contexts/AppContext";
 import { formatNumber, formatPrice, formatSignedPercent } from "../../lib/format";
-import type { ScreenerStockRow } from "../../lib/screener";
+import { foldText, type ScreenerStockRow } from "../../lib/screener";
 import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../../lib/theme";
 import { useMarketUniverse } from "../../lib/useMarketUniverse";
 import { useStockActions } from "../../lib/useStockActions";
@@ -47,10 +47,6 @@ const SORT_OPTIONS: readonly { id: SortMode; label: string }[] = [
 ];
 
 const SUGGESTED = ["THYAO", "GARAN", "AKBNK", "ASELS", "BIMAS", "EREGL", "TUPRS", "KCHOL", "SISE", "FROTO"] as const;
-
-function normalizeForSearch(text: string): string {
-  return text.toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[̀-ͯ]/g, "");
-}
 
 export default function WatchlistsScreen() {
   const router = useRouter();
@@ -364,7 +360,7 @@ function AddTickerSheet({
   bottomInset: number;
 }) {
   const colors = useThemeColors();
-  const q = normalizeForSearch(draft.trim());
+  const q = foldText(draft.trim());
 
   const matches = useMemo(() => {
     if (!q) {
@@ -376,8 +372,8 @@ function AddTickerSheet({
     const starts: ScreenerStockRow[] = [];
     const contains: ScreenerStockRow[] = [];
     for (const r of universeRows) {
-      const sym = r.symbol.toLowerCase();
-      const name = normalizeForSearch(r.name ?? "");
+      const sym = foldText(r.symbol);
+      const name = foldText(r.name ?? "");
       if (sym.startsWith(q)) starts.push(r);
       else if (name.includes(q) || sym.includes(q)) contains.push(r);
       if (starts.length >= 25) break;

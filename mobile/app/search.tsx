@@ -10,16 +10,12 @@ import { mobileApi } from "../lib/api";
 import { normalizeTicker } from "../lib/externalLinking";
 import { formatPrice } from "../lib/format";
 import { describeApiFailure, isAbortError, RequestGuard } from "../lib/requestState";
-import type { ScreenerStockRow } from "../lib/screener";
+import { foldText, type ScreenerStockRow } from "../lib/screener";
 import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../lib/theme";
 import { useMarketUniverse } from "../lib/useMarketUniverse";
 import { useStockActions } from "../lib/useStockActions";
 
 const POPULAR = ["THYAO", "GARAN", "AKBNK", "ASELS", "EREGL", "TUPRS", "KCHOL", "SISE"] as const;
-
-function fold(text: string): string {
-  return text.toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[̀-ͯ]/g, "");
-}
 
 interface Hit {
   code: string;
@@ -42,7 +38,7 @@ export default function SearchModalScreen() {
   const guardRef = useRef(new RequestGuard());
 
   const trimmed = query.trim();
-  const folded = fold(trimmed);
+  const folded = foldText(trimmed);
 
   // Local, instant matches from the quote board (all BIST shares).
   const localHits = useMemo<Hit[]>(() => {
@@ -52,8 +48,8 @@ export default function SearchModalScreen() {
     const starts: Hit[] = [];
     const contains: Hit[] = [];
     for (const row of rows) {
-      const sym = row.symbol.toLowerCase();
-      const name = fold(row.name ?? "");
+      const sym = foldText(row.symbol);
+      const name = foldText(row.name ?? "");
       const hit = { code: row.symbol, name: row.name ?? null, row };
       if (sym === folded) exact.push(hit);
       else if (sym.startsWith(folded) || name.startsWith(folded)) starts.push(hit);

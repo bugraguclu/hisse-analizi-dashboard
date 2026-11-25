@@ -38,7 +38,7 @@ import {
   usePullToRefresh,
 } from "../../components/ui";
 import { useAppContext } from "../../contexts/AppContext";
-import { mobileApi, type StatementKind } from "../../lib/api";
+import { mobileApi, STOCK_EXTRAS_PART_LABELS, type StatementKind, type StockExtrasPart } from "../../lib/api";
 import { normalizeTicker, type StockSection } from "../../lib/externalLinking";
 import {
   EMPTY_VALUE,
@@ -172,6 +172,36 @@ export default function StockDetailScreen() {
     fetcher: (signal) => mobileApi.stockStatement(ticker, statementKind, statementQuarterly, signal),
     isEmpty: (data) => !data || (!data.unavailable && data.rows.length === 0),
   });
+
+  const extrasFailed = new Set<StockExtrasPart>(extras.data?.failed ?? []);
+  const fundFailed = new Set<StockExtrasPart>(fundamentalsExtras.data?.failed ?? []);
+
+  /** Loading and failed first loads never fall through to a panel's "no data" text. */
+  const gate = (
+    res: { status: string; data: unknown; error: string | null; reload: () => void },
+    loadingMessage: string,
+    errorTitle: string,
+    content: () => React.ReactNode,
+  ) =>
+    res.status === "loading" && !res.data ? (
+      <LoadingBlock message={loadingMessage} />
+    ) : res.status === "error" && !res.data ? (
+      <ErrorCard title={errorTitle} message={res.error ?? "Bağlantı hatası."} onRetry={res.reload} />
+    ) : (
+      content()
+    );
+
+  const tileState = (res: { status: string; data: unknown }) =>
+    res.status === "loading" && !res.data ? "Yükleniyor…" : res.status === "error" && !res.data ? "Alınamadı" : null;
+
+  const partialFailure = (parts: StockExtrasPart[], onRetry: () => void) =>
+    parts.length > 0 ? (
+      <ErrorCard
+        title="Bazı veriler alınamadı"
+        message={`${parts.map((p) => STOCK_EXTRAS_PART_LABELS[p]).join(", ")} yüklenemedi. Bu alanlar veri olmadığı için değil, istek başarısız olduğu için boş.`}
+        onRetry={onRetry}
+      />
+    ) : null;
 
   const toggleIndicator = (id: MobileIndicatorId) => {
     setActiveIndicators((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
@@ -547,21 +577,23 @@ export default function StockDetailScreen() {
               fastInfo={overview.data?.fastInfo ?? null}
               ratios={overview.data?.ratios ?? null}
             />
-            {extras.status === "loading" && !extras.data ? (
-              <LoadingBlock message="KAP, haber, temettü ve analist verileri yükleniyor…" />
-            ) : extras.status === "error" && !extras.data ? (
-              <ErrorCard
-                title="Ek veriler alınamadı"
-                message={extras.error ?? "Bağlantı hatası."}
-                onRetry={extras.reload}
-              />
-            ) : (
+            {gate(extras, "KAP, haber, temettü ve analist verileri yükleniyor…", "Ek veriler alınamadı", () => (
               <>
-                <AnalystPanel analyst={extras.data?.analyst ?? null} currentPrice={quote?.last ?? null} />
-                <DividendsPanel dividends={extras.data?.dividends ?? []} currentPrice={quote?.last ?? null} />
-                <KapAndNewsPanel kap={extras.data?.kap ?? []} news={extras.data?.news ?? []} />
+                {partialFailure(
+                  [...extrasFailed].filter((p) => p !== "earnings"),
+                  extras.reload,
+                )}
+                {!extrasFailed.has("analyst") ? (
+                  <AnalystPanel analyst={extras.data?.analyst ?? null} currentPrice={quote?.last ?? null} />
+                ) : null}
+                {!extrasFailed.has("dividends") ? (
+                  <DividendsPanel dividends={extras.data?.dividends ?? []} currentPrice={quote?.last ?? null} />
+                ) : null}
+                {!(extrasFailed.has("kap") && extrasFailed.has("news")) ? (
+                  <KapAndNewsPanel kap={extras.data?.kap ?? []} news={extras.data?.news ?? []} />
+                ) : null}
               </>
-            )}
+            ))}
           </>
         ) : null}
 
@@ -624,29 +656,39 @@ export default function StockDetailScreen() {
               error={statement.error}
               onRetry={statement.reload}
             />
-            {fundamentalsExtras.status === "loading" && !fundamentalsExtras.data ? (
-              <LoadingBlock message="Ortaklık yapısı ve sektör karşılaştırması yükleniyor…" />
-            ) : fundamentalsExtras.status === "error" && !fundamentalsExtras.data ? (
-              <ErrorCard
-                title="Sektör ve ortaklık verisi alınamadı"
-                message={fundamentalsExtras.error ?? "Bağlantı hatası."}
-                onRetry={fundamentalsExtras.reload}
-              />
-            ) : (
-              <>
-                <SectorComparisonPanel
-                  sector={fundamentalsExtras.data?.sector ?? null}
-                  currentTicker={ticker}
-                  onSelectPeer={navigatePeer}
-                />
-                <ProfileAndHoldersPanel
-                  profile={overview.data?.profile ?? null}
-                  holders={fundamentalsExtras.data?.holders ?? []}
-                  earnings={extras.data?.earnings ?? []}
-                />
-              </>
+            {gate(
+              fundamentalsExtras,
+              "Ortaklık yapısı ve sektör karşılaştırması yükleniyor…",
+              "Sektör ve ortaklık verisi alınamadı",
+              () => (
+                <>
+                  {partialFailure([...fundFailed], fundamentalsExtras.reload)}
+                  {!fundFailed.has("sector") ? (
+                    <SectorComparisonPanel
+                      sector={fundamentalsExtras.data?.sector ?? null}
+                      currentTicker={ticker}
+                      onSelectPeer={navigatePeer}
+                    />
+                  ) : null}
+                  <ProfileAndHoldersPanel
+                    profile={overview.data?.profile ?? null}
+                    holders={fundamentalsExtras.data?.holders ?? []}
+                    earnings={extras.data?.earnings ?? []}
+                  />
+                </>
+              ),
             )}
-            <DividendsPanel dividends={extras.data?.dividends ?? []} currentPrice={quote?.last ?? null} />
+            {gate(extras, "Temettü ve bilanço tarihleri yükleniyor…", "Temettü verisi alınamadı", () => (
+              <>
+                {partialFailure(
+                  [...extrasFailed].filter((p) => p === "dividends" || p === "earnings"),
+                  extras.reload,
+                )}
+                {!extrasFailed.has("dividends") ? (
+                  <DividendsPanel dividends={extras.data?.dividends ?? []} currentPrice={quote?.last ?? null} />
+                ) : null}
+              </>
+            ))}
           </>
         ) : null}
 
@@ -664,7 +706,7 @@ export default function StockDetailScreen() {
                   subValue={
                     technical.data?.signals?.summary
                       ? `Al ${technical.data.signals.summary.buy ?? EMPTY_VALUE} · Sat ${technical.data.signals.summary.sell ?? EMPTY_VALUE}`
-                      : null
+                      : tileState(technical)
                   }
                   tone={
                     technical.data?.signals?.summary?.level === "buy" ||
@@ -686,7 +728,9 @@ export default function StockDetailScreen() {
                   subValue={
                     extras.data?.analyst?.upside != null
                       ? `Potansiyel ${formatSignedPercent(extras.data.analyst.upside, 1)}`
-                      : null
+                      : extrasFailed.has("analyst")
+                        ? "Alınamadı"
+                        : tileState(extras)
                   }
                 />
                 <MetricTile
@@ -713,20 +757,30 @@ export default function StockDetailScreen() {
             />
             {renderPriceChartCard(true)}
             <RatiosPanel ratios={overview.data?.ratios ?? null} compact />
-            <SectorComparisonPanel
-              sector={fundamentalsExtras.data?.sector ?? null}
-              currentTicker={ticker}
-              onSelectPeer={navigatePeer}
-            />
-            <TechnicalSummaryPanel
-              signals={technical.data?.signals ?? null}
-              timeframes={technical.data?.timeframes ?? []}
-            />
-            <MovingAveragesAndPivotsPanel
-              rows={(technical.data?.movingAverages ?? []).slice(0, 6)}
-              lastCross={technical.data?.lastCross ?? null}
-              pivots={technical.data?.pivots ?? null}
-            />
+            {gate(fundamentalsExtras, "Sektör karşılaştırması yükleniyor…", "Sektör verisi alınamadı", () =>
+              fundFailed.has("sector") ? (
+                partialFailure(["sector"], fundamentalsExtras.reload)
+              ) : (
+                <SectorComparisonPanel
+                  sector={fundamentalsExtras.data?.sector ?? null}
+                  currentTicker={ticker}
+                  onSelectPeer={navigatePeer}
+                />
+              ),
+            )}
+            {gate(technical, "Teknik sinyaller ve pivot seviyeleri yükleniyor…", "Teknik analiz alınamadı", () => (
+              <>
+                <TechnicalSummaryPanel
+                  signals={technical.data?.signals ?? null}
+                  timeframes={technical.data?.timeframes ?? []}
+                />
+                <MovingAveragesAndPivotsPanel
+                  rows={(technical.data?.movingAverages ?? []).slice(0, 6)}
+                  lastCross={technical.data?.lastCross ?? null}
+                  pivots={technical.data?.pivots ?? null}
+                />
+              </>
+            ))}
           </>
         ) : null}
       </ScrollView>
