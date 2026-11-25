@@ -6,8 +6,8 @@
  *   - prices and prices-like fields must be > 0 to count as present,
  *   - nothing here touches React, so it is safe in server components.
  */
-import { toFiniteNumber } from "@/lib/format";
-import { safeExternalUrl } from "@/lib/url";
+import { toFiniteNumber } from "../../lib/format.ts";
+import { safeExternalUrl } from "../../lib/url.ts";
 import type {
   AnalystRecommendation,
   CompanyProfile,
@@ -497,6 +497,14 @@ export function fiscalPeriodLabel(raw: string | null): string | null {
   return `${m[1]}/${m[2].padStart(2, "0")}`;
 }
 
+function isTtmRow(row: Obj | null | undefined): boolean {
+  if (!row) return false;
+  const basis = asStr(row.basis)?.toLowerCase();
+  if (basis === "ttm") return true;
+  if (basis === "annual") return false;
+  return Array.isArray(row.ttm_quarters) && row.ttm_quarters.length > 0;
+}
+
 /**
  * Live ratios (KAP statements + live valuation, `as_of` = fiscal period) are
  * preferred per field; DB ratios fill the gaps (e.g. net debt/EBITDA).
@@ -505,15 +513,28 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
   const liveRoot = asObj(liveResp);
   const live = asObj(liveRoot?.ratios);
   const liveLabel = fiscalPeriodLabel(asStr(liveRoot?.as_of));
+  const liveBasis = asStr(liveRoot?.basis)?.toLowerCase() ?? null;
   // `basis: "ttm"` = trailing twelve months ending at `as_of` (flows summed over 4 quarters).
-  const livePeriod: RatioPeriod | null = liveLabel ? { label: liveLabel, ttm: asStr(liveRoot?.basis) === "ttm" } : null;
-  const dbRows = records(dbResp, "data").sort((a, b) =>
-    String(b.period ?? "").localeCompare(String(a.period ?? "")),
-  );
+  const livePeriod: RatioPeriod | null = liveLabel ? { label: liveLabel, ttm: isTtmRow(liveRoot) } : null;
+  const dbRows = records(dbResp, "data").toSorted((a, b) => {
+    const periodA = parseStatementPeriod(asStr(a.period) ?? "");
+    const periodB = parseStatementPeriod(asStr(b.period) ?? "");
+    if (periodB.rank !== periodA.rank) return periodB.rank - periodA.rank;
+    const basisA = asStr(a.basis)?.toLowerCase() ?? (isTtmRow(a) ? "ttm" : null);
+    const basisB = asStr(b.basis)?.toLowerCase() ?? (isTtmRow(b) ? "ttm" : null);
+    if (liveBasis) {
+      const matchDiff = Number(basisB === liveBasis) - Number(basisA === liveBasis);
+      if (matchDiff !== 0) return matchDiff;
+    }
+    const preferred = periodA.month === 12 ? "annual" : "ttm";
+    const prefDiff = Number(basisB === preferred) - Number(basisA === preferred);
+    if (prefDiff !== 0) return prefDiff;
+    return String(b.period ?? "").localeCompare(String(a.period ?? ""));
+  });
   const db = dbRows[0] ?? null;
   const dbLabel = fiscalPeriodLabel(asStr(db?.period));
   // Stored rows carry `basis` ("ttm" | "annual") once the data-platform store serves them.
-  const dbPeriod: RatioPeriod | null = dbLabel ? { label: dbLabel, ttm: asStr(db?.basis) === "ttm" } : null;
+  const dbPeriod: RatioPeriod | null = dbLabel ? { label: dbLabel, ttm: isTtmRow(db) } : null;
 
   const values: RatioSet["values"] = {};
   const periods: RatioSet["periods"] = {};
