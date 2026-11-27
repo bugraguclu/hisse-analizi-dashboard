@@ -531,7 +531,7 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
     if (prefDiff !== 0) return prefDiff;
     return String(b.period ?? "").localeCompare(String(a.period ?? ""));
   });
-  const db = dbRows[0] ?? null;
+  const db = dbRows.find((row) => RATIO_KEYS.some((key) => toNum(row[key]) != null)) ?? dbRows[0] ?? null;
   const dbLabel = fiscalPeriodLabel(asStr(db?.period));
   // Stored rows carry `basis` ("ttm" | "annual") once the data-platform store serves them.
   const dbPeriod: RatioPeriod | null = dbLabel ? { label: dbLabel, ttm: isTtmRow(db) } : null;

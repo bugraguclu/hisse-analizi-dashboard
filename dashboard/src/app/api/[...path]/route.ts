@@ -152,11 +152,16 @@ function rewriteLocation(location: string, apiBase: URL): string {
   try {
     const target = new URL(location, apiBase);
     const basePath = apiBase.pathname.replace(/\/$/, "");
-    if (target.origin !== apiBase.origin || !target.pathname.startsWith(basePath)) return location;
+    const underBase = basePath === "" || target.pathname === basePath || target.pathname.startsWith(`${basePath}/`);
+    if (target.origin !== apiBase.origin || !underBase) return location;
     return `${PROXY_PREFIX}${target.pathname.slice(basePath.length) || "/"}${target.search}`;
   } catch {
     return location;
   }
+}
+
+function isPreservedResponseHeader(name: string): boolean {
+  return name.startsWith("x-data-") || name.startsWith("x-idempotent-") || PRESERVED_RESPONSE_HEADERS.has(name);
 }
 
 function sanitizeResponseHeaders(upstreamHeaders: Headers, apiBase: URL): Headers {
@@ -167,7 +172,7 @@ function sanitizeResponseHeaders(upstreamHeaders: Headers, apiBase: URL): Header
     .filter(Boolean);
   for (const name of DROPPED_RESPONSE_HEADERS) responseHeaders.delete(name);
   for (const token of connectionTokens) {
-    if (!PRESERVED_RESPONSE_HEADERS.has(token)) responseHeaders.delete(token);
+    if (!isPreservedResponseHeader(token)) responseHeaders.delete(token);
   }
   const location = upstreamHeaders.get("location");
   if (location) responseHeaders.set("location", rewriteLocation(location, apiBase));
@@ -263,7 +268,7 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
   // Server-Sent Events (the assistant's answer) are passed through as they arrive: the
   // upstream timeout covers the wait for the response headers only — the backend bounds
   // the stream itself — and a client disconnect still cancels the upstream request.
-  if (upstream.body && (upstream.headers.get("content-type") ?? "").startsWith("text/event-stream")) {
+  if (upstream.body && (upstream.headers.get("content-type") ?? "").toLowerCase().startsWith("text/event-stream")) {
     clearTimeout(timer);
     responseHeaders.set("cache-control", "no-cache, no-transform");
     responseHeaders.set("x-accel-buffering", "no");
@@ -273,7 +278,11 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
   const hasNoBody = request.method === "HEAD" || [101, 204, 205, 304].includes(upstream.status);
   let payload: ArrayBuffer | null = null;
   try {
-    payload = hasNoBody ? null : await upstream.arrayBuffer();
+    if (hasNoBody) {
+      await upstream.body?.cancel().catch(() => {});
+    } else {
+      payload = await upstream.arrayBuffer();
+    }
   } catch (error) {
     return failure(error);
   }

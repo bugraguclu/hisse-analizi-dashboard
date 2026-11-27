@@ -8,6 +8,7 @@ import type { CompareSuggestion } from "@/components/charts/ComparePicker";
 import { CostEditor, useCostPref } from "@/components/charts/cost";
 import {
   CHART_PERIODS,
+  CHART_WARMUP_BARS,
   quoteInSeriesCurrency,
   rangeStats,
   useChartHistory,
@@ -29,6 +30,7 @@ import { useUnitConversion } from "@/components/charts/use-unit";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { useMarketStatus } from "@/hooks/use-market-status";
 import { useNow } from "@/hooks/use-now";
+import { chartHistoryPath } from "@/lib/api";
 import { formatChangePercent, formatCompact, formatMarketDate, formatNumber, formatPrice, formatSigned, trendTone, TREND_TEXT_CLASS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useCompanySector, useDividends, useEarningsCalendar, usePriceTargets, useQuote, useStockIdentity } from "./hooks";
@@ -436,7 +438,10 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
       footer={
         <>
           {t("chart.footer")} <ChartAttribution />
-          <ApiDataMeta path={`/market/ticker/${ticker}/history`} className="mt-1" />
+          <ApiDataMeta
+            path={chartHistoryPath("ticker", ticker, shownPeriod, CHART_WARMUP_BARS, historyQ.data?.currency ?? currency)}
+            className="mt-1"
+          />
         </>
       }
     >

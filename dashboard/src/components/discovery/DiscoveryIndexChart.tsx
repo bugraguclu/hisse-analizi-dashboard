@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ChartAttribution, ChartWorkspace } from "@/components/charts/ChartWorkspace";
 import {
   CHART_PERIODS,
+  CHART_WARMUP_BARS,
   quoteInSeriesCurrency,
   rangeStats,
   useChartHistory,
@@ -24,6 +25,7 @@ import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMarketStatus } from "@/hooks/use-market-status";
+import { chartHistoryPath } from "@/lib/api";
 import { formatChangePercent, formatMarketDate, formatNumber, formatSigned } from "@/lib/format";
 import type { TranslationKey } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
@@ -281,10 +283,13 @@ export function DiscoveryIndexChart({ symbol, title }: { symbol: string; title: 
           />
         )}
       </dl>
-      <p className="border-t border-border px-4 py-2 text-[10px] text-muted-foreground">
+      <div className="border-t border-border px-4 py-2 text-[10px] text-muted-foreground">
         <ChartAttribution />
-        <ApiDataMeta path={`/market/index/${symbol}`} className="mt-1" />
-      </p>
+        <ApiDataMeta
+          path={chartHistoryPath("index", symbol, shownPeriod, CHART_WARMUP_BARS, history?.currency ?? currency)}
+          className="mt-1"
+        />
+      </div>
     </section>
   );
 }

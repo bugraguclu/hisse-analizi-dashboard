@@ -86,6 +86,24 @@ describe("data-meta parsing (body + X-Data-Meta + X-Data-* headers)", () => {
     assert.equal(malformedJsonFallback.stale, false);
 
     assert.equal(extractRawMetaFromHeaders(new Headers({ "X-Total-Count": "10" })), null);
+
+    // Null fields in X-Data-Meta JSON must not clobber populated individual X-Data-* headers.
+    const mergedWithNullJson = readDataMetaFromHeaders(
+      new Headers({
+        "X-Data-Meta": JSON.stringify({
+          source: "kap+isyatirim",
+          as_of: null,
+          delay_seconds: null,
+          served_from: "store",
+          stale: false,
+        }),
+        "X-Data-As-Of": "2026/06",
+        "X-Data-Delay-Seconds": "900",
+      }),
+    );
+    assert.ok(mergedWithNullJson);
+    assert.equal(mergedWithNullJson.asOf, "2026/06");
+    assert.equal(mergedWithNullJson.delaySeconds, 900);
   });
 
   test("extractRawMeta prefers body meta over headers and uses headers for array/null bodies", () => {
@@ -147,6 +165,22 @@ describe("api-meta path canonicalization and collision-free matching", () => {
     assert.equal((latestFor("/fundamentals/THYAO/balance-sheet?quarterly=true")?.meta as { as_of: string })?.as_of, "2026/06");
     // Pathname-only lookup returns newest recorded response for that endpoint.
     assert.equal((latestFor("/fundamentals/THYAO/balance-sheet")?.meta as { as_of: string })?.as_of, "2026/06");
+
+    // Exact canonical key lookup wins over subset matches with extra query params (e.g. TRY vs USD chart).
+    recordApiMeta("/market/ticker/THYAO/history?period=3mo&warmup=250", {
+      meta: { source: "tradingview", as_of: "TRY-chart", served_from: "store", stale: false },
+    });
+    recordApiMeta("/market/ticker/THYAO/history?period=3mo&warmup=250&currency=USD", {
+      meta: { source: "tradingview+tcmb", as_of: "USD-chart", served_from: "stale", stale: true },
+    });
+    assert.equal(
+      (latestFor("/market/ticker/THYAO/history?period=3mo&warmup=250")?.meta as { as_of: string })?.as_of,
+      "TRY-chart",
+    );
+    assert.equal(
+      (latestFor("/market/ticker/THYAO/history?period=3mo&warmup=250&currency=USD")?.meta as { as_of: string })?.as_of,
+      "USD-chart",
+    );
   });
 
   test("query-order invariance and subset matching work cleanly", () => {

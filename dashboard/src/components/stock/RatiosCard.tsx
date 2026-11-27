@@ -3,6 +3,7 @@
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { MeterBar, RATIO_FORMULA_KEY, TooltipNote, TooltipValueRow, useChartTooltip, useMiniChartI18n } from "@/components/charts/mini";
 import { Skeleton } from "@/components/ui/skeleton";
+import { seg } from "@/lib/api";
 import { formatMultiple, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useCompanySector, useRatios } from "./hooks";
@@ -131,7 +132,11 @@ export function RatiosCard({ ticker }: { ticker: string }) {
           <>
             {t(mainPeriod?.ttm ? "ratios.footerTtmAverages" : "ratios.footer")}
             {withSector && sectorName ? <span className="mt-1 block">{t("ratios.sectorFooter", { sector: sectorName })}</span> : null}
-            <ApiDataMeta path={`/fundamentals/${ticker}/live-ratios`} className="mt-1" />
+            <ApiDataMeta
+              path={`/fundamentals/${seg(ticker)}/live-ratios`}
+              fallbackPath={`/financials/ratios?ticker=${seg(ticker)}`}
+              className="mt-1"
+            />
           </>
         ) : undefined
       }

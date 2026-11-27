@@ -334,6 +334,15 @@ describe("mergeRatios & fiscalPeriodLabel", () => {
     assert.deepEqual(samePeriodMatchLive?.periods.net_debt_ebitda, { label: "2025", ttm: true });
 
     assert.equal(mergeRatios(null, []), null);
+
+    // Skips a newer DB row whose ratio values are all null and falls back to the next populated row.
+    const skipEmptyDbRow = mergeRatios(null, [
+      { period: "2026/09", basis: "ttm", roe: null, pe_ratio: null },
+      { period: "2026/06", basis: "ttm", roe: 21.5, pe_ratio: 6.4 },
+    ]);
+    assert.ok(skipEmptyDbRow);
+    assert.equal(skipEmptyDbRow.values.roe, 21.5);
+    assert.deepEqual(skipEmptyDbRow.mainPeriod, { label: "2026/06", ttm: true });
   });
 });
 

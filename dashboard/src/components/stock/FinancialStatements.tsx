@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { seg } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { isNotFoundError, useStatement, type StatementKind } from "./hooks";
@@ -95,7 +96,7 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
       {table?.notes.map((note) => (
         <p key={note}>{note}</p>
       ))}
-      <ApiDataMeta path={`/fundamentals/${ticker}/${STATEMENT_PATHS[kind]}`} />
+      <ApiDataMeta path={`/fundamentals/${seg(ticker)}/${STATEMENT_PATHS[kind]}?quarterly=${quarterly}`} />
       {table?.source ? (
         <p className="flex flex-wrap items-center gap-1">
           {t("fin.source", { source: table.source })}

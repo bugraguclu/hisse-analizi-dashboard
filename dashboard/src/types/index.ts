@@ -208,11 +208,13 @@ export interface MovingAveragesOut {
   sma: Record<string, number | null>;
   ema: Record<string, number | null>;
   golden_cross?: boolean | null;
+  last_cross?: { type: string; date?: string | null; bars_ago?: number | null } | null;
   meta?: DataMetaOut | null;
 }
 
 export interface PivotsOut {
   ticker: string;
+  session_date?: string | null;
   pivots?: {
     pivot: number;
     r1: number;
@@ -360,6 +362,8 @@ export type SnapshotQuote = {
   market_cap: number | null;
   updated_at?: string | null;
   session_state?: string | null;
+  volume_source?: string | null;
+  error?: string;
 };
 
 /** GET /market/snapshot?symbols=A,B */

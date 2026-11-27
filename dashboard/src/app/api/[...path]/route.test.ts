@@ -75,7 +75,7 @@ describe("API proxy route (app/api/[...path]/route.ts)", () => {
           "x-total-count": "77",
           "retry-after": "15",
           // Attempted hop-by-hop + sensitive headers
-          connection: "keep-alive, x-custom-hop, x-data-meta",
+          connection: "keep-alive, x-custom-hop, x-data-meta, x-data-source, x-idempotent-replayed",
           "x-custom-hop": "drop-me",
           "set-cookie": "session=secret",
           server: "uvicorn",
@@ -220,14 +220,20 @@ describe("API proxy route (app/api/[...path]/route.ts)", () => {
     assert.equal(((await bigRes.json()) as { code: string }).code, "payload_too_large");
   });
 
-  test("rewrites same-origin redirects, passes SSE unbuffered, and handles HEAD/204 responses", async () => {
-    process.env.API_URL = "http://backend.internal:8000";
-    let scenario: "redirect" | "sse" | "noContent" = "redirect";
+  test("rewrites same-origin redirects, avoids basePath prefix collisions, passes SSE case-insensitively, and handles HEAD/204 responses", async () => {
+    process.env.API_URL = "http://backend.internal:8000/v1";
+    let scenario: "redirect" | "siblingRedirect" | "sse" | "noContent" = "redirect";
     globalThis.fetch = (async () => {
       if (scenario === "redirect") {
         return new Response(null, {
           status: 307,
-          headers: { location: "http://backend.internal:8000/companies/THYAO?x=1" },
+          headers: { location: "http://backend.internal:8000/v1/companies/THYAO?x=1" },
+        });
+      }
+      if (scenario === "siblingRedirect") {
+        return new Response(null, {
+          status: 307,
+          headers: { location: "http://backend.internal:8000/v1-other/companies/THYAO" },
         });
       }
       if (scenario === "sse") {
@@ -239,7 +245,7 @@ describe("API proxy route (app/api/[...path]/route.ts)", () => {
         });
         return new Response(stream, {
           status: 200,
-          headers: { "content-type": "text/event-stream", "x-request-id": "sse-1" },
+          headers: { "content-type": "Text/Event-Stream; charset=utf-8", "x-request-id": "sse-1" },
         });
       }
       return new Response(null, { status: 204, headers: { "x-request-id": "del-1" } });
@@ -248,6 +254,11 @@ describe("API proxy route (app/api/[...path]/route.ts)", () => {
     const redirectRes = await GET(makeRequest("/api/companies/thyao"), makeContext(["companies", "thyao"]));
     assert.equal(redirectRes.status, 307);
     assert.equal(redirectRes.headers.get("location"), "/api/companies/THYAO?x=1");
+
+    scenario = "siblingRedirect";
+    const siblingRes = await GET(makeRequest("/api/companies/thyao"), makeContext(["companies", "thyao"]));
+    assert.equal(siblingRes.status, 307);
+    assert.equal(siblingRes.headers.get("location"), "http://backend.internal:8000/v1-other/companies/THYAO");
 
     scenario = "sse";
     const sseRes = await POST(

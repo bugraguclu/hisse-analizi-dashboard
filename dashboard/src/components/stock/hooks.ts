@@ -180,7 +180,7 @@ export function useQuote(ticker: string) {
     quote,
     isPending: !quote && (snapshotQ.isPending || fallbackPending),
     isError: !quote && needFallback && fastQ.isError && dailyQ.isError,
-    updatedAt: snapshotQ.data ? snapshotQ.dataUpdatedAt : fastQ.dataUpdatedAt,
+    updatedAt: snapshotQ.data ? snapshotQ.dataUpdatedAt : (fastQ.dataUpdatedAt || dailyQ.dataUpdatedAt),
     refetch: () => {
       void snapshotQ.refetch();
       if (needFallback) {

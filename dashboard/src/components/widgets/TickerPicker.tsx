@@ -62,6 +62,8 @@ export function TickerPicker({
                   const exists = list.some((c) => (c.symbol ?? "").trim().toUpperCase() === norm);
                   if (!exists) {
                     setError(t("ticker.notFound", { ticker: norm }));
+                    // TickerSearch invokes onClose before onSelect in overlay mode; keep the popover open so the error is visible.
+                    setOpen(true);
                     return;
                   }
                 }
@@ -74,7 +76,11 @@ export function TickerPicker({
                 setOpen(false);
               }}
             />
-            {error ? <p className="mt-2 text-center text-xs font-medium text-destructive">{error}</p> : null}
+            {error ? (
+              <p role="alert" className="mt-2 text-center text-xs font-medium text-destructive">
+                {error}
+              </p>
+            ) : null}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

@@ -115,11 +115,14 @@ function subscribe(listener: () => void) {
 }
 
 /**
- * Newest recorded `{ meta }` matching `target` (exact pathname, plus exact values for
- * any query parameters present in `target`).
+ * Newest recorded `{ meta }` matching `target` (exact canonical key first so
+ * default-param calls like `?period=3mo&warmup=250` never get shadowed by extra
+ * params like `&currency=USD`; otherwise newest subset match on the exact pathname).
  */
 export function latestFor(target: string): { meta: unknown } | null {
   const parsedTarget = parseApiPath(target);
+  const exact = entries.get(parsedTarget.key);
+  if (exact) return { meta: exact.meta };
   let best: Entry | null = null;
   for (const entry of entries.values()) {
     if (matchesApiPath(entry.parsed, parsedTarget) && (best === null || entry.seq > best.seq)) {

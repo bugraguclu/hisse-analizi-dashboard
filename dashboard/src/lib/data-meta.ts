@@ -116,7 +116,13 @@ export function extractRawMetaFromHeaders(headers: HeaderBag | null | undefined)
   if (fetchedAt !== null) fromFields.fetched_at = fetchedAt;
   if (delaySeconds !== null) fromFields.delay_seconds = delaySeconds;
 
-  const merged = fromJson ? { ...fromFields, ...fromJson } : fromFields;
+  const merged: Record<string, unknown> = { ...fromFields };
+  if (fromJson) {
+    for (const [key, value] of Object.entries(fromJson)) {
+      if (value !== null && value !== undefined) merged[key] = value;
+      else if (!(key in merged)) merged[key] = value;
+    }
+  }
   return parseMetaObject(merged) ? merged : null;
 }
 

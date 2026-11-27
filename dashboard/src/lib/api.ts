@@ -213,6 +213,18 @@ function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> 
 /** Encode a path parameter (ticker, symbol, id) for safe interpolation. */
 export const seg = (value: string) => encodeURIComponent(value.trim());
 
+/** Canonical API path for chart history requests (shared with ApiDataMeta lookups). */
+export function chartHistoryPath(
+  kind: "ticker" | "index",
+  symbol: string,
+  period: ChartPeriod,
+  warmup: number,
+  currency: "TRY" | "USD" = "TRY",
+): string {
+  const query = `period=${encodeURIComponent(period)}&warmup=${warmup}${currency === "USD" ? "&currency=USD" : ""}`;
+  return kind === "index" ? `/market/index/${seg(symbol)}?${query}` : `/market/ticker/${seg(symbol)}/history?${query}`;
+}
+
 export const api = {
   // Core
   health: () => get<HealthResponse>("/health"),
@@ -449,14 +461,7 @@ export const api = {
     warmup: number,
     currency: "TRY" | "USD",
     signal?: AbortSignal,
-  ) => {
-    const query = `period=${encodeURIComponent(period)}&warmup=${warmup}${currency === "USD" ? "&currency=USD" : ""}`;
-    return get<ChartHistoryOut>(
-      kind === "index" ? `/market/index/${seg(symbol)}?${query}` : `/market/ticker/${seg(symbol)}/history?${query}`,
-      "default",
-      signal,
-    );
-  },
+  ) => get<ChartHistoryOut>(chartHistoryPath(kind, symbol, period, warmup, currency), "default", signal),
 
   // Data platform status & quality
   dataStatus: (signal?: AbortSignal) => get<DataStatusOut>("/data/status", "no-store", signal),
