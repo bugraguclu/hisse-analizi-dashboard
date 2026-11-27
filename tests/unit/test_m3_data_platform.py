@@ -936,20 +936,30 @@ async def test_assistant_tools_use_store_first_snapshots_with_real_pg(pg_api, mo
             return {"calendar": [], "providers": [], "unavailable_months": ["2026-09"], "available": False}
         return {"as_of": "2026-09-22", "providers": ["tradingview"], "unavailable_months": [], "calendar": [{"Event": "TCMB PPK", "Country": "TR"}]}
 
+    empty_macro_calls = 0
+
     async def fake_empty_macro():
+        nonlocal empty_macro_calls
+        empty_macro_calls += 1
         return {"error": "down", "error_status": 503}
+
+    async def forbid_live_macro():
+        raise AssertionError("unmocked macro_adapter live call must not run")
 
     monkeypatch.setattr(assistant_tools, "get_ta_signals", fake_signals)
     monkeypatch.setattr(assistant_tools, "get_market_snapshot", fake_markets)
     monkeypatch.setattr(assistant_tools, "get_economic_calendar", fake_calendar)
     monkeypatch.setattr(assistant_tools, "get_policy_rate", fake_empty_macro)
     monkeypatch.setattr(assistant_tools, "get_inflation", fake_empty_macro)
+    monkeypatch.setattr(macro_service.macro_adapter, "get_policy_rate", forbid_live_macro)
+    monkeypatch.setattr(macro_service.macro_adapter, "get_inflation", forbid_live_macro)
 
     # First calls populate snapshots
     t1 = await assistant_tools.run_tool("get_technical_summary", '{"ticker": "THYAO"}', ctx)
     assert t1["summary"]["recommendation"] == "BUY"
     m1 = await assistant_tools.run_tool("get_macro_overview", "{}", ctx)
     assert m1["markets"]["instruments"][0]["key"] == "usdtry"
+    assert empty_macro_calls == 2  # once for policy, once for inflation (no duplicate fallback)
     c1 = await assistant_tools.run_tool(
         "get_economic_calendar", '{"start": "2026-09-22", "end": "2026-09-29", "countries": "TR"}', ctx
     )

@@ -599,8 +599,7 @@ async def persist_refresh(
         rebuilt = Manifest(ticker=ticker, payload=payload)
         await repo.save_manifest(
             ticker, payload, fetched_at=rebuilt.last_success_at or now,
-            expires_at=(rebuilt.refreshed_at + timedelta(hours=settings.fundamentals_max_age_statements_hours))
-            if rebuilt.refreshed_at else None,
+            expires_at=None,
         )
         result.ok = True
         return result
@@ -653,7 +652,7 @@ async def persist_refresh(
         ticker,
         payload,
         fetched_at=fetched_at,
-        expires_at=(new_manifest.refreshed_at or fetched_at) + timedelta(hours=settings.fundamentals_max_age_statements_hours),
+        expires_at=None,
     )
     result.ok = kap is not None or isy is not None
     return result

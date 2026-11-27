@@ -484,7 +484,11 @@ async def _write_through_policy_rate(session: AsyncSession, payload: dict[str, A
         await session.commit()
 
 
-async def get_policy_rate_store_first(session: AsyncSession) -> dict[str, Any]:
+async def get_policy_rate_store_first(
+    session: AsyncSession,
+    *,
+    fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
     """Store-first replacement for ``src.adapters.macro.get_policy_rate()``."""
     now = utcnow()
     rows = await MacroRepository(session).history("tcmb.policy_rate", ascending=True)
@@ -497,7 +501,8 @@ async def get_policy_rate_store_first(session: AsyncSession) -> dict[str, Any]:
                 source="tcmb", source_url=payload["source_url"], as_of=payload["as_of"], fetched_at=rows[-1].fetched_at, served_from="store"
             ),
         )
-    live = await _call_live(macro_adapter.get_policy_rate(), _MSG_TCMB)
+    live_fetch = fetch or macro_adapter.get_policy_rate
+    live = await _call_live(live_fetch(), _MSG_TCMB)
     if upstream_failure(live) is None:
         await _write_through_policy_rate(session, live)
         return with_meta(
@@ -589,7 +594,11 @@ async def _write_through_inflation(session: AsyncSession, payload: dict[str, Any
         await session.commit()
 
 
-async def get_inflation_store_first(session: AsyncSession) -> dict[str, Any]:
+async def get_inflation_store_first(
+    session: AsyncSession,
+    *,
+    fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
     """Store-first replacement for ``src.adapters.macro.get_inflation()``: TÜFE plus ÜFE
     (``ufe_latest``/``ufe_history``, both ingested by :func:`ingest_inflation`); freshness
     follows the TÜFE series."""
@@ -605,7 +614,8 @@ async def get_inflation_store_first(session: AsyncSession) -> dict[str, Any]:
                 source="tuik", source_url=payload["source_url"], as_of=payload["as_of"], fetched_at=oldest_fetched_at, served_from="store"
             ),
         )
-    live = await _call_live(macro_adapter.get_inflation(), _MSG_INFLATION)
+    live_fetch = fetch or macro_adapter.get_inflation
+    live = await _call_live(live_fetch(), _MSG_INFLATION)
     if upstream_failure(live) is None:
         await _write_through_inflation(session, live)
         return with_meta(

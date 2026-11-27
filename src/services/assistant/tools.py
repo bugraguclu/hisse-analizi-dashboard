@@ -459,8 +459,7 @@ async def _store_first(fetch_store: Callable[[AsyncSession], Awaitable[dict[str,
     try:
         async with ctx.session_factory() as session:
             payload = await fetch_store(session)
-        if isinstance(payload, dict) and not upstream_failure(payload):
-            return payload
+        return payload if isinstance(payload, dict) and not upstream_failure(payload) else {}
     except Exception as e:  # noqa: BLE001
         logger.warning("assistant_macro_store_unavailable", error=type(e).__name__)
     payload = await fetch_live()
@@ -468,8 +467,12 @@ async def _store_first(fetch_store: Callable[[AsyncSession], Awaitable[dict[str,
 
 
 async def get_macro_overview(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    policy = await _store_first(macro_service.get_policy_rate_store_first, get_policy_rate, ctx)
-    inflation = await _store_first(macro_service.get_inflation_store_first, get_inflation, ctx)
+    policy = await _store_first(
+        lambda s: macro_service.get_policy_rate_store_first(s, fetch=get_policy_rate), get_policy_rate, ctx
+    )
+    inflation = await _store_first(
+        lambda s: macro_service.get_inflation_store_first(s, fetch=get_inflation), get_inflation, ctx
+    )
     try:
         markets = await macro_service.get_market_snapshot_store_first(
             session_factory=ctx.session_factory, fetch=get_market_snapshot
