@@ -114,6 +114,10 @@ class Settings(BaseSettings):
     news_poll_enabled: bool = True
     news_poll_interval_seconds: int = 900  # 15 dakika
     news_fetch_concurrency: int = 4
+    # Google News 429 önlemi: istekler arasında en az bu kadar saniye; 429 sürerse tur durur ve
+    # news_rate_limit_cooldown_seconds'tan başlayıp her seferinde ikiye katlanan mola verilir (en çok 4 sa).
+    news_request_spacing_seconds: float = 2.0
+    news_rate_limit_cooldown_seconds: int = 1800
 
     # Worker concurrency
     worker_max_concurrency: int = 5
