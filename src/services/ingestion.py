@@ -154,6 +154,10 @@ async def _update_polling_state(session: AsyncSession, source_code: str, run: Jo
         await repo.update_success(source.id, warning=note)
 
 
+#: Bookkeeping writes left running after a cancellation (strong refs so they are not GC'd).
+_PENDING_WRITES: set[asyncio.Task[None]] = set()
+
+
 @asynccontextmanager
 async def run_job(job: str, scope: str | None = None) -> AsyncIterator[JobRun]:
     """Record one ingestion run around the ``async with`` block (see module docstring)."""
@@ -175,7 +179,14 @@ async def run_job(job: str, scope: str | None = None) -> AsyncIterator[JobRun]:
             await asyncio.wait_for(asyncio.shield(write_task), timeout=_BOOKKEEPING_TIMEOUT_SECONDS)
         except BaseException as e:
             if not write_task.done():
-                write_task.cancel()
+                if isinstance(e, TimeoutError):
+                    write_task.cancel()
+                else:
+                    # Cancelled (e.g. worker shutdown) while the shielded bookkeeping write is
+                    # still running: let it finish instead of cancelling it, otherwise the
+                    # ingestion_runs row stays "running" with no finished_at.
+                    _PENDING_WRITES.add(write_task)
+                    write_task.add_done_callback(_PENDING_WRITES.discard)
             logger.warning("ingestion_run_not_recorded", job=job, error=f"{type(e).__name__}: {e}")
             if not isinstance(e, Exception):
                 cancelled_exc = e

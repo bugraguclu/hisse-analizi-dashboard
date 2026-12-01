@@ -250,3 +250,19 @@ async def test_enrich_bars_bulk_updates_fetched_at_merges_duplicates_and_counts_
     assert refreshed_d1.close == Decimal("290.0000")
     assert refreshed_d1.fetched_at > old_fetched
     assert refreshed_d2.volume == Decimal("2000000")
+
+
+async def test_enrich_bars_keeps_fetched_at_of_a_running_bar(pg_session):
+    """A non-final bar's fetched_at is its OHLC freshness signal; enrichment must not bump it."""
+    await upsert_bars(pg_session, [_bar(D3, 300.0, is_final=False)])
+    running = await _stored(pg_session, D3)
+    old_fetched = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    running.fetched_at = old_fetched
+    await pg_session.commit()
+
+    assert await MarketBarRepository(pg_session).enrich_bars([{"symbol": "THYAO", "bar_date": D3, "volume": 5_000}]) == 1
+    await pg_session.commit()
+    pg_session.expire_all()
+    refreshed = await _stored(pg_session, D3)
+    assert refreshed.volume == Decimal("5000")
+    assert refreshed.fetched_at == old_fetched

@@ -1096,3 +1096,49 @@ async def test_statements_and_ratios_for_api_live_refresh_reads_new_rows_without
     assert ratio_meta.served_from == "store" and len(ratios) > 0
     assert commit_called == 0 and expire_called == 0
 
+
+
+def test_chart_snapshot_write_failure_does_not_pause_quote_and_bar_writes():
+    market_service.reset_store_circuit()
+    try:
+        market_service._mark_store_down("write_chart_snapshot", TimeoutError("slow jsonb upsert"))
+        assert market_service.store_available("write_chart_snapshot") is False
+        assert market_service.store_available("write_quotes") is True
+        assert market_service.store_available("write_bars") is True
+    finally:
+        market_service.reset_store_circuit()
+
+
+async def test_refresh_many_rereads_an_empty_reference_after_each_company(pg_api, pg_session, monkeypatch):
+    """Fresh store: the batch's own İş Yatırım evidence must reach later companies' IAS 29 reference."""
+    _client, factory = pg_api
+    companies = [
+        Company(id=uuid.uuid4(), ticker=t, legal_name=t, display_name=t, tracking_tier="core")
+        for t in ("DDDD", "EEEE", "FFFF")
+    ]
+    pg_session.add_all(companies)
+    await pg_session.commit()
+
+    answers = iter([{}, {"2025/06": 0.75695}, {"2025/06": 0.75695}])
+    seen_refs: list[Any] = []
+
+    async def fake_ref(session):
+        return next(answers)
+
+    async def fake_fetch(ticker, fy=12):
+        return KAP, ISY, None, None
+
+    orig_persist = fundamentals_service.persist_refresh
+
+    async def spy_persist(session, company, **kwargs):
+        seen_refs.append(kwargs.get("reference"))
+        return await orig_persist(session, company, **kwargs)
+
+    monkeypatch.setattr(fundamentals_service.settings, "fundamentals_isy_concurrency", 1)
+    monkeypatch.setattr(fundamentals_service, "restatement_reference", fake_ref)
+    monkeypatch.setattr(fundamentals_service, "fetch_sources", fake_fetch)
+    monkeypatch.setattr(fundamentals_service, "persist_refresh", spy_persist)
+
+    results = await fundamentals_service.refresh_many(companies, compute_ratios=False, session_factory=factory)
+    assert len(results) == 3
+    assert seen_refs[0] == {} and seen_refs[1:] == [{"2025/06": 0.75695}] * 2

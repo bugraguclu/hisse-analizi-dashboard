@@ -1641,11 +1641,16 @@ async def evaluate_price_alerts(now: datetime) -> dict[str, int] | None:
 
 async def _last_success(job: str) -> datetime | None:
     async with async_session_factory() as session:
-        runs = await latest_runs(session, [job], per_job=5)
+        runs = await latest_runs(session, [job], per_job=20)
+    # Only full-universe runs satisfy the scheduled daily job: a manual or catch-up run for
+    # a few symbols (scope "THYAO,…") must not make today's universe run skip. The finish
+    # time is used so a scheduled run that ends just after the slot is not repeated.
     finished = [
         to_utc(moment)
         for r in runs
-        if r.status in ("ok", "partial") and (moment := (r.finished_at or r.started_at)) is not None
+        if r.status in ("ok", "partial")
+        and r.scope in (None, "universe")
+        and (moment := (r.finished_at or r.started_at)) is not None
     ]
     return max(finished) if finished else None
 

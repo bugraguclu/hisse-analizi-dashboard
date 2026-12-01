@@ -374,3 +374,33 @@ async def test_run_reconcile_batches_stored_bars_via_series_many(store, monkeypa
 
 async def _async_val(value):
     return value
+
+
+async def test_last_success_ignores_symbol_scoped_runs(store):
+    from src.db.models import IngestionRun
+
+    session = store["session"]
+    session.add_all(
+        [
+            IngestionRun(
+                job=mw.JOB_BARS_DAILY,
+                status="ok",
+                scope="universe",
+                started_at=datetime(2026, 9, 22, 18, 40, tzinfo=ISTANBUL_TZ),
+                finished_at=datetime(2026, 9, 22, 18, 45, tzinfo=ISTANBUL_TZ),
+            ),
+            # A manual THYAO refresh after today's slot must not satisfy the universe job.
+            IngestionRun(
+                job=mw.JOB_BARS_DAILY,
+                status="ok",
+                scope="THYAO",
+                started_at=datetime(2026, 9, 23, 18, 50, tzinfo=ISTANBUL_TZ),
+                finished_at=datetime(2026, 9, 23, 18, 51, tzinfo=ISTANBUL_TZ),
+            ),
+        ]
+    )
+    await session.commit()
+
+    last_ok = await mw._last_success(mw.JOB_BARS_DAILY)
+    assert last_ok == datetime(2026, 9, 22, 18, 45, tzinfo=ISTANBUL_TZ)
+    assert mw.daily_job_due(datetime(2026, 9, 23, 19, 0, tzinfo=ISTANBUL_TZ), last_ok, "18:40", "18:40") is True

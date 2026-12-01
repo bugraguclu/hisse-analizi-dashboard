@@ -1705,6 +1705,10 @@ async def due_companies(
     return selected[:limit] if limit is not None else selected
 
 
+#: Companies refreshed between re-reads of the batch's IAS 29 reference.
+_REFERENCE_REFRESH_EVERY = 10
+
+
 async def refresh_many(
     companies: Sequence[Company],
     *,
@@ -1716,7 +1720,9 @@ async def refresh_many(
     """Refresh ``companies`` (KAP serialised by the gate, İş Yatırım ≤ FUNDAMENTALS_ISY_CONCURRENCY).
 
     Computes the cross-company IAS 29 reference (and CPI quarter factors when computing ratios)
-    once for the whole batch instead of re-querying per company.
+    up front instead of per company. The reference is built from the İş Yatırım evidence the
+    batch itself writes, so it is re-read every ``_REFERENCE_REFRESH_EVERY`` companies, and
+    after every company while it is still empty (fresh store / new interim period).
     """
     reference: dict[str, float] | None = None
     cpi: dict[str, float] | None = None
@@ -1734,6 +1740,19 @@ async def refresh_many(
     for company in companies:
         queue.put_nowait(company)
     results: list[RefreshResult] = []
+    done_since_reference = 0
+
+    async def refresh_reference() -> None:
+        nonlocal reference, done_since_reference
+        done_since_reference += 1
+        if reference and done_since_reference < _REFERENCE_REFRESH_EVERY:
+            return
+        done_since_reference = 0
+        try:
+            async with session_factory() as session:
+                reference = await restatement_reference(session)
+        except Exception as e:
+            logger.warning("fundamentals_batch_reference_failed", error=_error_text(e))
 
     async def worker() -> None:
         while not queue.empty():
@@ -1754,6 +1773,8 @@ async def refresh_many(
             except Exception as e:
                 logger.warning("fundamentals_refresh_error", ticker=company.ticker, error=_error_text(e))
                 results.append(RefreshResult(ticker=company.ticker, kap_error=_error_text(e)))
+            if not queue.empty():
+                await refresh_reference()
 
     await asyncio.gather(*(worker() for _ in range(min(workers, len(companies)) or 1)))
     return results

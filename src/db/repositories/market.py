@@ -226,7 +226,9 @@ async def enrich_bars(session: AsyncSession, rows: Sequence[dict[str, Any]]) -> 
             "SET turnover = COALESCE(v.turnover, p.turnover), "
             "vwap = COALESCE(v.vwap, p.vwap), "
             "volume = COALESCE(v.volume, p.volume), "
-            "fetched_at = now() "
+            # A still-running (non-final) bar keeps its fetched_at: that is its OHLC freshness
+            # signal, and enrichment does not refresh the OHLC.
+            "fetched_at = CASE WHEN p.is_final THEN now() ELSE p.fetched_at END "
             "FROM unnest("
             "CAST(:symbols AS varchar[]), "
             "CAST(:intervals AS varchar[]), "
@@ -265,7 +267,7 @@ async def enrich_bars(session: AsyncSession, rows: Sequence[dict[str, Any]]) -> 
             turnover=func.coalesce(bindparam("b_turnover", type_=table.c.turnover.type), table.c.turnover),
             vwap=func.coalesce(bindparam("b_vwap", type_=table.c.vwap.type), table.c.vwap),
             volume=func.coalesce(bindparam("b_volume", type_=table.c.volume.type), table.c.volume),
-            fetched_at=func.now(),
+            fetched_at=case((table.c.is_final.is_(True), func.now()), else_=table.c.fetched_at),
         )
     )
     for start in range(0, len(items), _BAR_CHUNK):

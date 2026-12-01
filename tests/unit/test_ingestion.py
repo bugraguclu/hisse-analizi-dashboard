@@ -186,3 +186,33 @@ async def test_source_lock_reraises_cancelled_error_during_finally_unlock(monkey
     with pytest.raises(asyncio.CancelledError):
         await task
     assert invalidated is True
+
+
+async def test_run_job_cancellation_does_not_cancel_the_finish_bookkeeping_write(monkeypatch):
+    import asyncio as _asyncio
+    from contextlib import suppress as _suppress
+
+    from src.services import ingestion as _ingestion
+
+    finish_started = _asyncio.Event()
+    recorded: list[bool] = []
+
+    async def fake_write(run, *, finished):
+        if finished:
+            finish_started.set()
+            await _asyncio.sleep(0.05)
+            recorded.append(True)
+
+    monkeypatch.setattr(_ingestion, "_write", fake_write)
+
+    async def body():
+        async with _ingestion.run_job("test.cancel"):
+            pass
+
+    task = _asyncio.create_task(body())
+    await finish_started.wait()
+    task.cancel()  # e.g. worker shutdown while the run row is being finalised
+    with _suppress(_asyncio.CancelledError):
+        await task
+    await _asyncio.sleep(0.1)
+    assert recorded == [True]

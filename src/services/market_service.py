@@ -208,7 +208,9 @@ _OPERATION_SCOPES: dict[str, str] = {
     "write_bars": "writes",
     "save_quote_extras": "writes",
     "request_refresh": "writes",
-    "write_chart_snapshot": "writes",
+    # Large JSONB upserts into data_snapshots: a slow/failed one must not pause the
+    # quote and bar write-through for STORE_RETRY_SECONDS.
+    "write_chart_snapshot": "snapshot_writes",
 }
 _CONNECTION_ERROR_NAMES = frozenset(
     {"CannotConnectNowError", "ConnectionDoesNotExistError", "TooManyConnectionsError", "InvalidCatalogNameError"}
