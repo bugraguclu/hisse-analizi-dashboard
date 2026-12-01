@@ -330,3 +330,27 @@ async def test_housekeeping_isolates_per_table_errors(pg_session, pg_url, monkey
         assert summary["audit_log"] == 1
     finally:
         await test_engine.dispose()
+
+
+async def test_housekeeping_keeps_kap_event_archive_by_default(monkeypatch):
+    """QUALITY_EVENTS_RETENTION_DAYS=0 (default) never purges normalized_events/raw_events."""
+
+    async def fake_purge(fn, *, batch_size, max_batches):
+        return 0
+
+    monkeypatch.setattr(qw, "_run_bounded_purge", fake_purge)
+    monkeypatch.setattr(qw.settings, "quality_events_retention_days", 0)
+    results = await qw._housekeeping()
+    called = sorted(results)
+    assert "normalized_events" not in called and "raw_events" not in called
+    assert {"news_items", "audit_log", "snapshots"} <= set(called)
+
+    monkeypatch.setattr(qw.settings, "quality_events_retention_days", 365)
+    results = await qw._housekeeping()
+    assert {"normalized_events", "raw_events"} <= set(results)
+
+
+def test_events_retention_defaults_to_keeping_everything():
+    from src.core.config import Settings
+
+    assert Settings.model_fields["quality_events_retention_days"].default == 0

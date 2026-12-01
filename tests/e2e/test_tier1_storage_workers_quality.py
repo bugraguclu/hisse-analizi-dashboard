@@ -695,9 +695,13 @@ async def test_t1_f7_housekeeping_purges_old_events_and_audit_log(
     e2e_db: AsyncSession,
     seed_company,
     seed_sources,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Contract (PROJECT.md F3): bounded retention purge for raw_events, normalized_events, audit_log
     from src.core.config import settings
+
+    # Event purge is opt-in (default 0 keeps the KAP archive); exercise the opt-in path.
+    monkeypatch.setattr(settings, "quality_events_retention_days", 365)
     from src.core.enums import EventCategory, EventType, Severity
     from src.workers.quality_worker import _housekeeping
 

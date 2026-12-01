@@ -134,9 +134,13 @@ async def test_t3_04_housekeeping_preserves_manifests_while_purging_transient_ta
     e2e_db: AsyncSession,
     seed_company,
     seed_sources,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Pairwise: Retention housekeeping preserves fundamentals.statements:* while purging expired transient data."""
     from src.core.config import settings
+
+    # Event purge is opt-in (default 0 keeps the KAP archive); exercise the opt-in path.
+    monkeypatch.setattr(settings, "quality_events_retention_days", 365)
     from src.core.enums import EventCategory, EventType, Severity
     from src.workers.quality_worker import _housekeeping
 

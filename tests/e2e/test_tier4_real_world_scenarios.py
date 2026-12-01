@@ -307,9 +307,13 @@ async def test_t4_scenario_5_cold_start_quality_audit_housekeeping_and_manifest_
     admin_auth,
     seed_company,
     seed_sources,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Scenario 5: Cold-start /data/status -> populate -> quality audit -> housekeeping retains manifests."""
     from src.core.config import settings
+
+    # Event purge is opt-in (default 0 keeps the KAP archive); exercise the opt-in path.
+    monkeypatch.setattr(settings, "quality_events_retention_days", 365)
     from src.core.enums import EventCategory, EventType, Severity
     from src.workers import fundamentals_worker, market_worker, quality_worker
 

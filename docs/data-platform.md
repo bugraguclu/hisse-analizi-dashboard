@@ -294,8 +294,10 @@ başarısız kılmaz), uzun süren `DELETE` kilitlerinden kaçınmak için her t
 * `news_items`: `QUALITY_NEWS_RETENTION_DAYS`'ten (vars. 90 gün) eski satırlar silinir.
 * `idempotency_receipts`: süresi dolmuş ve `QUALITY_IDEMPOTENCY_GRACE_DAYS` (vars. 0 gün)
   ek süresini aşmış makbuzlar silinir.
-* `normalized_events` ve `raw_events`: `QUALITY_EVENTS_RETENTION_DAYS`'ten (vars. 365 gün)
-  eski ve dış anahtar/outbox bağımlılığı olmayan satırlar sırasıyla silinir.
+* `normalized_events` ve `raw_events` (KAP bildirim arşivi): varsayılan olarak **hiç silinmez**
+  (`QUALITY_EVENTS_RETENTION_DAYS=0`), çünkü KAP geriye dönük taraması sınırlıdır ve silinen
+  bildirimler geri çekilemez. Değer > 0 verilirse o günden eski ve dış anahtar/outbox
+  bağımlılığı olmayan satırlar sırasıyla silinir.
 * `audit_log`: `QUALITY_AUDIT_RETENTION_DAYS`'ten (vars. 180 gün) eski satırlar silinir.
 
 ### 7.5 Eklenen ayarlar

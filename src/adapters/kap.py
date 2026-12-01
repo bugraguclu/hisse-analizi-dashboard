@@ -124,44 +124,38 @@ async def _request_file(url: str, *, referer: str, max_bytes: int) -> bytes:
     Only failures that look like a block or an outage (network errors, 403/429, 5xx) start
     the cooldown; a missing or oversized file raises :class:`AttachmentError` instead.
     """
-    global _failed_until, _last_request_at
-    if time.time() < _failed_until:
-        raise KapUnavailableError("KAP recently failed; retrying after cooldown")
-    async with _lock():
-        if time.time() < _failed_until:
-            raise KapUnavailableError("KAP recently failed; retrying after cooldown")
-        wait = _last_request_at + _MIN_REQUEST_INTERVAL_SECONDS - time.monotonic()
-        if wait > 0:
-            await asyncio.sleep(wait)
-        try:
-            async with _get_client().stream("GET", url, headers={"Referer": referer, "Accept": "*/*"}) as resp:
-                if resp.status_code in (403, 429) or resp.status_code >= 500:
-                    resp.raise_for_status()
-                if resp.status_code >= 400:
-                    raise AttachmentError("unreadable", f"KAP file answered {resp.status_code}")
-                declared = resp.headers.get("content-length", "")
-                if declared.isdigit() and int(declared) > max_bytes:
-                    raise AttachmentError("too_large", f"{declared} bytes")
-                chunks: list[bytes] = []
-                size = 0
-                async for chunk in resp.aiter_bytes():
-                    size += len(chunk)
-                    if size > max_bytes:
-                        raise AttachmentError("too_large", f"over {max_bytes} bytes")
-                    chunks.append(chunk)
-                return b"".join(chunks)
-        except AttachmentError:
-            raise
-        except Exception as e:
-            _failed_until = time.time() + _FAILURE_COOLDOWN_SECONDS
-            raise KapUnavailableError(f"{type(e).__name__}: {e}"[:300]) from e
-        finally:
-            _last_request_at = time.monotonic()
+    gate = fundamentals_common.kap_gate
+    try:
+        async with gate.slot(min_interval=_MIN_REQUEST_INTERVAL_SECONDS):
+            try:
+                async with _get_client().stream("GET", url, headers={"Referer": referer, "Accept": "*/*"}) as resp:
+                    if resp.status_code in (403, 429) or resp.status_code >= 500:
+                        resp.raise_for_status()
+                    if resp.status_code >= 400:
+                        raise AttachmentError("unreadable", f"KAP file answered {resp.status_code}")
+                    declared = resp.headers.get("content-length", "")
+                    if declared.isdigit() and int(declared) > max_bytes:
+                        raise AttachmentError("too_large", f"{declared} bytes")
+                    chunks: list[bytes] = []
+                    size = 0
+                    async for chunk in resp.aiter_bytes():
+                        size += len(chunk)
+                        if size > max_bytes:
+                            raise AttachmentError("too_large", f"over {max_bytes} bytes")
+                        chunks.append(chunk)
+                    return b"".join(chunks)
+            except AttachmentError:
+                raise
+            except Exception as e:
+                gate.block(f"{type(e).__name__}: {e}")
+                raise KapUnavailableError(f"{type(e).__name__}: {e}"[:300]) from e
+    except MarketDataError as e:
+        raise KapUnavailableError(e.message) from e
 
 
 def cooling_down() -> bool:
     """True while a recent failure keeps this process away from KAP (calls fail fast)."""
-    return time.time() < _failed_until
+    return fundamentals_common.kap_gate.blocked_for() > 0
 
 
 def reset_state() -> None:

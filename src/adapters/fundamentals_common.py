@@ -5,8 +5,10 @@
 """
 
 import asyncio
+import contextlib
 import re
 from datetime import datetime
+from collections.abc import AsyncIterator
 from typing import Any
 from urllib.parse import urljoin
 from zoneinfo import ZoneInfo
@@ -176,6 +178,32 @@ class _KapGate:
 
     async def get(self, url: str) -> httpx.Response:
         return await self.request("GET", url)
+
+    @contextlib.asynccontextmanager
+    async def slot(self, *, min_interval: float | None = None) -> AsyncIterator[None]:
+        """Hold the gate's spacing slot for a caller that talks to KAP itself (file streaming).
+
+        Raises :class:`MarketDataError` (503) during a cooldown; the caller reports a
+        block-worthy failure with :meth:`block`.
+        """
+        loop, lock = self._bind()
+        if self.blocked_until > loop.time():
+            raise MarketDataError(_MSG_KAP_BLOCKED, status_code=503)
+        interval = max(
+            settings.fundamentals_kap_min_interval_seconds if min_interval is None else min_interval,
+            0.0,
+        )
+        async with lock:
+            wait = self.last_request + interval - loop.time()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            if self.blocked_until > loop.time():
+                raise MarketDataError(_MSG_KAP_BLOCKED, status_code=503)
+            self.requests += 1
+            try:
+                yield
+            finally:
+                self.last_request = loop.time()
 
 
 kap_gate = _KapGate()
