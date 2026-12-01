@@ -344,3 +344,21 @@ async def test_invalid_stored_copy_is_neither_served_fresh_nor_as_stale_fallback
             session=pg_session,
             is_valid=is_valid,
         )
+
+
+async def test_adhoc_search_and_filter_snapshots_are_purged_without_grace(pg_session):
+    repo = SnapshotRepository(pg_session)
+    now = utcnow()
+    expired = now - timedelta(minutes=5)
+    await repo.upsert("market.search:abc", kind="market.search", payload={"results": []}, source="tv",
+                      fetched_at=expired, expires_at=expired)
+    await repo.upsert("market.screener:f1", kind="market.screener.filtered", payload={"results": []}, source="tv",
+                      fetched_at=expired, expires_at=expired)
+    await repo.upsert("market.screener:default", kind="market.screener", payload={"results": [1]}, source="tv",
+                      fetched_at=expired, expires_at=expired)
+    await pg_session.commit()
+
+    deleted = await repo.purge_expired(now=now, grace_days=14)
+    await pg_session.commit()
+    assert deleted == 2
+    assert await repo.get("market.screener:default") is not None  # regular kinds keep the grace window

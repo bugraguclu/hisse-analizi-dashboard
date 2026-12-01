@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, delete, func, select
+from sqlalchemy import CursorResult, and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,6 +47,10 @@ from src.db.models import (
     Quote,
     Shareholder,
 )
+
+
+#: Snapshot kinds keyed by free-form user input (search text, custom screener filters).
+ADHOC_SNAPSHOT_KINDS: tuple[str, ...] = ("market.search", "market.screener.filtered")
 
 
 class SnapshotRepository:
@@ -103,9 +107,15 @@ class SnapshotRepository:
             if grace_days is None:
                 raise ValueError("either 'before' or 'grace_days' must be provided")
             before = (now or utcnow()) - timedelta(days=grace_days)
+        current = now or utcnow()
         conditions = (
             DataSnapshot.expires_at.is_not(None),
-            DataSnapshot.expires_at < before,
+            or_(
+                DataSnapshot.expires_at < before,
+                # One row per distinct user query/filter set: dropped as soon as it expires
+                # (no grace) so arbitrary searches cannot grow the table for weeks.
+                and_(DataSnapshot.kind.in_(ADHOC_SNAPSHOT_KINDS), DataSnapshot.expires_at < current),
+            ),
             ~DataSnapshot.key.startswith("fundamentals.statements:"),
             DataSnapshot.kind != "fundamentals.refresh",
             ~DataSnapshot.key.startswith("reference.company:"),

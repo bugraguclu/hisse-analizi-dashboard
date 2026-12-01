@@ -218,12 +218,14 @@ async def screener_with_filters(db: DB, filters: dict[str, Any] = Body(...)):
         await snapshots.read_through(
             f"market.screener:{_filters_key(normalized)}",
             lambda: screen_stocks(filters=filters),
-            kind="market.screener",
+            # One row per distinct filter set: short-lived and purged on expiry (no grace).
+            kind="market.screener.filtered",
             source="isyatirim+tradingview",
             max_age=timedelta(seconds=TTL_MARKET),
-            ttl=timedelta(days=7),
+            ttl=timedelta(days=1),
             session=db,
             delay_seconds=market_service.TV_DELAY_SECONDS,
+            is_valid=lambda p: isinstance(p.get("results"), list),
         )
     )
 
@@ -330,7 +332,8 @@ async def search(db: DB, q: str = Query(min_length=1, max_length=100)):
         kind="market.search",
         source="tradingview",
         max_age=timedelta(seconds=TTL_SEARCH),
-        ttl=timedelta(days=7),
+        # One row per distinct query; purged on expiry (the DB company search is the fallback).
+        ttl=timedelta(days=1),
         session=db,
     )
     if upstream_failure(payload) is not None:

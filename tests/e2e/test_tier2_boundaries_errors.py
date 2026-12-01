@@ -819,9 +819,14 @@ async def test_t2_f7_housekeeping_cascades_or_orders_raw_and_normalized_event_pu
     e2e_db: AsyncSession,
     seed_company,
     seed_sources,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from src.core.config import settings
     from src.core.enums import EventCategory, EventType, Severity
     from src.workers.quality_worker import _housekeeping
+
+    # Event purge is opt-in (default 0 keeps the KAP archive); exercise the opt-in path.
+    monkeypatch.setattr(settings, "quality_events_retention_days", 300)
 
     company = await seed_company("THYAO")
     sources = await seed_sources()

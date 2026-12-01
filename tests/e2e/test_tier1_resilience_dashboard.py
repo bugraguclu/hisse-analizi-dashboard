@@ -345,7 +345,8 @@ async def test_t1_f9_ticker_picker_and_all_companies_endpoint_contract(
     client: httpx.AsyncClient,
     seed_company,
 ) -> None:
-    # Contract (PROJECT.md F15): TickerPicker validates against allCompanies (not core-only useCompanies)
+    # TickerPicker never gates on a partial list (core-only useCompanies or the universe snapshot):
+    # it only rejects symbols that fail the backend ticker format rule.
     await seed_company("THYAO", tracking_tier="core")
     await seed_company("TST01", tracking_tier="universe")
 
@@ -356,7 +357,8 @@ async def test_t1_f9_ticker_picker_and_all_companies_endpoint_contract(
     assert isinstance(body["companies"], list)
 
     picker_tsx = (DASHBOARD_SRC / "components" / "widgets" / "TickerPicker.tsx").read_text(encoding="utf-8")
-    assert "useAllCompanies" in picker_tsx or "allCompanies" in picker_tsx
+    assert "normalizeTicker" in picker_tsx
+    assert "useCompanies(" not in picker_tsx and "useAllCompanies(" not in picker_tsx
 
 
 @pytest.mark.asyncio
