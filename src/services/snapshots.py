@@ -239,6 +239,26 @@ async def _release_read_tx(session: AsyncSession) -> None:
         pass
 
 
+def _stored_usable(payload: Any, is_valid: Callable[[dict[str, Any]], bool] | None) -> bool:
+    """A stored copy is served only if it would still pass the live-payload validation."""
+    if not isinstance(payload, dict) or _is_failure_payload(payload):
+        return False
+    if is_valid is None:
+        return True
+    try:
+        return bool(is_valid(payload))
+    except Exception:
+        return False
+
+
+def _stored_fetched_at(meta: DataMeta, now: datetime) -> datetime:
+    """When the payload was really fetched: an inner store-served copy keeps its own age."""
+    fetched = meta.fetched_at
+    if isinstance(fetched, datetime) and _aware_utc(fetched) <= now:
+        return _aware_utc(fetched)
+    return now
+
+
 async def get_or_fetch(
     session: AsyncSession,
     key: str,
@@ -264,6 +284,9 @@ async def get_or_fetch(
     repo = SnapshotRepository(session)
     row = await repo.get(key)
     now = utcnow()
+    if row is not None and not _stored_usable(row.payload, is_valid):
+        logger.info("snapshot_stored_invalid_ignored", key=key, kind=kind)
+        row = None
 
     if row is not None and (now - _aware_utc(row.fetched_at)) <= max_age:
         return row.payload, _store_meta(
@@ -320,8 +343,17 @@ async def get_or_fetch(
         delay_seconds=delay_seconds,
         notes=notes,
     )
+    if meta.stale:
+        # The fetcher itself fell back to an older copy: serve it as stale, but never
+        # re-stamp it in the store as freshly fetched.
+        return clean, meta
     await repo.upsert(
-        key, kind=kind, payload=json_safe(clean), source=meta.source, fetched_at=now, expires_at=expires_at
+        key,
+        kind=kind,
+        payload=json_safe(clean),
+        source=meta.source,
+        fetched_at=_stored_fetched_at(meta, now),
+        expires_at=expires_at,
     )
     await session.commit()
     return clean, meta
@@ -376,6 +408,9 @@ async def read_through(
         logger.debug("snapshot_read_unavailable", key=key, kind=kind, error=f"{type(exc).__name__}: {exc}"[:200])
 
     now = utcnow()
+    if cached_row is not None and not _stored_usable(cached_row[0], is_valid):
+        logger.info("snapshot_stored_invalid_ignored", key=key, kind=kind)
+        cached_row = None
     if cached_row is not None:
         raw_payload, cached_fetched_at, cached_source = cached_row
         if (now - cached_fetched_at) <= max_age:
@@ -467,9 +502,10 @@ async def read_through(
         notes=notes,
     )
 
-    if db_ok:
+    if db_ok and not meta.stale:
         expires_at = written_at + ttl if ttl else None
         safe_payload = json_safe(clean)
+        stored_at = _stored_fetched_at(meta, written_at)
 
         async def _save() -> None:
             if session is not None:
@@ -478,7 +514,7 @@ async def read_through(
                     kind=kind,
                     payload=safe_payload,
                     source=meta.source,
-                    fetched_at=written_at,
+                    fetched_at=stored_at,
                     expires_at=expires_at,
                 )
                 await session.commit()
@@ -489,7 +525,7 @@ async def read_through(
                     kind=kind,
                     payload=safe_payload,
                     source=meta.source,
-                    fetched_at=written_at,
+                    fetched_at=stored_at,
                     expires_at=expires_at,
                 )
                 await own.commit()
