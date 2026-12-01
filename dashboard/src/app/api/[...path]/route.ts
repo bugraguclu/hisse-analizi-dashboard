@@ -44,9 +44,19 @@ const FORWARDED_REQUEST_HEADERS = [
   "user-agent",
   // Anonymous device identity for /me/* (alerts, push subscriptions, notes).
   "x-device-key",
-  // Trace correlation ID echoed by backend RequestContextMiddleware.
-  "x-request-id",
 ];
+
+/**
+ * Same rule as the backend's `RequestContextMiddleware` (`src/api/middleware.py`). An id
+ * outside it is neither forwarded nor echoed in the proxy's own error responses; the
+ * backend then generates a fresh one.
+ */
+const REQUEST_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+
+function validRequestId(raw: string | null): string | null {
+  const value = raw?.trim();
+  return value && REQUEST_ID_RE.test(value) ? value : null;
+}
 
 const DROPPED_RESPONSE_HEADERS = [
   "connection",
@@ -180,7 +190,7 @@ function sanitizeResponseHeaders(upstreamHeaders: Headers, apiBase: URL): Header
 }
 
 async function proxyRequest(request: NextRequest, context: RouteContext): Promise<Response> {
-  const requestId = request.headers.get("x-request-id")?.trim().slice(0, 128) || null;
+  const requestId = validRequestId(request.headers.get("x-request-id"));
   const { path = [] } = await context.params;
   if (
     path.length === 0 ||
@@ -210,6 +220,8 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  // Trace correlation ID echoed by backend RequestContextMiddleware (only when valid).
+  if (requestId) headers.set("x-request-id", requestId);
   const ip = clientIpFromForwardedFor(request.headers.get("x-forwarded-for"), trustedProxyHops());
   if (ip) headers.set("x-forwarded-for", ip);
   const proto = request.headers.get("x-forwarded-proto") === "https" ? "https" : requestUrl.protocol.replace(":", "");

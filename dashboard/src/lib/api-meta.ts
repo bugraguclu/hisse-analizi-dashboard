@@ -61,11 +61,15 @@ export function parseApiPath(raw: string): ParsedApiPath {
  *   matches (e.g. `/market/ticker/THYAO/history` matches `?period=3mo&warmup=250`).
  * - When `target` carries query params, every requested key must have the exact same
  *   value(s) in `entry` (prevents `symbols=THY` matching `symbols=THYAO` or `symbols=THY,GARAN`,
- *   and distinguishes `quarterly=true` from `quarterly=false`).
+ *   and distinguishes `quarterly=true` from `quarterly=false`), AND `entry` must not carry
+ *   any extra key the target lacks: an extra param changes what the response describes
+ *   (`...&currency=USD` is a different series than the default TRY request), so it is never
+ *   a valid stand-in. A query target therefore only matches the same canonical request.
  */
 export function matchesApiPath(entry: ParsedApiPath, target: ParsedApiPath): boolean {
   if (entry.pathname !== target.pathname) return false;
   if (target.params.size === 0) return true;
+  if (entry.params.size !== target.params.size) return false;
   for (const [key, expectedValues] of target.params) {
     const actualValues = entry.params.get(key);
     if (!actualValues || actualValues.length !== expectedValues.length) return false;
@@ -115,9 +119,10 @@ function subscribe(listener: () => void) {
 }
 
 /**
- * Newest recorded `{ meta }` matching `target` (exact canonical key first so
- * default-param calls like `?period=3mo&warmup=250` never get shadowed by extra
- * params like `&currency=USD`; otherwise newest subset match on the exact pathname).
+ * Newest recorded `{ meta }` matching `target`: exact canonical key first; a query-less
+ * target falls back to the newest response on the exact pathname. A target with a query
+ * never borrows meta from an entry with extra params (e.g. the default TRY chart
+ * `?period=3mo&warmup=250` must not show the `&currency=USD` response's meta).
  */
 export function latestFor(target: string): { meta: unknown } | null {
   const parsedTarget = parseApiPath(target);

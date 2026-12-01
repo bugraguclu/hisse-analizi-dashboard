@@ -183,7 +183,25 @@ describe("api-meta path canonicalization and collision-free matching", () => {
     );
   });
 
-  test("query-order invariance and subset matching work cleanly", () => {
+  test("query targets never borrow meta from entries carrying extra params (TRY chart vs USD response)", () => {
+    // Only the USD chart has answered so far: the default TRY target must stay empty, not show USD meta.
+    recordApiMeta("/market/ticker/GARAN/history?period=3mo&warmup=250&currency=USD", {
+      meta: { source: "tradingview+tcmb", as_of: "USD-chart", served_from: "live", stale: false },
+    });
+    assert.equal(latestFor("/market/ticker/GARAN/history?period=3mo&warmup=250"), null);
+    assert.equal(latestFor("/market/ticker/GARAN/history?period=3mo"), null);
+    // A query-less target still resolves to the newest response on that exact pathname.
+    assert.equal((latestFor("/market/ticker/GARAN/history")?.meta as { as_of: string })?.as_of, "USD-chart");
+    assert.equal(
+      matchesApiPath(
+        parseApiPath("/market/ticker/GARAN/history?period=3mo&warmup=250&currency=USD"),
+        parseApiPath("/market/ticker/GARAN/history?warmup=250&period=3mo"),
+      ),
+      false,
+    );
+  });
+
+  test("query-order invariance and strict query matching work cleanly", () => {
     recordApiMeta(
       "/financials?statement_type=income_stmt&ticker=THYAO",
       [{ id: "1" }],
@@ -195,8 +213,9 @@ describe("api-meta path canonicalization and collision-free matching", () => {
     const sameReversed = latestFor("/financials?ticker=THYAO&statement_type=income_stmt");
     assert.equal((sameReversed?.meta as { as_of: string })?.as_of, "2026/06");
 
-    const byTickerOnly = latestFor("/financials?ticker=THYAO");
-    assert.equal((byTickerOnly?.meta as { as_of: string })?.as_of, "2026/06");
+    // A narrower query target does not match an entry with extra params; only the bare pathname does.
+    assert.equal(latestFor("/financials?ticker=THYAO"), null);
+    assert.equal((latestFor("/financials")?.meta as { as_of: string })?.as_of, "2026/06");
 
     assert.equal(latestFor("/financials?ticker=GARAN"), null);
     assert.equal(latestFor("/financials?ticker=THYAO&statement_type=balance_sheet"), null);

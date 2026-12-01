@@ -137,7 +137,7 @@ describe("DataStatus model (/data/status + /data/quality)", () => {
     assert.equal(warnModel.health, "stale");
     assert.equal(formatQualityLine(warnModel.quality, en), "Quality: 1 warnings (2 checks)");
 
-    // Fail quality check turns status into down and orders fail ahead of warn.
+    // Fail quality check degrades an ok status to stale (never down) and orders fail ahead of warn.
     const failModel = buildPlatformStatusModel(
       healthyDataStatus(),
       [
@@ -147,7 +147,7 @@ describe("DataStatus model (/data/status + /data/quality)", () => {
       ],
       en,
     );
-    assert.equal(failModel.health, "down");
+    assert.equal(failModel.health, "stale");
     assert.deepEqual(
       failModel.quality?.issues.map((i) => `${i.status}:${i.checkName}`),
       ["fail:a.fail", "warn:z.warn"],

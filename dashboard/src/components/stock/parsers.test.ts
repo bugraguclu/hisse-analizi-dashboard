@@ -29,6 +29,7 @@ import {
   parseTargets,
   parseTimeframes,
   parseTimestamp,
+  isQuoteFallbackPending,
   quoteFromFastInfo,
   rebasedDividends,
   signalTone,
@@ -199,6 +200,16 @@ describe("quote, fast info and history parsers", () => {
 
     assert.equal(parseSnapshotQuote({ snapshot: { THYAO: { error: "missing" } } }, "THYAO"), null);
     assert.equal(parseSnapshotQuote({ snapshot: { THYAO: { last_price: 0 } } }, "THYAO"), null);
+  });
+
+  test("isQuoteFallbackPending only awaits history when fast-info has no usable price", () => {
+    // Fast-info still loading: keep the skeleton.
+    assert.equal(isQuoteFallbackPending({ fastPending: true, fastLast: undefined, historyPending: false }), true);
+    // Fast-info answered with a price: never wait for the (slower) history request.
+    assert.equal(isQuoteFallbackPending({ fastPending: false, fastLast: 312.5, historyPending: true }), false);
+    // Fast-info failed / had no price: wait for history, then settle.
+    assert.equal(isQuoteFallbackPending({ fastPending: false, fastLast: null, historyPending: true }), true);
+    assert.equal(isQuoteFallbackPending({ fastPending: false, fastLast: undefined, historyPending: false }), false);
   });
 
   test("parseFastInfo and quoteFromFastInfo compute fallback quote using Istanbul session dates", () => {

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { chartHistoryKey, chartHistoryOptions, type RawChartHistory } from "@/components/charts/data";
+import { chartHistoryKey } from "@/components/charts/data";
 import { api, isApiError } from "@/lib/api";
 import { STALE_TIME } from "@/lib/queryClient";
 import { useLiveRefetchInterval } from "@/hooks/use-market-status";
@@ -29,6 +29,7 @@ import {
   parseStatement,
   parseTargets,
   parseTimeframes,
+  isQuoteFallbackPending,
   quoteFromFastInfo,
 } from "./parsers";
 import { parseCompanyPeers } from "./peers";
@@ -43,6 +44,7 @@ export const stockKeys = {
   snapshot: (t: string) => ["stock", t, "snapshot"] as const,
   fastInfo: (t: string) => ["stock", t, "fastInfo"] as const,
   history: (t: string, period: ChartPeriod) => chartHistoryKey("ticker", t, period, "TRY"),
+  quoteHistory: (t: string) => ["stock", t, "quoteHistory", "1mo"] as const,
   signals: (t: string) => ["stock", t, "signals"] as const,
   timeframes: (t: string) => ["stock", t, "timeframes"] as const,
   indicator: (t: string, name: string) => ["stock", t, "indicator", name] as const,
@@ -132,8 +134,8 @@ export function useCompanyProfile(ticker: string) {
 // Quote, fast info, price history
 // ---------------------------------------------------------------------------
 
-function selectHistory(data: RawChartHistory): PriceHistory & { period: ChartPeriod } {
-  return { period: data.period, ...parseHistory(data.payload) };
+function selectQuoteHistory(data: unknown): PriceHistory {
+  return parseHistory(data);
 }
 
 export function useFastInfo(ticker: string, enabled = true) {
@@ -149,8 +151,10 @@ export function useFastInfo(ticker: string, enabled = true) {
 /**
  * Daily quote. Primary source is the (fast) snapshot endpoint, whose change is
  * vs previous close. Some symbols are missing from the scanner snapshot; then
- * the quote is rebuilt from fast_info + daily bars (sharing the chart history
- * query key with PriceChartCard so fallback avoids duplicate history fetches).
+ * the quote is rebuilt from fast_info + a light ~1-month daily history (only
+ * used for the last close / previous close when fast_info lacks them). The heavy
+ * chart history (3mo + warmup) is deliberately not reused: it is much slower and
+ * would hold the quote skeleton back.
  */
 export function useQuote(ticker: string) {
   const refetchInterval = useLiveRefetchInterval();
@@ -165,8 +169,10 @@ export function useQuote(ticker: string) {
   const needFallback = snapshotQ.isError || (snapshotQ.isSuccess && snapshotQ.data === null);
   const fastQ = useFastInfo(ticker, needFallback);
   const dailyQ = useQuery({
-    ...chartHistoryOptions("ticker", ticker, "3mo", "TRY"),
-    select: selectHistory,
+    queryKey: stockKeys.quoteHistory(ticker),
+    queryFn: ({ signal }) => api.tickerHistory(ticker, "1mo", signal),
+    select: selectQuoteHistory,
+    staleTime: STALE_TIME.market,
     enabled: needFallback,
   });
 
@@ -175,7 +181,9 @@ export function useQuote(ticker: string) {
   const quote =
     snapshotQ.data ??
     (needFallback ? quoteFromFastInfo(fastQ.data ?? null, dailyQ.data?.bars ?? [], settledAt) : null);
-  const fallbackPending = needFallback && (fastQ.isPending || dailyQ.isPending);
+  const fallbackPending =
+    needFallback &&
+    isQuoteFallbackPending({ fastPending: fastQ.isPending, fastLast: fastQ.data?.last, historyPending: dailyQ.isPending });
   return {
     quote,
     isPending: !quote && (snapshotQ.isPending || fallbackPending),

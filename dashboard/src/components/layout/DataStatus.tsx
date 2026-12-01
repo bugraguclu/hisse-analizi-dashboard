@@ -43,11 +43,19 @@ export function useDataStatus(): DataStatusModel {
     refetchInterval: STATUS_POLL_MS,
   });
 
-  const useLegacyFallback = statusQ.isError && isApiError(statusQ.error) && statusQ.error.status === 404;
+  // React Query 5 keeps the last successful `data` when a background refetch fails
+  // (status flips to "error"), so "has data" is the signal, not `isSuccess`. Legacy mode is
+  // only chosen when `/data/status` never answered: a later 404 mid-session must not flip
+  // an already-working platform footer over to `/polling-state`.
+  const hasStatusData = statusQ.data !== undefined;
+  const useLegacyFallback =
+    !hasStatusData && statusQ.isError && isApiError(statusQ.error) && statusQ.error.status === 404;
 
   const qualityQ = useQuery({
     queryKey: ["data-quality"],
-    queryFn: ({ signal }) => api.dataQuality(undefined, signal),
+    // Backend default is the newest 200 rows; ask for its max (500, `le=500` in
+    // routers_data.py) so pass/warn/fail counts are not silently truncated.
+    queryFn: ({ signal }) => api.dataQuality({ limit: 500 }, signal),
     staleTime: STATUS_POLL_MS,
     refetchInterval: STATUS_POLL_MS,
     enabled: !useLegacyFallback,
@@ -74,8 +82,9 @@ export function useDataStatus(): DataStatusModel {
     if (statusQ.isPending || now === null) {
       return { source: "none", health: "loading", feeds: [], primary: null, quality: null, generatedAt: null };
     }
-    if (statusQ.isSuccess) {
-      const checks = qualityQ.isSuccess ? qualityQ.data : null;
+    if (hasStatusData) {
+      // Same for quality: keep showing the last known checks if a refetch failed.
+      const checks = qualityQ.data ?? null;
       return buildPlatformStatusModel(statusQ.data, checks, t);
     }
     if (useLegacyFallback) {
@@ -90,9 +99,8 @@ export function useDataStatus(): DataStatusModel {
     return { source: "none", health: "unknown", feeds: [], primary: null, quality: null, generatedAt: null };
   }, [
     statusQ.isPending,
-    statusQ.isSuccess,
+    hasStatusData,
     statusQ.data,
-    qualityQ.isSuccess,
     qualityQ.data,
     useLegacyFallback,
     pollingQ.isPending,

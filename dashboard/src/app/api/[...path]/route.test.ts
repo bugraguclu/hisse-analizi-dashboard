@@ -131,6 +131,31 @@ describe("API proxy route (app/api/[...path]/route.ts)", () => {
     assert.equal(res.headers.get("x-custom-hop"), null);
   });
 
+  test("only forwards/echoes X-Request-ID values matching the backend rule", async () => {
+    process.env.API_URL = "http://backend.internal:8000";
+    const forwarded: Array<string | null> = [];
+    globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+      forwarded.push(new Headers(init?.headers).get("x-request-id"));
+      return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+
+    // Valid id: forwarded upstream and echoed on the proxy's own 404.
+    await GET(makeRequest("/api/health", { headers: { "x-request-id": "trace.01:a-b_c" } }), makeContext(["health"]));
+    assert.equal(forwarded.at(-1), "trace.01:a-b_c");
+    const ok404 = await GET(makeRequest("/api/admin/x", { headers: { "x-request-id": "trace-1" } }), makeContext(["admin", "x"]));
+    assert.equal(ok404.status, 404);
+    assert.equal(ok404.headers.get("x-request-id"), "trace-1");
+
+    // Invalid ids (bad characters, too long): neither forwarded nor echoed.
+    for (const bad of ["evil id", "<script>", "a/b", "x".repeat(129)]) {
+      await GET(makeRequest("/api/health", { headers: { "x-request-id": bad } }), makeContext(["health"]));
+      assert.equal(forwarded.at(-1), null, `should not forward ${JSON.stringify(bad)}`);
+      const res = await GET(makeRequest("/api/admin/x", { headers: { "x-request-id": bad } }), makeContext(["admin", "x"]));
+      assert.equal(res.status, 404);
+      assert.equal(res.headers.get("x-request-id"), null, `should not echo ${JSON.stringify(bad)}`);
+    }
+  });
+
   test("blocks admin/sensitive/doc/traversal paths (case-insensitively) and allows /data/status & /data/quality", async () => {
     let fetchCount = 0;
     globalThis.fetch = (async () => {

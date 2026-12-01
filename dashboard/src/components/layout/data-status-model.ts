@@ -231,9 +231,13 @@ export function buildPlatformStatusModel(
     null;
 
   let health: DataHealth;
-  if (dataStatus.status === "down" || (quality !== null && quality.fail > 0)) {
+  // Quality checks are per check+subject (e.g. one ticker's cross-check), so a single
+  // failing check must not paint the whole platform as down: quality issues degrade to
+  // "stale" at most. Only the ingestion status itself can report "down".
+  const qualityIssues = quality !== null && (quality.fail > 0 || quality.warn > 0);
+  if (dataStatus.status === "down") {
     health = "down";
-  } else if (dataStatus.status === "degraded" || (quality !== null && quality.warn > 0)) {
+  } else if (dataStatus.status === "degraded" || qualityIssues) {
     health = "stale";
   } else if (dataStatus.status === "ok") {
     health = "fresh";

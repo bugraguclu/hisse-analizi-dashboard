@@ -4,8 +4,8 @@ import { useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { ChevronDown } from "lucide-react";
 import { POPUP_CLASS } from "@/components/charts/controls";
-import { useAllCompanies } from "@/components/dashboard/queries";
 import { TickerSearch } from "@/components/shared/TickerSearch";
+import { normalizeTicker } from "@/components/stock/ticker";
 import { cn } from "@/lib/utils";
 import { useWidgetI18n } from "./i18n";
 
@@ -27,7 +27,6 @@ export function TickerPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { data: allCompanies, isSuccess } = useAllCompanies(open);
   const { t } = useWidgetI18n();
 
   return (
@@ -56,16 +55,18 @@ export function TickerPicker({
               variant="overlay"
               autoFocus
               onSelect={(ticker) => {
-                const norm = ticker.trim().toUpperCase();
-                const list = allCompanies?.companies;
-                if (isSuccess && Array.isArray(list) && list.length > 0) {
-                  const exists = list.some((c) => (c.symbol ?? "").trim().toUpperCase() === norm);
-                  if (!exists) {
-                    setError(t("ticker.notFound", { ticker: norm }));
-                    // TickerSearch invokes onClose before onSelect in overlay mode; keep the popover open so the error is visible.
-                    setOpen(true);
-                    return;
-                  }
+                // Only a symbol that can never be a BIST ticker (backend `validate_ticker` rule)
+                // is rejected here. The screener universe (`/market/companies/all`) is not used
+                // as a gate: it is a snapshot that can miss tickers present in the DB, and it
+                // loads lazily, so gating on it either wrongly rejected real stocks or was
+                // silently skipped on a fast pick. Unknown-but-valid symbols are accepted and
+                // the widget shows its own empty/not-found state.
+                const norm = normalizeTicker(ticker);
+                if (!norm) {
+                  setError(t("ticker.notFound", { ticker: ticker.trim().toUpperCase() }));
+                  // TickerSearch invokes onClose before onSelect in overlay mode; keep the popover open so the error is visible.
+                  setOpen(true);
+                  return;
                 }
                 setError(null);
                 onChange(norm);

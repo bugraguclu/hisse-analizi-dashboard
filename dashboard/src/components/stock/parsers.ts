@@ -388,6 +388,21 @@ export function parseFastInfo(resp: unknown): FastInfo | null {
  * live fast_info; when its previous_close is missing, the previous session
  * close is taken from daily bars.
  */
+/**
+ * Whether the fallback quote (snapshot missed) should still show a skeleton. Fast-info is
+ * awaited first; once it answered with a usable price the quote renders right away and
+ * the history request (only used to fill a missing previous close) is never awaited.
+ * History is only awaited when fast-info failed or returned no price.
+ */
+export function isQuoteFallbackPending(state: {
+  fastPending: boolean;
+  fastLast: number | null | undefined;
+  historyPending: boolean;
+}): boolean {
+  if (state.fastPending) return true;
+  return state.fastLast == null && state.historyPending;
+}
+
 export function quoteFromFastInfo(fi: FastInfo | null, dailyBars: PriceBar[], now = Date.now()): Quote | null {
   const lastBar = dailyBars.length > 0 ? dailyBars[dailyBars.length - 1] : null;
   const last = fi?.last ?? lastBar?.close ?? null;

@@ -71,7 +71,7 @@ describe("api client metadata, headers, timeouts and encoding", () => {
 
     const prices = await api.prices("THYAO", 30);
     assert.equal(prices.length, 1);
-    const pricesMeta = latestFor("/prices?ticker=THYAO")?.meta as Record<string, unknown>;
+    const pricesMeta = latestFor("/prices?ticker=THYAO&limit=30")?.meta as Record<string, unknown>;
     assert.equal(pricesMeta?.source, "tradingview");
     assert.equal(pricesMeta?.served_from, "stale");
     assert.equal(pricesMeta?.stale, true);
