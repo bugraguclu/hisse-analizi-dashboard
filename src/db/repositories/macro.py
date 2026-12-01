@@ -229,14 +229,19 @@ class MacroRepository:
         count = (await self.session.execute(q)).scalar_one()
         return bool(count)
 
-    async def existing_fx_dates(self, start_date: date, end_date: date) -> set[date]:
-        """Return distinct ``bulletin_date`` values already stored in ``[start_date, end_date]``."""
+    async def existing_fx_dates(
+        self, start_date: date, end_date: date, *, min_currencies: int = 1
+    ) -> set[date]:
+        """Return ``bulletin_date`` values in ``[start_date, end_date]`` holding at least
+        ``min_currencies`` distinct currencies (a single-currency write-through day is not
+        a stored bulletin)."""
         if end_date < start_date:
             return set()
         q = (
             select(FxBulletin.bulletin_date)
             .where(FxBulletin.bulletin_date >= start_date, FxBulletin.bulletin_date <= end_date)
-            .distinct()
+            .group_by(FxBulletin.bulletin_date)
+            .having(func.count(func.distinct(FxBulletin.currency)) >= max(1, min_currencies))
         )
         return set((await self.session.execute(q)).scalars().all())
 

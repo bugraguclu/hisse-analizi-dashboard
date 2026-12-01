@@ -21,6 +21,7 @@ writing :class:`~src.db.models.DataQualityCheck` rows.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import math
@@ -28,7 +29,7 @@ import re
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import date, datetime, time as dtime, timedelta
 from decimal import Decimal
-from typing import Any, TypeVar
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import structlog
@@ -52,7 +53,6 @@ from src.services import snapshots
 logger = structlog.get_logger(__name__)
 
 ISTANBUL_TZ = ZoneInfo("Europe/Istanbul")
-T = TypeVar("T")
 
 RATE_TYPES: tuple[str, ...] = ("policy", "overnight", "late_liquidity")
 RATE_SERIES: dict[str, tuple[str, ...]] = {
@@ -76,12 +76,14 @@ _CURRENCY_NAMES: dict[str, str] = {
     "AED": "UNITED ARAB EMIRATES DIRHAM",
     "AUD": "AUSTRALIAN DOLLAR",
     "AZN": "AZERBAIJANI NEW MANAT",
+    "BGN": "BULGARIAN LEV",
     "CAD": "CANADIAN DOLLAR",
     "CHF": "SWISS FRANK",
     "CNY": "CHINESE RENMINBI",
     "DKK": "DANISH KRONE",
     "EUR": "EURO",
     "GBP": "POUND STERLING",
+    "IRR": "IRANIAN RIAL",
     "JPY": "JAPENESE YEN",
     "KRW": "SOUTH KOREAN WON",
     "KWD": "KUWAITI DINAR",
@@ -135,33 +137,6 @@ async def _call_live(coro: Awaitable[dict[str, Any]], default_message: str) -> d
     except Exception as e:
         logger.warning("macro_live_fetch_raised", error=f"{type(e).__name__}: {e}")
         return error_payload(e, default_message)
-
-
-async def _store_read(session: AsyncSession, read: Awaitable[T], empty: T, what: str) -> T:
-    """Await a store read; a database failure degrades to ``empty`` (→ the live call)
-    instead of failing the request — the store is a cache, not the source."""
-    try:
-        return await read
-    except Exception as exc:
-        logger.warning("macro_store_read_failed", what=what, error=f"{type(exc).__name__}: {exc}")
-        await _safe_rollback(session)
-        return empty
-
-
-async def _store_write(session: AsyncSession, write: Awaitable[None], what: str) -> None:
-    """Await a write-through; a database failure must not hide a good live payload."""
-    try:
-        await write
-    except Exception as exc:
-        logger.warning("macro_store_write_failed", what=what, error=f"{type(exc).__name__}: {exc}")
-        await _safe_rollback(session)
-
-
-async def _safe_rollback(session: AsyncSession) -> None:
-    try:
-        await session.rollback()
-    except Exception:  # the connection itself is gone; nothing to roll back
-        pass
 
 
 def _fx_max_age(now: datetime | None = None) -> timedelta:
@@ -253,6 +228,30 @@ async def ingest_inflation(session: AsyncSession) -> dict[str, Any]:
 
 _FX_INCREMENTAL_LOOKBACK_DAYS = 7
 _FX_BACKFILL_HEAD_TOLERANCE_DAYS = 10
+# The adapter counts days back from the latest *bulletin* date (a weekend/holiday earlier than
+# today), so the stored-date lookup reaches this much further back to cover the same days.
+_FX_ANCHOR_BUFFER_DAYS = 14
+# Older missing weekdays retried per run (public holidays stay missing; real gaps fill over time).
+_FX_GAP_RETRIES_PER_RUN = 10
+
+
+def _fx_gap_sample(start: date, end: date, existing: set[date], today: date) -> list[date]:
+    """Up to ``_FX_GAP_RETRIES_PER_RUN`` missing weekdays in ``[start, end)``, rotating daily.
+
+    Holidays never get a bulletin and stay missing, so the slice rotates with the date to
+    reach every gap over successive days instead of retrying the same holidays forever.
+    """
+    gaps: list[date] = []
+    day = start
+    while day < end:
+        if day.weekday() < 5 and day not in existing:
+            gaps.append(day)
+        day += timedelta(days=1)
+    if len(gaps) <= _FX_GAP_RETRIES_PER_RUN:
+        return gaps
+    offset = (today.toordinal() * _FX_GAP_RETRIES_PER_RUN) % len(gaps)
+    rotated = gaps[offset:] + gaps[:offset]
+    return rotated[:_FX_GAP_RETRIES_PER_RUN]
 
 
 async def ingest_fx(session: AsyncSession, *, backfill_days: int | None = None) -> dict[str, Any]:
@@ -266,7 +265,13 @@ async def ingest_fx(session: AsyncSession, *, backfill_days: int | None = None) 
     repo = MacroRepository(session)
     today = datetime.now(ISTANBUL_TZ).date()
     window_start = today - timedelta(days=max(0, days))
-    existing = await repo.existing_fx_dates(window_start, today)
+    # Only days holding a (near) full bulletin count as stored: a single-currency row
+    # written through by /macro/fx/<CODE> must not hide the rest of that day forever.
+    existing = await repo.existing_fx_dates(
+        window_start - timedelta(days=_FX_ANCHOR_BUFFER_DAYS),
+        today,
+        min_currencies=_BULLETIN_PARTIAL_PREV_THRESHOLD,
+    )
     try:
         if not existing:
             bulletins = await tcmb_adapter.fetch_fx_backfill(
@@ -275,15 +280,18 @@ async def ingest_fx(session: AsyncSession, *, backfill_days: int | None = None) 
         else:
             earliest_existing = min(existing)
             latest_existing = max(existing)
+            extra: list[date] = []
             if earliest_existing <= window_start + timedelta(days=_FX_BACKFILL_HEAD_TOLERANCE_DAYS):
                 scan_from = max(window_start, latest_existing - timedelta(days=_FX_INCREMENTAL_LOOKBACK_DAYS))
                 effective_days = max(0, (today - scan_from).days)
+                extra = _fx_gap_sample(window_start, scan_from, existing, today)
             else:
                 effective_days = days
             bulletins = await tcmb_adapter.fetch_fx_backfill(
                 effective_days,
                 concurrency=settings.macro_fx_archive_concurrency,
                 existing_dates=existing,
+                extra_dates=extra,
             )
     except Exception as e:
         error = f"{type(e).__name__}: {e}"
@@ -414,7 +422,9 @@ async def _write_through_tcmb_rates(session: AsyncSession, payload: dict[str, An
 async def get_tcmb_store_first(session: AsyncSession) -> dict[str, Any]:
     """Store-first replacement for ``src.adapters.macro.get_tcmb_rates()``."""
     now = utcnow()
-    store_payload, oldest_fetched_at = await _store_read(session, _store_tcmb_rates(session), (None, None), "tcmb_rates")
+    store_payload, oldest_fetched_at = await _store_call(
+        session, lambda: _store_tcmb_rates(session), (None, None), op="tcmb_rates.read"
+    )
     max_age = timedelta(hours=settings.macro_max_age_rates_hours)
     if store_payload is not None and oldest_fetched_at is not None and (now - oldest_fetched_at) <= max_age:
         return with_meta(
@@ -429,7 +439,7 @@ async def get_tcmb_store_first(session: AsyncSession) -> dict[str, Any]:
         )
     live = await _call_live(macro_adapter.get_tcmb_rates(), _MSG_TCMB)
     if upstream_failure(live) is None:
-        await _store_write(session, _write_through_tcmb_rates(session, live), "tcmb_rates")
+        await _store_call(session, lambda: _write_through_tcmb_rates(session, live), None, op="tcmb_rates.write")
         return with_meta(
             live,
             DataMeta(source="tcmb", source_url=live.get("source_url"), as_of=live.get("as_of"), fetched_at=now, served_from="live"),
@@ -519,8 +529,8 @@ async def get_policy_rate_store_first(
 ) -> dict[str, Any]:
     """Store-first replacement for ``src.adapters.macro.get_policy_rate()``."""
     now = utcnow()
-    rows = await _store_read(
-        session, MacroRepository(session).history("tcmb.policy_rate", ascending=True), [], "policy_rate"
+    rows = await _store_call(
+        session, lambda: MacroRepository(session).history("tcmb.policy_rate", ascending=True), [], op="policy_rate.read"
     )
     max_age = timedelta(hours=settings.macro_max_age_rates_hours)
     if rows and (now - rows[-1].fetched_at) <= max_age:
@@ -534,7 +544,7 @@ async def get_policy_rate_store_first(
     live_fetch = fetch or macro_adapter.get_policy_rate
     live = await _call_live(live_fetch(), _MSG_TCMB)
     if upstream_failure(live) is None:
-        await _store_write(session, _write_through_policy_rate(session, live), "policy_rate")
+        await _store_call(session, lambda: _write_through_policy_rate(session, live), None, op="policy_rate.write")
         return with_meta(
             live,
             DataMeta(source="tcmb", source_url=live.get("source_url"), as_of=live.get("as_of"), fetched_at=now, served_from="live"),
@@ -633,9 +643,11 @@ async def get_inflation_store_first(
     (``ufe_latest``/``ufe_history``, both ingested by :func:`ingest_inflation`); freshness
     follows the TÜFE series."""
     now = utcnow()
-    history, oldest_fetched_at = await _store_read(session, _store_inflation_history(session), ([], None), "cpi")
+    history, oldest_fetched_at = await _store_call(
+        session, lambda: _store_inflation_history(session), ([], None), op="cpi.read"
+    )
     ufe_history, _ = (
-        await _store_read(session, _store_inflation_history(session, "tuik.ppi"), ([], None), "ppi")
+        await _store_call(session, lambda: _store_inflation_history(session, "tuik.ppi"), ([], None), op="ppi.read")
         if history
         else ([], None)
     )
@@ -651,7 +663,7 @@ async def get_inflation_store_first(
     live_fetch = fetch or macro_adapter.get_inflation
     live = await _call_live(live_fetch(), _MSG_INFLATION)
     if upstream_failure(live) is None:
-        await _store_write(session, _write_through_inflation(session, live), "inflation")
+        await _store_call(session, lambda: _write_through_inflation(session, live), None, op="inflation.write")
         return with_meta(
             live,
             DataMeta(source="tuik", source_url=live.get("source_url"), as_of=live.get("as_of"), fetched_at=now, served_from="live"),
@@ -747,21 +759,30 @@ async def get_fx_store_first(session: AsyncSession, currency: str = "USD") -> di
         return {"currency": code, "info": {}, "history": [], **error_payload(exc, _MSG_FX)}
 
     now = utcnow()
-    repo = MacroRepository(session)
-    latest_row = await _store_read(session, repo.latest_fx(code), None, "fx")
-    if latest_row is not None and (now - latest_row.fetched_at) <= _fx_max_age(now):
+
+    async def _load_stored() -> tuple[dict[str, Any], datetime] | None:
+        repo = MacroRepository(session)
+        latest_row = await repo.latest_fx(code)
+        if latest_row is None:
+            return None
         payload = await _fx_payload_from_store(repo, code, latest_row)
+        return payload, snapshots._aware_utc(latest_row.fetched_at)
+
+    stored = await _store_call(session, _load_stored, None, op="fx.read")
+    if stored is not None and (now - stored[1]) <= _fx_max_age(now):
+        payload, fetched_at = stored
         return with_meta(
             payload,
-            DataMeta(source="tcmb", source_url=TCMB_FX_PAGE_URL, as_of=payload["as_of"], fetched_at=latest_row.fetched_at, served_from="store"),
+            DataMeta(source="tcmb", source_url=TCMB_FX_PAGE_URL, as_of=payload["as_of"], fetched_at=fetched_at, served_from="store"),
         )
 
+    await snapshots._release_read_tx(session)
     live = await _call_live(macro_adapter.get_fx_rates(code), _MSG_FX)
     if upstream_failure(live) is None:
         is_official = live.get("rate_type") == "forex_selling" and live.get("source") == "TCMB"
         notes = []
         if is_official:
-            await _store_write(session, _write_through_fx(session, live), "fx")
+            await _store_call(session, lambda: _write_through_fx(session, live), None, op="fx.write")
             meta_source, meta_url = "tcmb", live.get("source_url")
         else:
             meta_source, meta_url = str(live.get("source") or "tradingview"), None
@@ -771,21 +792,37 @@ async def get_fx_store_first(session: AsyncSession, currency: str = "USD") -> di
             live, DataMeta(source=meta_source, source_url=meta_url, as_of=as_of, fetched_at=now, served_from="live", notes=notes)
         )
 
-    if latest_row is not None:
-        payload = await _fx_payload_from_store(repo, code, latest_row)
+    if stored is not None:
+        payload, fetched_at = stored
         return with_meta(
             payload,
             DataMeta(
                 source="tcmb",
                 source_url=TCMB_FX_PAGE_URL,
                 as_of=payload["as_of"],
-                fetched_at=latest_row.fetched_at,
+                fetched_at=fetched_at,
                 served_from="stale",
                 stale=True,
                 notes=[_STALE_NOTE],
             ),
         )
     return live
+
+
+async def _store_call(
+    session: AsyncSession,
+    fn: Callable[[], Awaitable[Any]],
+    default: Any,
+    *,
+    op: str,
+) -> Any:
+    """Run one store read/write; a down or slow PostgreSQL degrades to ``default`` (live-only)."""
+    try:
+        return await asyncio.wait_for(fn(), timeout=settings.macro_store_timeout_seconds)
+    except snapshots._DB_ERRORS as exc:
+        await snapshots._safe_rollback(session)
+        logger.warning("macro_store_unavailable", op=op, error=f"{type(exc).__name__}: {exc}"[:200])
+        return default
 
 
 _BULLETIN_PRIORITY: tuple[str, ...] = ("USD", "EUR", "GBP", "CHF", "JPY", "CNY", "RUB", "SAR", "AUD", "CAD")
@@ -912,7 +949,9 @@ async def get_fx_bulletin_store_first(
 ) -> dict[str, Any]:
     """Store-first replacement for ``src.adapters.macro.get_fx_bulletin()`` backed by ``fx_bulletins``."""
     now = utcnow()
-    store_payload, oldest_fetched_at, is_complete = await _store_fx_bulletin(session)
+    store_payload, oldest_fetched_at, is_complete = await _store_call(
+        session, lambda: _store_fx_bulletin(session), (None, None, False), op="fx_bulletin.read"
+    )
     aware_fetched = snapshots._aware_utc(oldest_fetched_at) if oldest_fetched_at is not None else None
     if (
         store_payload is not None
@@ -931,10 +970,11 @@ async def get_fx_bulletin_store_first(
             ),
         )
 
+    await snapshots._release_read_tx(session)
     fetch_fn = fetch or macro_adapter.get_fx_bulletin
     live = await _call_live(fetch_fn(), _MSG_FX)
     if upstream_failure(live) is None and live.get("rates"):
-        await _write_through_fx_bulletin(session, live)
+        await _store_call(session, lambda: _write_through_fx_bulletin(session, live), None, op="fx_bulletin.write")
         return with_meta(
             live,
             DataMeta(

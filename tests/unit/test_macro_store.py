@@ -287,18 +287,26 @@ async def test_ingest_fx_uses_incremental_delta_when_store_is_populated(pg_sessi
     today = datetime.now(macro_service.ISTANBUL_TZ).date()
     d_old = today - timedelta(days=28)
     d_prev = today - timedelta(days=1)
+    d_usd_only = today - timedelta(days=3)
     repo = MacroRepository(pg_session)
-    await repo.upsert_fx_bulletins([_fx_row(d_old, selling="47.00"), _fx_row(d_prev, selling="48.50")])
+    await repo.upsert_fx_bulletins(
+        [_fx_row(d, currency=c) for d in (d_old, d_prev) for c in _FULL_BULLETIN]
+        # A /macro/fx/USD write-through day: one currency is not a stored bulletin.
+        + [_fx_row(d_usd_only, currency="USD")]
+    )
     await pg_session.commit()
 
-    captured: list[tuple[int, set[date] | None]] = []
+    captured: list[tuple[int, set[date] | None, list[date]]] = []
 
-    async def fake_backfill(days, *, concurrency=6, existing_dates=None):
-        captured.append((days, set(existing_dates) if existing_dates is not None else None))
+    async def fake_backfill(days, *, concurrency=6, existing_dates=None, extra_dates=None):
+        captured.append((days, set(existing_dates) if existing_dates is not None else None, list(extra_dates or [])))
         return [
             tcmb_adapter.FxBulletinData(
                 bulletin_date=today,
-                rates={"USD": {"quoted_unit": 1, "forex_buying": Decimal("48.9"), "forex_selling": Decimal("49.0")}},
+                rates={
+                    c: {"quoted_unit": 1, "forex_buying": Decimal("48.9"), "forex_selling": Decimal("49.0")}
+                    for c in _FULL_BULLETIN
+                },
             )
         ]
 
@@ -310,18 +318,42 @@ async def test_ingest_fx_uses_incremental_delta_when_store_is_populated(pg_sessi
     assert res["errors"] == {}
     assert res["bulletin_days"] == 1
     assert len(captured) == 1
-    effective_days, passed_existing = captured[0]
+    effective_days, passed_existing, extra = captured[0]
     assert effective_days <= 10  # trailing lookback (~8 days), NOT 30
-    assert passed_existing == {d_old, d_prev}
+    assert passed_existing == {d_old, d_prev}  # the USD-only day is still missing
+    # Older weekday gaps are retried a few at a time.
+    assert 0 < len(extra) <= macro_service._FX_GAP_RETRIES_PER_RUN
+    assert all(d.weekday() < 5 and d not in passed_existing for d in extra)
 
     # 2) When backfill_days is widened far beyond earliest stored date (e.g. 365 days),
     #    full window is requested while still skipping all existing_dates.
     captured.clear()
     await macro_service.ingest_fx(pg_session, backfill_days=365)
     assert len(captured) == 1
-    effective_days2, passed_existing2 = captured[0]
+    effective_days2, passed_existing2, _ = captured[0]
     assert effective_days2 == 365
     assert passed_existing2 == {d_old, d_prev, today}
+
+
+_FULL_BULLETIN = ("USD", "EUR", "GBP", "CHF", "JPY")
+
+
+async def test_existing_fx_dates_ignores_single_currency_days(pg_session):
+    repo = MacroRepository(pg_session)
+    await repo.upsert_fx_bulletins([_fx_row(D1, currency=c) for c in _FULL_BULLETIN] + [_fx_row(D2, currency="USD")])
+    await pg_session.commit()
+    assert await repo.existing_fx_dates(D1, D3, min_currencies=5) == {D1}
+    assert await repo.existing_fx_dates(D1, D3) == {D1, D2}
+
+
+def test_fx_gap_sample_rotates_and_caps():
+    from datetime import timedelta
+
+    start = date(2026, 1, 5)  # Monday
+    end = start + timedelta(days=70)
+    picks = {macro_service._fx_gap_sample(start, end, set(), start + timedelta(days=n))[0] for n in range(10)}
+    assert len(macro_service._fx_gap_sample(start, end, set(), end)) == macro_service._FX_GAP_RETRIES_PER_RUN
+    assert len(picks) > 1  # different gaps on different days
 
 
 def _fut(value):
@@ -756,3 +788,35 @@ async def test_execute_job_skips_when_lock_held(monkeypatch):
 async def test_execute_job_reports_unknown_job():
     result = await macro_worker._execute_job("macro.nonsense")
     assert result == {"skipped": "unknown_job"}
+
+
+async def test_ingest_fx_on_a_sunday_does_not_refetch_stored_weekdays(pg_session, monkeypatch):
+    """The adapter counts back from Friday's bulletin; stored Mon–Fri must still be skipped."""
+    from datetime import timedelta
+
+    sunday = date(2026, 11, 29)
+    friday = sunday - timedelta(days=2)
+    seeded = [friday - timedelta(days=n) for n in range(1, 5)]  # Thu..Mon
+    repo = MacroRepository(pg_session)
+    await repo.upsert_fx_bulletins([_fx_row(d, currency=c) for d in seeded for c in _FULL_BULLETIN])
+    await pg_session.commit()
+
+    class _FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 29, 12, 0, tzinfo=tz)
+
+    monkeypatch.setattr(macro_service, "datetime", _FrozenDatetime)
+    requested: list[date | None] = []
+
+    async def fake_bulletin(day):
+        requested.append(day)
+        return tcmb_adapter.FxBulletinData(
+            bulletin_date=day or friday,
+            rates={c: {"quoted_unit": 1, "forex_buying": Decimal("1"), "forex_selling": Decimal("1")} for c in _FULL_BULLETIN},
+        )
+
+    monkeypatch.setattr(tcmb_adapter, "fetch_fx_bulletin", fake_bulletin)
+    res = await macro_service.ingest_fx(pg_session, backfill_days=5)
+    assert res["errors"] == {}
+    assert not set(seeded) & {d for d in requested if d is not None}

@@ -61,16 +61,18 @@ async def test_t1_f8_tcmb_fx_incremental_delta_fetch_and_retry(
     while len(seeded_days) < 4:
         if cur.weekday() < 5:
             seeded_days.append(cur)
-            e2e_db.add(
-                FxBulletin(
-                    bulletin_date=cur,
-                    currency="USD",
-                    quoted_unit=1,
-                    forex_buying=34.3,
-                    forex_selling=34.4,
-                    source="tcmb",
+            # A full bulletin (several currencies): single-currency days are not "stored".
+            for code in ("USD", "EUR", "GBP", "CHF", "JPY"):
+                e2e_db.add(
+                    FxBulletin(
+                        bulletin_date=cur,
+                        currency=code,
+                        quoted_unit=1,
+                        forex_buying=34.3,
+                        forex_selling=34.4,
+                        source="tcmb",
+                    )
                 )
-            )
         cur -= timedelta(days=1)
     await e2e_db.commit()
 

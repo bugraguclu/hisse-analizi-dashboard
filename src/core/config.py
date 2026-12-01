@@ -168,6 +168,7 @@ class Settings(BaseSettings):
     macro_max_age_fx_peak_hours: float = 1.0  # 15:00-16:30 Istanbul (around the ~15:30 bulletin)
     macro_max_age_fx_offpeak_hours: float = 6.0
     macro_fx_backfill_days: int = 730  # ~2 years of calendar days (weekends skipped up front)
+    macro_store_timeout_seconds: float = 5.0  # FX store read/write budget before serving live-only
     macro_fx_archive_concurrency: int = 6
     # EVDS3 (evds3.tcmb.gov.tr) is optional: pulling series *values* needs a free key
     # (https://evds3.tcmb.gov.tr -> BENIM SAYFAM); catalogue browsing does not. Empty

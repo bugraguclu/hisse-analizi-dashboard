@@ -340,6 +340,7 @@ async def fetch_fx_backfill(
     *,
     concurrency: int = _FX_ARCHIVE_DEFAULT_CONCURRENCY,
     existing_dates: Collection[date] | None = None,
+    extra_dates: Collection[date] | None = None,
 ) -> list[FxBulletinData]:
     """Today's bulletin plus up to ``days`` calendar days of missing history, ascending.
 
@@ -357,6 +358,12 @@ async def fetch_fx_backfill(
         if (day := current.bulletin_date - timedelta(days=offset)).weekday() < 5
         and day not in skip
     ]
+    # Older gaps the caller wants retried (outside the trailing ``days`` window).
+    seen = set(candidates)
+    for day in sorted(extra_dates or (), reverse=True):
+        if day < current.bulletin_date and day.weekday() < 5 and day not in skip and day not in seen:
+            candidates.append(day)
+            seen.add(day)
     if not candidates:
         return [current]
 
