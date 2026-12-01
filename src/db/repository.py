@@ -1163,21 +1163,35 @@ class OutboxRepository:
         )
         return len(requeued.all()), dead_count
 
-    async def purge_processed(self, older_than_days: int) -> int:
+    async def purge_processed(self, older_than_days: int, *, batch_size: int = 1000) -> int:
         """Delete DONE entries older than the retention window that have no
-        notification rows referencing them. Returns the number of deleted rows."""
+        notification rows referencing them. Returns the number of deleted rows.
+
+        Deletes in ``batch_size`` chunks so each statement stays well inside the
+        connection's ``statement_timeout`` however large the backlog is."""
         referenced = exists().where(Notification.outbox_id == EventOutbox.id)
-        result = await self.session.execute(
-            delete(EventOutbox)
-            .where(
-                EventOutbox.status == OutboxStatus.DONE,
-                EventOutbox.processed_at < func.now() - timedelta(days=older_than_days),
-                ~referenced,
+        total = 0
+        size = max(1, batch_size)
+        while True:
+            victims = (
+                select(EventOutbox.id)
+                .where(
+                    EventOutbox.status == OutboxStatus.DONE,
+                    EventOutbox.processed_at < func.now() - timedelta(days=older_than_days),
+                    ~referenced,
+                )
+                .limit(size)
             )
-            .returning(EventOutbox.id)
-            .execution_options(synchronize_session=False)
-        )
-        return len(result.all())
+            result = await self.session.execute(
+                delete(EventOutbox)
+                .where(EventOutbox.id.in_(victims))
+                .returning(EventOutbox.id)
+                .execution_options(synchronize_session=False)
+            )
+            deleted = len(result.all())
+            total += deleted
+            if deleted < size:
+                return total
 
     async def get_all(self, limit: int = 50) -> Sequence[EventOutbox]:
         result = await self.session.execute(

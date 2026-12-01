@@ -51,7 +51,7 @@ Yeni kolon, tablo veya indeks değişiklikleri geriye dönük eklemeli olmalı v
 Alembic zincirine yeni bir migration olarak eklenmelidir. `alembic check` (model–şema farkı
 yok) ve `upgrade → downgrade base → upgrade` gidiş-dönüşü her zaman yeşil kalır.
 
-* **Migration `027_data_platform_indexes` (`down_revision = "026"`):** sıcak yol tazelik ve
+* **Migration `027_data_platform_indexes` (ready dalında `down_revision = "023"`; PostgreSQL'de `CREATE INDEX CONCURRENTLY`, yazmaları kilitlemez):** sıcak yol tazelik ve
   kalite sorguları için geri alınabilir 3 bileşik/tarih indeksi ekler:
   `ix_price_bars_interval_date` (`price_bars(interval, bar_date)`),
   `ix_data_quality_checks_name_subject_time` (`data_quality_checks(check_name, subject, checked_at)`),
