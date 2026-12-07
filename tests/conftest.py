@@ -75,3 +75,29 @@ async def pg_session(pg_url: str):
     async with engine.begin() as conn:
         await conn.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
     await engine.dispose()
+
+
+@pytest.fixture
+async def pg_factory(pg_url: str):
+    """A session factory over a fresh private schema (every new session sees it), for code
+    that opens its own sessions (workers, assistant tools); skipped without a database."""
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+    from src.db.models import Base
+
+    schema = f"t_{os.getpid()}_{uuid.uuid4().hex[:8]}"
+    engine = create_async_engine(pg_url, connect_args={"server_settings": {"search_path": schema}})
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text(f"CREATE SCHEMA {schema}"))
+            await conn.run_sync(Base.metadata.create_all)
+    except Exception as e:  # database not reachable in this environment
+        await engine.dispose()
+        pytest.skip(f"PostgreSQL test database unavailable: {type(e).__name__}")
+    try:
+        yield async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
+        await engine.dispose()

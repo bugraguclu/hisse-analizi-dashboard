@@ -26,8 +26,10 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    DDL,
     Boolean,
     CheckConstraint,
+    Computed,
     Date,
     DateTime,
     ForeignKey,
@@ -41,7 +43,8 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy import Enum as SAEnum
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import event as sa_event
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -258,6 +261,23 @@ class RawEvent(Base):
     normalized_event: Mapped[NormalizedEvent | None] = relationship(back_populates="raw_event", uselist=False)
 
 
+# Turkish case/diacritic folding in SQL, equal to ``event_service.fold_turkish`` minus the
+# whitespace collapse (irrelevant to tokenising). translate() runs before lower(), so the
+# result does not depend on the database collation (lower() under "C" only maps ASCII).
+# chr(775) is the combining dot above left behind by some "i̇" spellings.
+FOLD_TR_FUNCTION_SQL = """
+CREATE OR REPLACE FUNCTION fold_tr(t text) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+AS $$ SELECT lower(translate(t, 'ÇĞİIÖŞÜÂÎÛçğıöşüâîû' || chr(775), 'cgiiosuaiucgiosuaiu')) $$
+"""
+
+SEARCH_TSV_EXPRESSION = (
+    "setweight(to_tsvector('simple'::regconfig, fold_tr(coalesce(title, ''))), 'A') || "
+    "setweight(to_tsvector('simple'::regconfig, fold_tr(coalesce(excerpt, ''))), 'B') || "
+    "setweight(to_tsvector('simple'::regconfig, fold_tr(coalesce(body_text, ''))), 'C')"
+)
+
+
 class NormalizedEvent(Base):
     __tablename__ = "normalized_events"
     __table_args__ = (
@@ -269,6 +289,8 @@ class NormalizedEvent(Base):
         Index("ix_normalized_events_category_published", "category", "published_at"),
         # One KAP disclosure = one row per concerned company; /events groups rows by URL.
         Index("ix_normalized_events_event_url", "event_url"),
+        # Full-text search over disclosure texts (migration 028, src/services/kap_search.py).
+        Index("ix_normalized_events_search_tsv", "search_tsv", postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = _pk()
@@ -293,6 +315,15 @@ class NormalizedEvent(Base):
     # list queries never load it; read it with an explicit select).
     content_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True, deferred=True)
     content_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Background prefetch bookkeeping (src/workers/content_worker.py): failed attempts to
+    # fetch the content, so a disclosure that keeps failing does not block the queue.
+    content_attempts: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    content_attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Search document kept by PostgreSQL itself: folded title (A), KAP summary (B) and full
+    # text incl. PDF attachments (C). Deferred: list queries never load it.
+    search_tsv: Mapped[str | None] = mapped_column(
+        TSVECTOR, Computed(SEARCH_TSV_EXPRESSION, persisted=True), nullable=True, deferred=True
+    )
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _updated_at()
 
@@ -1076,3 +1107,12 @@ class AuditLog(Base):
     entity_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
     details_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = _created_at()
+
+
+# ``Base.metadata.create_all`` (tests) needs the folding function before the generated
+# ``normalized_events.search_tsv`` column; migration 028 creates it in real databases.
+sa_event.listen(
+    Base.metadata,
+    "before_create",
+    DDL(FOLD_TR_FUNCTION_SQL).execute_if(dialect="postgresql"),
+)

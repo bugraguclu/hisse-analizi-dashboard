@@ -1,4 +1,4 @@
-"""Worker entrypoint: polling, notification, news and data-platform loops.
+"""Worker entrypoint: polling, KAP content, notification, news and data-platform loops.
 
 Run with: python -m src.workers.run_workers
 
@@ -39,6 +39,7 @@ from src.adapters.utils import close_http_client
 from src.core.config import settings
 from src.core.logging import setup_logging
 from src.db.session import dispose_engine
+from src.workers.content_worker import content_loop
 from src.workers.news_worker import news_loop
 from src.workers.notification_worker import notification_loop
 from src.workers.polling_worker import polling_loop
@@ -105,6 +106,7 @@ async def main() -> int:
         asyncio.create_task(polling_loop(stop), name="polling"),
         asyncio.create_task(notification_loop(stop), name="notifications"),
         asyncio.create_task(push_loop(stop), name="push"),
+        asyncio.create_task(content_loop(stop), name="kap_content"),
     ]
     for name, loop_factory in load_data_platform_loops():
         cooperative.append(asyncio.create_task(loop_factory(stop), name=name))

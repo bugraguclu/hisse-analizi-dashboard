@@ -16,6 +16,7 @@ from sqlalchemy import (
     distinct,
     exists,
     func,
+    literal_column,
     or_,
     select,
     update,
@@ -550,6 +551,152 @@ class NormalizedEventRepository:
     async def bulk_update_classification(self, changes: list[dict[str, Any]]) -> None:
         """ORM bulk UPDATE by primary key; each dict holds id, severity, category."""
         await self.bulk_update_events(changes)
+
+    # --- Background content prefetch (src/workers/content_worker.py) -------------------
+
+    @staticmethod
+    def _lacks_content() -> ColumnElement[bool]:
+        """Content never cached. ``content_fetched_at`` is set with every cached copy; it is
+        checked instead of ``content_json`` so the queue never detoasts the large JSON
+        (content cached in an older format is refreshed by the next view, as before)."""
+        return NormalizedEvent.content_fetched_at.is_(None)
+
+    async def content_queue(
+        self,
+        *,
+        since: datetime,
+        max_attempts: int,
+        retry_before: datetime,
+        limit: int,
+    ) -> list[str]:
+        """KAP disclosure URLs published since ``since`` whose content is not cached yet,
+        newest first. Attempts are counted per disclosure (all its
+        company rows): one that failed ``max_attempts`` times is left alone, and one tried
+        after ``retry_before`` waits for a later cycle."""
+        last_attempt = func.max(NormalizedEvent.content_attempted_at)
+        query = (
+            select(NormalizedEvent.event_url)
+            .where(
+                NormalizedEvent.source_code == "kap",
+                NormalizedEvent.event_url.is_not(None),
+                NormalizedEvent.published_at >= since,
+                self._lacks_content(),
+            )
+            .group_by(NormalizedEvent.event_url)
+            .having(
+                func.max(NormalizedEvent.content_attempts) < max_attempts,
+                or_(last_attempt.is_(None), last_attempt < retry_before),
+            )
+            .order_by(func.max(NormalizedEvent.published_at).desc())
+            .limit(limit)
+        )
+        return [url for url in (await self.session.execute(query)).scalars() if url]
+
+    async def copy_sibling_content(self, event_url: str, format_version: int) -> bool:
+        """A company row added after the disclosure's content was cached: copy it from a
+        sibling row instead of asking KAP again. False when no row has it."""
+        source = (
+            await self.session.execute(
+                select(NormalizedEvent.content_json, NormalizedEvent.content_fetched_at, NormalizedEvent.body_text)
+                .where(
+                    NormalizedEvent.event_url == event_url,
+                    NormalizedEvent.content_json["v"].astext == str(format_version),
+                )
+                .limit(1)
+            )
+        ).first()
+        if source is None:
+            return False
+        await self.session.execute(
+            update(NormalizedEvent)
+            .where(NormalizedEvent.event_url == event_url, self._lacks_content())
+            .values(content_json=source[0], content_fetched_at=source[1], body_text=source[2])
+            .execution_options(synchronize_session=False)
+        )
+        return True
+
+    async def mark_content_attempt(
+        self, event_url: str, attempted_at: datetime, *, attempts: int | None = None, count: bool = True
+    ) -> None:
+        """Record a failed prefetch of the disclosure: one more attempt, or ``attempts`` (the
+        worker gives up on a disclosure KAP cannot serve at all); ``count=False`` only delays
+        the retry (KAP itself failed, not the disclosure)."""
+        values: dict[str, Any] = {"content_attempted_at": attempted_at}
+        if attempts is not None:
+            values["content_attempts"] = attempts
+        elif count:
+            values["content_attempts"] = NormalizedEvent.content_attempts + 1
+        await self.session.execute(
+            update(NormalizedEvent)
+            .where(NormalizedEvent.event_url == event_url)
+            .values(**values)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def save_partial_body_text(self, event_url: str, body_text: str) -> None:
+        """Searchable text of a disclosure whose attachments could not all be read yet:
+        ``content_json`` stays empty, so views and the worker still fetch it again."""
+        await self.session.execute(
+            update(NormalizedEvent)
+            .where(NormalizedEvent.event_url == event_url, self._lacks_content())
+            .values(body_text=body_text)
+            .execution_options(synchronize_session=False)
+        )
+
+    # --- Full-text search (src/services/kap_search.py) ---------------------------------
+
+    async def search(
+        self,
+        tsquery: str,
+        *,
+        since: datetime,
+        until: datetime,
+        tickers: Sequence[str] = (),
+        sort: Literal["relevance", "newest"] = "relevance",
+        limit: int = 10,
+    ) -> list[tuple[NormalizedEvent, float]]:
+        """KAP disclosures whose ``search_tsv`` matches ``tsquery`` (to_tsquery syntax over
+        folded terms, built by the caller), one per disclosure, with their ``ts_rank``.
+        Events come with the company, every related ticker and ``body_text`` loaded."""
+        query_value = func.to_tsquery(literal_column("'simple'::regconfig"), tsquery)
+        rank = func.ts_rank(NormalizedEvent.search_tsv, query_value)
+        matches = select(
+            NormalizedEvent.id.label("id"),
+            NormalizedEvent.published_at.label("published_at"),
+            rank.label("rank"),
+        ).where(
+            NormalizedEvent.search_tsv.op("@@")(query_value),
+            NormalizedEvent.source_code == "kap",
+            NormalizedEvent.event_url.is_not(None),
+            NormalizedEvent.published_at >= since,
+            NormalizedEvent.published_at <= until,
+        )
+        if tickers:
+            matches = matches.join(NormalizedEvent.company).where(Company.ticker.in_(list(tickers)))
+        # One row per disclosure (a KAP disclosure has a row per concerned company).
+        per_disclosure = (
+            matches.distinct(NormalizedEvent.event_url)
+            .order_by(NormalizedEvent.event_url, rank.desc(), NormalizedEvent.published_at.desc())
+            .subquery()
+        )
+        if sort == "newest":
+            order = (per_disclosure.c.published_at.desc(), per_disclosure.c.rank.desc())
+        else:
+            order = (per_disclosure.c.rank.desc(), per_disclosure.c.published_at.desc())
+        hits = (await self.session.execute(select(per_disclosure.c.id, per_disclosure.c.rank).order_by(*order).limit(limit))).all()
+        if not hits:
+            return []
+        result = await self.session.execute(
+            select(NormalizedEvent)
+            .join(NormalizedEvent.company)
+            .options(contains_eager(NormalizedEvent.company))
+            .where(NormalizedEvent.id.in_([hit.id for hit in hits]))
+        )
+        by_id = {event.id: event for event in result.scalars().unique()}
+        events = [by_id[hit.id] for hit in hits if hit.id in by_id]
+        await self.attach_related_tickers(events)
+        ranks = {hit.id: float(hit.rank) for hit in hits}
+        return [(event, ranks[event.id]) for event in events]
 
 
 PriceUpsertOutcome = Literal["inserted", "updated", "unchanged"]

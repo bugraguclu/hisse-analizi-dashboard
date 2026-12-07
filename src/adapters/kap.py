@@ -185,6 +185,11 @@ async def _request_file(url: str, *, referer: str, max_bytes: int) -> bytes:
             _last_request_at = time.monotonic()
 
 
+def cooling_down() -> bool:
+    """True while a recent failure keeps this process away from KAP (calls fail fast)."""
+    return time.time() < _failed_until
+
+
 def reset_state() -> None:
     """Forget cooldown/spacing state (tests)."""
     global _failed_until, _last_request_at
