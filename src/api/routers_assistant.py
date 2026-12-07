@@ -18,6 +18,7 @@ import structlog
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from src.api.limiter import limiter
 from src.core.config import settings
@@ -29,6 +30,33 @@ logger = structlog.get_logger(__name__)
 assistant_router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 HEARTBEAT_SECONDS = 10.0
+BUSY_RETRY_AFTER_SECONDS = 15
+
+
+class _Slots:
+    """Answers being produced; a slot is taken in the handler (atomic: no await in between)."""
+
+    def __init__(self) -> None:
+        self.used = 0
+
+    def take(self) -> "_Slot | None":
+        if self.used >= settings.assistant_max_concurrent:
+            return None
+        self.used += 1
+        return _Slot(self)
+
+
+class _Slot:
+    def __init__(self, owner: _Slots) -> None:
+        self._owner: _Slots | None = owner
+
+    def release(self) -> None:  # idempotent: stream end and response background both call it
+        if self._owner is not None:
+            self._owner.used -= 1
+            self._owner = None
+
+
+_slots = _Slots()
 NOT_CONFIGURED_DETAIL = "Asistan bu sunucuda yapılandırılmamış."
 _PAGE_RE = re.compile(r"^/[A-Za-z0-9\-_/.%]*$")
 
@@ -75,7 +103,7 @@ async def assistant_status() -> dict[str, object]:
     }
 
 
-async def _event_stream(req: engine.AskRequest, model: engine.ChatModel) -> AsyncIterator[bytes]:
+async def _event_stream(req: engine.AskRequest, model: engine.ChatModel, slot: _Slot) -> AsyncIterator[bytes]:
     """Engine events as SSE, with a comment heartbeat so proxies keep the stream open."""
     queue: asyncio.Queue[bytes | None] = asyncio.Queue()
 
@@ -85,11 +113,12 @@ async def _event_stream(req: engine.AskRequest, model: engine.ChatModel) -> Asyn
                 await queue.put(engine.sse(event, data))
         except Exception as e:  # noqa: BLE001 - the stream has started: report in-band
             logger.error("assistant_stream_failed", error=type(e).__name__)
-            await queue.put(engine.sse("error", {"code": "internal", "detail": "Beklenmeyen bir hata oluştu."}))
+            await queue.put(engine.sse("error", {"code": "internal", "detail": engine.error_detail("internal", req.locale)}))
         finally:
             await queue.put(None)
 
     task = asyncio.create_task(produce())
+    task.add_done_callback(lambda _: slot.release())
     try:
         while True:
             try:
@@ -118,12 +147,20 @@ async def assistant_ask(request: Request, body: AskIn):
     req = to_request(body)
     if req is None:
         return JSONResponse({"detail": "Soru boş olamaz.", "code": "invalid_question"}, status_code=422)
+    slot = _slots.take()
+    if slot is None:
+        return JSONResponse(
+            {"detail": engine.error_detail("llm_busy", req.locale), "code": "assistant_busy"},
+            status_code=503,
+            headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+        )
     return StreamingResponse(
-        _event_stream(req, model),
+        _event_stream(req, model, slot),
         media_type="text/event-stream",
         headers={
             # no-transform: Next's compression and Caddy's encode must not buffer the stream.
             "Cache-Control": "no-cache, no-transform",
             "X-Accel-Buffering": "no",
         },
+        background=BackgroundTask(slot.release),  # also frees the slot if the body never ran
     )

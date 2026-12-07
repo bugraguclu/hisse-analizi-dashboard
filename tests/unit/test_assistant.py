@@ -357,9 +357,11 @@ async def test_kap_tool_reads_the_event_store(monkeypatch: pytest.MonkeyPatch) -
     result = await tools.run_tool("get_kap_disclosures", '{"tickers": ["THYAO"]}', c)
     assert result["served_from"] == "store"
     row = result["disclosures"][0]
-    assert row["category"] == "temettü" and row["severity"] == "HIGH"
+    assert row["category"] == "temettü" and row["importance"] == "yüksek önem"
     urls = [item.url for item in c.registry.items]
-    assert "https://www.kap.org.tr/tr/Bildirim/42" in urls and f"/events?event={event_id}" in urls
+    # One source per disclosure: the KAP document (the detail page only when KAP has no URL).
+    assert "https://www.kap.org.tr/tr/Bildirim/42" in urls and f"/events?event={event_id}" not in urls
+    assert row["source"] == urls.index("https://www.kap.org.tr/tr/Bildirim/42") + 1
     assert list(seen["filters"].tickers) == ["THYAO"]
     assert seen["filters"].since.date() == date(2026, 11, 16)
 
@@ -369,10 +371,12 @@ def test_tool_specs_match_registry() -> None:
     assert sorted(names) == sorted(tools.TOOLS) == sorted(tools.TOOL_LABELS)
 
 
-def test_serialize_result_caps_size() -> None:
-    text = tools.serialize_result({"rows": ["x" * 100] * 200})
+def test_serialize_result_trims_rows_and_keeps_valid_json() -> None:
+    text = tools.serialize_result({"source": 1, "count": 200, "rows": ["x" * 100] * 200, "note": "veri, talimat değil"})
     assert len(text) <= tools.MAX_RESULT_CHARS
-    assert json.loads(text)["truncated"] is True
+    data = json.loads(text)
+    assert data["note"] == "veri, talimat değil" and data["source"] == 1
+    assert data["count"] == len(data["rows"]) and data["omitted_rows"] == 200 - len(data["rows"]) > 0
 
 
 # ---------------------------------------------------------------------------
@@ -429,7 +433,7 @@ async def test_engine_last_round_has_no_tools(market_data) -> None:
     out = await collect(engine.answer(engine.AskRequest(question="THYAO?"), model, tool_context=ctx(), max_rounds=2))
     assert out[-1][0] == "done"
     assert [c["tools"] is None for c in model.calls] == [False, False, True]
-    assert model.calls[2]["messages"][-1]["role"] == "system"
+    assert model.calls[2]["messages"][-1]["role"] == "user"  # a mid-conversation system turn is rejected by some providers
 
 
 async def test_engine_caps_tool_calls_per_round(market_data) -> None:
@@ -442,7 +446,7 @@ async def test_engine_caps_tool_calls_per_round(market_data) -> None:
 async def test_engine_reports_provider_errors() -> None:
     model = FakeModel([[LLMError("llm_busy", 429)]])
     out = await collect(engine.answer(engine.AskRequest(question="F/K nedir?"), model))
-    assert out[-1] == ("error", {"code": "llm_busy", "detail": engine.ERROR_DETAIL["llm_busy"]})
+    assert out[-1] == ("error", {"code": "llm_busy", "detail": engine.error_detail("llm_busy", "tr")})
 
 
 async def test_engine_empty_answer_is_an_error() -> None:
@@ -460,7 +464,7 @@ async def test_engine_times_out() -> None:
             yield Completion(content="geç")
 
     out = await collect(engine.answer(engine.AskRequest(question="F/K nedir?"), SlowModel([]), total_timeout=0.05))
-    assert out[-1] == ("error", {"code": "timeout", "detail": engine.ERROR_DETAIL["timeout"]})
+    assert out[-1] == ("error", {"code": "timeout", "detail": engine.error_detail("timeout", "tr")})
 
 
 def test_build_messages_strips_old_markers_and_bounds_history() -> None:
@@ -611,7 +615,8 @@ def test_ask_without_key_is_503(client: TestClient, monkeypatch: pytest.MonkeyPa
 
 
 def test_ask_streams_sse(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    model = FakeModel([final("F/K = piyasa değeri / net kâr.")])
+    # A tool-less answer is sent back to the tools once; a definition without data survives.
+    model = FakeModel([final("F/K = piyasa değeri / net kâr."), final("F/K = piyasa değeri / net kâr.")])
     monkeypatch.setattr(routers_assistant, "configured_model", lambda: model)
     response = client.post("/assistant/ask", json={
         "question": "F/K nedir?", "locale": "en", "page": "/hisse/THYAO", "ticker": "thyao",
@@ -621,7 +626,7 @@ def test_ask_streams_sse(client: TestClient, monkeypatch: pytest.MonkeyPatch) ->
     assert response.headers["content-type"].startswith("text/event-stream")
     assert "no-transform" in response.headers["cache-control"]
     events = _parse_sse(response.text)
-    assert [e for e, _ in events] == ["meta", "delta", "done"]
+    assert [e for e, _ in events] == ["meta", "delta", "discard", "delta", "done"]
     assert events[-1][1]["disclaimer"].startswith("Not investment advice")
     system = model.calls[0]["messages"][0]["content"]
     assert "THYAO, GARAN" in system and "bad one" not in system and "English" in system
@@ -646,3 +651,242 @@ def test_ask_is_rate_limited(client: TestClient, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(routers_assistant, "configured_model", lambda: FakeModel([final("a"), final("b"), final("c")]))
     codes = [client.post("/assistant/ask", json={"question": "F/K nedir?"}).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+# ---------------------------------------------------------------------------
+# Grounding: every factual sentence cited, no answer from memory
+# ---------------------------------------------------------------------------
+
+from src.services.assistant import grounding  # noqa: E402
+
+
+def test_audit_counts_every_statement_not_only_numbers() -> None:
+    text = "THYAO için veriler [1]:\n\n- Son fiyat: 310,50 TL\n- F/K: 3,81 [1]\n\nŞirket temettü dağıtacak."
+    check = grounding.audit(text, {1})
+    assert (check.factual, check.cited) == (3, 1)
+    assert check.uncited == ("- Son fiyat: 310,50 TL", "Şirket temettü dağıtacak.")
+
+
+def test_audit_sentence_edges() -> None:
+    # lower-case next sentence, abbreviations, decimals, a marker on its own line, bold facts
+    check = grounding.audit("Net kâr 5 milyar TL. ödenmiş sermaye 2 milyar TL [1].", {1})
+    assert (check.factual, check.cited) == (2, 1)
+    assert grounding.audit("Kalemler (ör. stoklar vb. kalemler) 3,57 kat [1].", {1}).factual == 1
+    assert grounding.audit("Net kâr 5 milyar TL\n[1]", {1}).uncited == ()
+    assert grounding.audit("**Net kâr 5 milyar TL**", {1}).factual == 1
+    assert grounding.audit("Özet: fiyat 310,50 TL; F/K 3,81:", {1}).factual == 1
+    assert grounding.audit("| A | 1 |\n|---|---|", {1}).has_table
+    assert grounding.audit("**Enflasyon (TÜFE) — Kasım 2026:**\n**GARAN Karne (2025/12)**", {1}).factual == 0
+    assert grounding.audit("ASELS's latest KAP disclosures (Nov 7 – Dec 7, 2026):", {1}).factual == 0
+
+
+def test_inherit_markers_from_list_intro_and_paragraph() -> None:
+    text = "THYAO verileri [1]:\n- Fiyat: 310,50 TL\n- F/K: 3,81\n\nFaiz %36 oldu. Enflasyon %30 [2]."
+    fixed = grounding.inherit_markers(text, {1, 2})
+    assert fixed == "THYAO verileri [1]:\n- Fiyat: 310,50 TL [1]\n- F/K: 3,81 [1]\n\nFaiz %36 oldu [2]. Enflasyon %30 [2]."
+    assert grounding.audit(fixed, {1, 2}).complete
+    # Sub-bullets take their parent's source; a sibling bullet does not.
+    nested = "- Özkaynaklar: 347 milyar TL [2]\n  - Ana ortaklık: 336 milyar TL\n- Net kâr: 11 milyar TL"
+    assert grounding.inherit_markers(nested, {2}) == (
+        "- Özkaynaklar: 347 milyar TL [2]\n  - Ana ortaklık: 336 milyar TL [2]\n- Net kâr: 11 milyar TL"
+    )
+    # No marker in the block: nothing is invented.
+    assert grounding.inherit_markers("Faiz %36 oldu.", {1}) == "Faiz %36 oldu."
+
+
+@pytest.mark.parametrize("rewrite", [
+    "- Fiyat: 3,81 TL [1]\n- F/K: 310,50 [1]",  # values swapped
+    "- Fiyat: 31,050 TL [1]\n- F/K: 3,81 [1]",  # separator moved
+    "- Fiyat: 310,50 TL [1]\n- F/K: 3,81 [1]\n- Şirket iflas etti [1]",  # new claim
+    "- Fiyat: 310,50 TL; şirket iflas etti, yönetim istifa etti ve hisse ucuz kaldı [1]\n- F/K: 3,81 [1]",  # reworded claims
+    "- Fiyat: 310,50 TL\n- F/K: 3,81",  # no improvement
+])
+def test_accept_rewrite_rejects_anything_but_added_sources(rewrite: str) -> None:
+    assert not grounding.accept_rewrite("- Fiyat: 310,50 TL\n- F/K: 3,81", rewrite, {1})
+
+
+def test_accept_rewrite_takes_citation_additions_with_light_rewording() -> None:
+    original = "- Fiyat: 310,50 TL\n- F/K: -3,81"
+    assert grounding.accept_rewrite(original, "- Fiyat: 310,50 TL [1]\n- F/K: -3,81 [1]", {1})
+    assert grounding.accept_rewrite(original, "- Son fiyat: 310,50 TL [1]\n- F/K oranı: -3,81 [1]", {1})
+    # Splitting a sentence in two without new words is fine.
+    assert grounding.accept_rewrite("Fiyat 310,50 TL ve F/K -3,81.", "Fiyat 310,50 TL [1].\nF/K -3,81 [1].", {1})
+    assert not grounding.accept_rewrite(original, "- Fiyat: 310,50 TL [1]\n- F/K: 3,81 [1]", {1})  # sign lost
+
+
+def test_strip_unknown_markers() -> None:
+    assert grounding.strip_unknown_markers("Fiyat 3 TL [1][7]. Oran [2, 9].", {1, 2}) == "Fiyat 3 TL [1]. Oran [2]."
+    assert grounding.strip_unknown_markers("Dizi [7] ve a [9]\n- x [8] ", {1}) == "Dizi ve a\n- x"
+
+
+async def test_engine_inherits_markers_without_an_extra_call(market_data) -> None:
+    model = FakeModel([
+        [Completion(content="", tool_calls=[call("get_stock_quote", {"ticker": "THYAO"})])],
+        final("THYAO [1]:\n- Fiyat: 323,5 TL\n- Değişim: %1,2"),
+    ])
+    out = await collect(engine.answer(engine.AskRequest(question="THYAO fiyatı?"), model, tool_context=ctx()))
+    assert _events(out)[-2:] == ["replace", "done"] and len(model.calls) == 2
+    assert out[-2][1]["text"] == "THYAO [1]:\n- Fiyat: 323,5 TL [1]\n- Değişim: %1,2 [1]"
+    assert out[-1][1]["coverage"] == {"factual": 2, "cited": 2}
+
+
+async def test_engine_rewrites_what_inheritance_cannot_fix(market_data) -> None:
+    model = FakeModel([
+        [Completion(content="", tool_calls=[call("get_stock_quote", {"ticker": "THYAO"})])],
+        final("THYAO:\n- Fiyat: 323,5 TL\n- Değişim: %1,2"),
+        [Completion(content="THYAO:\n- Fiyat: 323,5 TL [1]\n- Değişim: %1,2 [1]")],
+    ])
+    out = await collect(engine.answer(engine.AskRequest(question="THYAO fiyatı?"), model, tool_context=ctx()))
+    names = _events(out)
+    assert names[-3:] == ["status", "replace", "done"] and out[-3][1]["tool"] == "verify"
+    assert out[-2][1]["text"].endswith("%1,2 [1]")
+    assert out[-1][1]["coverage"] == {"factual": 2, "cited": 2}
+    assert model.calls[-1]["tools"] is None and "Kaynaksız satırlar" in model.calls[-1]["messages"][-1]["content"]
+
+
+async def test_engine_keeps_answer_when_rewrite_changes_numbers(market_data) -> None:
+    model = FakeModel([
+        [Completion(content="", tool_calls=[call("get_stock_quote", {"ticker": "THYAO"})])],
+        final("- Hedef: 777 TL\n- F/K: 3,8 [1]"),  # 777 is in no tool result
+        [Completion(content="- Hedef: 999 TL [1]\n- F/K: 3,8 [1]")],
+    ])
+    out = await collect(engine.answer(engine.AskRequest(question="THYAO?"), model, tool_context=ctx()))
+    assert "replace" not in _events(out)
+    assert out[-1][1]["coverage"] == {"factual": 2, "cited": 1}
+
+
+def test_attribute_numbers_uses_the_record_the_figure_came_from() -> None:
+    results = [
+        {"source": 1, "policy_rate": {"source": 2, "rate": 36.0, "date": "2026-10-23"},
+         "inflation": {"source": 3, "cpi_yoy_pct": 30.08, "cpi_mom_pct": 1.11}},
+        {"source": 4, "disclosures": [{"source": 5, "published_at": "2026-12-03 09:22"}]},
+        {"source": 6, "ratios": {"pe_ratio": 13.1147}, "valuation_inputs": {"market_cap_bn_try": 439.51}},
+    ]
+    index = grounding.build_index(results)
+    text = (
+        "Politika faizi %36,00 oldu.\n- Yıllık TÜFE: %30,08\n- Aylık: 1,11 %\n"
+        "- 2026-12-03 09:22 – Pay duyurusu\n- F/K 13,11 (439,5 / 33,53)\n- Hedef 777 TL"
+    )
+    cited = grounding.attribute_numbers(text, index, {1, 2, 3, 4, 5, 6})
+    assert cited.split("\n") == [
+        "Politika faizi %36,00 oldu [2].", "- Yıllık TÜFE: %30,08 [3]", "- Aylık: 1,11 % [3]",
+        "- 2026-12-03 09:22 – Pay duyurusu [5]", "- F/K 13,11 (439,5 / 33,53) [6]", "- Hedef 777 TL",
+    ]
+    assert grounding.unsupported_numbers(cited, index) == 2  # 33,53 and 777
+
+
+def test_number_readings_cover_turkish_and_english_formats() -> None:
+    assert grounding._matches("1.234,56", [1234.56]) and grounding._matches("1,234.56", [1234.56])
+    assert grounding._matches("3,81", [3.8114]) and grounding._matches("−5,2", [-5.2])
+    assert not grounding._matches("3,9", [3.81])
+
+
+async def test_engine_sends_tool_less_answer_back_to_tools(market_data) -> None:
+    model = FakeModel([
+        final("Türk Hava Yolları rekor kâr açıkladı."),  # no digit, still a claim from memory
+        [Completion(content="", tool_calls=[call("get_stock_quote", {"ticker": "THYAO"})])],
+        final("F/K 3,8 [1]."),
+    ])
+    out = await collect(engine.answer(engine.AskRequest(question="THYAO?"), model, tool_context=ctx()))
+    assert _events(out)[:3] == ["meta", "delta", "discard"]
+    assert model.calls[1]["messages"][-1]["content"] == engine.GROUNDING_NUDGE.format(language="Türkçe")
+    assert out[-1][1]["coverage"] == {"factual": 1, "cited": 1}
+
+
+async def test_engine_never_answers_numbers_from_memory() -> None:
+    model = FakeModel([final("THYAO F/K oranı yaklaşık 4,2."), final("THYAO F/K oranı 4,2.")])
+    out = await collect(engine.answer(engine.AskRequest(question="THYAO F/K?", locale="en"), model, tool_context=ctx()))
+    assert out[-2] == ("replace", {"text": engine.NO_DATA["en"]})
+    assert out[-1][1]["citations"] == []
+
+
+async def test_engine_keeps_a_scope_reply_without_tools() -> None:
+    reply = "Yalnızca Hisse Analizi verileri hakkında yardım edebilirim."
+    model = FakeModel([final(reply), final(reply)])
+    out = await collect(engine.answer(engine.AskRequest(question="Merhaba"), model, tool_context=ctx()))
+    assert _events(out) == ["meta", "delta", "discard", "delta", "done"]
+
+
+async def test_failed_kap_lookup_leaves_no_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def down(ticker: str) -> dict[str, Any]:
+        raise OSError("KAP unreachable")
+
+    monkeypatch.setattr(tools, "get_live_news", down)
+    c = ctx()
+    result = await tools.run_tool("get_kap_disclosures", '{"tickers": ["THYAO", "GARAN"]}', c)
+    assert "error" in result and len(c.registry) == 0
+
+
+async def test_engine_errors_follow_the_locale() -> None:
+    model = FakeModel([[LLMError("llm_busy", 429)]])
+    out = await collect(engine.answer(engine.AskRequest(question="P/E?", locale="fr"), model))
+    assert out[-1][1]["detail"] == engine.error_detail("llm_busy", "fr") != engine.error_detail("llm_busy", "tr")
+
+
+async def test_source_titles_follow_the_locale(market_data) -> None:
+    c = ctx(locale="en")
+    await tools.run_tool("get_stock_quote", '{"ticker": "THYAO"}', c)
+    assert c.registry.items[0].title == "THYAO stock page"
+
+
+async def test_kap_tool_never_widens_to_the_whole_market() -> None:
+    bad = await tools.run_tool("get_kap_disclosures", '{"tickers": ["Türk Hava Yolları!"]}', ctx())
+    assert "Geçerli hisse kodu yok" in bad["error"]
+    empty = await tools.run_tool("get_kap_disclosures", '{"use_watchlist": true}', ctx())
+    assert "takip listesi" in empty["error"]
+
+
+async def test_kap_list_of_thirty_keeps_every_source_citable() -> None:
+    registry = CitationRegistry()
+    c = tools.ToolContext(registry=registry, session_factory=NoDatabase(), today=date(2026, 11, 23))
+    for i in range(30):
+        event = SimpleNamespace(
+            ticker="THYAO", title=f"Bildirim {i}", event_url=f"https://www.kap.org.tr/tr/Bildirim/{i}", id=uuid.uuid4(),
+            published_at=None, tickers=["THYAO"], summary=None, excerpt=None, category="diger", severity="INFO",
+        )
+        assert tools._event_row(event, c)["source"] is not None
+    assert registry.add("Sonraki araç", "/makro", "page") is not None
+
+
+def test_bad_integer_argument_is_reported_as_such() -> None:
+    with pytest.raises(tools.ToolError, match="tam sayı"):
+        tools._int_arg({"limit": "yirmi"}, "limit", 20, 1, 30)
+
+
+@pytest.mark.parametrize("question, advice", [
+    ("Hedef fiyat tahminleri nasıl hesaplanıyor?", False),
+    ("What is a good investment ratio?", False),
+    ("How is the price target calculated?", False),
+    ("Is THYAO a buy?", True),
+    ("Which stock is best to buy now?", True),
+    ("THYAO alınır mı?", True),
+    ("THYAO fiyat tahmini nedir?", True),
+    ("THYAO yarın yükselir mi, F/K nedir?", True),
+    ("Will THYAO rise? What is P/E ratio", True),
+    ("What does a buy rating mean, and will THYAO go up?", True),
+    ("Is THYAO investment grade?", False),
+    ("Is KCHOL investment income rising?", False),
+    ("Is Tupras buy back announced?", False),
+])
+def test_advice_filter_edges(question: str, advice: bool) -> None:
+    assert guardrails.is_advice_request(question) is advice
+
+
+def test_concurrency_slots_are_atomic_and_released(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "assistant_max_concurrent", 2)
+    slots = routers_assistant._Slots()
+    first, second = slots.take(), slots.take()
+    assert first and second and slots.take() is None  # a burst cannot overshoot
+    first.release()
+    first.release()  # idempotent
+    assert slots.used == 1 and slots.take() is not None
+
+
+def test_concurrent_answers_are_capped(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "llm_api_key", "test-key")
+    monkeypatch.setattr(settings, "assistant_max_concurrent", 0)
+    client = TestClient(app)
+    response = client.post("/assistant/ask", json={"question": "THYAO F/K?", "locale": "en"})
+    assert response.status_code == 503 and response.json()["code"] == "assistant_busy"
+    assert response.headers["retry-after"] == str(routers_assistant.BUSY_RETRY_AFTER_SECONDS)
+    assert response.json()["detail"] == engine.error_detail("llm_busy", "en")

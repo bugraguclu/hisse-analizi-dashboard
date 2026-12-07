@@ -37,7 +37,7 @@ def safe_url(url: str | None) -> str | None:
 class CitationRegistry:
     """Numbers sources in the order they are first seen (the same URL keeps its number)."""
 
-    def __init__(self, limit: int = 40) -> None:
+    def __init__(self, limit: int = 60) -> None:
         self._items: list[Citation] = []
         self._by_url: dict[str, Citation] = {}
         self._limit = limit

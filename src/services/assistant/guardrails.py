@@ -63,7 +63,9 @@ _ADVICE_PATTERNS = tuple(
         r"\bfiyati? (ne|kac) (olur|olacak)\b",
         r"\bfiyat tahmin",
         r"\bshould i (buy|sell|hold|invest)\b",
-        r"\b(is|are) \w+ (a )?(good|great|bad) (buy|investment|stock to buy)\b",
+        r"\b(is|are) (?!a\b|an\b|the\b)\w+ (a )?(good |great |bad )?(buy|sell|investment|stock to buy)\s*$",
+        r"\b(which|what) (stock|share)s? (is|are|should i|to) .*\b(buy|invest)",
+        r"\bbest (stock|share)s? to (buy|invest)",
         r"\bwill \w+ (go up|go down|rise|fall|drop|climb)\b",
         r"\b(recommend|suggest) (a |any |which )?(stock|share)s?\b",
         r"\bprice (prediction|forecast)\b",
@@ -77,10 +79,29 @@ _SPACE_RE = re.compile(r"[ \t]+")
 _TICKER_RE = re.compile(r"^[A-Z0-9]{2,10}$")
 
 
+#: "How is X calculated?" clauses mention forecasts/targets/ratings without asking for one.
+_EXPLAIN_RE = re.compile(
+    r"\b(nasil (hesaplan|bulun|olusturul|belirlen)|ne demek|ne anlama gel"
+    r"|how (is|are|do|does) .{0,60}(calculated|computed|defined|determined|work)"
+    r"|what does .{0,40} mean|comment .{0,60}calcul|que signifie)"
+)
+_CLAUSE_SPLIT_RE = re.compile(r"[?!.;,]+|\b(?:ve|ama|and|but|et|mais)\b")
+
+
 def is_advice_request(question: str) -> bool:
-    """Explicit buy/sell/hold or price-prediction requests (answered with a fixed refusal)."""
+    """Explicit buy/sell/hold or price-prediction requests (answered with a fixed refusal).
+
+    Checked clause by clause, so "What does a buy rating mean, and will THYAO go up?"
+    is still refused while "How are price targets calculated?" is not.
+    """
     folded = fold_turkish(question)
-    return any(pattern.search(folded) for pattern in _ADVICE_PATTERNS)
+    for clause in _CLAUSE_SPLIT_RE.split(folded):
+        clause = clause.strip()
+        if not clause or _EXPLAIN_RE.search(clause):
+            continue
+        if any(pattern.search(clause) for pattern in _ADVICE_PATTERNS):
+            return True
+    return False
 
 
 def clean_user_text(text: str, limit: int) -> str:

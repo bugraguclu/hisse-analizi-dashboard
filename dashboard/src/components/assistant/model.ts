@@ -20,6 +20,7 @@ export type AssistantEvent =
   | { type: "status"; tool: string }
   | { type: "delta"; text: string }
   | { type: "discard" }
+  | { type: "replace"; text: string }
   | { type: "done"; citations: Citation[]; disclaimer: string; refused: boolean }
   | { type: "error"; code: string; detail: string };
 
@@ -74,6 +75,8 @@ export function toAssistantEvent(event: string, data: string): AssistantEvent | 
       return { type: "delta", text: asString(payload.text) };
     case "discard":
       return { type: "discard" };
+    case "replace":
+      return { type: "replace", text: asString(payload.text) };
     case "done": {
       const citations = Array.isArray(payload.citations)
         ? payload.citations.map(toCitation).filter((c): c is Citation => c !== null)
