@@ -257,6 +257,7 @@ class Settings(BaseSettings):
     assistant_total_timeout_seconds: float = 90.0  # one question, all rounds included
     assistant_tool_timeout_seconds: float = 15.0  # one data lookup
     assistant_max_tool_rounds: int = 4
+    assistant_max_concurrent: int = 4  # answers streaming at once, all clients (protects the provider quota)
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

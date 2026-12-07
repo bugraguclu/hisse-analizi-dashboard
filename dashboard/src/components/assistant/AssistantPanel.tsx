@@ -51,6 +51,7 @@ const TOOL_KEYS: Record<string, TranslationKey> = {
   news: "assistant.tool.news",
   macro: "assistant.tool.macro",
   calendar: "assistant.tool.calendar",
+  verify: "assistant.tool.verify",
 };
 
 const KIND_KEYS: Record<Citation["kind"], TranslationKey> = {
@@ -222,7 +223,10 @@ function errorMessage(error: unknown, t: (key: TranslationKey, vars?: Record<str
     }
     if (error.code === "not_configured") return t("assistant.notConfigured");
     if (error.code === "network") return t("assistant.err.network");
-    return error.detail ?? t("assistant.err.generic");
+    if (error.code === "busy") return t("assistant.err.busy");
+    if (error.code === "invalid") return t("assistant.err.invalid");
+    // Server texts are not localised; the UI's own message is.
+    return t("assistant.err.generic");
   }
   return t("assistant.err.generic");
 }
@@ -297,6 +301,10 @@ export function AssistantPanel() {
             break;
           case "discard":
             update(id, (turn) => ({ ...turn, answer: "" }));
+            break;
+          case "replace":
+            // The server checked the answer's citations and sends the final text at once.
+            update(id, (turn) => ({ ...turn, answer: event.text }));
             break;
           case "done":
             update(id, (turn) => ({
@@ -477,6 +485,13 @@ export function AssistantPanel() {
                         ) : null}
                         {blocks.length > 0 ? (
                           <AnswerBody blocks={blocks} byId={byId} onNavigate={closeAssistant} />
+                        ) : null}
+                        {turn.state === "streaming" && turn.answer && turn.tool === "verify" ? (
+                          // The answer is complete; the server is adding missing source numbers.
+                          <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                            <Hourglass aria-hidden="true" className="h-3.5 w-3.5 skeleton-pulse" />
+                            {t("assistant.tool.verify")}
+                          </p>
                         ) : null}
                         {turn.state === "stopped" ? <p className="mt-1 text-xs text-muted-foreground">{t("assistant.stopped")}</p> : null}
                         {turn.state === "error" ? (

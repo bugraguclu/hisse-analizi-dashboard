@@ -458,6 +458,7 @@ const translations = {
   "assistant.tool.news": { tr: "Haberler aranıyor…", en: "Searching the news…", fr: "Recherche des actualités…" },
   "assistant.tool.macro": { tr: "Makro veriler alınıyor…", en: "Fetching macro data…", fr: "Récupération des données macro…" },
   "assistant.tool.calendar": { tr: "Ekonomik takvim okunuyor…", en: "Reading the economic calendar…", fr: "Lecture du calendrier économique…" },
+  "assistant.tool.verify": { tr: "Kaynaklar kontrol ediliyor…", en: "Checking the sources…", fr: "Vérification des sources…" },
   "assistant.tool.data": { tr: "Veri alınıyor…", en: "Fetching data…", fr: "Récupération des données…" },
   "assistant.sources": { tr: "Kaynaklar", en: "Sources", fr: "Sources" },
   "assistant.moreSources": { tr: "İncelenen diğer veriler ({count})", en: "Other data consulted ({count})", fr: "Autres données consultées ({count})" },
@@ -475,6 +476,8 @@ const translations = {
   "assistant.err.rateLimited": { tr: "Çok sık soru soruldu. {seconds} saniye sonra tekrar deneyin.", en: "Too many questions. Try again in {seconds} seconds.", fr: "Trop de questions. Réessayez dans {seconds} secondes." },
   "assistant.err.rateLimitedShort": { tr: "Çok sık soru soruldu. Biraz sonra tekrar deneyin.", en: "Too many questions. Try again shortly.", fr: "Trop de questions. Réessayez bientôt." },
   "assistant.err.network": { tr: "Asistana ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.", en: "Couldn't reach the assistant. Check your connection and try again.", fr: "Assistant injoignable. Vérifiez votre connexion et réessayez." },
+  "assistant.err.busy": { tr: "Asistan şu an yoğun. Lütfen biraz sonra tekrar deneyin.", en: "The assistant is busy right now. Please try again shortly.", fr: "L'assistant est très sollicité. Réessayez dans un instant." },
+  "assistant.err.invalid": { tr: "Soru boş ya da geçersiz.", en: "The question is empty or invalid.", fr: "La question est vide ou invalide." },
   "assistant.err.generic": { tr: "Yanıt alınamadı. Lütfen tekrar deneyin.", en: "No answer could be produced. Please try again.", fr: "Impossible d'obtenir une réponse. Réessayez." },
   "assistant.err.offline": { tr: "Çevrimdışısınız; asistan için internet bağlantısı gerekir.", en: "You're offline; the assistant needs a connection.", fr: "Vous êtes hors ligne ; l'assistant nécessite une connexion." },
   "assistant.notConfigured": {
