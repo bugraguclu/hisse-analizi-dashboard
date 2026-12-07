@@ -38,6 +38,7 @@ from src.db.repository import (
 )
 from src.db.session import check_database, get_db
 from src.services import market_service
+from src.services.disclosure_content import store_content
 from src.schemas.events import (
     BackfillAcceptedOut,
     BackfillRequest,
@@ -168,7 +169,6 @@ MAX_TICKER_FILTER = 50
 # Content views are the only /events calls that can reach KAP; keep them polite.
 CONTENT_RATE_LIMIT = "30/minute"
 CONTENT_UNAVAILABLE = "Bildirim içeriği şu an KAP'tan alınamadı. Lütfen biraz sonra tekrar deneyin."
-_MAX_BODY_TEXT = 20_000
 
 
 def _parse_list(raw: str | None, parse: Callable[[str], T | None], error: str) -> list[T]:
@@ -316,23 +316,6 @@ def _content_out(event_id: uuid.UUID, source_url: str | None, content: dict[str,
     )
 
 
-def _blocks_to_text(blocks: list[dict[str, Any]], attachments: list[dict[str, Any]] | None = None) -> str:
-    """Plain-text rendition of content blocks and attachment texts (``body_text``, shown
-    by simpler clients)."""
-    parts: list[str] = []
-    for block in blocks:
-        if block["type"] in ("heading", "text"):
-            parts.append(block["text"])
-        elif block["type"] == "field":
-            parts.append(f"{block['label']}: {block['value']}")
-        elif block["type"] == "table":
-            parts.append("\n".join(" | ".join(cell for cell in row) for row in block["rows"]))
-    for attachment in attachments or []:
-        if attachment.get("text"):
-            parts.append(f"[{attachment.get('name') or 'Ek'}]\n{attachment['text']}")
-    return "\n\n".join(parts)[:_MAX_BODY_TEXT]
-
-
 @router.get(
     "/events/{event_id}/content",
     response_model=EventContentOut,
@@ -362,21 +345,11 @@ async def get_event_content(request: Request, event_id: uuid.UUID, db: DB):
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             headers={"Retry-After": "60"},
         )
-    payload = content.to_json()
     fetched_at = utcnow()
-    if not content.attachments_settled:
-        # An attachment failed for a passing reason: serve what we have, store nothing,
-        # so the next view retries instead of keeping the gap forever.
-        return _content_out(event_id, event.event_url, payload, fetched_at)
-    await repo.save_content(
-        event.event_url or "",
-        payload,
-        _blocks_to_text(payload["blocks"], payload["attachments"]) or None,
-        fetched_at,
-        summary=content.summary,
-    )
-    await db.commit()
-    return _content_out(event_id, event.event_url, payload, fetched_at)
+    # An attachment that failed for a passing reason: serve what we have, store nothing.
+    if await store_content(repo, event.event_url or "", content, fetched_at):
+        await db.commit()
+    return _content_out(event_id, event.event_url, content.to_json(), fetched_at)
 
 
 class PriceLatestOut(PriceOut):

@@ -1,0 +1,172 @@
+"""KAP content worker: stores every recent disclosure's full text in the background.
+
+Until now a disclosure's text (and its PDF attachments' text) was fetched from KAP only
+when someone opened it (``GET /events/{id}/content``). Search over disclosure texts
+(src/services/kap_search.py) needs the text up front, so this loop walks the disclosures
+published in the last ``KAP_CONTENT_LOOKBACK_DAYS`` that were never cached,
+newest first, and stores them exactly as a view would (src/services/disclosure_content.py).
+
+Politeness (kap.org.tr's WAF blocks an IP for minutes after ~100 requests / 2 min, and
+the KAP poller in the same process must keep working):
+
+* after each disclosure the loop waits ``KAP_CONTENT_REQUEST_INTERVAL_SECONDS`` per KAP
+  request it cost (the disclosure page + each PDF read), ≈10 requests/minute by default;
+* any KAP failure — or KAP's process-wide cool-down set by another caller — ends the
+  cycle and pauses the loop for ``KAP_CONTENT_BLOCK_SECONDS``.
+
+Per-disclosure failures are counted on its rows (``content_attempts``): a disclosure
+whose page cannot be parsed, or whose attachments keep failing, is retried at most
+``KAP_CONTENT_MAX_ATTEMPTS`` times, ``KAP_CONTENT_RETRY_HOURS`` apart, so it never
+blocks the newest-first queue. A KAP outage is not the disclosure's fault and does not
+count. While attachments are missing the readable part is stored as ``body_text`` so the
+disclosure is searchable anyway.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import timedelta
+
+import structlog
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from src.adapters import kap
+from src.core.config import settings
+from src.core.time import utcnow
+from src.db.repository import NormalizedEventRepository
+from src.db.session import async_session_factory
+from src.services.disclosure_content import blocks_to_text, store_content
+from src.workers.polling_worker import sleep_or_stop
+
+logger = structlog.get_logger(__name__)
+
+Fetch = Callable[[str], Awaitable[kap.DisclosureContent]]
+Pause = Callable[[float], Awaitable[None]]
+
+# Attachment statuses that did not download anything.
+_NO_DOWNLOAD = frozenset({"unsupported", "skipped"})
+
+
+@dataclass
+class CycleStats:
+    queued: int = 0
+    stored: int = 0
+    copied: int = 0
+    partial: int = 0
+    failed: int = 0
+    blocked: bool = False
+
+
+def kap_requests(content: kap.DisclosureContent) -> int:
+    """Upper bound of the KAP requests one content fetch made: the page plus each PDF."""
+    return 1 + sum(1 for attachment in content.attachments if attachment.get("status") not in _NO_DOWNLOAD)
+
+
+async def run_content_cycle(
+    stop: asyncio.Event,
+    *,
+    fetch: Fetch = kap.fetch_disclosure_content,
+    pause: Pause | None = None,
+    session_factory: async_sessionmaker[AsyncSession] = async_session_factory,
+) -> CycleStats:
+    """Fetch and store one batch of queued disclosures (see the module docstring)."""
+    pause = pause or (lambda seconds: sleep_or_stop(stop, seconds))
+    stats = CycleStats()
+    now = utcnow()
+    async with session_factory() as session:
+        urls = await NormalizedEventRepository(session).content_queue(
+            since=now - timedelta(days=settings.kap_content_lookback_days),
+            max_attempts=settings.kap_content_max_attempts,
+            retry_before=now - timedelta(hours=settings.kap_content_retry_hours),
+            limit=settings.kap_content_batch_size,
+        )
+    stats.queued = len(urls)
+
+    for url in urls:
+        if stop.is_set():
+            break
+        async with session_factory() as session:
+            repo = NormalizedEventRepository(session)
+            if await repo.copy_sibling_content(url, kap.CONTENT_FORMAT_VERSION):
+                await session.commit()
+                stats.copied += 1
+                continue
+
+        index = kap.disclosure_id(url)
+        if index is None:  # not a KAP disclosure page: nothing to fetch, ever
+            await _mark_attempt(session_factory, url, attempts=settings.kap_content_max_attempts)
+            stats.failed += 1
+            continue
+        if kap.cooling_down():
+            stats.blocked = True
+            break
+
+        try:
+            content = await fetch(index)
+        except kap.KapUnavailableError as e:
+            logger.warning("kap_content_prefetch_unavailable", index=index, error=str(e)[:200])
+            stats.blocked = True
+            break
+        except Exception as e:  # noqa: BLE001 - an unparseable disclosure must not stop the loop
+            logger.warning("kap_content_prefetch_failed", index=index, error=f"{type(e).__name__}: {e}"[:200])
+            await _mark_attempt(session_factory, url)
+            stats.failed += 1
+            await pause(settings.kap_content_request_interval_seconds)
+            continue
+
+        async with session_factory() as session:
+            repo = NormalizedEventRepository(session)
+            if await store_content(repo, url, content, utcnow()):
+                stats.stored += 1
+            else:
+                # An attachment download failed now: keep the readable part searchable and
+                # retry the whole disclosure later.
+                payload = content.to_json()
+                body = blocks_to_text(payload["blocks"], payload["attachments"])
+                if body:
+                    await repo.save_partial_body_text(url, body)
+                # A download that KAP refused (WAF/5xx, now cooling down) is KAP's failure,
+                # not the disclosure's: delay the retry without counting it.
+                await repo.mark_content_attempt(url, utcnow(), count=not kap.cooling_down())
+                stats.partial += 1
+            await session.commit()
+        if not content.attachments_settled:  # KAP failed a download: back off
+            stats.blocked = True
+            break
+        await pause(settings.kap_content_request_interval_seconds * kap_requests(content))
+    return stats
+
+
+async def _mark_attempt(
+    session_factory: async_sessionmaker[AsyncSession], url: str, *, attempts: int | None = None
+) -> None:
+    async with session_factory() as session:
+        await NormalizedEventRepository(session).mark_content_attempt(url, utcnow(), attempts=attempts)
+        await session.commit()
+
+
+async def content_loop(stop: asyncio.Event | None = None) -> None:
+    stop = stop or asyncio.Event()
+    if not settings.kap_content_worker_enabled:
+        logger.info("kap_content_worker_disabled")
+        return
+    logger.info(
+        "kap_content_worker_started",
+        lookback_days=settings.kap_content_lookback_days,
+        interval_seconds=settings.kap_content_request_interval_seconds,
+    )
+    while not stop.is_set():
+        try:
+            stats = await run_content_cycle(stop)
+        except Exception as e:  # noqa: BLE001 - e.g. the database is down; try again later
+            logger.warning("kap_content_cycle_failed", error=f"{type(e).__name__}: {e}"[:300])
+            await sleep_or_stop(stop, settings.kap_content_idle_seconds)
+            continue
+        if stats.queued:
+            logger.info("kap_content_cycle", **vars(stats))
+        if stats.blocked:
+            await sleep_or_stop(stop, settings.kap_content_block_seconds)
+        elif not stats.queued:
+            await sleep_or_stop(stop, settings.kap_content_idle_seconds)

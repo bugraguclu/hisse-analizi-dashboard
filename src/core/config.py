@@ -228,6 +228,21 @@ class Settings(BaseSettings):
     quality_price_crosscheck_fail_pct: float = 5.0
     quality_price_crosscheck_timeout_seconds: float = 20.0
 
+    # KAP content prefetch (src/workers/content_worker.py): stores each disclosure's full
+    # text (PDF attachments included) in the background so it is searchable before anyone
+    # opens it. It shares the worker process — and kap.org.tr's WAF budget (~100 requests
+    # per 2 min per IP) — with the KAP poller, so it runs slowly: about one KAP request per
+    # interval (a disclosure with PDFs costs 1 + PDFs), and it pauses for a long while after
+    # any KAP failure. A failure also puts the poller in its 90 s cool-down: accepted.
+    kap_content_worker_enabled: bool = True
+    kap_content_lookback_days: int = 90  # only disclosures published this recently
+    kap_content_request_interval_seconds: float = 6.0  # ≈10 KAP requests/minute at most
+    kap_content_block_seconds: float = 900.0  # pause after KAP failed / is cooling down
+    kap_content_idle_seconds: float = 120.0  # pause when nothing is left to fetch
+    kap_content_batch_size: int = 20  # disclosures per queue query
+    kap_content_max_attempts: int = 5  # failed fetches before a disclosure is left alone
+    kap_content_retry_hours: float = 1.0  # a failed disclosure waits at least this long
+
     # AI explanation assistant (src/services/assistant): an OpenAI-compatible chat
     # completions endpoint (default NVIDIA's) answering only from the app's own data.
     # Without a key the assistant is disabled: /assistant/status says so and
