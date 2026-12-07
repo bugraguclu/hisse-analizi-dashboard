@@ -10,7 +10,7 @@ export type AskBody = ReturnType<typeof buildAskBody>;
 /** Failure before the stream started (HTTP error, network) — `code` drives the message. */
 export class AssistantRequestError extends Error {
   constructor(
-    readonly code: "rate_limited" | "not_configured" | "invalid" | "network" | "server",
+    readonly code: "rate_limited" | "busy" | "not_configured" | "invalid" | "network" | "server",
     readonly detail: string | null = null,
     readonly retryAfter: number | null = null,
   ) {
@@ -68,6 +68,7 @@ export async function askAssistant(
       throw new AssistantRequestError("rate_limited", detail, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
     }
     if (response.status === 503 && code === "assistant_not_configured") throw new AssistantRequestError("not_configured", detail);
+    if (response.status === 503 && code === "assistant_busy") throw new AssistantRequestError("busy", detail);
     if (response.status === 422) throw new AssistantRequestError("invalid", detail);
     throw new AssistantRequestError("server", detail);
   }

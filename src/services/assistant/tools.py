@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo
 
 import structlog
@@ -58,6 +58,34 @@ class ToolContext:
     session_factory: SessionFactory = async_session_factory
     today: date = field(default_factory=lambda: datetime.now(IST).date())
     watchlist: Sequence[str] = ()
+    locale: str = "tr"
+
+    def title(self, key: str, **values: Any) -> str:
+        """A source title in the answer's language."""
+        texts = SOURCE_TITLES[key]
+        return texts.get(self.locale, texts["tr"]).format(**values).strip()
+
+
+#: Titles of the sources shown under an answer, per locale.
+SOURCE_TITLES: dict[str, dict[str, str]] = {
+    "stock_page": {"tr": "{ticker} hisse sayfası", "en": "{ticker} stock page", "fr": "Page de l'action {ticker}"},
+    "ratios_page": {"tr": "{ticker} temel analiz (finansal oranlar)", "en": "{ticker} fundamentals (financial ratios)", "fr": "{ticker} analyse fondamentale (ratios financiers)"},
+    "statements_page": {"tr": "{ticker} temel analiz (finansal tablolar)", "en": "{ticker} fundamentals (financial statements)", "fr": "{ticker} analyse fondamentale (états financiers)"},
+    "kap_financials": {"tr": "{ticker} KAP finansal bilgiler", "en": "{ticker} financial data on KAP", "fr": "{ticker} données financières sur KAP"},
+    "scorecard": {"tr": "{ticker} analiz karnesi", "en": "{ticker} scorecard", "fr": "{ticker} bulletin d'analyse"},
+    "technical": {"tr": "{ticker} teknik analiz", "en": "{ticker} technical analysis", "fr": "{ticker} analyse technique"},
+    "methodology": {"tr": "Yöntem: {title}", "en": "Methodology: {title}", "fr": "Méthodologie : {title}"},
+    "kap_item": {"tr": "KAP: {ticker} {title}", "en": "KAP: {ticker} {title}", "fr": "KAP : {ticker} {title}"},
+    "kap_detail": {"tr": "{ticker} bildirim detayı", "en": "{ticker} disclosure details", "fr": "{ticker} détail de la publication"},
+    "kap_feed": {"tr": "KAP haberleri (filtreli liste)", "en": "KAP disclosures (filtered list)", "fr": "Publications KAP (liste filtrée)"},
+    "news_item": {"tr": "Haber ({outlet}): {title}", "en": "News ({outlet}): {title}", "fr": "Actualité ({outlet}) : {title}"},
+    "news_page": {"tr": "{ticker} hisse sayfası (haberler)", "en": "{ticker} stock page (news)", "fr": "Page de l'action {ticker} (actualités)"},
+    "macro_page": {"tr": "Makro ekonomi sayfası", "en": "Macro economy page", "fr": "Page macroéconomie"},
+    "macro_policy": {"tr": "Makro: para politikası", "en": "Macro: monetary policy", "fr": "Macro : politique monétaire"},
+    "macro_inflation": {"tr": "Makro: enflasyon", "en": "Macro: inflation", "fr": "Macro : inflation"},
+    "macro_markets": {"tr": "Makro: piyasalar", "en": "Macro: markets", "fr": "Macro : marchés"},
+    "macro_calendar": {"tr": "Makro: ekonomik takvim", "en": "Macro: economic calendar", "fr": "Macro : calendrier économique"},
+}
 
 
 ToolFn = Callable[[dict[str, Any], ToolContext], Awaitable[dict[str, Any]]]
@@ -100,12 +128,27 @@ def _parse_day(value: Any, default: date) -> date:
         raise ToolError(f"Geçersiz tarih: {value!r} (YYYY-AA-GG bekleniyor)") from e
 
 
+def _int_arg(args: Mapping[str, Any], key: str, default: int, low: int, high: int) -> int:
+    value = args.get(key)
+    if value in (None, ""):
+        return default
+    try:
+        number = int(float(value))
+    except (TypeError, ValueError) as e:
+        raise ToolError(f"{key} bir tam sayı olmalı.") from e
+    return max(low, min(number, high))
+
+
+def _host(url: str | None) -> str:
+    return urlsplit(url or "").hostname or "?"
+
+
 def _methodology_sources(ctx: ToolContext, ids: Sequence[str]) -> dict[str, int]:
     out: dict[str, int] = {}
     for entry_id in ids:
         entry = methodology.by_id(entry_id)
         if entry is not None:
-            ref = ctx.registry.add(f"Yöntem: {entry.title}", entry.url, "methodology")
+            ref = ctx.registry.add(ctx.title("methodology", title=entry.title), entry.url, "methodology")
             if ref is not None:
                 out[entry.id] = ref
     return out
@@ -127,7 +170,7 @@ async def explain_methodology(args: dict[str, Any], ctx: ToolContext) -> dict[st
         }
     items = []
     for entry in entries:
-        ref = ctx.registry.add(f"Yöntem: {entry.title}", entry.url, "methodology")
+        ref = ctx.registry.add(ctx.title("methodology", title=entry.title), entry.url, "methodology")
         items.append({"source": ref, "title": entry.title, "formula": entry.formula, "how_hisse_analizi_computes": entry.how})
     return {"found": True, "entries": items}
 
@@ -136,7 +179,7 @@ async def get_stock_quote(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
     ticker = _ticker(args)
     payload = _ok(await get_fast_info(ticker), f"{ticker} fiyat bilgisi")
     info = payload.get("fast_info") or {}
-    ref = ctx.registry.add(f"{ticker} hisse sayfası", f"/hisse/{ticker}", "page")
+    ref = ctx.registry.add(ctx.title("stock_page", ticker=ticker), f"/hisse/{ticker}", "page")
     meta = payload.get("meta") or {}
     return {
         "source": ref,
@@ -163,9 +206,9 @@ async def get_financial_ratios(args: dict[str, Any], ctx: ToolContext) -> dict[s
     payload = _ok(await fundamentals_service.get_live_ratios_view(ticker), f"{ticker} finansal oranları")
     if not payload.get("available", True):
         raise ToolError(f"{ticker} için finansal oran verisi yok.")
-    ref = ctx.registry.add(f"{ticker} temel analiz (finansal oranlar)", f"/temel/{ticker}", "page")
+    ref = ctx.registry.add(ctx.title("ratios_page", ticker=ticker), f"/temel/{ticker}", "page")
     kap_url = (payload.get("meta") or {}).get("source_url") or payload.get("source_url")
-    kap_ref = ctx.registry.add(f"{ticker} KAP finansal bilgiler", kap_url, "kap") if kap_url else None
+    kap_ref = ctx.registry.add(ctx.title("kap_financials", ticker=ticker), kap_url, "kap") if kap_url else None
     methods = _methodology_sources(ctx, ("fk", "pddd", "fd-favok", "roe", "ttm"))
     ttm = payload.get("ttm") or {}
     valuation = payload.get("valuation") or {}
@@ -235,9 +278,9 @@ async def get_financial_statement(args: dict[str, Any], ctx: ToolContext) -> dic
             rows.append({"item": item, **values})
         if len(rows) >= 25:
             break
-    page = ctx.registry.add(f"{ticker} temel analiz (finansal tablolar)", f"/temel/{ticker}", "page")
+    page = ctx.registry.add(ctx.title("statements_page", ticker=ticker), f"/temel/{ticker}", "page")
     kap_url = payload.get("source_url") or (payload.get("meta") or {}).get("source_url")
-    kap = ctx.registry.add(f"{ticker} KAP finansal bilgiler", kap_url, "kap") if kap_url else None
+    kap = ctx.registry.add(ctx.title("kap_financials", ticker=ticker), kap_url, "kap") if kap_url else None
     info = {p["period"]: p for p in payload.get("period_info") or [] if isinstance(p, dict)}
     names = {"balance": "Bilanço", "income": "Gelir tablosu", "cashflow": "Nakit akış tablosu"}
     return {
@@ -272,9 +315,16 @@ async def get_scorecard(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     except Exception:  # noqa: BLE001
         pass
     card = compute_scorecard(ratios_payload.get("ratios") or {}, pe=pe, pb=pb, signal=signal)
-    ref = ctx.registry.add(f"{ticker} analiz karnesi", f"/hisse/{ticker}", "page")
+    ref = ctx.registry.add(ctx.title("scorecard", ticker=ticker), f"/hisse/{ticker}", "page")
     method = _methodology_sources(ctx, ("karne",))
     return {"source": ref, "methodology_source": method.get("karne"), "ticker": ticker, "period": ratios_payload.get("as_of"), **card}
+
+
+#: Mechanical indicator summaries (TradingView-style codes) in words; not advice.
+_SIGNAL_LABELS = {
+    "STRONG_BUY": "güçlü al sinyali", "BUY": "al sinyali", "NEUTRAL": "nötr",
+    "SELL": "sat sinyali", "STRONG_SELL": "güçlü sat sinyali",
+}
 
 
 async def get_technical_summary(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
@@ -284,11 +334,13 @@ async def get_technical_summary(args: dict[str, Any], ctx: ToolContext) -> dict[
 
     def group(name: str) -> dict[str, Any]:
         g = signals.get(name) or {}
-        return {k: g.get(k) for k in ("recommendation", "buy", "neutral", "sell")}
+        code = str(g.get("recommendation") or "").upper()
+        # A readable label, so answers never show codes like STRONG_SELL.
+        return {"signal": _SIGNAL_LABELS.get(code, code.lower() or None), **{k: g.get(k) for k in ("buy", "neutral", "sell")}}
 
     osc = (signals.get("oscillators") or {}).get("values") or {}
     ma = (signals.get("moving_averages") or {}).get("values") or {}
-    ref = ctx.registry.add(f"{ticker} teknik analiz", f"/teknik/{ticker}", "page")
+    ref = ctx.registry.add(ctx.title("technical", ticker=ticker), f"/teknik/{ticker}", "page")
     method = _methodology_sources(ctx, ("teknik-ozet",))
     return {
         "source": ref,
@@ -306,23 +358,31 @@ async def get_technical_summary(args: dict[str, Any], ctx: ToolContext) -> dict[
     }
 
 
+#: Readable words for KAP codes, so answers never show "dava_ceza" or "HIGH".
+_CATEGORY_LABELS = {"dava_ceza": "dava / idari yaptırım", "birleşme_devralma": "birleşme / devralma", "yeni_iş": "yeni iş ilişkisi"}
+_SEVERITY_LABELS = {"INFO": "bilgi", "WATCH": "izlenmeli", "HIGH": "yüksek önem"}
+
+
+def _category_label(category: Any) -> str | None:
+    code = str(getattr(category, "value", category) or "")
+    return _CATEGORY_LABELS.get(code, code.replace("_", " ")) or None
+
+
 def _event_row(event: EventOut, ctx: ToolContext) -> dict[str, Any]:
-    kap_ref = ctx.registry.add(
-        f"KAP: {(event.ticker or '')} {untrusted(event.title, 90) or 'bildirim'}".strip(), event.event_url, "kap"
-    )
-    page_ref = ctx.registry.add(
-        f"{event.ticker or ''} bildirim detayı".strip(), f"/events?event={event.id}", "page"
-    )
+    # One source per disclosure (the KAP document; the app's detail page only without it),
+    # so a full list does not exhaust the request's source numbers.
+    ref = ctx.registry.add(
+        ctx.title("kap_item", ticker=event.ticker or "", title=untrusted(event.title, 90) or "bildirim"), event.event_url, "kap"
+    ) or ctx.registry.add(ctx.title("kap_detail", ticker=event.ticker or ""), f"/events?event={event.id}", "page")
     published = event.published_at.astimezone(IST).strftime("%Y-%m-%d %H:%M") if event.published_at else None
     return {
-        "source": kap_ref or page_ref,
-        "detail_source": page_ref,
+        "source": ref,
         "published_at": published,
         "tickers": event.tickers or ([event.ticker] if event.ticker else []),
         "title_data": untrusted(event.title, 160),
         "summary_data": untrusted(event.summary or event.excerpt, 300),
-        "category": event.category,
-        "severity": event.severity.value if hasattr(event.severity, "value") else str(event.severity),
+        "category": _category_label(event.category),
+        "importance": _SEVERITY_LABELS.get(str(getattr(event.severity, "value", event.severity)), "bilgi"),
     }
 
 
@@ -330,8 +390,11 @@ async def get_kap_disclosures(args: dict[str, Any], ctx: ToolContext) -> dict[st
     raw = args.get("tickers")
     if isinstance(raw, str):
         raw = [part for part in raw.replace(";", ",").split(",")]
-    if not raw and args.get("use_watchlist") and ctx.watchlist:
+    if not raw and args.get("use_watchlist"):
+        if not ctx.watchlist:
+            raise ToolError("Kullanıcının takip listesi boş ya da paylaşılmadı; hisse kodu belirtilmeli.")
         raw = list(ctx.watchlist)
+    asked = [str(value).strip() for value in raw or [] if str(value).strip()]
     tickers: list[str] = []
     for value in raw or []:
         try:
@@ -340,6 +403,9 @@ async def get_kap_disclosures(args: dict[str, Any], ctx: ToolContext) -> dict[st
             continue
         if symbol not in tickers:
             tickers.append(symbol)
+    if asked and not tickers:
+        # Never widen a company question to the whole market.
+        raise ToolError(f"Geçerli hisse kodu yok: {', '.join(asked)[:80]}. BIST kodu kullan (ör. THYAO).")
     tickers = tickers[:MAX_EVENT_TICKERS]
     until_day = _parse_day(args.get("until"), ctx.today)
     since_day = _parse_day(args.get("since"), until_day - timedelta(days=7))
@@ -347,8 +413,11 @@ async def get_kap_disclosures(args: dict[str, Any], ctx: ToolContext) -> dict[st
         since_day, until_day = until_day, since_day
     if (until_day - since_day).days > 92:
         since_day = until_day - timedelta(days=92)
-    limit = max(1, min(int(args.get("limit") or 20), 30))
+    limit = _int_arg(args, "limit", 20, 1, 30)
 
+    query = f"range=custom&since={since_day.isoformat()}&until={until_day.isoformat()}"
+    if tickers:
+        query = f"ticker={quote(','.join(tickers), safe=',')}&{query}"
     filters = EventFilters(
         tickers=tickers,
         since=datetime.combine(since_day, time.min, IST),
@@ -367,10 +436,8 @@ async def get_kap_disclosures(args: dict[str, Any], ctx: ToolContext) -> dict[st
         served_from = "live"
         rows = await _live_disclosures(tickers, since_day, until_day, limit, ctx)
 
-    query = f"range=custom&since={since_day.isoformat()}&until={until_day.isoformat()}"
-    if tickers:
-        query = f"ticker={quote(','.join(tickers), safe=',')}&{query}"
-    feed_ref = ctx.registry.add("KAP haberleri (filtreli liste)", f"/events?{query}", "page")
+    # Registered only after a successful lookup: a failed tool must leave no citable source.
+    feed_ref = ctx.registry.add(ctx.title("kap_feed"), f"/events?{query}", "page")
     return {
         "source": feed_ref,
         "tickers": tickers or "tümü",
@@ -403,7 +470,7 @@ async def _live_disclosures(
     found.sort(key=lambda row: row[0], reverse=True)
     rows: list[dict[str, Any]] = []
     for published, ticker, item in found[:limit]:
-        ref = ctx.registry.add(f"KAP: {ticker} {untrusted(item.get('Title'), 90) or 'bildirim'}", item.get("URL"), "kap")
+        ref = ctx.registry.add(ctx.title("kap_item", ticker=ticker, title=untrusted(item.get("Title"), 90) or "bildirim"), item.get("URL"), "kap")
         rows.append({
             "source": ref,
             "published_at": published.strftime("%Y-%m-%d %H:%M"),
@@ -415,7 +482,7 @@ async def _live_disclosures(
 
 async def get_news(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     ticker = _ticker(args)
-    hours = max(1, min(int(args.get("hours") or 72), 720))
+    hours = _int_arg(args, "hours", 72, 1, 720)
     try:
         async with ctx.session_factory() as session:
             company = (await session.execute(select(Company).where(Company.ticker == ticker))).scalar_one_or_none()
@@ -429,7 +496,10 @@ async def get_news(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         raise ToolError("Haber veritabanına şu an ulaşılamıyor.") from e
     rows = []
     for item in items[:10]:
-        ref = ctx.registry.add(f"Haber: {untrusted(item.title, 90)}", item.url, "news")
+        ref = ctx.registry.add(
+            ctx.title("news_item", outlet=untrusted(item.source_name, 40) or _host(item.url), title=untrusted(item.title, 90)),
+            item.url, "news",
+        )
         rows.append({
             "source": ref,
             "published_at": item.published_at.astimezone(IST).strftime("%Y-%m-%d %H:%M") if item.published_at else None,
@@ -437,7 +507,7 @@ async def get_news(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
             "title_data": untrusted(item.title, 160),
             "snippet_data": untrusted(item.snippet, 240),
         })
-    page = ctx.registry.add(f"{ticker} hisse sayfası (haberler)", f"/hisse/{ticker}", "page")
+    page = ctx.registry.add(ctx.title("news_page", ticker=ticker), f"/hisse/{ticker}", "page")
     return {
         "source": page,
         "ticker": ticker,
@@ -472,9 +542,9 @@ async def get_macro_overview(args: dict[str, Any], ctx: ToolContext) -> dict[str
         instruments.append({k: _round(row.get(k), 4) for k in ("key", "name", "last", "change_percent", "updated_at")})
     if not policy and not inflation and not instruments:
         raise ToolError("Makro veriler şu an alınamadı.")
-    page = ctx.registry.add("Makro ekonomi sayfası", "/makro", "page")
-    ref_policy = ctx.registry.add("Makro: para politikası", "/makro#para-politikasi", "page") if policy else None
-    ref_infl = ctx.registry.add("Makro: enflasyon", "/makro#enflasyon", "page") if inflation else None
+    page = ctx.registry.add(ctx.title("macro_page"), "/makro", "page")
+    ref_policy = ctx.registry.add(ctx.title("macro_policy"), "/makro#para-politikasi", "page") if policy else None
+    ref_infl = ctx.registry.add(ctx.title("macro_inflation"), "/makro#enflasyon", "page") if inflation else None
     latest = inflation.get("latest") or {}
     ufe = inflation.get("ufe_latest") or {}
     return {
@@ -487,7 +557,7 @@ async def get_macro_overview(args: dict[str, Any], ctx: ToolContext) -> dict[str
             "period": latest.get("year_month") or latest.get("date"),
             "ppi_yoy_pct": ufe.get("yearly_inflation"),
         } if inflation else None,
-        "markets": {"source": ctx.registry.add("Makro: piyasalar", "/makro#piyasalar", "page"), "instruments": instruments} if instruments else None,
+        "markets": {"source": ctx.registry.add(ctx.title("macro_markets"), "/makro#piyasalar", "page"), "instruments": instruments} if instruments else None,
     }
 
 
@@ -519,7 +589,7 @@ async def get_economic_calendar_tool(args: dict[str, Any], ctx: ToolContext) -> 
         })
         if len(rows) >= 40:
             break
-    ref = ctx.registry.add("Makro: ekonomik takvim", "/makro#takvim", "page")
+    ref = ctx.registry.add(ctx.title("macro_calendar"), "/makro#takvim", "page")
     return {"source": ref, "window": [start.isoformat(), end.isoformat()], "count": len(rows), "events": rows}
 
 
@@ -625,10 +695,30 @@ TOOL_LABELS: dict[str, str] = {
 
 def serialize_result(result: Mapping[str, Any]) -> str:
     """Compact JSON for the model, capped at :data:`MAX_RESULT_CHARS`."""
-    text = json.dumps(result, ensure_ascii=False, default=str, separators=(",", ":"))
+    def dump(value: Any) -> str:
+        return json.dumps(value, ensure_ascii=False, default=str, separators=(",", ":"))
+
+    text = dump(result)
     if len(text) <= MAX_RESULT_CHARS:
         return text
-    return json.dumps({"truncated": True, "partial": text[: MAX_RESULT_CHARS - 200]}, ensure_ascii=False)
+    # Too long: drop rows from the end of the longest list (newest/most relevant rows come
+    # first) so the model always gets valid JSON, the note, and an honest row count.
+    trimmed = dict(result)
+    lists = [k for k, v in trimmed.items() if isinstance(v, list) and v]
+    omitted = 0
+    while lists and len(text) > MAX_RESULT_CHARS:
+        key = max(lists, key=lambda k: len(dump(trimmed[k])))
+        trimmed[key] = trimmed[key][:-1]
+        omitted += 1
+        if not trimmed[key]:
+            lists.remove(key)
+        if "count" in trimmed:
+            trimmed["count"] = len(trimmed[key])
+        trimmed["omitted_rows"] = omitted
+        text = dump(trimmed)
+    if len(text) <= MAX_RESULT_CHARS:
+        return text
+    return dump({"error": "Sonuç çok büyük; soruyu daraltın (daha kısa tarih aralığı ya da daha az hisse)."})
 
 
 async def run_tool(name: str, arguments: str, ctx: ToolContext) -> dict[str, Any]:

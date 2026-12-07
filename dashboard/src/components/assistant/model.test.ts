@@ -30,6 +30,13 @@ describe("createSseParser", () => {
     ]);
   });
 
+  it("parses the replace event with the checked answer text", () => {
+    const events: AssistantEvent[] = [];
+    const parser = createSseParser((event) => events.push(event));
+    parser.feed('event: replace\ndata: {"text":"Fiyat 3 TL [1]."}\n\n');
+    assert.deepEqual(events, [{ type: "replace", text: "Fiyat 3 TL [1]." }]);
+  });
+
   it("ignores unknown events and malformed data", () => {
     assert.equal(toAssistantEvent("nope", "{}"), null);
     assert.equal(toAssistantEvent("delta", "not json"), null);
