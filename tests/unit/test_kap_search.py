@@ -270,8 +270,8 @@ async def test_search_kap_tool_drops_rows_into_the_counts_instead_of_losing_comp
     ctx = tools.ToolContext(registry=CitationRegistry(), session_factory=pg_factory, today=date(2026, 12, 7))
     result = await tools.run_tool("search_kap", json.dumps({"query": "geri alım", "limit": 20}), ctx)
     assert "omitted_rows" not in result and len(tools.serialize_result(result)) <= tools.MAX_RESULT_CHARS
-    assert result["count"] + len(result["other_matching_companies"]) == 30
-    assert isinstance(result["other_companies_source"], int)
+    others = result["other_matching_companies"]
+    assert result["count"] + len(others["matches"]) == 30 and isinstance(others["source"], int)
 
 
 async def test_search_kap_tool_lists_market_wide_notices_without_their_companies(pg_factory):
@@ -282,7 +282,7 @@ async def test_search_kap_tool_lists_market_wide_notices_without_their_companies
     assert all(row["tickers"] and "scope" not in row for row in result["disclosures"])
     [notice] = result["market_wide_notices"]
     assert notice["tickers"] == [] and "12 şirketi" in notice["scope"]
-    assert len(result["disclosures"]) + sum(result.get("other_matching_companies", {}).values()) + sum(
+    assert len(result["disclosures"]) + sum(result.get("other_matching_companies", {}).get("matches", {}).values()) + sum(
         result.get("more_matches_per_company", {}).values()
     ) == 9
 
