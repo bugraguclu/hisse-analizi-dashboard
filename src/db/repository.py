@@ -375,6 +375,16 @@ class _EnrichmentRow(Protocol):
     category: EventCategory | None
 
 
+@dataclass(frozen=True)
+class SearchCandidate:
+    """One disclosure matching a full-text search (see ``NormalizedEventRepository.search_candidates``)."""
+
+    id: uuid.UUID
+    rank: float
+    ticker: str
+    companies: int
+
+
 class NormalizedEventRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -645,7 +655,7 @@ class NormalizedEventRepository:
 
     # --- Full-text search (src/services/kap_search.py) ---------------------------------
 
-    async def search(
+    async def search_candidates(
         self,
         tsquery: str,
         *,
@@ -653,50 +663,91 @@ class NormalizedEventRepository:
         until: datetime,
         tickers: Sequence[str] = (),
         sort: Literal["relevance", "newest"] = "relevance",
-        limit: int = 10,
-    ) -> list[tuple[NormalizedEvent, float]]:
+        limit: int = 200,
+    ) -> list[SearchCandidate]:
         """KAP disclosures whose ``search_tsv`` matches ``tsquery`` (to_tsquery syntax over
-        folded terms, built by the caller), one per disclosure, with their ``ts_rank``.
-        Events come with the company, every related ticker and ``body_text`` loaded."""
+        folded terms, built by the caller), one per disclosure, best first: the row id, its
+        ``ts_rank``, the company it is filed under and how many companies the disclosure
+        concerns (counted before the ``tickers`` filter, so market-wide notices stand out)."""
         query_value = func.to_tsquery(literal_column("'simple'::regconfig"), tsquery)
         rank = func.ts_rank(NormalizedEvent.search_tsv, query_value)
-        matches = select(
-            NormalizedEvent.id.label("id"),
-            NormalizedEvent.published_at.label("published_at"),
-            rank.label("rank"),
-        ).where(
-            NormalizedEvent.search_tsv.op("@@")(query_value),
-            NormalizedEvent.source_code == "kap",
-            NormalizedEvent.event_url.is_not(None),
-            NormalizedEvent.published_at >= since,
-            NormalizedEvent.published_at <= until,
+        matches = (
+            select(
+                NormalizedEvent.id.label("id"),
+                NormalizedEvent.event_url.label("event_url"),
+                NormalizedEvent.published_at.label("published_at"),
+                Company.ticker.label("ticker"),
+                rank.label("rank"),
+                # All rows of a disclosure share its text, so every concerned company matches.
+                func.dense_rank()
+                .over(partition_by=NormalizedEvent.event_url, order_by=NormalizedEvent.company_id)
+                .label("company_no"),
+            )
+            .join(NormalizedEvent.company)
+            .where(
+                NormalizedEvent.search_tsv.op("@@")(query_value),
+                NormalizedEvent.source_code == "kap",
+                NormalizedEvent.event_url.is_not(None),
+                NormalizedEvent.published_at >= since,
+                NormalizedEvent.published_at <= until,
+            )
+            .subquery()
         )
-        if tickers:
-            matches = matches.join(NormalizedEvent.company).where(Company.ticker.in_(list(tickers)))
+        counted = select(
+            matches, func.max(matches.c.company_no).over(partition_by=matches.c.event_url).label("companies")
+        ).subquery()
         # One row per disclosure (a KAP disclosure has a row per concerned company).
+        best = select(counted)
+        if tickers:
+            best = best.where(counted.c.ticker.in_(list(tickers)))
         per_disclosure = (
-            matches.distinct(NormalizedEvent.event_url)
-            .order_by(NormalizedEvent.event_url, rank.desc(), NormalizedEvent.published_at.desc())
+            best.distinct(counted.c.event_url)
+            .order_by(counted.c.event_url, counted.c.rank.desc(), counted.c.published_at.desc())
             .subquery()
         )
         if sort == "newest":
             order = (per_disclosure.c.published_at.desc(), per_disclosure.c.rank.desc())
         else:
             order = (per_disclosure.c.rank.desc(), per_disclosure.c.published_at.desc())
-        hits = (await self.session.execute(select(per_disclosure.c.id, per_disclosure.c.rank).order_by(*order).limit(limit))).all()
-        if not hits:
+        rows = await self.session.execute(
+            select(per_disclosure.c.id, per_disclosure.c.rank, per_disclosure.c.ticker, per_disclosure.c.companies)
+            .order_by(*order)
+            .limit(limit)
+        )
+        return [SearchCandidate(id=r.id, rank=float(r.rank), ticker=r.ticker, companies=int(r.companies)) for r in rows]
+
+    async def get_with_text(self, ids: Sequence[uuid.UUID]) -> list[NormalizedEvent]:
+        """Events by id, in the given order, with the company, every related ticker and
+        ``body_text`` loaded."""
+        if not ids:
             return []
         result = await self.session.execute(
             select(NormalizedEvent)
             .join(NormalizedEvent.company)
             .options(contains_eager(NormalizedEvent.company))
-            .where(NormalizedEvent.id.in_([hit.id for hit in hits]))
+            .where(NormalizedEvent.id.in_(list(ids)))
         )
         by_id = {event.id: event for event in result.scalars().unique()}
-        events = [by_id[hit.id] for hit in hits if hit.id in by_id]
+        events = [by_id[event_id] for event_id in ids if event_id in by_id]
         await self.attach_related_tickers(events)
-        ranks = {hit.id: float(hit.rank) for hit in hits}
-        return [(event, ranks[event.id]) for event in events]
+        return events
+
+    async def get_kap_disclosure(self, event_url: str) -> NormalizedEvent | None:
+        """The KAP disclosure at ``event_url`` (the row with the longest text), with the
+        company, every related ticker and ``body_text`` loaded."""
+        event = (
+            await self.session.execute(
+                select(NormalizedEvent)
+                .join(NormalizedEvent.company)
+                .options(contains_eager(NormalizedEvent.company))
+                .where(NormalizedEvent.event_url == event_url, NormalizedEvent.source_code == "kap")
+                .order_by(func.coalesce(func.length(NormalizedEvent.body_text), 0).desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if event is not None:
+            await self.attach_related_tickers([event])
+        return event
 
 
 PriceUpsertOutcome = Literal["inserted", "updated", "unchanged"]

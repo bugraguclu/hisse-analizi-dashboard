@@ -24,14 +24,14 @@ from tests.unit.kap_event_fixtures import add_company, add_event, kap_source, ka
 def test_terms_are_folded_and_matched_as_prefixes():
     terms = kap_search.build_terms("Pay GERİ Alımı")
     assert terms is not None
-    assert terms.terms == ("pay", "geri", "alimi")
-    assert terms.tsquery == "pay:* & geri:* & alimi:*"
+    assert terms.terms == ("pay", "geri", "alim")  # "alımı" loses its ending
+    assert terms.tsquery == "pay:* & geri:* & alim:*"
 
 
 def test_any_match_joins_with_or_and_short_terms_match_exactly():
     terms = kap_search.build_terms("ihale ya da SPK onayı", "any")
     assert terms is not None
-    assert terms.terms == ("ihale", "spk", "onayi")
+    assert terms.terms == ("ihal", "spk", "onay")
     assert kap_search.build_terms("AŞ iş", "any").tsquery == "as | is"  # 2 letters: exact
 
 
@@ -50,6 +50,32 @@ def test_numbers_are_kept_and_terms_are_capped():
     assert kap_search.build_terms("1.250.000,50 TL").tsquery == "1.250.000:* & 50 & tl"
     assert kap_search.build_terms("su").tsquery == "su"  # "şu" is not a stop word: "su" is water
     assert len(kap_search.build_terms(" ".join(f"kelime{i}" for i in range(20))).terms) == kap_search.MAX_TERMS
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("imzalandı", "imzalan"), ("imzalanması", "imzalan"), ("alınmıştır", "alin"), ("anlaşmaları", "anlas"),
+        ("ihalesi", "ihal"), ("onayı", "onay"), ("yönetiminde", "yonetim"), ("yatırımı", "yatirim"),
+        ("geri", "geri"), ("dava", "dava"), ("bedelsiz", "bedelsiz"), ("2026", "2026"), ("ab12", "ab12"),
+    ],
+)  # fmt: skip
+def test_stem_drops_common_endings_but_keeps_a_usable_prefix(word, expected):
+    assert kap_search.stem(fold_turkish(word)) == expected
+
+
+def test_inflected_query_words_reach_other_forms_and_common_verbs_are_dropped():
+    assert kap_search.build_terms("sözleşme imzalandı").tsquery == "sozles:* & imzalan:*"
+    assert kap_search.build_terms("Kim sipariş aldı?").terms == ("siparis",)
+    assert kap_search.build_terms("hangi şirket açıkladı") is None
+
+
+def test_passages_return_separate_pieces_around_each_hit_in_order():
+    body = "Giriş metni. " + "a " * 400 + "Pay başına fiyat 42,10 TL. " + "b " * 400 + "Toplam adet 808.147. " + "c " * 400
+    pieces = kap_search.passages(body, ("fiyat", "adet"), width=120)
+    assert len(pieces) == 2
+    assert "fiyat 42,10 TL" in pieces[0] and "adet 808.147" in pieces[1]
+    assert kap_search.passages(body, ("yok",)) == [] and kap_search.passages(None, ("fiyat",)) == []
 
 
 # ---------------------------------------------------------------------------
@@ -117,13 +143,13 @@ async def test_sql_fold_matches_python_fold(pg_factory):
 async def test_search_matches_suffixes_case_and_diacritics_one_hit_per_disclosure(pg_factory):
     await _seed(pg_factory)
     async with pg_factory() as session:
-        hits = await kap_search.search_disclosures(session, kap_search.build_terms("GERI ALIM"), **WINDOW)
+        hits = (await kap_search.search_disclosures(session, kap_search.build_terms("GERI ALIM"), **WINDOW)).hits
     assert [hit.event.event_url for hit in hits] == [kap_url(1)]  # 2025 one is outside the window
     assert sorted(hits[0].event.tickers) == ["PGSUS", "THYAO"]
     assert hits[0].snippet is not None and "geri alım programı" in hits[0].snippet
 
     async with pg_factory() as session:
-        hits = await kap_search.search_disclosures(session, kap_search.build_terms("ihale"), **WINDOW)
+        hits = (await kap_search.search_disclosures(session, kap_search.build_terms("ihale"), **WINDOW)).hits
     assert [hit.event.event_url for hit in hits] == [kap_url(2)]  # "İHALESİ" in the KAP summary
     assert hits[0].snippet == "Savunma sanayii İHALESİ sonuçlandı"
 
@@ -131,11 +157,10 @@ async def test_search_matches_suffixes_case_and_diacritics_one_hit_per_disclosur
 async def test_search_filters_by_ticker_and_orders(pg_factory):
     await _seed(pg_factory)
     async with pg_factory() as session:
-        only_pgsus = await kap_search.search_disclosures(session, kap_search.build_terms("geri"), tickers=["PGSUS"], **WINDOW)
-        asels = await kap_search.search_disclosures(session, kap_search.build_terms("geri"), tickers=["ASELS"], **WINDOW)
-        newest = await kap_search.search_disclosures(
-            session, kap_search.build_terms("ihale alim", "any"), sort="newest", **WINDOW
-        )
+        search = kap_search.search_disclosures
+        only_pgsus = (await search(session, kap_search.build_terms("geri"), tickers=["PGSUS"], **WINDOW)).hits
+        asels = (await search(session, kap_search.build_terms("geri"), tickers=["ASELS"], **WINDOW)).hits
+        newest = (await search(session, kap_search.build_terms("ihale alim", "any"), sort="newest", **WINDOW)).hits
     assert [hit.event.event_url for hit in only_pgsus] == [kap_url(1)]
     assert asels == []
     assert [hit.event.event_url for hit in newest] == [kap_url(2), kap_url(1)]
@@ -147,7 +172,7 @@ async def test_dotted_amounts_match(pg_factory):
         company = await add_company(session, "KCHOL")
         await add_event(session, source, company, url=kap_url(7), published_at=PUB, body_text="Toplam tutar 1.250.000,50 TL")
         await session.commit()
-        hits = await kap_search.search_disclosures(session, kap_search.build_terms("1.250.000"), **WINDOW)
+        hits = (await kap_search.search_disclosures(session, kap_search.build_terms("1.250.000"), **WINDOW)).hits
     assert [hit.event.event_url for hit in hits] == [kap_url(7)]
     assert "1.250.000,50 TL" in hits[0].snippet
 
@@ -157,10 +182,106 @@ async def test_search_tsv_follows_every_text_write(pg_factory):
     async with pg_factory() as session:
         await session.execute(update(NormalizedEvent).where(NormalizedEvent.event_url == kap_url(2)).values(body_text="Temettü dağıtımı"))
         await session.commit()
-        hits = await kap_search.search_disclosures(session, kap_search.build_terms("temettu"), **WINDOW)
+        hits = (await kap_search.search_disclosures(session, kap_search.build_terms("temettu"), **WINDOW)).hits
         assert [hit.event.event_url for hit in hits] == [kap_url(2)]
         stored = (await session.execute(select(NormalizedEvent.search_tsv).where(NormalizedEvent.event_url == kap_url(2)))).scalar_one()
     assert "'temettu':" in stored and "'ihalesi':" in stored
+
+
+async def test_inflected_query_finds_other_forms_in_the_text(pg_factory):
+    async with pg_factory() as session:
+        source = await kap_source(session)
+        asels = await add_company(session, "ASELS")
+        await add_event(session, source, asels, url=kap_url(8), published_at=PUB,
+                        body_text="Yurt dışı müşteri ile sözleşmenin imzalanması sonucu 50 milyon USD tutarında iş alınmıştır.")
+        await session.commit()
+        hits = (await kap_search.search_disclosures(session, kap_search.build_terms("sözleşme imzalandı"), **WINDOW)).hits
+    assert [hit.event.event_url for hit in hits] == [kap_url(8)]
+
+
+async def _seed_many(factory):
+    """GARAN files five buyback notices, four other companies one each, and one SPK list
+    names twelve companies."""
+    async with factory() as session:
+        source = await kap_source(session)
+        companies = {t: await add_company(session, t) for t in ["GARAN", "THYAO", "PGSUS", "ASELS", "EKGYO", *[f"X{i:03d}" for i in range(8)]]}
+        for day in range(5):
+            await add_event(session, source, companies["GARAN"], url=kap_url(100 + day), published_at=PUB.replace(day=10 + day),
+                            title="Pay Alım Satım Bildirimi", body_text="Pay geri alım programı kapsamında işlem yapılmıştır.")
+        for n, ticker in enumerate(["THYAO", "PGSUS", "ASELS", "EKGYO"]):
+            await add_event(session, source, companies[ticker], url=kap_url(200 + n), published_at=PUB,
+                            body_text="Şirketimiz pay geri alım işlemi gerçekleştirmiştir.")
+        for ticker in ["GARAN", "THYAO", "PGSUS", "ASELS", *[f"X{i:03d}" for i in range(8)]]:
+            await add_event(session, source, companies[ticker], url=kap_url(300), published_at=PUB,
+                            title="SPK Bülteni", body_text="İşlem yasağı ve geri alım duyurusu kapsamındaki şirketler listesi.")
+        await session.commit()
+
+
+async def test_results_are_grouped_by_company_and_market_wide_notices_kept_apart(pg_factory):
+    await _seed_many(pg_factory)
+    async with pg_factory() as session:
+        found = await kap_search.search_disclosures(session, kap_search.build_terms("geri alım"), limit=4, **WINDOW)
+    tickers = [hit.event.ticker for hit in found.hits]
+    assert len(tickers) == 4 and tickers.count("GARAN") <= 2
+    assert [hit.event.event_url for hit in found.market_wide] == [kap_url(300)]
+    assert found.total == 10 and found.companies == 5 and not found.capped
+    shown = set(tickers)
+    assert sum(found.more_by_ticker.values()) + sum(found.other_companies.values()) == 9 - 4
+    assert set(found.other_companies) == {"GARAN", "THYAO", "PGSUS", "ASELS", "EKGYO"} - shown
+
+    async with pg_factory() as session:  # one company asked: its own filings fill the list
+        garan = await kap_search.search_disclosures(
+            session, kap_search.build_terms("geri alım"), tickers=["GARAN"], per_company=20, **WINDOW
+        )
+    assert len(garan.hits) == 5 and [hit.event.event_url for hit in garan.market_wide] == [kap_url(300)]
+
+
+async def test_search_kap_tool_lists_market_wide_notices_without_their_companies(pg_factory):
+    await _seed_many(pg_factory)
+    ctx = tools.ToolContext(registry=CitationRegistry(), session_factory=pg_factory, today=date(2026, 12, 7))
+    result = await tools.run_tool("search_kap", json.dumps({"query": "geri alım", "limit": 3}), ctx)
+    assert result["matched_disclosures"] == 10 and result["matched_companies"] == 5
+    assert all(row["tickers"] and "scope" not in row for row in result["disclosures"])
+    [notice] = result["market_wide_notices"]
+    assert notice["tickers"] == [] and "12 şirketi" in notice["scope"]
+    assert len(result["disclosures"]) + sum(result.get("other_matching_companies", {}).values()) + sum(
+        result.get("more_matches_per_company", {}).values()
+    ) == 9
+
+    asked = await tools.run_tool("search_kap", json.dumps({"query": "geri alım", "tickers": ["THYAO"]}), ctx)
+    assert asked["market_wide_notices"][0]["tickers"] == ["THYAO"]
+
+
+async def test_read_kap_disclosure_returns_the_full_text_or_focused_passages(pg_factory):
+    long_body = "Giriş. " + "x " * 3000 + "Ortalama fiyat 42,10 TL, toplam 808.147 adet pay alınmıştır. " + "y " * 3000
+    async with pg_factory() as session:
+        source = await kap_source(session)
+        ekgyo = await add_company(session, "EKGYO")
+        await add_event(session, source, ekgyo, url=kap_url(50), published_at=PUB, title="Geri Alım",
+                        body_text="Kısa metin: 1.000 adet pay [1] geri alındı.")
+        await add_event(session, source, ekgyo, url=kap_url(51), published_at=PUB, title="Geri Alım", body_text=long_body)
+        await add_event(session, source, ekgyo, url=kap_url(52), published_at=PUB, title="Geri Alım", excerpt="Sadece özet")
+        await session.commit()
+    ctx = tools.ToolContext(registry=CitationRegistry(), session_factory=pg_factory, today=date(2026, 12, 7))
+    found = await tools.run_tool("search_kap", json.dumps({"query": "geri alım", "tickers": ["EKGYO"]}), ctx)
+    source_of = {item.url: item.id for item in ctx.registry.items}
+
+    short = await tools.run_tool("read_kap_disclosure", json.dumps({"source": source_of[kap_url(50)]}), ctx)
+    assert short["completeness"] == "tam metin" and short["source"] == source_of[kap_url(50)]
+    assert "1.000 adet pay (1) geri alındı" in short["text_data"]  # brackets cannot fake citations
+
+    focused = await tools.run_tool("read_kap_disclosure", json.dumps({"source": source_of[kap_url(51)], "focus": "fiyat adet"}), ctx)
+    assert "fiyat 42,10 TL" in focused["passages_data"][0] and "text_data" not in focused
+    head = await tools.run_tool("read_kap_disclosure", json.dumps({"source": source_of[kap_url(51)]}), ctx)
+    assert len(head["text_data"]) <= tools.READ_MAX_CHARS and "focus" in head["completeness"]
+
+    summary_only = await tools.run_tool("read_kap_disclosure", json.dumps({"source": source_of[kap_url(52)]}), ctx)
+    assert summary_only["text_data"] == "Sadece özet" and "henüz" in summary_only["completeness"]
+
+    page = ctx.registry.add("Sayfa", "/events", "page")
+    assert "KAP bildirimi değil" in (await tools.run_tool("read_kap_disclosure", json.dumps({"source": page}), ctx))["error"]
+    assert "KAP bildirimi değil" in (await tools.run_tool("read_kap_disclosure", json.dumps({"source": 999}), ctx))["error"]
+    assert found["count"] == 3
 
 
 async def test_search_kap_tool_cites_each_disclosure_and_marks_text_untrusted(pg_factory):
@@ -190,7 +311,7 @@ async def test_search_kap_tool_reports_an_unreachable_database():
     assert result == {"error": "KAP bildirim veritabanına şu an ulaşılamıyor."}
 
 
-@pytest.mark.parametrize("name", ["search_kap"])
+@pytest.mark.parametrize("name", ["search_kap", "read_kap_disclosure"])
 def test_tool_is_registered_with_a_spec_and_label(name):
     assert name in tools.TOOLS and name in tools.TOOL_LABELS
     assert any(spec["function"]["name"] == name for spec in tools.TOOL_SPECS)

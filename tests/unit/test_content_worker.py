@@ -101,7 +101,7 @@ async def test_stores_newest_first_paced_per_kap_request_and_becomes_searchable(
         hits = await kap_search.search_disclosures(
             session, kap_search.build_terms("ihale"), since=utcnow() - timedelta(days=2), until=utcnow()
         )
-    assert [hit.event.event_url for hit in hits] == [kap_url(11)]
+    assert [hit.event.event_url for hit in hits.hits] == [kap_url(11)]
 
     again = await content_worker.run_content_cycle(asyncio.Event(), fetch=fetch, pause=pauses, session_factory=pg_factory)
     assert again.queued == 0
