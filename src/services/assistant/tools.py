@@ -311,7 +311,7 @@ async def get_financial_statement(args: dict[str, Any], ctx: ToolContext) -> dic
     if statement == "income":
         for row in payload.get("discrete") or []:
             item = row.get("Item")
-            if item not in rows_filter:
+            if rows_filter is not None and item not in rows_filter:
                 continue
             values = {p: _billions(row.get(p)) for p in wanted}
             if any(v is not None for v in values.values()):

@@ -105,7 +105,7 @@ def _cooldown(interval: float, streak: int, retry_after: float | None) -> float:
     sunucunun Retry-After süresinden ve normal aralıktan kısa olmaz."""
     base = min(_COOLDOWN_MAX, float(settings.news_rate_limit_cooldown_seconds) * 2 ** max(0, streak - 1))
     base = max(base, retry_after or 0.0, interval)
-    return base * random.uniform(1, 1 + _JITTER)
+    return float(base * random.uniform(1, 1 + _JITTER))
 
 
 def _next_delay(interval: float, consecutive_failures: int) -> float:
