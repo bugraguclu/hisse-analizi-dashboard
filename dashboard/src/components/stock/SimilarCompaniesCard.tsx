@@ -177,7 +177,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
   return (
     <SectionCard title={title} footer={footer}>
       {intro ? <p className="mb-3 text-xs text-muted-foreground">{intro}</p> : null}
-      <div className="relative -mx-4 overflow-x-auto scrollbar-thin">
+      <div className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin">
         <table className="w-full border-separate border-spacing-0 text-xs">
           <caption className="sr-only">{t("similar.caption", { ticker })}</caption>
           <thead>

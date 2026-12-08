@@ -219,7 +219,7 @@ export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
           {showMethod ? (
             <div id={methodId} className="mt-2 space-y-3 rounded-md bg-muted/30 p-3 text-[11px] text-muted-foreground">
               <p>{t("score.methodIntro")}</p>
-              <div className="overflow-x-auto scrollbar-thin">
+              <div className="overflow-x-auto overflow-y-hidden scrollbar-thin">
                 <table className="w-full min-w-[26rem] text-left">
                   <thead>
                     <tr className="border-b border-border/40 text-[10px] uppercase tracking-wider">

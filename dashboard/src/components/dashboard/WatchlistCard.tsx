@@ -166,7 +166,7 @@ export function WatchlistCard({ className }: { className?: string }) {
       />
 
       {lists.length > 1 && (
-        <div ref={tabsRef} role="group" aria-label={t("watchlist.lists")} className="flex shrink-0 items-center gap-4 overflow-x-auto border-b border-border px-4 scrollbar-none scroll-fade-x">
+        <div ref={tabsRef} role="group" aria-label={t("watchlist.lists")} className="flex shrink-0 items-center gap-4 overflow-x-auto overflow-y-hidden border-b border-border px-4 scrollbar-none scroll-fade-x">
           {lists.map((list) => (
             <button
               key={list.id}

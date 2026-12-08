@@ -11,21 +11,22 @@ import { SegmentBar } from "@/components/charts/mini";
 import { EmptyState, ErrorState } from "@/components/shared/ErrorState";
 import { presetHref } from "@/components/tarama/model";
 import { useCompanies, useScreenerRows } from "./queries";
-import { usePanelSize } from "@/components/workspace/panel";
+import { FIT_ROW, useFitRows } from "@/components/workspace/panel";
 import { CardBody, CardHeading, ChangePill, DashboardCard, GroupLabel, RowSkeleton } from "./ui";
 
 /** Movers per list in the card's default place; in a layout slot both lists grow with the card. */
 const MOVER_COUNT = 5;
-const MOVER_ROW_HEIGHT = 26;
-/** The breadth bar and one list heading, which the lists share the card's body with. */
-const BAR_HEIGHT = 52;
-const LIST_HEADING_HEIGHT = 42;
 /** From this width the two lists sit side by side instead of one under the other. */
 const WIDE_WIDTH = 560;
 /** Below this many tracked symbols in the screener, fall back to the whole market. */
 const MIN_TRACKED = 20;
 /** Moves smaller than this (in %) round to 0,00 and count as unchanged. */
 const FLAT_EPSILON = 0.005;
+
+/** Wide cards show the two lists side by side, so one list's height is all they take. */
+function listsAt(width: number | null): number {
+  return width !== null && width >= WIDE_WIDTH ? 1 : 2;
+}
 
 export interface Mover {
   ticker: string;
@@ -111,7 +112,7 @@ function MoverList({ title, movers, href }: { title: string; movers: Mover[]; hr
       ) : (
         <ul>
           {movers.map((mover) => (
-            <li key={mover.ticker}>
+            <li key={mover.ticker} {...FIT_ROW}>
               <Link
                 href={`/hisse/${mover.ticker}`}
                 title={mover.name || undefined}
@@ -143,14 +144,11 @@ export function MarketBreadthCard({ className }: { className?: string }) {
   const usingOfflineCache = !liveBreadth && cachedBreadth !== undefined;
   const breadth = liveBreadth ?? cachedBreadth?.data ?? null;
   const total = breadth ? breadth.up + breadth.down + breadth.flat : 0;
-  // In a layout slot both lists are as long as the card has room for. A wide card
-  // puts them side by side, so the same height shows twice as many movers.
-  const [bodyRef, room] = usePanelSize();
-  const wide = room !== null && room.width >= WIDE_WIDTH;
-  const lists = wide ? 1 : 2;
-  const moverCount = room
-    ? Math.max(1, Math.floor((room.height - BAR_HEIGHT - LIST_HEADING_HEIGHT * lists) / (MOVER_ROW_HEIGHT * lists)))
-    : MOVER_COUNT;
+  // In a layout slot both lists are as long as the card has room for, measured from
+  // the rendered rows so the card never overflows by a sliver. A wide card puts them
+  // side by side, so the same height shows twice as many movers.
+  const [bodyRef, moverCount, width] = useFitRows(MOVER_COUNT, listsAt);
+  const wide = listsAt(width) === 1;
   const [highlight, setHighlight] = useState<string | null>(null);
   // The legend uses pointer events like the bar's tooltip, so moving between a label and a segment
   // leaves one before entering the other; a label only clears its own highlight.

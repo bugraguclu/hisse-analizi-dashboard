@@ -456,6 +456,11 @@ html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast][data
   scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
 }
 
+/* A scroller whose overflow is only empty space (lib/snug-scroll.ts) does not scroll. */
+[data-snug] {
+  overflow-y: hidden !important;
+}
+
 /* Fades the left/right edges of a horizontal scroller. */
 @utility mask-fade-x {
   mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);

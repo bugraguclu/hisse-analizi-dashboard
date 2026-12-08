@@ -325,7 +325,7 @@ function PageTabs({ pages, active, onNew }: { pages: readonly CustomPage[]; acti
   const pathname = usePathname();
   return (
     <nav aria-label={t("pages.tabs")} className="relative mt-4 before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border">
-      <ul className="relative -mx-2.5 flex items-center overflow-x-auto scrollbar-none max-md:mask-fade-x">
+      <ul className="relative -mx-2.5 flex items-center overflow-x-auto overflow-y-hidden scrollbar-none max-md:mask-fade-x">
         {pages.map((page) => {
           const current = page.id === active;
           return (

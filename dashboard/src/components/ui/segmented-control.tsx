@@ -230,7 +230,7 @@ export function SegmentedControl<T extends string | number>({
       role="radiogroup"
       aria-label={label}
       className={cn(
-        "relative isolate flex max-w-full overflow-x-auto scrollbar-none scroll-fade-x",
+        "relative isolate flex max-w-full overflow-x-auto overflow-y-hidden scrollbar-none scroll-fade-x",
         pill ? "w-fit gap-0.5 rounded-md border border-border p-0.5" : "gap-0.5 sm:gap-1 border-b border-border",
         className,
       )}

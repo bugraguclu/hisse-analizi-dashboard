@@ -163,7 +163,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         role="region"
         aria-label={t("peers.caption", { ticker, sector: sectorName })}
         tabIndex={0}
-        className="relative -mx-4 overflow-x-auto scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <table className="w-full border-separate border-spacing-0 text-xs">
           <caption className="sr-only">{t("peers.caption", { ticker, sector: sectorName })}</caption>

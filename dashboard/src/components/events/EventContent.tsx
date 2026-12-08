@@ -145,7 +145,7 @@ function ContentTable({ header, rows, index }: { header: string[]; rows: string[
       role="region"
       aria-label={t("drawer.table", { index })}
       tabIndex={0}
-      className="overflow-x-auto rounded-md border border-border scrollbar-thin focus-visible:outline-2 focus-visible:outline-ring"
+      className="overflow-x-auto overflow-y-hidden rounded-md border border-border scrollbar-thin focus-visible:outline-2 focus-visible:outline-ring"
     >
       <table className="w-full border-collapse text-xs">
         <thead>

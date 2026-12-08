@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 
 /** The slot a card occupies on a customized page. */
 export type PanelState = Readonly<{
@@ -117,4 +117,73 @@ export function usePanelSize() {
 export function useFitCount(rowHeight: number, natural: number, reserve = 0) {
   const [ref, size] = usePanelSize();
   return [ref, size ? Math.max(1, Math.floor((size.height - reserve) / rowHeight)) : natural] as const;
+}
+
+/** Marks one row of a list whose length `useFitRows` sets; its height is measured, not assumed. */
+export const FIT_ROW = { "data-fit-row": "" } as const;
+
+/** Upper bound for a fitted list, so short lists never make the count grow without end. */
+const MAX_FIT_ROWS = 50;
+
+/**
+ * How many rows each of `listsAt(width)` stacked lists shows in a card that fills a
+ * layout slot. Instead of assuming row and heading heights (which differ by
+ * font, density and touch screens), it measures what was rendered: content
+ * taller than the body drops just enough rows, and room for another row in
+ * every list adds them. The card then ends exactly at its slot, with no sliver
+ * left to scroll. Attach the ref to the card's scrolling body (`CardBody
+ * endless`) and spread `FIT_ROW` on the list rows. Also returns the body width.
+ */
+export function useFitRows(natural: number, listsAt: (width: number | null) => number = () => 1) {
+  const { fill } = usePanel();
+  const [count, setCount] = useState<number | null>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  const shown = count ?? natural;
+  const lists = listsAt(fill ? width : null);
+  // What the DOM shows now, so a measurement taken before a re-render never adjusts twice.
+  const rendered = useRef({ shown, lists });
+  useLayoutEffect(() => {
+    rendered.current = { shown, lists };
+  }, [shown, lists]);
+
+  const ref = useCallback((body: HTMLElement | null) => {
+    if (!body || !fill) return;
+    const measure = () => {
+      setWidth((current) => (current === body.clientWidth ? current : body.clientWidth));
+      const content = body.querySelector<HTMLElement>(":scope > [data-panel-content]");
+      const row = body.querySelector<HTMLElement>("[data-fit-row]");
+      if (!content || !row || content.querySelector("[data-transient]")) return;
+      const style = getComputedStyle(body);
+      let used = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+      for (const child of content.children) used += child.getBoundingClientRect().height;
+      const { shown: now, lists: stacked } = rendered.current;
+      const step = row.getBoundingClientRect().height * stacked;
+      if (step <= 0) return;
+      const room = body.clientHeight;
+      let next = now;
+      if (used > room + 0.5) next = Math.max(1, now - Math.ceil((used - room - 0.5) / step));
+      else next = Math.min(MAX_FIT_ROWS, now + Math.floor((room - used + 0.5) / step));
+      if (next !== now) setCount(next);
+    };
+    const resize = new ResizeObserver(measure);
+    const watch = () => {
+      resize.disconnect();
+      resize.observe(body);
+      const content = body.querySelector(":scope > [data-panel-content]");
+      if (content) for (const child of content.children) resize.observe(child);
+    };
+    const swap = new MutationObserver(() => {
+      watch();
+      measure();
+    });
+    watch();
+    measure();
+    swap.observe(body, { childList: true, subtree: true });
+    return () => {
+      resize.disconnect();
+      swap.disconnect();
+    };
+  }, [fill]);
+
+  return [ref, fill ? shown : natural, fill ? width : null] as const;
 }

@@ -122,7 +122,7 @@ function SectionNav({ layout }: { layout: Layout }) {
 
   if (sections.length === 0) return null;
   return (
-    <nav ref={navRef} aria-label={t("page.sections")} className="-mx-1 overflow-x-auto scrollbar-none scroll-fade-x">
+    <nav ref={navRef} aria-label={t("page.sections")} className="-mx-1 overflow-x-auto overflow-y-hidden scrollbar-none scroll-fade-x">
       <ul className="flex w-max gap-1 px-1">
         {sections.map((section) => (
           <li key={section.id}>
