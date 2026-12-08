@@ -457,6 +457,7 @@ const translations = {
   "assistant.tool.kapSearch": { tr: "KAP bildirim metinlerinde aranıyor…", en: "Searching inside KAP disclosure texts…", fr: "Recherche dans le texte des publications KAP…" },
   "assistant.tool.kapRead": { tr: "KAP bildiriminin tamamı okunuyor…", en: "Reading the full KAP disclosure…", fr: "Lecture complète de la publication KAP…" },
   "assistant.tool.news": { tr: "Haberler aranıyor…", en: "Searching the news…", fr: "Recherche des actualités…" },
+  "assistant.tool.dividends": { tr: "Temettü geçmişi okunuyor…", en: "Reading the dividend history…", fr: "Lecture de l'historique des dividendes…" },
   "assistant.tool.macro": { tr: "Makro veriler alınıyor…", en: "Fetching macro data…", fr: "Récupération des données macro…" },
   "assistant.tool.calendar": { tr: "Ekonomik takvim okunuyor…", en: "Reading the economic calendar…", fr: "Lecture du calendrier économique…" },
   "assistant.tool.verify": { tr: "Kaynaklar kontrol ediliyor…", en: "Checking the sources…", fr: "Vérification des sources…" },
