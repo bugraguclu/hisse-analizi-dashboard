@@ -322,7 +322,7 @@ Backend (PostgreSQL için `docker compose up -d db` yeterlidir):
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ".[dev,email]"
+python -m pip install ./vendor/tradingview-screener -e ".[dev,email]"   # tradingview-screener PyPI'dan kalktı, kopyası vendor/ altında
 cp .env.example .env
 alembic upgrade head
 python scripts/seed.py

@@ -19,8 +19,10 @@ başlıklar ("AEFES") her zaman eşleşir.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import re
+import time
 import unicodedata
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timedelta, timezone
@@ -31,6 +33,7 @@ from bs4 import BeautifulSoup
 from dateutil import parser as date_parser
 
 from src.adapters.utils import get_http_client
+from src.core.config import settings
 
 logger = structlog.get_logger(__name__)
 
@@ -284,6 +287,46 @@ def parse_feed(
     return items[:limit]
 
 
+class NewsRateLimited(Exception):
+    """Google News üst üste 429 (Too Many Requests) döndürdü; tur durdurulmalı."""
+
+    def __init__(self, retry_after: float | None = None):
+        super().__init__("Google News hız sınırı (429)")
+        self.retry_after = retry_after
+
+
+_RETRY_PAUSE_MAX = 60.0  # şirket başına zaman aşımının (120 sn) altında kalır
+_pace_state: dict = {"loop": None, "lock": None, "last": 0.0}
+
+
+def _retry_after(value: str | None) -> float | None:
+    """Retry-After başlığı: saniye ya da HTTP tarihi → saniye (bilinmiyorsa None)."""
+    if not value:
+        return None
+    value = value.strip()
+    if value.isdigit():
+        return float(value)
+    try:
+        when = date_parser.parse(value)
+    except (ValueError, OverflowError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+
+
+async def _pace() -> None:
+    """Tüm eş zamanlı görevler için Google News istekleri arasında en az ``news_request_spacing_seconds``."""
+    loop = asyncio.get_running_loop()
+    if _pace_state["loop"] is not loop:
+        _pace_state.update(loop=loop, lock=asyncio.Lock(), last=0.0)
+    async with _pace_state["lock"]:
+        wait = float(settings.news_request_spacing_seconds) - (time.monotonic() - _pace_state["last"])
+        if wait > 0:
+            await asyncio.sleep(wait)
+        _pace_state["last"] = time.monotonic()
+
+
 async def fetch_news(
     ticker: str,
     company_name: str,
@@ -293,12 +336,29 @@ async def fetch_news(
     """Bir hisse için ilgili Google News RSS sonuçlarını döndürür (yeniden eskiye).
 
     Dönen kayıt: {title, url, snippet, source_name, published_at (UTC)}
+    429 gelirse bir kez bekleyip yeniden dener; yine 429 ise ``NewsRateLimited`` fırlatır.
     """
     url = _RSS_URL.format(query=quote(build_query(ticker, company_name)))
-    try:
-        resp = await get_http_client().get(url)
-        resp.raise_for_status()
-    except Exception as e:
-        logger.warning("news_rss_fetch_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
-        return []
-    return parse_feed(resp.text, ticker, company_name, exclude_names=exclude_names, limit=limit)
+    for attempt in (1, 2):
+        await _pace()
+        try:
+            resp = await get_http_client().get(url)
+        except Exception as e:
+            logger.warning("news_rss_fetch_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
+            return []
+        if resp.status_code == 429:
+            wait = _retry_after(resp.headers.get("Retry-After"))
+            if attempt == 1:
+                pause = min(wait if wait is not None else 30.0, _RETRY_PAUSE_MAX)
+                logger.info("news_rss_429_retry", ticker=ticker, wait_s=pause)
+                await asyncio.sleep(pause)
+                continue
+            logger.warning("news_rss_429", ticker=ticker, retry_after=wait)
+            raise NewsRateLimited(wait)
+        try:
+            resp.raise_for_status()
+        except Exception as e:
+            logger.warning("news_rss_fetch_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
+            return []
+        return parse_feed(resp.text, ticker, company_name, exclude_names=exclude_names, limit=limit)
+    return []

@@ -17,7 +17,7 @@ import re
 import structlog
 from sqlalchemy import select
 
-from src.adapters.news import company_short_name, fold
+from src.adapters.news import NewsRateLimited, company_short_name, fold
 from src.core.config import settings
 from src.db.models import Company
 from src.db.session import async_session_factory
@@ -62,10 +62,15 @@ async def _poll_once() -> int:
 
     sem = asyncio.Semaphore(max(1, settings.news_fetch_concurrency))
     counts: list[int] = []
+    limited: list[float | None] = []  # Google News 429'da ısrar ediyor: kalan şirketler bu tur atlanır
 
     async def _one(company: Company) -> None:
         ticker = str(company.ticker)
+        if limited:
+            return
         async with sem:
+            if limited:
+                return
             try:
                 async with async_session_factory() as session:
                     # Company nesnesini bu session'a bağla
@@ -78,13 +83,29 @@ async def _poll_once() -> int:
                         counts.append(added)
             except asyncio.CancelledError:
                 raise
+            except NewsRateLimited as e:
+                limited.append(e.retry_after)
             except Exception as e:
                 logger.warning("news_poll_company_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
 
     await asyncio.gather(*(_one(c) for c in companies))
     total_new = sum(counts)
-    logger.info("news_poll_cycle_done", companies=len(companies), new_items=total_new)
+    logger.info("news_poll_cycle_done", companies=len(companies), new_items=total_new,
+                done=len(counts), rate_limited=bool(limited))
+    if limited:
+        raise NewsRateLimited(max((x for x in limited if x is not None), default=None))
     return total_new
+
+
+_COOLDOWN_MAX = 4 * 3600.0
+
+
+def _cooldown(interval: float, streak: int, retry_after: float | None) -> float:
+    """429 molası: ilk ``news_rate_limit_cooldown_seconds``, her ardışık 429 turunda ikiye katlanır (en çok 4 sa);
+    sunucunun Retry-After süresinden ve normal aralıktan kısa olmaz."""
+    base = min(_COOLDOWN_MAX, float(settings.news_rate_limit_cooldown_seconds) * 2 ** max(0, streak - 1))
+    base = max(base, retry_after or 0.0, interval)
+    return base * random.uniform(1, 1 + _JITTER)
 
 
 def _next_delay(interval: float, consecutive_failures: int) -> float:
@@ -103,17 +124,23 @@ async def news_loop(stop_event: asyncio.Event | None = None) -> None:
     interval = float(max(60, settings.news_poll_interval_seconds))
     logger.info("news_worker_started", interval_s=interval)
     failures = 0
+    rate_limited = 0
     try:
         while stop_event is None or not stop_event.is_set():
             try:
                 await _poll_once()
-                failures = 0
+                failures = rate_limited = 0
+                delay = _next_delay(interval, 0)
             except asyncio.CancelledError:
                 raise
+            except NewsRateLimited as e:
+                rate_limited += 1
+                delay = _cooldown(interval, rate_limited, e.retry_after)
+                logger.warning("news_rate_limited_cooldown", delay_s=round(delay), streak=rate_limited)
             except Exception as e:
                 failures += 1
                 logger.error("news_poll_cycle_error", error=f"{type(e).__name__}: {e}", failures=failures)
-            delay = _next_delay(interval, failures)
+                delay = _next_delay(interval, failures)
             if stop_event is None:
                 await asyncio.sleep(delay)
             else:
