@@ -93,12 +93,20 @@ class SearchResult:
     market_wide_total: int
     total: int  # matching disclosures, market-wide notices aside
     companies: int
-    #: Further matches of companies in ``hits``, and match counts of companies left out.
+    #: Further matches of companies in ``hits``, and match counts of companies left out
+    #: whose title or KAP summary matches.
     more_by_ticker: dict[str, int] = field(default_factory=dict)
     other_companies: dict[str, int] = field(default_factory=dict)
+    #: Companies left out that match only somewhere in a long text (mostly reports).
+    other_text_only: int = 0
 
 
 _VOWELS = frozenset("aeiou")
+
+
+#: Words in nearly every disclosure: a stem that is their prefix ("iliski" of "iliskisi")
+#: would match them all, so such a term keeps its own form.
+_PREFIX_TRAPS = ("iliskin", "ilgili", "hakkinda", "istinaden")
 
 
 def stem(term: str) -> str:
@@ -107,6 +115,7 @@ def stem(term: str) -> str:
     words are kept as they are."""
     if not term.isalpha():
         return term
+    word = term
     for round_no in range(2):
         for suffix in _SUFFIXES:
             rest = term[: -len(suffix)]
@@ -123,6 +132,8 @@ def stem(term: str) -> str:
             break
         else:
             break
+    if term != word and any(trap.startswith(term) and not trap.startswith(word) for trap in _PREFIX_TRAPS):
+        return word
     return term
 
 
@@ -271,5 +282,8 @@ async def search_disclosures(
         total=sum(found.per_ticker.values()),
         companies=len(found.per_ticker),
         more_by_ticker={t: n - shown[t] for t, n in found.per_ticker.items() if t in shown and n > shown[t]},
-        other_companies={t: n for t, n in found.per_ticker.items() if t not in shown},
+        other_companies={
+            t: n for t, n in found.per_ticker.items() if t not in shown and t in found.headline_tickers
+        },
+        other_text_only=sum(1 for t in found.per_ticker if t not in shown and t not in found.headline_tickers),
     )

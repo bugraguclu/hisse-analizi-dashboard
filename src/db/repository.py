@@ -392,6 +392,9 @@ class GroupedSearch:
     market_wide: list[SearchCandidate]
     market_wide_total: int
     per_ticker: dict[str, int]
+    #: Companies with a disclosure whose title or KAP summary matches the whole query
+    #: (the rest match only somewhere in a long text, often a periodic report).
+    headline_tickers: frozenset[str] = frozenset()
 
 
 class NormalizedEventRepository:
@@ -696,6 +699,9 @@ class NormalizedEventRepository:
                 NormalizedEvent.published_at.label("published_at"),
                 Company.ticker.label("ticker"),
                 rank.label("rank"),
+                func.ts_filter(NormalizedEvent.search_tsv, literal_column("'{a,b}'"))
+                .op("@@")(query_value)
+                .label("headline"),
                 # All rows of a disclosure share its text, so every concerned company matches.
                 func.dense_rank()
                 .over(partition_by=NormalizedEvent.event_url, order_by=NormalizedEvent.company_id)
@@ -761,7 +767,7 @@ class NormalizedEventRepository:
         ).all()
         per_ticker = (
             await self.session.execute(
-                select(per_disclosure.c.ticker, func.count())
+                select(per_disclosure.c.ticker, func.count(), func.bool_or(per_disclosure.c.headline))
                 .where(~wide)
                 .group_by(per_disclosure.c.ticker)
                 .order_by(func.max(per_disclosure.c.rank).desc(), func.count().desc(), per_disclosure.c.ticker)
@@ -776,7 +782,8 @@ class NormalizedEventRepository:
             hits=found(hits),
             market_wide=found(market_wide),
             market_wide_total=int(wide_total),
-            per_ticker={ticker: int(count) for ticker, count in per_ticker},
+            per_ticker={ticker: int(count) for ticker, count, _ in per_ticker},
+            headline_tickers=frozenset(ticker for ticker, _, headline in per_ticker if headline),
         )
 
     async def get_with_text(self, ids: Sequence[uuid.UUID]) -> list[NormalizedEvent]:

@@ -59,6 +59,8 @@ def test_numbers_are_kept_and_terms_are_capped():
         ("onayı", "onay"), ("yönetiminde", "yonetimi"), ("yatırımı", "yatirim"),
         ("geri", "geri"), ("dava", "dava"), ("bedelsiz", "bedelsiz"), ("2026", "2026"), ("ab12", "ab12"),
         ("satışı", "satis"), ("sanayi", "sanay"), ("tavanı", "tavan"), ("hisseleri", "hisse"), ("ihalesi", "ihale"),
+        # a stem that starts "ilişkin"/"ilgili" would match almost every disclosure
+        ("ilişkisi", "iliskisi"),
     ],
 )  # fmt: skip
 def test_stem_drops_common_endings_but_keeps_a_usable_prefix(word, expected):
@@ -211,10 +213,10 @@ async def _seed_many(factory):
         companies = {t: await add_company(session, t) for t in ["GARAN", "THYAO", "PGSUS", "ASELS", "EKGYO", *[f"X{i:03d}" for i in range(8)]]}
         for day in range(5):
             await add_event(session, source, companies["GARAN"], url=kap_url(100 + day), published_at=PUB.replace(day=10 + day),
-                            title="Pay Alım Satım Bildirimi", body_text="Pay geri alım programı kapsamında işlem yapılmıştır.")
+                            title="Pay Geri Alımı Bildirimi", body_text="Pay geri alım programı kapsamında işlem yapılmıştır.")
         for n, ticker in enumerate(["THYAO", "PGSUS", "ASELS", "EKGYO"]):
             await add_event(session, source, companies[ticker], url=kap_url(200 + n), published_at=PUB,
-                            body_text="Şirketimiz pay geri alım işlemi gerçekleştirmiştir.")
+                            title="Pay Geri Alımı", body_text="Şirketimiz pay geri alım işlemi gerçekleştirmiştir.")
         for ticker in ["GARAN", "THYAO", "PGSUS", "ASELS", *[f"X{i:03d}" for i in range(8)]]:
             await add_event(session, source, companies[ticker], url=kap_url(300), published_at=PUB,
                             title="SPK Bülteni", body_text="İşlem yasağı ve geri alım duyurusu kapsamındaki şirketler listesi.")
@@ -248,15 +250,33 @@ async def test_company_counts_cover_every_match_however_many_one_company_files(p
         for company in busy:  # many identical, newer filings
             for n in range(60):
                 await add_event(session, source, company, url=kap_url(f"{company.ticker}{n}"), published_at=PUB,
-                                body_text="Pay geri alım işlemi.")
+                                title="Geri Alım", body_text="Pay geri alım işlemi.")
         for n, company in enumerate(quiet):
             await add_event(session, source, company, url=kap_url(f"q{n}"), published_at=PUB.replace(day=1),
-                            body_text="Pay geri alım işlemi.")
+                            title="Geri Alım", body_text="Pay geri alım işlemi.")
         await session.commit()
         found = await kap_search.search_disclosures(session, kap_search.build_terms("geri alım"), limit=10, **WINDOW)
     assert found.total == 210 and found.companies == 33
     assert sum(1 for hit in found.hits if hit.event.ticker == "AAAAA") <= 2
     assert len(found.other_companies) == 33 - len({hit.event.ticker for hit in found.hits})
+
+
+async def test_companies_matching_only_inside_long_texts_are_counted_not_listed(pg_factory):
+    async with pg_factory() as session:
+        source = await kap_source(session)
+        for n, ticker in enumerate(("AAAAA", "BBBBB", "CCCCC")):
+            company = await add_company(session, ticker)
+            title = "İhale Sonucu" if ticker == "AAAAA" else "Faaliyet Raporu"
+            await add_event(session, source, company, url=kap_url(f"r{n}"), published_at=PUB, title=title,
+                            body_text="Dönem içinde bir ihale süreci yürütülmüştür.")
+        await session.commit()
+        found = await kap_search.search_disclosures(session, kap_search.build_terms("ihale"), limit=1, **WINDOW)
+    assert [hit.event.ticker for hit in found.hits] == ["AAAAA"]  # the headline match ranks first
+    assert found.other_companies == {} and found.other_text_only == 2 and found.companies == 3
+
+    ctx = tools.ToolContext(registry=CitationRegistry(), session_factory=pg_factory, today=date(2026, 12, 7))
+    result = await tools.run_tool("search_kap", json.dumps({"query": "ihale", "limit": 1}), ctx)
+    assert result["other_text_only_companies"] == 2 and "other_matching_companies" not in result
 
 
 async def test_search_kap_tool_drops_rows_into_the_counts_instead_of_losing_companies(pg_factory):
@@ -265,7 +285,7 @@ async def test_search_kap_tool_drops_rows_into_the_counts_instead_of_losing_comp
         for i in range(30):
             company = await add_company(session, f"L{i:03d}")
             await add_event(session, source, company, url=kap_url(f"l{i}"), published_at=PUB, title="Uzun başlık " * 20,
-                            excerpt="özet " * 100, body_text=("Pay geri alım işlemi ayrıntıları " * 30))
+                            excerpt="Pay geri alım özeti " + "özet " * 100, body_text=("Pay geri alım işlemi ayrıntıları " * 30))
         await session.commit()
     ctx = tools.ToolContext(registry=CitationRegistry(), session_factory=pg_factory, today=date(2026, 12, 7))
     result = await tools.run_tool("search_kap", json.dumps({"query": "geri alım", "limit": 20}), ctx)
@@ -330,6 +350,23 @@ async def test_read_kap_disclosure_returns_the_full_text_or_focused_passages(pg_
     assert "KAP bildirimi değil" in (await tools.run_tool("read_kap_disclosure", json.dumps({"source": page}), ctx))["error"]
     assert "KAP bildirimi değil" in (await tools.run_tool("read_kap_disclosure", json.dumps({"source": 999}), ctx))["error"]
     assert found["count"] == 3
+
+
+async def test_read_kap_disclosure_does_not_spell_out_a_market_wide_company_list(pg_factory):
+    await _seed_many(pg_factory)
+    async with pg_factory() as session:
+        await session.execute(
+            update(NormalizedEvent)
+            .where(NormalizedEvent.event_url == kap_url(300))
+            .values(body_text="İlgili Şirketler: GARAN, THYAO, PGSUS, ASELS, X000, X001\n\nİşlem yasağı geri alım duyurusu.")
+        )
+        await session.commit()
+    ctx = tools.ToolContext(registry=CitationRegistry(), session_factory=pg_factory, today=date(2026, 12, 7))
+    await tools.run_tool("search_kap", json.dumps({"query": "geri alım"}), ctx)
+    source_of = {item.url: item.id for item in ctx.registry.items}
+    read = await tools.run_tool("read_kap_disclosure", json.dumps({"source": source_of[kap_url(300)]}), ctx)
+    assert "12 şirketi" in read["scope"] and "THYAO" not in read["text_data"]
+    assert read["text_data"].startswith("İlgili Şirketler: 12 şirket") and "İşlem yasağı" in read["text_data"]
 
 
 async def test_search_kap_tool_cites_each_disclosure_and_marks_text_untrusted(pg_factory):
