@@ -50,7 +50,7 @@ def _sentences(line: str) -> list[str]:
     for match in re.finditer(r"[.!?]((?:\s?\[\d{1,3}(?:\s*,\s*\d{1,3})*\])*)\s+(?=\S)", line):
         before = line[start : match.start()]
         last_word = re.search(r"(\S+)$", before)
-        token = (last_word.group(1) if last_word else "").lower().strip("(\"'“«")
+        token = (last_word.group(1) if last_word else "").lower().strip("(\"'“«*_")
         if token in _ABBREVIATIONS or re.fullmatch(r"\d+", token):  # "vb." / "1." / "3.57"
             continue
         out.append(line[start : match.end()].strip())
@@ -148,7 +148,9 @@ def audit(text: str, known: set[int]) -> Audit:
 
 
 def has_digits(text: str) -> bool:
-    return bool(re.search(r"\d", MARKER_RE.sub("", text)))
+    """Figures in the text; ``[n]`` markers and list numbering ("1. ...") do not count."""
+    lines = (_BULLET_RE.sub("", line) for line in MARKER_RE.sub("", text).split("\n"))
+    return any(re.search(r"\d", re.sub(r"\*\*\d{1,2}[.)]\s", "", line)) for line in lines)
 
 
 def _marker_text(ids: list[int]) -> str:
@@ -399,3 +401,63 @@ def attribute_numbers(text: str, index: SourceIndex, known: set[int]) -> str:
             fixed.append(unit)
         out.append(indent + " ".join(fixed))
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------------------
+# Deterministic clean-up before the citation checks
+# ---------------------------------------------------------------------------
+
+_CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
+
+
+def _cells(line: str) -> list[str]:
+    cells = _CELL_SPLIT_RE.split(line.strip().strip("|"))
+    return [re.sub(r"\s*<br\s*/?>\s*(?:[•·-]\s*)?", "; ", c).strip(" ;") for c in cells]
+
+
+def tables_to_lists(text: str) -> str:
+    """Markdown tables → one bullet per row (the answer format forbids tables).
+
+    ``| Hisse | Fiyat | F/K |`` + ``| THYAO | 310,75 [1] | 3,81 |`` →
+    ``- THYAO — Fiyat: 310,75 [1]; F/K: 3,81``. Nothing is added or removed except the
+    table syntax, so every figure (and marker) stays where the model put it.
+    """
+    lines = text.replace("\r\n", "\n").split("\n")
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        if (
+            _TABLE_RE.match(lines[i])
+            and i + 1 < len(lines)
+            and _TABLE_RULE_RE.match(lines[i + 1])
+        ):
+            header = [MARKER_RE.sub("", h).replace("*", "").strip() for h in _cells(lines[i])]
+            i += 2
+            while i < len(lines) and _TABLE_RE.match(lines[i]):
+                cells = _cells(lines[i])
+                first = cells[0] if cells else ""
+                parts = []
+                for name, value in zip(header[1:], cells[1:], strict=False):
+                    if value and value not in ("-", "—"):
+                        parts.append(f"{name}: {value}" if name else value)
+                out.append(f"- {first} — {'; '.join(parts)}" if first and parts else f"- {first or '; '.join(parts)}")
+                i += 1
+            continue
+        out.append(lines[i])
+        i += 1
+    return "\n".join(out)
+
+
+_TOOL_NAME_RE = re.compile(
+    r"\s*\*{0,2}`?\b(?:explain_methodology|search_kap|get_[a-z_]+)\b`?\*{0,2}"
+    r"(?:\s+(?:aracıyla|aracını|aracına|aracından|aracı|tool|outil))?",
+)
+_FIELD_NAME_RE = re.compile(r"\s*\(`?[a-z]+(?:_[a-z]+)+`?\)")
+
+
+def scrub_internal_names(text: str) -> str:
+    """Drop tool and field identifiers that leaked into the answer (``get_financial_ratios``, ``(dividend_yield)``)."""
+    cleaned = _FIELD_NAME_RE.sub("", _TOOL_NAME_RE.sub("", text))
+    if cleaned == text:
+        return text
+    return "\n".join(re.sub(r"[ \t]{2,}", " ", line).rstrip() for line in cleaned.split("\n"))

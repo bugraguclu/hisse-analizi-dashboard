@@ -33,7 +33,8 @@ from src.db.models import Company
 from src.db.repository import EventFilters, NormalizedEventRepository
 from src.db.session import async_session_factory
 from src.schemas.events import EventOut
-from src.services import fundamentals_service, kap_search, macro_service, news_service
+from src.adapters.index_adapter import list_indices
+from src.services import fundamentals_service, kap_search, macro_service, news_service, reference_service
 from src.services.assistant import methodology
 from src.services.assistant.citations import CitationRegistry
 from src.services.assistant.guardrails import untrusted
@@ -86,6 +87,8 @@ SOURCE_TITLES: dict[str, dict[str, str]] = {
     "macro_policy": {"tr": "Makro: para politikası", "en": "Macro: monetary policy", "fr": "Macro : politique monétaire"},
     "macro_inflation": {"tr": "Makro: enflasyon", "en": "Macro: inflation", "fr": "Macro : inflation"},
     "macro_markets": {"tr": "Makro: piyasalar", "en": "Macro: markets", "fr": "Macro : marchés"},
+    "dividends": {"tr": "{ticker} temettü geçmişi", "en": "{ticker} dividend history", "fr": "{ticker} historique des dividendes"},
+    "indices": {"tr": "BIST endeksleri", "en": "BIST indices", "fr": "Indices BIST"},
     "macro_calendar": {"tr": "Makro: ekonomik takvim", "en": "Macro: economic calendar", "fr": "Macro : calendrier économique"},
 }
 
@@ -223,7 +226,10 @@ async def get_financial_ratios(args: dict[str, Any], ctx: ToolContext) -> dict[s
         "basis": payload.get("basis"),
         "ttm_quarters": payload.get("ttm_quarters"),
         "template": payload.get("template"),
+        "period_basis": _BASIS_NOTE.get(str(payload.get("basis")), payload.get("basis")),
         "ratios": {k: _round(v) for k, v in (payload.get("ratios") or {}).items()},
+        "ratio_names": {k: RATIO_NAMES[k] for k in (payload.get("ratios") or {}) if k in RATIO_NAMES},
+        "missing_ratios": "null olan oranlar bu şirket/şablon için hesaplanmıyor; değeri olan oranlar hesaplanıyor.",
         "units": "marj/getiri/büyüme yüzde; diğerleri kat",
         "ttm_bn_try": {k: _billions(v) for k, v in ttm.items()},
         "valuation_inputs": {
@@ -235,6 +241,23 @@ async def get_financial_ratios(args: dict[str, Any], ctx: ToolContext) -> dict[s
         },
         "notes": (payload.get("notes") or [])[:4],
     }
+
+
+#: What each ratio key means (the model must not guess, e.g. pb_ratio is price/BOOK value).
+RATIO_NAMES = {
+    "gross_margin": "Brüt kâr marjı (%)", "operating_margin": "Esas faaliyet kâr marjı (%)",
+    "ebitda_margin": "FAVÖK marjı (%)", "net_margin": "Net kâr marjı (%)",
+    "roe": "Özsermaye kârlılığı ROE (%)", "roa": "Aktif kârlılığı ROA (%)",
+    "current_ratio": "Cari oran", "net_debt_ebitda": "Net borç / FAVÖK", "debt_to_equity": "Borç / Özkaynak",
+    "pe_ratio": "F/K = piyasa değeri / net kâr (TTM)", "pb_ratio": "PD/DD = piyasa değeri / defter değeri (özkaynak)",
+    "ps_ratio": "F/S = piyasa değeri / satışlar", "ev_ebitda": "FD/FAVÖK",
+    "revenue_growth_yoy": "Hasılat büyümesi, yıllık (%)", "net_income_growth_yoy": "Net kâr büyümesi, yıllık (%)",
+    "dividend_yield": "Temettü verimi (%)",
+}
+_BASIS_NOTE = {
+    "annual": "yıllık: son açıklanan yıl sonu bilançosuna dayanır (ara dönemler bu şablonda kullanılmıyor)",
+    "ttm": "TTM: son 4 çeyrek",
+}
 
 
 _STATEMENT_ROWS = {
@@ -280,6 +303,15 @@ async def get_financial_statement(args: dict[str, Any], ctx: ToolContext) -> dic
             rows.append({"item": item, **values})
         if len(rows) >= 25:
             break
+    single_quarter = []
+    if statement == "income":
+        for row in payload.get("discrete") or []:
+            item = row.get("Item")
+            if item not in rows_filter:
+                continue
+            values = {p: _billions(row.get(p)) for p in wanted}
+            if any(v is not None for v in values.values()):
+                single_quarter.append({"item": item, **values})
     page = ctx.registry.add(ctx.title("statements_page", ticker=ticker), f"/temel/{ticker}", "page")
     kap_url = payload.get("source_url") or (payload.get("meta") or {}).get("source_url")
     kap = ctx.registry.add(ctx.title("kap_financials", ticker=ticker), kap_url, "kap") if kap_url else None
@@ -291,9 +323,13 @@ async def get_financial_statement(args: dict[str, Any], ctx: ToolContext) -> dic
         "ticker": ticker,
         "statement": names[statement],
         "unit": "milyar TL",
-        "value_basis": payload.get("value_basis") or "bilanço: dönem sonu; gelir/nakit akışı: mali yıl başından kümülatif",
+        "value_basis": "dönem sonu bakiyesi" if statement == "balance" else "mali yıl başından KÜMÜLATİF (2026/06 = 6 aylık toplam, çeyrek değil)",
         "periods": [{"period": p, "months": (info.get(p) or {}).get("months"), "type": (info.get(p) or {}).get("period_type")} for p in wanted],
         "rows": rows,
+        **({"single_quarter": {
+            "basis": "yalnız o 3 aylık çeyreğin tutarı (kümülatif değil)",
+            "rows": single_quarter,
+        }} if single_quarter else {}),
         "notes": (payload.get("notes") or [])[:3],
     }
 
@@ -584,6 +620,31 @@ async def _store_first(fetch_store: Callable[[AsyncSession], Awaitable[dict[str,
     return payload if isinstance(payload, dict) and not upstream_failure(payload) else {}
 
 
+async def get_dividends(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    ticker = _ticker(args)
+    async with ctx.session_factory() as session:
+        payload, _meta = await reference_service.get_dividends(session, ticker)
+    rows = []
+    for row in (payload.get("dividends") or [])[:10]:
+        rows.append({
+            "ex_date": str(row.get("Date") or "")[:10],
+            "gross_per_share_try": _round(row.get("Amount"), 4),
+            "gross_rate_pct": _round(row.get("GrossRate")),
+            "net_rate_pct": _round(row.get("NetRate")),
+            "total_bn_try": _billions(row.get("TotalDividend")),
+        })
+    if not rows:
+        raise ToolError(f"Hisse Analizi verilerinde {ticker} için nakit temettü kaydı yok.")
+    ref = ctx.registry.add(ctx.title("dividends", ticker=ticker), f"/temel/{ticker}", "page")
+    return {
+        "source": ref,
+        "ticker": ticker,
+        "data_source": payload.get("source"),
+        "note": "En yeni ödeme ilk sırada; oranlar nominal (1 TL) değer üzerinden brüt/net yüzde, tutar hisse başı brüt TL.",
+        "dividends": rows,
+    }
+
+
 async def get_macro_overview(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     policy = await _store_first(macro_service.get_policy_rate_store_first, get_policy_rate, ctx)
     inflation = await _store_first(macro_service.get_inflation_store_first, get_inflation, ctx)
@@ -594,7 +655,14 @@ async def get_macro_overview(args: dict[str, Any], ctx: ToolContext) -> dict[str
     instruments = []
     for row in (markets.get("instruments") or [] if isinstance(markets, dict) else [])[:14]:
         instruments.append({k: _round(row.get(k), 4) for k in ("key", "name", "last", "change_percent", "updated_at")})
-    if not policy and not inflation and not instruments:
+    indices = []
+    try:
+        listed = await list_indices()
+        for row in (listed.get("quotes") or [] if isinstance(listed, dict) else []):
+            indices.append({k: _round(row.get(k), 2) for k in ("symbol", "name", "last", "prev_close", "change_percent", "high", "low", "updated_at")})
+    except Exception:  # noqa: BLE001 - optional part of the overview
+        indices = []
+    if not policy and not inflation and not instruments and not indices:
         raise ToolError("Makro veriler şu an alınamadı.")
     page = ctx.registry.add(ctx.title("macro_page"), "/makro", "page")
     ref_policy = ctx.registry.add(ctx.title("macro_policy"), "/makro#para-politikasi", "page") if policy else None
@@ -612,6 +680,11 @@ async def get_macro_overview(args: dict[str, Any], ctx: ToolContext) -> dict[str
             "ppi_yoy_pct": ufe.get("yearly_inflation"),
         } if inflation else None,
         "markets": {"source": ctx.registry.add(ctx.title("macro_markets"), "/makro#piyasalar", "page"), "instruments": instruments} if instruments else None,
+        "bist_indices": {
+            "source": ctx.registry.add(ctx.title("indices"), "/endeks", "page"),
+            "note": "last = son değer (seans açıksa anlık, ~15 dk gecikmeli); prev_close = bir önceki işlem gününün kapanışı",
+            "indices": indices,
+        } if indices else None,
     }
 
 
@@ -718,8 +791,13 @@ TOOL_SPECS: list[dict[str, Any]] = [
         "parameters": {"type": "object", "properties": {"ticker": _TICKER_PARAM, "hours": {"type": "integer", "minimum": 1, "maximum": 720}}, "required": ["ticker"]},
     }},
     {"type": "function", "function": {
+        "name": "get_dividends",
+        "description": "Hissenin nakit temettü geçmişi (hak kullanım tarihi, hisse başı brüt tutar, brüt/net oran, toplam dağıtılan; en yeni ilk).",
+        "parameters": {"type": "object", "properties": {"ticker": _TICKER_PARAM}, "required": ["ticker"]},
+    }},
+    {"type": "function", "function": {
         "name": "get_macro_overview",
-        "description": "TCMB politika faizi, son TÜFE/ÜFE enflasyonu ve döviz/altın/emtia/tahvil piyasa göstergeleri.",
+        "description": "TCMB politika faizi, son TÜFE/ÜFE enflasyonu, döviz/altın/emtia/tahvil göstergeleri ve BIST endeksleri (BIST 100, BIST 30, Banka, Sınai: son değer, önceki kapanış, günlük değişim).",
         "parameters": {"type": "object", "properties": {}},
     }},
     {"type": "function", "function": {
@@ -744,6 +822,7 @@ TOOLS: dict[str, ToolFn] = {
     "get_kap_disclosures": get_kap_disclosures,
     "search_kap": search_kap,
     "get_news": get_news,
+    "get_dividends": get_dividends,
     "get_macro_overview": get_macro_overview,
     "get_economic_calendar": get_economic_calendar_tool,
 }
@@ -758,6 +837,7 @@ TOOL_LABELS: dict[str, str] = {
     "get_kap_disclosures": "kap",
     "search_kap": "kap_search",
     "get_news": "news",
+    "get_dividends": "dividends",
     "get_macro_overview": "macro",
     "get_economic_calendar": "calendar",
 }

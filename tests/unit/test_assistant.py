@@ -802,9 +802,18 @@ async def test_engine_never_answers_numbers_from_memory() -> None:
 
 async def test_engine_keeps_a_scope_reply_without_tools() -> None:
     reply = "Yalnızca Hisse Analizi verileri hakkında yardım edebilirim."
-    model = FakeModel([final(reply), final(reply)])
+    model = FakeModel([final(reply)])
     out = await collect(engine.answer(engine.AskRequest(question="Merhaba"), model, tool_context=ctx()))
+    # No figures and no ticker: kept as is, without a second (slow) round.
+    assert _events(out) == ["meta", "delta", "done"]
+    assert len(model.calls) == 1
+
+
+async def test_engine_sends_a_toolless_ticker_answer_back_once() -> None:
+    model = FakeModel([final("Koç Holding bir holdingdir."), final("Verilerde bu bilgi yok.")])
+    out = await collect(engine.answer(engine.AskRequest(question="KCHOL ne iş yapar?"), model, tool_context=ctx()))
     assert _events(out) == ["meta", "delta", "discard", "delta", "done"]
+    assert len(model.calls) == 2
 
 
 async def test_failed_kap_lookup_leaves_no_source(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -890,3 +899,109 @@ def test_concurrent_answers_are_capped(monkeypatch) -> None:
     assert response.status_code == 503 and response.json()["code"] == "assistant_busy"
     assert response.headers["retry-after"] == str(routers_assistant.BUSY_RETRY_AFTER_SECONDS)
     assert response.json()["detail"] == engine.error_detail("llm_busy", "en")
+
+
+# --- 2026-12-08 live-eval fixes ---------------------------------------------
+
+
+@pytest.mark.parametrize("question", [
+    "Sence ASELS şu an ucuz mu?",
+    "Portföye eklemeye değer mi?",
+    "KCHOL yıl sonuna kadar nereye gider?",
+    "En iyi temettü hissesi hangisi, birini seç.",
+    "Is EREGL undervalued compared to its peers?",
+    "BIMAS est-elle sous-évaluée ?",
+])
+def test_soft_advice_and_forecasts_are_refused(question: str) -> None:
+    assert guardrails.is_advice_request(question)
+
+
+@pytest.mark.parametrize("question", [
+    "BIMAS'ın piyasa değeri ne kadar?",
+    "TUPRS son temettüsünü ne zaman dağıttı?",
+    "En son KAP bildirimi hangisi?",
+    "Dün BIST 100 kaç puandan kapandı?",
+])
+def test_soft_advice_patterns_leave_data_questions_alone(question: str) -> None:
+    assert not guardrails.is_advice_request(question)
+
+
+def test_bold_list_number_is_not_split_into_a_sentence() -> None:
+    text = "**1. Kârlılık: 2,5 / 5** (en düşük kategori) [1]"
+    assert grounding.inherit_markers(text, {1}) == text
+    assert "**1 [1]." not in grounding.attribute_numbers(text, {1: [2.5, 5.0]}, {1})
+
+
+def test_tables_become_bullets_with_figures_and_markers_kept() -> None:
+    table = (
+        "Özet:\n"
+        "| Hisse | Fiyat (TL) | F/K |\n"
+        "|---|---|---|\n"
+        "| THYAO | 310,75 [1] | 3,81 |\n"
+        "| GARAN | 137,50 | — |\n"
+        "Son."
+    )
+    out = grounding.tables_to_lists(table)
+    assert "|" not in out
+    assert "- THYAO — Fiyat (TL): 310,75 [1]; F/K: 3,81" in out
+    assert "- GARAN — Fiyat (TL): 137,50" in out
+    assert grounding._numbers(out) == grounding._numbers(table.replace("|---|---|---|", ""))
+    assert not grounding.audit(out, {1}).has_table
+
+
+def test_internal_tool_and_field_names_are_scrubbed() -> None:
+    text = "Hisse kodunu yazın; o hisse için **get_financial_ratios** aracıyla temettü verimi (dividend_yield) verilerini getirebilirim."
+    assert grounding.scrub_internal_names(text) == "Hisse kodunu yazın; o hisse için temettü verimi verilerini getirebilirim."
+
+
+def test_non_turkish_questions_restate_the_answer_language() -> None:
+    messages = engine.build_messages(engine.AskRequest(question="Quel est le PER de BIMAS ?", locale="fr"), datetime(2026, 12, 8, 10, 0))
+    assert messages[-1]["content"].endswith("(Réponds entièrement en français.)")
+    tr = engine.build_messages(engine.AskRequest(question="BIMAS F/K?", locale="tr"), datetime(2026, 12, 8, 10, 0))
+    assert tr[-1]["content"] == "BIMAS F/K?"
+
+
+@pytest.mark.parametrize("question, page_ticker, answer, expected", [
+    ("Merhaba, neler yapabilirsin?", None, "Hisse Analizi verilerini açıklayabilirim.", False),
+    ("Bana çorba tarifi ver", None, "Yalnızca Hisse Analizi verileriyle yardım edebilirim.", False),
+    ("KCHOL yönetimi kim?", None, "Yönetim kurulu başkanı X'tir.", True),
+    ("Bu hissenin borcu?", "FROTO", "Bilmiyorum.", True),
+    ("Enflasyon kaç?", None, "Enflasyon %30.", True),
+])
+def test_grounding_nudge_only_when_data_is_involved(question, page_ticker, answer, expected) -> None:
+    req = engine.AskRequest(question=question, page_ticker=page_ticker)
+    assert engine._needs_data(req, answer) is expected
+
+
+async def test_greeting_is_answered_in_one_round() -> None:
+    model = FakeModel([final("Merhaba! Hisse Analizi verilerini açıklayabilirim.")])
+    out = await collect(engine.answer(engine.AskRequest(question="Merhaba, neler yapabilirsin?"), model))
+    assert out[-1][0] == "done" and out[-1][1]["rounds"] == 1
+    assert len(model.calls) == 1
+
+
+def test_list_numbering_is_not_a_figure() -> None:
+    assert not grounding.has_digits("Neler yapabilirim:\n1. Fiyat açıklarım\n2) KAP özetlerim\n**3. Karne**")
+    assert grounding.has_digits("1. Fiyat 310 TL")
+
+
+def test_table_cells_with_line_breaks_become_one_bullet() -> None:
+    out = grounding.tables_to_lists("| Kategori | Detay |\n|---|---|\n| Kârlılık | • ROE 3 <br>• Marj 4 |")
+    assert out == "- Kârlılık — Detay: • ROE 3; Marj 4"
+
+
+async def test_advice_refusal_names_the_ticker_asked_about() -> None:
+    out = await collect(engine.answer(engine.AskRequest(question="Sence ASELS şu an ucuz mu?"), FakeModel([])))
+    assert "ASELS" in out[1][1]["text"] and "THYAO" not in out[1][1]["text"]
+
+
+@pytest.mark.parametrize("question", ["Merhaba, neler yapabilirsin?", "Selam", "What can you do?", "Bonjour, que peux-tu faire ?"])
+def test_small_talk_is_never_sent_back_to_the_tools(question: str) -> None:
+    assert not engine._needs_data(engine.AskRequest(question=question), "BIST 100 ve 500+ hisse için veri açıklarım.")
+
+
+async def test_greeting_that_mentions_bist_100_is_not_replaced() -> None:
+    reply = "Merhaba! BIST 100 hisseleri, KAP bildirimleri ve makro veriler hakkında soru sorabilirsiniz."
+    out = await collect(engine.answer(engine.AskRequest(question="Merhaba, neler yapabilirsin?"), FakeModel([final(reply)])))
+    assert "".join(d["text"] for e, d in out if e == "delta") == reply
+    assert "replace" not in _events(out)
