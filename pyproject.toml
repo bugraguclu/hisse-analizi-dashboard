@@ -34,6 +34,9 @@ dependencies = [
     # recent fixes against crafted PDFs (they are untrusted input).
     "pypdf>=6.1,<8",
     "borsapy>=0.10.2,<0.11",
+    # borsapy imports it on load, but it is gone from PyPI: installed from the vendored
+    # wheel (pip install --find-links vendor/wheels, see vendor/wheels/README.md).
+    "tradingview-screener==3.2.2",
     "yfinance>=0.2.35,<2.0",
     # Imported directly (src/adapters/{price,technical,index_adapter}.py) — was
     # previously only pulled in transitively via borsapy/yfinance.

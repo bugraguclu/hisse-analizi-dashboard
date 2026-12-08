@@ -46,7 +46,7 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: python -m pip install -e ".[dev,email]"
+        run: python -m pip install --find-links vendor/wheels -e ".[dev,email]"
 
       - name: Lint
         run: ruff check src tests
