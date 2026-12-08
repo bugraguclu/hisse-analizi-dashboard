@@ -453,11 +453,33 @@ _TOOL_NAME_RE = re.compile(
     r"(?:\s+(?:aracıyla|aracını|aracına|aracından|aracı|tool|outil))?",
 )
 _FIELD_NAME_RE = re.compile(r"\s*\(`?[a-z]+(?:_[a-z]+)+`?\)")
+#: A code-formatted field name (`single_quarter`) marks a sentence about the data's plumbing.
+_CODE_FIELD_RE = re.compile(r"(?<!\()`[a-z]+(?:_[a-z]+)+`(?!\))")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=\S)")
+
+
+def _drop_plumbing_sentences(text: str) -> str:
+    if not _CODE_FIELD_RE.search(text):
+        return text
+    lines = []
+    for line in text.split("\n"):
+        if not _CODE_FIELD_RE.search(line):
+            lines.append(line)
+            continue
+        kept = [s for s in _SENTENCE_SPLIT_RE.split(line) if not _CODE_FIELD_RE.search(s)]
+        rest = " ".join(kept).rstrip()
+        if rest.strip(" -*>#:") or not line.strip():
+            lines.append(rest)
+    return "\n".join(lines)
 
 
 def scrub_internal_names(text: str) -> str:
-    """Drop tool and field identifiers that leaked into the answer (``get_financial_ratios``, ``(dividend_yield)``)."""
-    cleaned = _FIELD_NAME_RE.sub("", _TOOL_NAME_RE.sub("", text))
+    """Drop tool and field identifiers that leaked into the answer (``get_financial_ratios``, ``(dividend_yield)``).
+
+    A sentence naming a code-formatted field (`` `single_quarter` ``) explains the data's
+    plumbing rather than the answer, so it is dropped whole instead of left half-empty.
+    """
+    cleaned = _FIELD_NAME_RE.sub("", _TOOL_NAME_RE.sub("", _drop_plumbing_sentences(text)))
     if cleaned == text:
         return text
     return "\n".join(re.sub(r"[ \t]{2,}", " ", line).rstrip() for line in cleaned.split("\n"))

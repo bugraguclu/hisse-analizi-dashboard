@@ -1005,3 +1005,19 @@ async def test_greeting_that_mentions_bist_100_is_not_replaced() -> None:
     out = await collect(engine.answer(engine.AskRequest(question="Merhaba, neler yapabilirsin?"), FakeModel([final(reply)])))
     assert "".join(d["text"] for e, d in out if e == "delta") == reply
     assert "replace" not in _events(out)
+
+
+def test_sentence_about_a_code_formatted_field_is_dropped() -> None:
+    text = (
+        "PGSUS son çeyrek net kârı 11,27 milyar TL'dir [1]. Bu tutar yalnız o 3 aylık döneme aittir [1].\n"
+        "\n"
+        "Not: Kümülatif tutar 2026/09 için -1,28 milyar TL [1]. Tek çeyrek tutarı için `single_quarter` bölümü kullanılır [1].\n"
+        "- Oran (`dividend_yield`) %3 [2]."
+    )
+    assert grounding.scrub_internal_names(text) == (
+        "PGSUS son çeyrek net kârı 11,27 milyar TL'dir [1]. Bu tutar yalnız o 3 aylık döneme aittir [1].\n"
+        "\n"
+        "Not: Kümülatif tutar 2026/09 için -1,28 milyar TL [1].\n"
+        "- Oran %3 [2]."
+    )
+    assert grounding.scrub_internal_names("`single_quarter` kullanılır.\nKâr 5 TL [1].") == "Kâr 5 TL [1]."
