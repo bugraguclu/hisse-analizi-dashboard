@@ -281,7 +281,7 @@ def strip_unknown_markers(text: str, known: set[int]) -> str:
 # ---------------------------------------------------------------------------
 
 _ANSWER_NUMBER_RE = re.compile(r"[-−]?\d+(?:[.,]\d+)*")
-_DATA_NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
+LONG_TEXT_CHARS = 1000
 SourceIndex = dict[int, list[float]]
 
 
@@ -333,7 +333,14 @@ def _walk(value: object, source: int | None, index: SourceIndex) -> None:
         if isinstance(value, (int, float)):
             index.setdefault(source, []).append(float(value))
         elif isinstance(value, str):
-            index.setdefault(source, []).extend(float(n) for n in _DATA_NUMBER_RE.findall(value))
+            # Read as written ("42,10" → 42.1, "1.250.000" → 1250000). In long texts (a full
+            # KAP disclosure) small bare numbers are everywhere, so only figures with a
+            # separator or 3+ digits can back an answer's number there.
+            long_text = len(value) > LONG_TEXT_CHARS
+            for token in _ANSWER_NUMBER_RE.findall(value):
+                if long_text and len(token.lstrip("-−")) < 3:
+                    continue
+                index.setdefault(source, []).extend(reading for reading, _ in _readings(token))
 
 
 def build_index(results: list[dict[str, object]]) -> SourceIndex:
