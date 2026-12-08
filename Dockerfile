@@ -11,7 +11,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml README.md ./
-RUN pip install --no-cache-dir --prefix=/install ".[email]"
+# tradingview-screener (a borsapy dependency) is no longer on PyPI; install the
+# vendored copy in the same pip run so it satisfies borsapy's requirement.
+COPY vendor/tradingview-screener ./vendor/tradingview-screener
+RUN pip install --no-cache-dir --prefix=/install ./vendor/tradingview-screener ".[email]"
 
 # --- Runtime: slim image, no compilers, non-root ---
 FROM python:3.12.7-slim AS runtime

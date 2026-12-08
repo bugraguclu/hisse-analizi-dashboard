@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tradingview-screener"
+version = "3.2.2"
+description = "Vendored copy of tradingview-screener 3.2.2 (removed from PyPI); required by borsapy."
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = ["pandas>=2,<4", "requests>=2,<3"]
+
+[tool.setuptools]
+packages = ["tradingview_screener"]
+
+[tool.setuptools.package-data]
+tradingview_screener = ["py.typed"]
