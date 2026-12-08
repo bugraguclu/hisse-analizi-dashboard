@@ -18,7 +18,6 @@ company's repeated filings cannot crowd the others out.
 from __future__ import annotations
 
 import re
-import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -27,7 +26,7 @@ from typing import Literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.db.models import NormalizedEvent
-from src.db.repository import NormalizedEventRepository
+from src.db.repository import NormalizedEventRepository, SearchCandidate
 from src.services.event_service import fold_turkish
 
 MAX_TERMS = 8
@@ -36,8 +35,6 @@ MIN_STEM_LENGTH = 4
 SNIPPET_CHARS = 280
 #: A disclosure concerning more companies than this is a market-wide notice.
 MARKET_WIDE_COMPANIES = 10
-#: Matching disclosures scanned per search before grouping by company.
-SCAN_LIMIT = 300
 MAX_MARKET_WIDE = 3
 
 # Folded words that carry no meaning in a disclosure search: function words, question
@@ -48,8 +45,10 @@ STOP_WORDS = frozenset(
         "ve", "ile", "veya", "ya", "da", "de", "ki", "mi", "mu", "bu", "su", "o", "bir", "icin", "gibi",
         "olan", "olarak", "hakkinda", "ilgili", "ait", "en", "cok", "her", "ne", "nasil", "hangi", "kim",
         "kimler", "var", "son", "sirket", "sirketler", "sirketi", "sirketin", "hisse", "hisseler",
-        "aldi", "alan", "yapti", "yapan", "yapmis", "etti", "eden", "oldu", "verdi", "veren",
-        "acikladi", "aciklayan", "duyurdu", "duyuran", "bildirdi", "bildiren", "bahseden", "gecen",
+        "aldi", "aldigi", "aldig", "yapti", "yaptigi", "yaptig", "yapan", "yapmis", "etti", "ettigi", "ettig",
+        "eden", "oldu", "oldugu", "oldug", "verdi", "verdigi", "verdig", "veren", "acikladi", "acikladigi",
+        "aciklad", "aciklayan", "duyurdu", "duyurdugu", "duyurd", "duyuran", "bildirdi", "bildirdigi", "bildird",
+        "bildiren", "bahseden", "gecen", "gectigi",
     }
 )  # fmt: skip
 STOP_WORDS = STOP_WORDS - {"su"}  # "şu" folds to "su" (water): kept as a search word
@@ -91,9 +90,9 @@ class SearchResult:
 
     hits: list[SearchHit]
     market_wide: list[SearchHit]
-    total: int
+    market_wide_total: int
+    total: int  # matching disclosures, market-wide notices aside
     companies: int
-    capped: bool  # more than SCAN_LIMIT matches: totals are lower bounds
     #: Further matches of companies in ``hits``, and match counts of companies left out.
     more_by_ticker: dict[str, int] = field(default_factory=dict)
     other_companies: dict[str, int] = field(default_factory=dict)
@@ -108,14 +107,17 @@ def stem(term: str) -> str:
     words are kept as they are."""
     if not term.isalpha():
         return term
-    for _ in range(2):
+    for round_no in range(2):
         for suffix in _SUFFIXES:
             rest = term[: -len(suffix)]
             if not term.endswith(suffix) or len(rest) < MIN_STEM_LENGTH:
                 continue
-            # "s", "y", "n" open an ending only after a vowel ("onay-ı", "araba-sı"), so
-            # "satış-ı" is not "satı-şı".
-            if suffix[0] in "syn" and rest[-1] not in _VOWELS:
+            if round_no and len(suffix) == 1:
+                continue  # "hisse-ler" → "hisse", not "hiss"
+            # "s", "y", "n" open an ending only after a vowel ("ihale-si"), and a 4-letter
+            # rest is more often a word of its own ("satı-şı" is "satış-ı", "sana-yi" is
+            # "sanayi"): those fall through to the single vowel.
+            if suffix[0] in "syn" and (rest[-1] not in _VOWELS or len(rest) < MIN_STEM_LENGTH + 1):
                 continue
             term = rest
             break
@@ -233,44 +235,41 @@ async def search_disclosures(
 ) -> SearchResult:
     """Matching disclosures with a snippet around the first hit: at most ``per_company`` per
     company (so one company's repeated filings leave room for the others) and, apart, up
-    to :data:`MAX_MARKET_WIDE` market-wide notices."""
+    to :data:`MAX_MARKET_WIDE` market-wide notices; counts cover every match."""
     repo = NormalizedEventRepository(session)
-    candidates = await repo.search_candidates(
-        terms.tsquery, since=since, until=until, tickers=tickers, sort=sort, limit=SCAN_LIMIT + 1
+    found = await repo.search_grouped(
+        terms.tsquery,
+        since=since,
+        until=until,
+        tickers=tickers,
+        sort=sort,
+        limit=limit,
+        per_company=per_company,
+        market_wide_companies=MARKET_WIDE_COMPANIES,
+        max_market_wide=MAX_MARKET_WIDE,
     )
-    capped = len(candidates) > SCAN_LIMIT
-    candidates = candidates[:SCAN_LIMIT]
-    chosen: list[uuid.UUID] = []
-    wide: list[uuid.UUID] = []
+    chosen = [*found.hits, *found.market_wide]
+    events = {event.id: event for event in await repo.get_with_text([c.id for c in chosen])}
+
+    def hits(candidates: Sequence[SearchCandidate]) -> list[SearchHit]:
+        out = []
+        for candidate in candidates:
+            event = events.get(candidate.id)
+            if event is None:
+                continue
+            text = snippet(event.body_text, terms.terms) or snippet(event.excerpt, terms.terms)
+            out.append(SearchHit(event=event, rank=candidate.rank, snippet=text))
+        return out
+
     shown: dict[str, int] = {}
-    more: dict[str, int] = {}
-    companies: set[str] = set()
-    for candidate in candidates:
-        if candidate.companies > MARKET_WIDE_COMPANIES:
-            if len(wide) < MAX_MARKET_WIDE:
-                wide.append(candidate.id)
-            continue
-        companies.add(candidate.ticker)
-        if len(chosen) < limit and shown.get(candidate.ticker, 0) < per_company:
-            shown[candidate.ticker] = shown.get(candidate.ticker, 0) + 1
-            chosen.append(candidate.id)
-        else:
-            more[candidate.ticker] = more.get(candidate.ticker, 0) + 1
-    events = {event.id: event for event in await repo.get_with_text([*chosen, *wide])}
-
-    def hit(event_id: uuid.UUID) -> SearchHit:
-        event = events[event_id]
-        text = snippet(event.body_text, terms.terms) or snippet(event.excerpt, terms.terms)
-        rank = next(c.rank for c in candidates if c.id == event_id)
-        return SearchHit(event=event, rank=rank, snippet=text)
-
+    for candidate in found.hits:
+        shown[candidate.ticker] = shown.get(candidate.ticker, 0) + 1
     return SearchResult(
-        hits=[hit(i) for i in chosen if i in events],
-        market_wide=[hit(i) for i in wide if i in events],
-        total=len(candidates),
-        companies=len(companies),
-        capped=capped,
-        more_by_ticker={ticker: count for ticker, count in more.items() if ticker in shown},
-        other_companies={ticker: count for ticker, count in more.items() if ticker not in shown},
+        hits=hits(found.hits),
+        market_wide=hits(found.market_wide),
+        market_wide_total=found.market_wide_total,
+        total=sum(found.per_ticker.values()),
+        companies=len(found.per_ticker),
+        more_by_ticker={t: n - shown[t] for t, n in found.per_ticker.items() if t in shown and n > shown[t]},
+        other_companies={t: n for t, n in found.per_ticker.items() if t not in shown},
     )
-

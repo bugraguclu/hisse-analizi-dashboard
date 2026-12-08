@@ -775,6 +775,15 @@ def test_attribute_numbers_uses_the_record_the_figure_came_from() -> None:
     assert grounding.unsupported_numbers(cited, index) == 2  # 33,53 and 777
 
 
+def test_numbers_in_kap_text_are_read_as_written_and_small_ones_ignored_in_long_texts() -> None:
+    body = "Ortalama fiyat 42,10 TL, toplam tutar 1.250.000 TL. " + "Madde 10, fıkra 5. " * 80
+    index = grounding.build_index([{"source": 7, "text_data": body}, {"source": 8, "excerpt_data": "Kâr payı 3,5 TL"}])
+    assert grounding.supporting_source("Ortalama fiyat 42,10 TL oldu.", index, {7, 8}) == 7
+    assert grounding.supporting_source("Toplam tutar 1.250.000 TL.", index, {7, 8}) == 7
+    assert grounding.supporting_source("F/K oranı 10 seviyesinde.", index, {7, 8}) is None
+    assert grounding.supporting_source("Hisse başına 3,5 TL.", index, {7, 8}) == 8
+
+
 def test_number_readings_cover_turkish_and_english_formats() -> None:
     assert grounding._matches("1.234,56", [1234.56]) and grounding._matches("1,234.56", [1234.56])
     assert grounding._matches("3,81", [3.8114]) and grounding._matches("−5,2", [-5.2])

@@ -377,12 +377,21 @@ class _EnrichmentRow(Protocol):
 
 @dataclass(frozen=True)
 class SearchCandidate:
-    """One disclosure matching a full-text search (see ``NormalizedEventRepository.search_candidates``)."""
+    """One disclosure matching a full-text search, under the company it is listed for."""
 
     id: uuid.UUID
     rank: float
     ticker: str
-    companies: int
+
+
+@dataclass(frozen=True)
+class GroupedSearch:
+    """See :meth:`NormalizedEventRepository.search_grouped`."""
+
+    hits: list[SearchCandidate]
+    market_wide: list[SearchCandidate]
+    market_wide_total: int
+    per_ticker: dict[str, int]
 
 
 class NormalizedEventRepository:
@@ -655,7 +664,7 @@ class NormalizedEventRepository:
 
     # --- Full-text search (src/services/kap_search.py) ---------------------------------
 
-    async def search_candidates(
+    async def search_grouped(
         self,
         tsquery: str,
         *,
@@ -663,12 +672,21 @@ class NormalizedEventRepository:
         until: datetime,
         tickers: Sequence[str] = (),
         sort: Literal["relevance", "newest"] = "relevance",
-        limit: int = 200,
-    ) -> list[SearchCandidate]:
+        limit: int = 15,
+        per_company: int = 2,
+        market_wide_companies: int = 10,
+        max_market_wide: int = 3,
+    ) -> GroupedSearch:
         """KAP disclosures whose ``search_tsv`` matches ``tsquery`` (to_tsquery syntax over
-        folded terms, built by the caller), one per disclosure, best first: the row id, its
-        ``ts_rank``, the company it is filed under and how many companies the disclosure
-        concerns (counted before the ``tickers`` filter, so market-wide notices stand out)."""
+        folded terms, built by the caller), one per disclosure:
+
+        - ``hits``: best first, at most ``per_company`` per company (the company a
+          disclosure is filed under, or the asked one), at most ``limit``;
+        - ``market_wide``: disclosures concerning more than ``market_wide_companies``
+          companies (SPK/Borsa lists), kept apart;
+        - ``per_ticker``: every matching company (market-wide notices aside) with its
+          number of matching disclosures, best match first.
+        """
         query_value = func.to_tsquery(literal_column("'simple'::regconfig"), tsquery)
         rank = func.ts_rank(NormalizedEvent.search_tsv, query_value)
         matches = (
@@ -702,19 +720,64 @@ class NormalizedEventRepository:
             best = best.where(counted.c.ticker.in_(list(tickers)))
         per_disclosure = (
             best.distinct(counted.c.event_url)
-            .order_by(counted.c.event_url, counted.c.rank.desc(), counted.c.published_at.desc())
+            .order_by(counted.c.event_url, counted.c.rank.desc(), counted.c.published_at.desc(), counted.c.ticker)
+            .subquery()
+        )
+        wide = per_disclosure.c.companies > market_wide_companies
+        if sort == "newest":
+            order = (per_disclosure.c.published_at.desc(), per_disclosure.c.rank.desc(), per_disclosure.c.id)
+        else:
+            order = (per_disclosure.c.rank.desc(), per_disclosure.c.published_at.desc(), per_disclosure.c.id)
+        numbered = (
+            select(
+                per_disclosure.c.id,
+                per_disclosure.c.rank,
+                per_disclosure.c.ticker,
+                per_disclosure.c.published_at,
+                func.row_number().over(partition_by=per_disclosure.c.ticker, order_by=order).label("n"),
+            )
+            .where(~wide)
             .subquery()
         )
         if sort == "newest":
-            order = (per_disclosure.c.published_at.desc(), per_disclosure.c.rank.desc())
+            numbered_order = (numbered.c.published_at.desc(), numbered.c.rank.desc(), numbered.c.id)
         else:
-            order = (per_disclosure.c.rank.desc(), per_disclosure.c.published_at.desc())
-        rows = await self.session.execute(
-            select(per_disclosure.c.id, per_disclosure.c.rank, per_disclosure.c.ticker, per_disclosure.c.companies)
-            .order_by(*order)
-            .limit(limit)
+            numbered_order = (numbered.c.rank.desc(), numbered.c.published_at.desc(), numbered.c.id)
+        hits = (
+            await self.session.execute(
+                select(numbered.c.id, numbered.c.rank, numbered.c.ticker)
+                .where(numbered.c.n <= per_company)
+                .order_by(*numbered_order)
+                .limit(limit)
+            )
+        ).all()
+        market_wide = (
+            await self.session.execute(
+                select(per_disclosure.c.id, per_disclosure.c.rank, per_disclosure.c.ticker)
+                .where(wide)
+                .order_by(*order)
+                .limit(max_market_wide)
+            )
+        ).all()
+        per_ticker = (
+            await self.session.execute(
+                select(per_disclosure.c.ticker, func.count())
+                .where(~wide)
+                .group_by(per_disclosure.c.ticker)
+                .order_by(func.max(per_disclosure.c.rank).desc(), func.count().desc(), per_disclosure.c.ticker)
+            )
+        ).all()
+        wide_total = (await self.session.execute(select(func.count()).select_from(per_disclosure).where(wide))).scalar_one()
+
+        def found(rows: Sequence[Row[Any]]) -> list[SearchCandidate]:
+            return [SearchCandidate(id=r.id, rank=float(r.rank), ticker=r.ticker) for r in rows]
+
+        return GroupedSearch(
+            hits=found(hits),
+            market_wide=found(market_wide),
+            market_wide_total=int(wide_total),
+            per_ticker={ticker: int(count) for ticker, count in per_ticker},
         )
-        return [SearchCandidate(id=r.id, rank=float(r.rank), ticker=r.ticker, companies=int(r.companies)) for r in rows]
 
     async def get_with_text(self, ids: Sequence[uuid.UUID]) -> list[NormalizedEvent]:
         """Events by id, in the given order, with the company, every related ticker and

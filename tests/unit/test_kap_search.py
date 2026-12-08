@@ -56,8 +56,9 @@ def test_numbers_are_kept_and_terms_are_capped():
     ("word", "expected"),
     [
         ("imzalandı", "imzalan"), ("imzalanması", "imzalan"), ("alınmıştır", "alin"), ("anlaşmaları", "anlas"),
-        ("ihalesi", "ihal"), ("onayı", "onay"), ("yönetiminde", "yonetim"), ("yatırımı", "yatirim"),
+        ("onayı", "onay"), ("yönetiminde", "yonetimi"), ("yatırımı", "yatirim"),
         ("geri", "geri"), ("dava", "dava"), ("bedelsiz", "bedelsiz"), ("2026", "2026"), ("ab12", "ab12"),
+        ("satışı", "satis"), ("sanayi", "sanay"), ("tavanı", "tavan"), ("hisseleri", "hisse"), ("ihalesi", "ihale"),
     ],
 )  # fmt: skip
 def test_stem_drops_common_endings_but_keeps_a_usable_prefix(word, expected):
@@ -68,6 +69,9 @@ def test_inflected_query_words_reach_other_forms_and_common_verbs_are_dropped():
     assert kap_search.build_terms("sözleşme imzalandı").tsquery == "sozles:* & imzalan:*"
     assert kap_search.build_terms("Kim sipariş aldı?").terms == ("siparis",)
     assert kap_search.build_terms("hangi şirket açıkladı") is None
+    assert kap_search.build_terms("şirketin aldığı ihale").terms == ("ihal",)
+    assert kap_search.build_terms("hisseleri geri alım").terms == ("geri", "alim")  # "hisse" stays a stop word
+    assert kap_search.build_terms("faaliyet alanı").terms == ("faaliyet", "alan")  # the noun "alan" is kept
 
 
 def test_passages_return_separate_pieces_around_each_hit_in_order():
@@ -224,7 +228,7 @@ async def test_results_are_grouped_by_company_and_market_wide_notices_kept_apart
     tickers = [hit.event.ticker for hit in found.hits]
     assert len(tickers) == 4 and tickers.count("GARAN") <= 2
     assert [hit.event.event_url for hit in found.market_wide] == [kap_url(300)]
-    assert found.total == 10 and found.companies == 5 and not found.capped
+    assert found.total == 9 and found.companies == 5 and found.market_wide_total == 1
     shown = set(tickers)
     assert sum(found.more_by_ticker.values()) + sum(found.other_companies.values()) == 9 - 4
     assert set(found.other_companies) == {"GARAN", "THYAO", "PGSUS", "ASELS", "EKGYO"} - shown
@@ -236,11 +240,45 @@ async def test_results_are_grouped_by_company_and_market_wide_notices_kept_apart
     assert len(garan.hits) == 5 and [hit.event.event_url for hit in garan.market_wide] == [kap_url(300)]
 
 
+async def test_company_counts_cover_every_match_however_many_one_company_files(pg_factory):
+    async with pg_factory() as session:
+        source = await kap_source(session)
+        busy = [await add_company(session, t) for t in ("AAAAA", "BBBBB", "CCCCC")]
+        quiet = [await add_company(session, f"Q{i:03d}") for i in range(30)]
+        for company in busy:  # many identical, newer filings
+            for n in range(60):
+                await add_event(session, source, company, url=kap_url(f"{company.ticker}{n}"), published_at=PUB,
+                                body_text="Pay geri alım işlemi.")
+        for n, company in enumerate(quiet):
+            await add_event(session, source, company, url=kap_url(f"q{n}"), published_at=PUB.replace(day=1),
+                            body_text="Pay geri alım işlemi.")
+        await session.commit()
+        found = await kap_search.search_disclosures(session, kap_search.build_terms("geri alım"), limit=10, **WINDOW)
+    assert found.total == 210 and found.companies == 33
+    assert sum(1 for hit in found.hits if hit.event.ticker == "AAAAA") <= 2
+    assert len(found.other_companies) == 33 - len({hit.event.ticker for hit in found.hits})
+
+
+async def test_search_kap_tool_drops_rows_into_the_counts_instead_of_losing_companies(pg_factory):
+    async with pg_factory() as session:
+        source = await kap_source(session)
+        for i in range(30):
+            company = await add_company(session, f"L{i:03d}")
+            await add_event(session, source, company, url=kap_url(f"l{i}"), published_at=PUB, title="Uzun başlık " * 20,
+                            excerpt="özet " * 100, body_text=("Pay geri alım işlemi ayrıntıları " * 30))
+        await session.commit()
+    ctx = tools.ToolContext(registry=CitationRegistry(), session_factory=pg_factory, today=date(2026, 12, 7))
+    result = await tools.run_tool("search_kap", json.dumps({"query": "geri alım", "limit": 20}), ctx)
+    assert "omitted_rows" not in result and len(tools.serialize_result(result)) <= tools.MAX_RESULT_CHARS
+    assert result["count"] + len(result["other_matching_companies"]) == 30
+    assert isinstance(result["other_companies_source"], int)
+
+
 async def test_search_kap_tool_lists_market_wide_notices_without_their_companies(pg_factory):
     await _seed_many(pg_factory)
     ctx = tools.ToolContext(registry=CitationRegistry(), session_factory=pg_factory, today=date(2026, 12, 7))
     result = await tools.run_tool("search_kap", json.dumps({"query": "geri alım", "limit": 3}), ctx)
-    assert result["matched_disclosures"] == 10 and result["matched_companies"] == 5
+    assert result["matched_disclosures"] == 9 and result["matched_companies"] == 5
     assert all(row["tickers"] and "scope" not in row for row in result["disclosures"])
     [notice] = result["market_wide_notices"]
     assert notice["tickers"] == [] and "12 şirketi" in notice["scope"]
@@ -270,10 +308,20 @@ async def test_read_kap_disclosure_returns_the_full_text_or_focused_passages(pg_
     assert short["completeness"] == "tam metin" and short["source"] == source_of[kap_url(50)]
     assert "1.000 adet pay (1) geri alındı" in short["text_data"]  # brackets cannot fake citations
 
-    focused = await tools.run_tool("read_kap_disclosure", json.dumps({"source": source_of[kap_url(51)], "focus": "fiyat adet"}), ctx)
+    long_source = source_of[kap_url(51)]
+    focused = await tools.run_tool("read_kap_disclosure", json.dumps({"source": long_source, "focus": "fiyat adet"}), ctx)
     assert "fiyat 42,10 TL" in focused["passages_data"][0] and "text_data" not in focused
-    head = await tools.run_tool("read_kap_disclosure", json.dumps({"source": source_of[kap_url(51)]}), ctx)
-    assert len(head["text_data"]) <= tools.READ_MAX_CHARS and "focus" in head["completeness"]
+    head = await tools.run_tool("read_kap_disclosure", json.dumps({"source": long_source}), ctx)
+    assert len(head["text_data"]) <= tools.READ_MAX_CHARS + 2 and "part=2" in head["completeness"]
+    parts = [
+        (await tools.run_tool("read_kap_disclosure", json.dumps({"source": long_source, "part": n}), ctx))
+        for n in (1, 2, 3, 4)
+    ]
+    assert any("fiyat 42,10 TL" in part["text_data"] for part in parts) and "son parçası" in parts[-1]["completeness"]
+    missing = await tools.run_tool("read_kap_disclosure", json.dumps({"source": long_source, "focus": "kripto"}), ctx)
+    assert "geçmiyor" in missing["completeness"] and "text_data" in missing
+    for result in (short, focused, head, *parts, missing):
+        assert len(tools.serialize_result(result)) <= tools.MAX_RESULT_CHARS and "omitted_rows" not in result
 
     summary_only = await tools.run_tool("read_kap_disclosure", json.dumps({"source": source_of[kap_url(52)]}), ctx)
     assert summary_only["text_data"] == "Sadece özet" and "henüz" in summary_only["completeness"]
