@@ -312,7 +312,7 @@ def _retry_after(value: str | None) -> float | None:
         return None
     if when.tzinfo is None:
         when = when.replace(tzinfo=timezone.utc)
-    return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+    return max(0.0, float((when - datetime.now(timezone.utc)).total_seconds()))
 
 
 async def _pace() -> None:
