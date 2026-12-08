@@ -49,6 +49,7 @@ const TOOL_KEYS: Record<string, TranslationKey> = {
   kap: "assistant.tool.kap",
   kap_search: "assistant.tool.kapSearch",
   news: "assistant.tool.news",
+  dividends: "assistant.tool.dividends",
   macro: "assistant.tool.macro",
   calendar: "assistant.tool.calendar",
   verify: "assistant.tool.verify",
