@@ -190,6 +190,22 @@ const dict = {
     en: "Text extracted from the PDF. The layout may differ from the original.",
     fr: "Texte extrait du PDF. La mise en page peut différer de l'original.",
   },
+  "drawer.attachment.ocr": {
+    tr: "Taranmış belge; metni yapay zekâ ile okundu. Okuma hataları olabilir, asıl belge KAP'ta.",
+    en: "Scanned document; its text was read by AI. It may contain reading errors — the original is on KAP.",
+    fr: "Document numérisé ; son texte a été lu par une IA. Il peut contenir des erreurs — l'original est sur KAP.",
+  },
+  "drawer.ai.label": { tr: "Yapay zekâ özeti", en: "AI summary", fr: "Résumé IA" },
+  "drawer.ai.note": {
+    tr: "Bildirimin tamamı (PDF ekleri dahil) okunarak yazıldı; önem düzeyi de buna göre belirlendi. Yatırım tavsiyesi değildir.",
+    en: "Written from the whole disclosure, attachments included; the importance level was set the same way. Not investment advice.",
+    fr: "Rédigé à partir de toute la publication, pièces jointes comprises ; le niveau d'importance aussi. Pas un conseil en investissement.",
+  },
+  "drawer.ai.severityTitle": {
+    tr: "Önem düzeyi yapay zekâ tarafından bildirimin tamamı okunarak belirlendi",
+    en: "Importance set by AI after reading the whole disclosure",
+    fr: "Importance fixée par l'IA après lecture de toute la publication",
+  },
   "drawer.attachment.truncated": {
     tr: "Yalnızca ilk bölüm gösteriliyor — tamamı KAP'ta.",
     en: "Only the first part is shown — the full file is on KAP.",

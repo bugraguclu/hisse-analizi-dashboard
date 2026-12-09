@@ -324,6 +324,12 @@ class NormalizedEvent(Base):
     search_tsv: Mapped[str | None] = mapped_column(
         TSVECTOR, Computed(SEARCH_TSV_EXPRESSION, persisted=True), nullable=True, deferred=True
     )
+    # AI importance (src/services/kap_triage.py, migration 029): the verdict that set
+    # ``severity`` ({"source": "ai"|"form", "summary", "rule_severity", ...}); NULL = the
+    # keyword rules decided. ``triaged_at``/``triage_attempts``: the triage worker's queue.
+    triage_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    triaged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    triage_attempts: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _updated_at()
 
@@ -380,6 +386,22 @@ class NormalizedEvent(Base):
     def attachment_count(self) -> int | None:
         value = self._meta().get("attachment_count")
         return value if isinstance(value, int) and value > 0 else None
+
+    def _triage(self) -> dict[str, Any]:
+        return self.triage_json if isinstance(self.triage_json, dict) else {}
+
+    @property
+    def severity_source(self) -> str:
+        """Who set ``severity``: "ai" (the model read the disclosure), "form" (a fixed KAP
+        form) or "rules" (keyword rules on the title and summary)."""
+        source = self._triage().get("source")
+        return source if source in ("ai", "form") else "rules"
+
+    @property
+    def ai_summary(self) -> str | None:
+        """The model's one-sentence account of the disclosure (numbers checked against it)."""
+        value = self._triage().get("summary") if self.severity_source == "ai" else None
+        return value if isinstance(value, str) and value else None
 
 
 # ---------------------------------------------------------------------------

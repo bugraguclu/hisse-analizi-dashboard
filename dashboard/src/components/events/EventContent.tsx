@@ -79,7 +79,7 @@ interface Attachment {
   truncated: boolean;
 }
 
-const STATUSES: readonly EventAttachmentStatus[] = ["text", "no_text", "too_large", "unreadable", "failed", "skipped", "unsupported"];
+const STATUSES: readonly EventAttachmentStatus[] = ["text", "ocr", "no_text", "too_large", "unreadable", "failed", "skipped", "unsupported"];
 
 const STATUS_NOTE: Partial<Record<EventAttachmentStatus, EventsKey>> = {
   no_text: "drawer.attachment.noText",
@@ -97,9 +97,10 @@ function readAttachments(raw: unknown): Attachment[] {
     const name = str(entry.name).trim();
     if (!name) return [];
     const status = STATUSES.find((value) => value === entry.status) ?? null;
-    const text = status === "text" ? str(entry.text).replace(/\r\n?/g, "\n") : "";
+    const hasText = status === "text" || status === "ocr";
+    const text = hasText ? str(entry.text).replace(/\r\n?/g, "\n") : "";
     const pages = typeof entry.pages === "number" && Number.isFinite(entry.pages) && entry.pages > 0 ? entry.pages : null;
-    return [{ name, status: text.trim() ? status : status === "text" ? null : status, text, pages, truncated: entry.truncated === true }];
+    return [{ name, status: text.trim() ? status : hasText ? null : status, text, pages, truncated: entry.truncated === true }];
   });
 }
 
@@ -116,7 +117,9 @@ function AttachmentText({ attachment, open, kapLink }: { attachment: Attachment;
         <ChevronDown aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
       <div className="space-y-2 border-t border-border px-3 py-2">
-        <p className="text-xs text-muted-foreground">{t("drawer.attachment.extracted")}</p>
+        <p className="text-xs text-muted-foreground">
+          {t(attachment.status === "ocr" ? "drawer.attachment.ocr" : "drawer.attachment.extracted")}
+        </p>
         <pre
           role="region"
           aria-label={t("drawer.attachment.textLabel", { name: attachment.name })}
@@ -193,7 +196,7 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
   const groups = useMemo(() => groupBlocks(content.blocks), [content.blocks]);
   const attachments = useMemo(() => readAttachments(content.attachments), [content.attachments]);
   // The first readable attachment starts open: it is often the whole disclosure ("ekte yer almaktadır").
-  const firstText = attachments.findIndex((item) => item.status === "text");
+  const firstText = attachments.findIndex((item) => item.status === "text" || item.status === "ocr");
 
   if (groups.length === 0 && attachments.length === 0) {
     return <p className="text-[13px] text-muted-foreground">{t("drawer.contentEmpty")}</p>;
@@ -261,7 +264,7 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
           <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("drawer.attachments")}</h4>
           <ul className="space-y-2">
             {attachments.map((attachment, index) => {
-              if (attachment.status === "text") {
+              if (attachment.status === "text" || attachment.status === "ocr") {
                 return (
                   <li key={`${attachment.name}-${index}`}>
                     <AttachmentText attachment={attachment} open={index === firstText} kapLink={kapLink} />
