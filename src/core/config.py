@@ -255,6 +255,8 @@ class Settings(BaseSettings):
     nvidia_api_key: str = ""  # accepted as a fallback for LLM_API_KEY
     llm_base_url: str = "https://integrate.api.nvidia.com/v1"
     llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    # Tried once when llm_model is still rate limited (429) after its retries; empty = off.
+    llm_fallback_model: str = ""
     llm_timeout_seconds: float = 45.0  # one completion request (streamed: time to the next chunk)
     llm_max_output_tokens: int = 1200
     assistant_rate_limit: str = "6/minute;60/day"  # per client IP, on top of RATE_LIMIT_DEFAULT

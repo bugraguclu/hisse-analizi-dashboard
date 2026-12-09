@@ -28,7 +28,8 @@ _TABLE_RULE_RE = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
 _NUMBER_RE = re.compile(r"[-−]?\d+(?:[.,]\d+)*")
 _WORD_RE = re.compile(r"[^\W\d_]+")
 #: Abbreviations whose full stop does not end a sentence (lower case, without the dot).
-_ABBREVIATIONS = frozenset({"vb", "vs", "bkz", "ör", "örn", "yy", "yak", "etc", "e.g", "i.e", "vs", "cf", "no", "art", "mio", "mrd", "md"})
+_ABBREVIATIONS = frozenset({"vb", "vs", "bkz", "ör", "örn", "yy", "yak", "etc", "e.g", "i.e", "vs", "cf", "no", "art", "mio", "mrd", "md",
+                            "sn", "sy", "dr", "prof", "doç", "av", "müh", "ltd", "şti", "a.ş", "inc", "corp", "co", "mr", "mrs", "ms", "st"})
 
 
 @dataclass(frozen=True)
@@ -281,7 +282,54 @@ def strip_unknown_markers(text: str, known: set[int]) -> str:
 # ---------------------------------------------------------------------------
 
 _ANSWER_NUMBER_RE = re.compile(r"[-−]?\d+(?:[.,]\d+)*")
+#: Dates, times and report periods: their digits are not figures (neither in an answer nor in
+#: the data), so "30 milyon" is never backed by a 14:30 timestamp and "6 Aralık" never unsupported.
+_MONTHS = (
+    "ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik"
+    "|january|february|march|april|may|june|july|august|september|october|november|december"
+    "|janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre"
+)
+_DATE_RE = re.compile(
+    r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?"
+    r"|\b\d{1,2}[./]\d{1,2}[./]\d{4}\b|\b\d{4}/\d{2}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b"
+    rf"|\b\d{{1,2}}\s+(?:{_MONTHS})\w*",
+    re.IGNORECASE,
+)
 LONG_TEXT_CHARS = 1000
+
+
+def _figures(text: str) -> list[str]:
+    """Number tokens of a text, dates and times left out."""
+    return _ANSWER_NUMBER_RE.findall(_DATE_RE.sub(" ", text))
+
+
+_MONTH_NUMBER = {
+    name: number
+    for number, names in enumerate((
+        "ocak january janvier", "şubat subat february février fevrier", "mart march mars", "nisan april avril",
+        "mayıs mayis may mai", "haziran june juin", "temmuz july juillet", "ağustos agustos august août aout",
+        "eylül eylul september septembre", "ekim october octobre", "kasım kasim november novembre",
+        "aralık aralik december décembre decembre",
+    ), start=1)
+    for name in names.split()
+}
+_ISO_DAY_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})")
+_DOTTED_DAY_RE = re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b")
+_NAMED_DAY_RE = re.compile(rf"\b(\d{{1,2}})\s+({_MONTHS})\w*\s+(\d{{4}})\b", re.IGNORECASE)
+#: Calendar days go into the index as YYYYMMDD + this offset, apart from every real figure.
+_DAY_OFFSET = 1e12
+
+
+def _day_codes(text: str) -> list[float]:
+    """Full dates in a text (ISO, 03.12.2026, 3 Aralık 2026) as index codes."""
+    days: list[tuple[int, int, int]] = []
+    days += [(int(y), int(m), int(d)) for y, m, d in _ISO_DAY_RE.findall(text)]
+    days += [(int(y), int(m), int(d)) for d, m, y in _DOTTED_DAY_RE.findall(text)]
+    for d, month, y in _NAMED_DAY_RE.findall(text):
+        number = _MONTH_NUMBER.get(month.lower())
+        if number:
+            days.append((int(y), number, int(d)))
+    return [_DAY_OFFSET + y * 10000 + m * 100 + d for y, m, d in days if 1 <= m <= 12 and 1 <= d <= 31]
 SourceIndex = dict[int, list[float]]
 
 
@@ -337,7 +385,8 @@ def _walk(value: object, source: int | None, index: SourceIndex) -> None:
             # KAP disclosure) small bare numbers are everywhere, so only figures with a
             # separator or 3+ digits can back an answer's number there.
             long_text = len(value) > LONG_TEXT_CHARS
-            for token in _ANSWER_NUMBER_RE.findall(value):
+            index.setdefault(source, []).extend(_day_codes(value))
+            for token in _figures(value):
                 if long_text and len(token.lstrip("-−")) < 3:
                     continue
                 index.setdefault(source, []).extend(reading for reading, _ in _readings(token))
@@ -353,7 +402,8 @@ def build_index(results: list[dict[str, object]]) -> SourceIndex:
 
 def _matches(token: str, values: list[float]) -> bool:
     """The token, as written (rounding allowed), equals a number in the data."""
-    return any(abs(v - value) <= tol for value, tol in _readings(token) for v in values)
+    # The sign is compared loosely: "%1,25 düştü" states the data's -1.25 in words.
+    return any(abs(abs(v) - abs(value)) <= tol for value, tol in _readings(token) for v in values)
 
 
 def _significant(tokens: list[str]) -> list[str]:
@@ -363,8 +413,14 @@ def _significant(tokens: list[str]) -> list[str]:
 
 def supporting_source(unit: str, index: SourceIndex, known: set[int]) -> int | None:
     """The source whose data contains most of the unit's numbers (at least half of them)."""
-    tokens = _significant(_ANSWER_NUMBER_RE.findall(MARKER_RE.sub(" ", _BULLET_RE.sub("", unit))))
+    body = MARKER_RE.sub(" ", _BULLET_RE.sub("", unit))
+    tokens = _significant(_figures(body))
     if not tokens:
+        # A line that only dates something (a KAP listing) cites the record with that day.
+        days = _day_codes(body)
+        for source in sorted(index):
+            if source in known and days and all(day in index[source] for day in days):
+                return source
         return None
     best: tuple[int, int] | None = None
     for source in sorted(index):
@@ -373,7 +429,10 @@ def supporting_source(unit: str, index: SourceIndex, known: set[int]) -> int | N
         hits = sum(1 for token in tokens if _matches(token, index[source]))
         if hits and (best is None or hits > best[1]):
             best = (source, hits)
-    if best is None or best[1] * 2 < len(tokens):
+    # One or two figures: all must be in the source; more: at least two thirds (derived
+    # values such as a sum may sit next to the sourced ones). An invented figure next to a
+    # real one ("fiyat 310,50 TL, hedef 450 TL") is not cited.
+    if best is None or (best[1] < len(tokens) if len(tokens) <= 2 else best[1] * 3 < len(tokens) * 2):
         return None
     return best[0]
 
@@ -383,7 +442,7 @@ def unsupported_numbers(text: str, index: SourceIndex) -> int:
     values = [v for vs in index.values() for v in vs]
     count = 0
     for line in MARKER_RE.sub(" ", text).split("\n"):
-        for token in _significant(_ANSWER_NUMBER_RE.findall(_BULLET_RE.sub("", line))):
+        for token in _significant(_figures(_BULLET_RE.sub("", line))):
             if not _matches(token, values):
                 count += 1
     return count
@@ -456,12 +515,18 @@ def tables_to_lists(text: str) -> str:
 
 
 _TOOL_NAME_RE = re.compile(
-    r"\s*\*{0,2}`?\b(?:explain_methodology|search_kap|get_[a-z_]+)\b`?\*{0,2}"
+    r"[ \t]*\*{0,2}`?\b(?:explain_methodology|search_kap|read_kap_disclosure|rank_stocks|get_[a-z_]+)\b`?\*{0,2}"
     r"(?:\s+(?:aracıyla|aracını|aracına|aracından|aracı|tool|outil))?",
 )
-_FIELD_NAME_RE = re.compile(r"\s*\(`?[a-z]+(?:_[a-z]+)+`?\)")
-#: A code-formatted field name (`single_quarter`) marks a sentence about the data's plumbing.
-_CODE_FIELD_RE = re.compile(r"(?<!\()`[a-z]+(?:_[a-z]+)+`(?!\))")
+_FIELD_NAME_RE = re.compile(r"[ \t]*\(`?[a-z]+(?:_[a-z]+)+`?\)")
+#: A field name (`single_quarter`, "single_quarter", single_quarter) marks a sentence about the
+#: data's plumbing; a parenthesised one is removed by _FIELD_NAME_RE and tool names by _TOOL_NAME_RE.
+_CODE_FIELD_RE = re.compile(
+    r"(?<![\w(/`\"'“‘])[`\"'“‘]?(?!(?:get_|search_kap|read_kap_disclosure|rank_stocks|explain_methodology))"
+    r"[a-z]+(?:_[a-z0-9]+)+[`\"'”’]?(?![\w)/`\"'”’])"
+)
+#: "(source 2)" / "source 2" written instead of a marker.
+_SOURCE_WORD_RE = re.compile(r"\(?\b(?:source|kaynak no\.?)\s+(\d{1,3})\b\)?", re.IGNORECASE)
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=\S)")
 
 
@@ -487,6 +552,7 @@ def scrub_internal_names(text: str) -> str:
     plumbing rather than the answer, so it is dropped whole instead of left half-empty.
     """
     cleaned = _FIELD_NAME_RE.sub("", _TOOL_NAME_RE.sub("", _drop_plumbing_sentences(text)))
+    cleaned = _SOURCE_WORD_RE.sub(r"[\1]", cleaned)
     if cleaned == text:
         return text
     return "\n".join(re.sub(r"[ \t]{2,}", " ", line).rstrip() for line in cleaned.split("\n"))

@@ -94,6 +94,8 @@ SOURCE_TITLES: dict[str, dict[str, str]] = {
     "dividends": {"tr": "{ticker} temettü geçmişi", "en": "{ticker} dividend history", "fr": "{ticker} historique des dividendes"},
     "indices": {"tr": "BIST endeksleri", "en": "BIST indices", "fr": "Indices BIST"},
     "macro_calendar": {"tr": "Makro: ekonomik takvim", "en": "Macro: economic calendar", "fr": "Macro : calendrier économique"},
+    "sector_page": {"tr": "Sektör: {sector}", "en": "Sector: {sector}", "fr": "Secteur : {sector}"},
+    "screener_page": {"tr": "Hisse tarama (tüm BIST)", "en": "Stock screener (all BIST)", "fr": "Filtre d'actions (tout le BIST)"},
 }
 
 
@@ -846,6 +848,89 @@ async def get_economic_calendar_tool(args: dict[str, Any], ctx: ToolContext) -> 
     return {"source": ref, "window": [start.isoformat(), end.isoformat()], "count": len(rows), "events": rows}
 
 
+#: Metrics rank_stocks can sort by (sector_service keys) and how they read.
+RANK_METRICS: dict[str, str] = {
+    "pe": "F/K (fiyat/kazanç)", "pb": "PD/DD (piyasa değeri/defter değeri)", "dividend_yield": "temettü verimi (%)", "market_cap": "piyasa değeri (milyar TL)",
+    "change_pct": "günlük değişim (%)", "perf_1m": "1 aylık getiri (%)", "perf_ytd": "yılbaşından beri getiri (%)",
+    "perf_1y": "1 yıllık getiri (%)", "foreign_ratio": "yabancı payı (%)", "net_margin": "net kâr marjı (%)",
+    "ebitda_margin": "FAVÖK marjı (%)", "roe": "özkaynak kârlılığı ROE (%)", "roa": "aktif kârlılığı ROA (%)",
+    "debt_to_equity": "borç/özkaynak", "net_debt_ebitda": "net borç/FAVÖK", "ev_ebitda": "FD/FAVÖK",
+    "ps_ratio": "F/S", "revenue_growth_yoy": "yıllık hasılat büyümesi (%)", "net_income_growth_yoy": "yıllık net kâr büyümesi (%)",
+}
+#: Everyday names for sectors whose KAP name shares no word with them.
+_SECTOR_ALIASES = {"gyo": "gayrimenkul", "banka": "bankalar", "bankacilik": "bankalar", "havayolu": "ulastirma", "enerji": "elektrik"}
+_RANK_MAX = 15
+
+
+def _match_sector(query: str, sectors: Mapping[str, Any]) -> list[str]:
+    """Sector keys whose words best match the query ("bankacılık" → bankalar)."""
+    from src.services.sector_service import sector_key  # noqa: PLC0415 - heavy module, loaded on use
+
+    words = [_SECTOR_ALIASES.get(w, w) for w in sector_key(query).split("-") if len(w) >= 3]
+    best: list[str] = []
+    best_score = 0
+    for key in sectors:
+        parts = key.split("-")
+        score = sum(1 for w in words if any(p.startswith(w[:5]) or w.startswith(p[:5]) for p in parts if len(p) >= 3))
+        if score > best_score:
+            best, best_score = [key], score
+        elif score and score == best_score:
+            best.append(key)
+    return best
+
+
+async def rank_stocks(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    from src.services.sector_service import METRICS, sector_snapshot  # noqa: PLC0415
+
+    metric = str(args.get("metric") or "")
+    if metric not in RANK_METRICS:
+        raise ToolError("metric şunlardan biri olmalı: " + ", ".join(RANK_METRICS))
+    order = "desc" if str(args.get("order") or "").lower() == "desc" else "asc"
+    limit = _int_arg(args, "limit", 10, 1, _RANK_MAX)
+    snapshot = await sector_snapshot()
+    sector_query = str(args.get("sector") or "").strip()
+    sector = None
+    if sector_query:
+        keys = _match_sector(sector_query, snapshot.sectors)
+        if len(keys) != 1:
+            names = sorted(snapshot.sectors[k].name for k in (keys or snapshot.sectors))
+            raise ToolError(
+                ("Sektör belirsiz; şunlardan birini seç: " if keys else "Sektör bulunamadı. KAP sektörleri: ") + "; ".join(names[:60])
+            )
+        sector = snapshot.sectors[keys[0]]
+    members = sector.members if sector else list(snapshot.values)
+    rule = METRICS[metric]
+    pairs = [(t, snapshot.values[t][metric]) for t in members if metric in snapshot.values.get(t, {})]
+    counted = [(t, v) for t, v in pairs if rule.counts(v)]
+    counted.sort(key=lambda tv: (tv[1], tv[0]), reverse=order == "desc")
+
+    def shown(value: float) -> float:
+        return _billions(value) if metric == "market_cap" else round(value, 2)  # type: ignore[return-value]
+
+    if sector:
+        ref = ctx.registry.add(ctx.title("sector_page", sector=sector.name), f"/sektor/{sector.key}", "page")
+    else:
+        ref = ctx.registry.add(ctx.title("screener_page"), "/tarama", "page")
+    stats = sector.stats.get(metric) if sector else None
+    return {
+        "source": ref,
+        "sector": sector.name if sector else "Tüm BIST",
+        "metric": RANK_METRICS[metric],
+        "order": "en yüksekten" if order == "desc" else "en düşükten",
+        "companies_with_value": len(counted),
+        "excluded": len(pairs) - len(counted),
+        "sector_median": shown(stats.median) if stats and stats.median is not None else None,
+        "market_as_of": snapshot.market_as_of,
+        "rows": [
+            {"rank": i + 1, "ticker": t, "name": snapshot.names.get(t), "value": shown(v),
+             # Market metrics are as of the scan time; only ratio metrics have a report period.
+             **({"period": snapshot.ratio_periods.get(t)} if rule.source == "ratios" else {})}
+            for i, (t, v) in enumerate(counted[:limit])
+        ],
+        "note": "Mekanik bir sıralamadır; öneri değildir. Çarpanlarda yalnızca pozitif değerler, temettü veriminde yalnızca ödeyen şirketler sayılır.",
+    }
+
+
 # ---------------------------------------------------------------------------
 # Registry (OpenAI function-tool specs)
 # ---------------------------------------------------------------------------
@@ -926,6 +1011,16 @@ TOOL_SPECS: list[dict[str, Any]] = [
         "parameters": {"type": "object", "properties": {"ticker": _TICKER_PARAM, "hours": {"type": "integer", "minimum": 1, "maximum": 720}}, "required": ["ticker"]},
     }},
     {"type": "function", "function": {
+        "name": "rank_stocks",
+        "description": "Hisseleri bir göstergeye göre sıralar: tüm BIST'te ya da bir KAP sektöründe (ör. bankalar) en düşük/en yüksek F/K, PD/DD, temettü verimi, ROE, marj, getiri vb. Sektör medyanını da verir. 'Sektörde F/K'sı en düşük', 'temettü verimi en yüksek 5 hisse' gibi sorular için.",
+        "parameters": {"type": "object", "properties": {
+            "metric": {"type": "string", "enum": list(RANK_METRICS)},
+            "sector": {"type": "string", "description": "KAP sektörü (ör. 'bankalar', 'gıda', 'GYO'); boş = tüm BIST"},
+            "order": {"type": "string", "enum": ["asc", "desc"], "description": "asc = en düşükten, desc = en yüksekten"},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 15},
+        }, "required": ["metric", "order"]},
+    }},
+    {"type": "function", "function": {
         "name": "get_dividends",
         "description": "Hissenin nakit temettü geçmişi (hak kullanım tarihi, hisse başı brüt tutar, brüt/net oran, toplam dağıtılan; en yeni ilk).",
         "parameters": {"type": "object", "properties": {"ticker": _TICKER_PARAM}, "required": ["ticker"]},
@@ -961,6 +1056,7 @@ TOOLS: dict[str, ToolFn] = {
     "get_dividends": get_dividends,
     "get_macro_overview": get_macro_overview,
     "get_economic_calendar": get_economic_calendar_tool,
+    "rank_stocks": rank_stocks,
 }
 
 TOOL_LABELS: dict[str, str] = {
@@ -977,6 +1073,7 @@ TOOL_LABELS: dict[str, str] = {
     "get_dividends": "dividends",
     "get_macro_overview": "macro",
     "get_economic_calendar": "calendar",
+    "rank_stocks": "ranking",
 }
 
 

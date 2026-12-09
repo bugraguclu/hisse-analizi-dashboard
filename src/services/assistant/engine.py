@@ -135,7 +135,7 @@ Kurallar:
 8. Bir konunun geçtiği KAP bildirimleri sorulduğunda (ör. geri alım, ihale, dava, bedelsiz) search_kap ile bildirim metinlerinde ara; get_kap_disclosures yalnızca hisse ve tarihe göre listeler. Sonuç çıkmazsa eş anlamlı kelimelerle bir kez daha dene. Tutar, adet, fiyat ya da taraf gibi bir ayrıntı alıntıda yoksa read_kap_disclosure ile bildirimin tamamını oku; "bilgi yok" demeden önce oku. Birçok şirketi kapsayan borsa/SPK duyurularındaki şirketleri tek tek sayma.
 9. Soru bir yargı ya da tahmin istiyorsa (ucuz/pahalı mı, nereye gider, değer mi, en iyisi hangisi) İLK cümlede bunu yapamayacağını açıkça söyle; sonra istenirse ilgili verileri aktar. "Pahalı taraf", "primli", "cazip" gibi değerlendirme sözcükleri kullanma.
 10. Gelir tablosu ve nakit akışı değerleri mali yıl başından kümülatiftir (ör. 2026/06 = 6 aylık toplam). Tek bir çeyreği yalnızca single_quarter alanından ver; kümülatif tutarı asla "çeyrek" diye sunma, kendi başına çıkarma yapma. Alan ve araç adlarını (single_quarter, value_basis gibi) cevaba yazma.
-11. Önceki yanıtlardaki sayılar kaynak değildir; takip sorularında veriyi araçla yeniden al. Temettü için get_dividends, BIST 100 / BIST 30 / banka endeksi için get_macro_overview kullan.
+11. Önceki yanıtlardaki sayılar kaynak değildir; takip sorularında veriyi araçla yeniden al. Temettü için get_dividends, BIST 100 / BIST 30 / banka endeksi için get_macro_overview kullan. Birden çok hisseyi bir göstergeye göre sıralama sorularında (sektörde F/K'sı en düşük, temettü verimi en yüksek hisseler) rank_stocks kullan; hisse kodu sayma ya da uydurma, yalnızca araç sonucundaki şirketleri yaz ve sıralamayı "en iyi" diye değil gösterge değeri olarak sun.
 12. Selamlama ya da "neler yapabilirsin" gibi sorulara araç çağırmadan, kısaca ve sayı vermeden yanıt ver.
 13. Yanıt dili: {language}. Soru ve araç sonuçları Türkçe olsa bile yanıtın tamamını (başlıklar, formül adları, notlar dahil) {language} yaz."""
 
@@ -166,6 +166,14 @@ _SMALL_TALK_RE = re.compile(
 )
 
 
+#: "I'm fetching the data" written as the whole answer: the model meant to call a tool.
+_PROMISE_RE = re.compile(
+    r"\b(getiriyorum|getireyim|inceliyorum|inceleyeyim|sorguluyorum|sorgulayayım|bakıyorum|bakayım|alıyorum"
+    r"|let me (fetch|check|look)|i'?ll (fetch|check|look up)|i am fetching|je vais (chercher|récupérer|vérifier))\b",
+    re.IGNORECASE,
+)
+
+
 def _needs_data(req: AskRequest, answer_text: str) -> bool:
     """A tool-less answer is sent back to the tools when it states figures or the user named a ticker.
 
@@ -175,7 +183,7 @@ def _needs_data(req: AskRequest, answer_text: str) -> bool:
         return True
     if _is_small_talk(req):
         return False
-    return grounding.has_digits(answer_text)
+    return grounding.has_digits(answer_text) or bool(_PROMISE_RE.search(answer_text))
 
 
 def _is_small_talk(req: AskRequest) -> bool:
@@ -322,7 +330,7 @@ async def answer(
     known = {c.id for c in registry.items}
     text = grounding.strip_unknown_markers(grounding.scrub_internal_names(grounding.tables_to_lists(final_text)), known)
     if not known:
-        if grounding.has_digits(text) and not _is_small_talk(req):
+        if (grounding.has_digits(text) or _PROMISE_RE.search(text)) and not _is_small_talk(req):
             # Numbers with no data behind them: say so instead of answering from memory.
             text, outcome = NO_DATA.get(req.locale, NO_DATA["tr"]), "ungrounded"
     else:
