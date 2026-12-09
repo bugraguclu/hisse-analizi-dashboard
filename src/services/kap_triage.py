@@ -30,7 +30,7 @@ from src.services.disclosure_content import blocks_to_text
 from src.services.event_service import fixed_form_severity
 
 #: Stored with every verdict; bump it when the prompt changes enough to re-triage.
-TRIAGE_VERSION = 1
+TRIAGE_VERSION = 2
 
 MAX_TEXT_CHARS = 4_000  # the disclosure's own form/text
 MAX_ATTACHMENTS_CHARS = 7_000  # all attachments together
@@ -59,13 +59,13 @@ HIGH — hisse sahibinin aynı gün bilmesi gereken, şirketin değerini, pay sa
 - şirket veya payları hakkında SPK ya da Borsa tedbiri, işlem yasağı, işlem durdurma, kottan çıkarma;
 - iflas, konkordato, tasfiye; önemli dava, ceza veya soruşturma; üretimi durduran olay (yangın, kaza, doğal afet);
 - yönetim kurulu başkanının veya hâkim ortağın vefatı ya da ayrılması;
-- kredi notunun temerrüde yakın seviyelere (CCC veya altı, C, D) indirilmesi.
+- kredi notunun kendisinin bir veya daha fazla kademe indirilmesi ya da yükseltilmesi (ör. B'den B-'ye, BBB'den A-'ya).
 
 WATCH — şirkete özgü, takip etmeye değer ama tek başına belirleyici olmayan gelişme. Örnekler:
 - sürmekte olan bir geri alım programı kapsamındaki günlük veya dönemsel geri alım işlemleri;
 - hâkim ortak, yönetim kurulu üyesi, üst düzey yönetici, şirket ortağı olan kişiler veya bunlarla birlikte hareket eden şirketlerin pay alım/satımı;
 - genel müdür, CEO veya CFO'nun atanması ya da ayrılması; yönetim kurulu başkanı seçimi;
-- kredi notunun veya görünümünün yükseltilmesi ya da indirilmesi (teyit değil);
+- not aynı kalırken yalnızca görünümün (outlook) değişmesi ya da notun izlemeye alınması (ör. görünüm Durağan'dan Negatif'e, not B'de kaldı);
 - aylık satış veya üretim verileri; finansal sonuçlara ilişkin şirket açıklaması veya değerlendirmesi (kâr ya da zarar ne kadar büyük olursa olsun); beklenti (guidance) güncellemesi;
 - daha önce karara bağlanmış bir sermaye artırımı, birleşme veya satış sürecinin ara adımları (ör. tahsisli payların satışının tamamlanması, toptan alış satış işlemi duyurusu, SPK'ya başvuru yapılması);
 - küçük ölçekli proje, lisans, yatırım veya iştirak haberleri;
@@ -86,6 +86,7 @@ INFO — rutin, usule ilişkin veya tekrar niteliğindeki bildirim. Örnekler:
 Kurallar:
 - Karar bildirimin içeriğine göre verilir, başlığa göre değil: "Özel Durum Açıklaması (Genel)" her düzeyde olabilir; ekte (PDF) yazanlar da içeriğe dahildir.
 - HIGH ile WATCH arasında kaldığında tutarı şirketin ölçeğiyle karşılaştır; küçükse veya etkisi belirsizse WATCH seç.
+- Kredi notunda hem not hem görünüm değiştiyse notun kendisine bak: not kademe değiştirdiyse HIGH.
 - Ek okunamadıysa başlığa, özete ve okunabilen metne göre karar ver.
 
 summary alanı: bildirimde ne olduğunu anlatan tek Türkçe cümle, en fazla 200 karakter. Kim, ne yaptı, varsa tutar veya oran. Sayıları ve tarihleri metinde yazdığı gibi aktar; metinde olmayan bilgi veya yorum ("olumlu", "önemli", "al", "sat") ekleme."""
