@@ -5,11 +5,9 @@
 
 Borsa İstanbul için piyasa takibi ve hisse analizi uygulaması: piyasa özeti, etkileşimli grafikler, teknik ve temel analiz, KAP bildirimleri, makroekonomik veriler ve hisse taraması. Next.js ile yazılmış arayüzün arkasında FastAPI, PostgreSQL ve verileri kaynaklardan düzenli olarak toplayan ayrı bir worker süreci çalışır.
 
-Web uygulaması `dashboard/`, iOS uygulaması [mobile/](./mobile/README.md) altındadır. iOS için
-Expo Router kullanılır. Mobil ekranların kapsamı henüz web ile eşit değildir. Güncel entegrasyon ve doğrulama
-durumu [havuz kalite incelemesinde](./docs/havuz-kalite-incelemesi.md) açıklanır.
+Web arayüzü [`dashboard/`](./dashboard), iOS uygulaması (Expo Router) [`mobile/`](./mobile/README.md) altındadır. iOS uygulaması henüz web ile aynı kapsamda değildir: mum grafiği, çizim araçları ve CSV dışa aktarma yalnızca web sürümündedir. Güncel entegrasyon ve doğrulama durumu [havuz kalite incelemesinde](./docs/havuz-kalite-incelemesi.md) açıklanır.
 
-**Canlı:** [hisse-analizi.duckdns.org](https://hisse-analizi.duckdns.org) · [Statik demo](#statik-demo-github-pages) · [Ekran görüntüleri](#ekran-görüntüleri) · [Kurulum](#kurulum) · [Sunucuya kurulum](#sunucuya-kurulum) · [Mimari](#mimari) · [API](#api) · [Değişiklik günlüğü](./CHANGELOG.md)
+**Canlı:** [hisse-analizi.duckdns.org](https://hisse-analizi.duckdns.org) · [Statik demo](#statik-demo-github-pages) · [Özellikler](#özellikler) · [Ekran görüntüleri](#ekran-görüntüleri) · [Veri kaynakları](#veri-kaynakları) · [Mimari](#mimari) · [Kurulum](#kurulum) · [Sunucuya kurulum](#sunucuya-kurulum) · [API](#api) · [Değişiklik günlüğü](./CHANGELOG.md)
 
 <a href="https://hisse-analizi.duckdns.org">
   <picture>
@@ -51,7 +49,7 @@ Demoya hisse eklemek için `dashboard/scripts/capture-demo-data.mjs` içindeki `
 | Bölüm | İçerik |
 |---|---|
 | **Piyasa özeti** | BIST 100 grafiği (gün içi ve dönemsel), piyasa genişliği (yükselen, yatay, düşen), günün en çok yükselen ve düşen hisseleri, son KAP gelişmeleri, takip listeleri |
-| **Hisse sayfası** | 15 dakika gecikmeli fiyat ve günlük değişim; piyasa istatistikleri (F/K, PD/DD, halka açıklık, yabancı payı, 52 haftalık aralık); son 12 ay (TTM) oranları; nasıl hesaplandığı açıklanan analiz karnesi; KAP bildirimleri; haberler (BIST 100 şirketleri); analist hedefleri; finansal tablolar; temettü ve finansal rapor takvimi |
+| **Hisse sayfası** | 15 dakika gecikmeli fiyat ve günlük değişim; piyasa istatistikleri (F/K, PD/DD, halka açıklık, yabancı payı, 52 haftalık aralık); son 12 ay (TTM) oranları; nasıl hesaplandığı açıklanan analiz karnesi; KAP bildirimleri; haberler (BIST 100 şirketleri); analist hedefleri; finansal tablolar; temettü ve finansal rapor takvimi; seçim gerekçesi gösterilen benzer şirketler; kişisel not |
 | **Grafikler** | Yedi grafik türü, 17 gösterge ve hazır gösterge setleri; TL, USD, EUR, gram altın ya da enflasyondan arındırılmış (reel) fiyat; BIST 100, sektör endeksi ve emsal hisselerle karşılaştırma; analist hedef fiyatı yelpazesi, temettü dahil getiri ve kendi maliyet çizginiz; temettü, finansal rapor ve KAP olayları; çizim araçları, sürükleyerek ölçüm, veri tablosu, PNG ve tam ekran; klavye ve ekran okuyucu desteği |
 | **Teknik analiz** | RSI, MACD, Bollinger, SuperTrend, Stokastik; SMA/EMA tablosu ve altın/ölüm kesişimi; klasik pivot seviyeleri; dokuz zaman diliminde (1 dakikadan 1 aya) TradingView özeti |
 | **Temel analiz** | Bilanço, gelir ve nakit akışı tabloları (yıllık veya ara dönem, kümülatif veya çeyreklik, birimi belirtilmiş); F/K, PD/DD, F/S, FD/FAVÖK; şirket profili ve ortaklık yapısı |
@@ -59,10 +57,12 @@ Demoya hisse eklemek için `dashboard/scripts/capture-demo-data.mjs` içindeki `
 | **Makroekonomi** | TCMB politika faizi, faiz koridoru ve PPK takvimi; reel faiz; TÜFE/ÜFE; büyüme ve istihdam; dış denge, rezervler, bütçe dengesi ve kamu borcu; tahvil getiri eğrisi, döviz, altın ve emtia grafikleri; TCMB gösterge kurları |
 | **Ekonomik takvim** | Türkiye ve yurt dışı veri açıklamaları: gerçekleşen, tahmin ve önceki değer; önem, ülke ve konu filtreleri; arama; CSV ve `.ics` dışa aktarma |
 | **Hisse tarama** | ~630 BIST payı; değerleme, kârlılık, ölçek, teknik, performans ve analist kriterleri; 31 hazır tarama; endeks ve sektör filtreleri; beş sütun görünümü; sıralama ve CSV dışa aktarma |
-| **KAP haberleri** | Günlere göre gruplanan bildirim akışı; tarih, önem, kategori, hisse ve takip listesi filtreleri; arama ve dört sıralama; bildirimin tablolarıyla tam metni, `j`/`k` ile önceki ve sonraki bildirim |
+| **KAP haberleri** | Günlere göre gruplanan bildirim akışı; tarih, önem, kategori, hisse ve takip listesi filtreleri; arama ve dört sıralama; bildirimin tablolarıyla tam metni ve PDF eklerinin metni, `j`/`k` ile önceki ve sonraki bildirim |
+| **Alarmlar** | Fiyat eşiği (üstüne çıkınca / altına inince), günlük değişim ve KAP bildirimi alarmları; Web Push ile tarayıcı bildirimi. Hesap gerekmez; `VAPID_*` anahtarları tanımlı değilse alarmlar kaydedilir ama bildirim gönderilmez |
+| **Rehber, atlas, endeks ve sektörler** | Oranlar, göstergeler ve veri kuralları için kavram rehberi (`/rehber`) ve yatırım kavram atlası (`/atlas`); endeks (`/endeks`) ve sektör (`/sektor`) sayfaları |
 | **Sayfalarım ve düzenleme** | Her sayfa kişiselleştirilebilir: kartları sürükleyip taşıma, sütun genişliğini ve kart yüksekliğini kenarından ayarlama, kart gizleme ve 36 widget arasından ekleme, geri al ve varsayılana dön. "Sayfalarım"da boş sayfadan ya da şablondan kendi sayfalarınız; her kart ayrı bir hisseyi izleyebilir |
 | **Veri asistanı** | "Bu oran nasıl hesaplandı?", "THYAO'nun son bilançosu ne söylüyor?", "Takip listemde bugün hangi KAP'lar var?" gibi soruları yalnızca uygulamanın verileriyle yanıtlar; her bilgiye numaralı kaynak (hisse sayfası, KAP bildirimi, yöntem sayfası) bağlar, veri yoksa bunu söyler, al/sat önerisi vermez. Başlıktaki ✦ düğmesi ya da `⌘K` aramasındaki "Asistana sor" satırı; dil modeli anahtarı tanımlı değilse gizlenir |
-| **Her sayfada** | Piyasa şeridi (BIST 100/30/Banka/Sınai, USD ve EUR, gram ve ons altın, Brent, 2 ve 10 yıllık tahvil faizi, seans durumu); `⌘K` ile hisse arama; Türkçe, İngilizce ve Fransızca; açık ve koyu tema; telefon uyumu; tarama, KAP ve takvim filtreleri URL'de saklanır ve bağlantıyla paylaşılabilir |
+| **Her sayfada** | Piyasa şeridi (BIST 100/30/Banka/Sınai, USD ve EUR, gram ve ons altın, Brent, 2 ve 10 yıllık tahvil faizi, seans durumu); `⌘K` ile hisse arama; Türkçe, İngilizce ve Fransızca; açık ve koyu tema; telefon uyumu; ana ekrana kurulabilir (PWA), bağlantı yokken son açılan sayfaların kayıtlı kopyası; tarama, KAP ve takvim filtreleri URL'de saklanır ve bağlantıyla paylaşılabilir |
 
 Eksik veri hiçbir ekranda `0` olarak gösterilmez: değer yoksa `—` yazılır; yükleniyor, boş veri ve kaynak hatası durumları ayrı gösterilir.
 
@@ -221,9 +221,10 @@ flowchart LR
 
 | Katman | Kullanılanlar |
 |---|---|
-| Arayüz | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, TanStack Query, TradingView Lightweight Charts, Recharts |
+| Arayüz | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, TanStack Query, TradingView Lightweight Charts, Recharts; Node.js 22.18+ (CI ve Docker imajı 24) |
+| iOS | Expo SDK 58 (Expo Router), React Native 0.88 |
 | API ve worker | Python 3.11+ (CI ve Docker imajı 3.12), FastAPI, Pydantic 2, SQLAlchemy 2 (async) ve asyncpg, slowapi, structlog |
-| Veri | PostgreSQL 16, Alembic; kaynak erişimi için httpx, BeautifulSoup ve [borsapy](https://pypi.org/project/borsapy/) |
+| Veri | PostgreSQL 16, Alembic; kaynak erişimi için httpx, BeautifulSoup, pypdf (KAP ekleri) ve [borsapy](https://pypi.org/project/borsapy/) |
 | Altyapı | Docker Compose, Caddy, GitHub Actions; canlı sürüm Oracle Cloud Always Free (Ampere A1) |
 
 ## Kurulum
@@ -330,7 +331,7 @@ uvicorn src.api.app:app --reload
 python -m src.workers.run_workers    # ayrı terminalde, isteğe bağlı
 ```
 
-Frontend:
+Frontend (Node.js 22.18+):
 
 ```bash
 cd dashboard
@@ -349,19 +350,26 @@ mypy src
 SKIP_NETWORK_TESTS=1 pytest -q
 
 cd dashboard
+npm run check:content
 npm run lint -- --max-warnings=0
 npx tsc --noEmit
+npm test && npm run test:gates
 npm run build
+npm run check:budgets && npm run check:ios
 npm audit --omit=dev --audit-level=high
+
+cd ../mobile
+npm ci
+npm run check
 ```
 
-`pg_session` fixture'ı ([`tests/conftest.py`](./tests/conftest.py)) gerçek PostgreSQL davranışını ayrı bir şemada test eder (`TEST_DATABASE_URL`, varsayılan `hisse_analizi_test`); veritabanı yoksa bu testler atlanır. Test veritabanını bir kez oluşturmak için: `docker compose exec db createdb -U hisse hisse_analizi_test`. CI aynı kontrollere ek olarak migration gidiş-dönüş testini (`upgrade → downgrade base → upgrade`), Compose doğrulamasını ve iki Docker imajının derlenmesini çalıştırır. Canlı sağlayıcı testleri `tests/integration` altındadır (`SKIP_NETWORK_TESTS=1` ile atlanır).
+`pg_session` fixture'ı ([`tests/conftest.py`](./tests/conftest.py)) gerçek PostgreSQL davranışını ayrı bir şemada test eder (`TEST_DATABASE_URL`, varsayılan `hisse_analizi_test`); veritabanı yoksa bu testler atlanır. Test veritabanını bir kez oluşturmak için: `docker compose exec db createdb -U hisse hisse_analizi_test`. CI aynı kontrollere ek olarak migration gidiş-dönüş testini (`upgrade → downgrade base → upgrade`), Compose doğrulamasını, iki Docker imajının derlenmesini ve iOS uygulamasının Expo dışa aktarımı ile simülatör derlemesini çalıştırır. Canlı sağlayıcı testleri `tests/integration` altındadır (`SKIP_NETWORK_TESTS=1` ile atlanır).
 
 ## API
 
 OpenAPI sözleşmesi çalışma zamanında üretilir: Swagger `/docs`, ReDoc `/redoc`, JSON `/openapi.json` (yerelde; canlı sitede dışarı açık değildir).
 
-- Uç nokta grupları: sistem ve arşiv (`/health`, `/stats`, `/companies`, `/events`, `/prices`, `/financials`), `/technical`, `/fundamentals`, `/market`, `/macro`, `/news`, `/data`, `/assistant` ve `X-Admin-Key` ile korunan `/admin`, `/admin/data`, `/notifications`, `/outbox`. Hesapsız cihaz uçları (`/push/config`, `/me/...`: alarmlar, push aboneliği, hisse notları) tarayıcının ürettiği anahtarı `X-Device-Key` başlığında bekler.
+- Uç nokta grupları: sistem ve arşiv (`/health`, `/stats`, `/companies`, `/events`, `/prices`, `/financials`), `/technical`, `/fundamentals` (sektör karşılaştırması ve benzer şirketler dahil), `/sectors`, `/market`, `/macro`, `/news`, `/data`, `/assistant` ve `X-Admin-Key` ile korunan `/admin`, `/admin/data`, `/notifications`, `/outbox`. Hesapsız cihaz uçları (`/push/config`, `/me/...`: alarmlar, push aboneliği, hisse notları) tarayıcının ürettiği anahtarı `X-Device-Key` başlığında bekler.
 - Hata yanıtları `{"detail": "<Türkçe mesaj>"}` biçimindedir; istek doğrulama hataları (422) FastAPI'nin varsayılan biçimini kullanır. Her yanıt `X-Request-ID` taşır.
 - `POST /assistant/ask` yanıtı Server-Sent Events olarak akar (`meta`, `status`, `delta`, `discard`, `done` | `error`); `done` olayı kaynak listesini (`id`, `title`, `url`, `kind`, `cited`) ve yasal uyarıyı taşır. `GET /assistant/status` asistanın açık olup olmadığını söyler; anahtar yoksa `ask` 503 `assistant_not_configured` döner.
 - Geçersiz sembol 400, bilinmeyen sembol 404, veri sağlayıcı hatası 502/503 döner. `/events` toplam kayıt sayısını `X-Total-Count` başlığında verir.
@@ -385,12 +393,16 @@ OpenAPI sözleşmesi çalışma zamanında üretilir: Swagger `/docs`, ReDoc `/r
 ├── alembic/              veritabanı migration'ları
 ├── dashboard/            Next.js arayüzü
 │   ├── src/app/          sayfalar (App Router) ve /api proxy'si
-│   ├── src/components/   grafikler, hisse, makro, tarama, KAP ve widget (düzen) bileşenleri
-│   └── src/lib/          API istemcisi, i18n, biçimlendirme
+│   ├── src/components/   grafikler, hisse, makro, tarama, KAP, asistan ve widget (düzen) bileşenleri
+│   ├── src/lib/          API istemcisi, i18n, biçimlendirme, PWA ve çevrimdışı kuyruk
+│   └── demo/             statik demonun kayıtlı API yanıtları
+├── mobile/               iOS uygulaması (Expo Router)
 ├── tests/                birim ve entegrasyon testleri (pytest)
-├── scripts/              seed, yedekleme, geri yükleme ve bakım betikleri
+├── scripts/              seed, yedekleme, geri yükleme, bakım ve yayın kontrol betikleri
 ├── deploy/               Caddyfile ve sunucu kurulum betiği
-└── docs/                 veri platformu dokümanı ve README görselleri
+├── vendor/               tradingview-screener kopyası (PyPI'dan kaldırıldı)
+├── .github/workflows/    CI ve GitHub Pages demo yayını
+└── docs/                 veri platformu dokümanı, inceleme ve denetim notları, README görselleri
 ```
 
 ## Bilinen sınırlar
@@ -399,7 +411,9 @@ OpenAPI sözleşmesi çalışma zamanında üretilir: Swagger `/docs`, ReDoc `/r
 - Haberler (Google News) yalnızca BIST 100 şirketleri için toplanır.
 - Kullanıcı hesabı yoktur: site herkese açık bir analiz ekranıdır. Yönetim işlemleri anahtarla korunur; takip listeleri, sayfa düzenleri ve "Sayfalarım" tarayıcıda saklanır (cihazlar arasında taşınmaz). Alarmlar ve hisse notları sunucuda, tarayıcının rastgele cihaz anahtarına bağlı tutulur; anahtar ve notlar çalışma alanı yedeğindedir. Çevrimdışı yapılan değişiklikler kuyrukta bekler, bağlantı gelince gönderilir.
 - Veri asistanı bir dil modeli kullanır: yanıtlar kaynak gösterir ama hata içerebilir; soru metni ve sayfa bağlamı yapılandırılan sağlayıcıya (varsayılan NVIDIA) gönderilir, sunucu günlüklerine yazılmaz.
+- KAP eklerinden yalnızca metin katmanı olan PDF'ler okunur (bildirim başına en fazla 3 ek); taranmış belgeler adıyla listelenir.
 - iOS'ta Web Push yalnızca ana ekrana eklenmiş sitede çalışır (iOS 16.4+).
+- iOS uygulaması web ile aynı kapsamda değildir (bkz. [mobile/README.md](./mobile/README.md)).
 - Worker tek replika çalışacak şekilde tasarlanmıştır (bkz. [Mimari](#mimari)).
 
 Değişiklik geçmişi [CHANGELOG.md](./CHANGELOG.md), yönetici özeti [PROJE_OZETI.md](./PROJE_OZETI.md), veri platformu ayrıntıları [docs/data-platform.md](./docs/data-platform.md) dosyasındadır.
