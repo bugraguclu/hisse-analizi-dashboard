@@ -2,6 +2,18 @@
 
 ## Yayımlanmamış
 
+### KAP bildirimlerinin önemini yapay zekâ belirliyor (PDF ekleri ve taranmış belgeler dahil)
+
+Önem düzeyi (Yüksek / İzle / Bilgi) önceden yalnızca başlıktaki anahtar kelimelere bakılarak veriliyordu. Bu yüzden 90 günde 836 bildirim "Yüksek" sayılmıştı ve bunların 449'u rutin geri alım bildirimleriydi. PDF eklerinin içeriği önem kararına hiç girmiyordu.
+
+- **Sabit formlar** (finansal rapor, devre kesici, sorumluluk beyanı, piyasa yapıcılığı, borçlanma aracı ihraçları…) bir tabloyla anında karara bağlanır ve modele gönderilmez. Bu, çağrıların yaklaşık yarısını kurtarır.
+- **İçeriği değişen formlar** (Özel Durum, Pay Alım Satım, Geri Alım, Kredi Notu, Kâr Payı, Sermaye Artırımı…) yeni `kap_triage` arka plan görevinde modele okutulur. Model bildirimin metnini ve PDF eklerinin metnini okuyup bir önem düzeyi ve tek cümlelik bir özet verir. Özette metinde geçmeyen bir rakam varsa özet atılır.
+- **Taranmış PDF'ler:** metin katmanı olmayan, tam sayfa JPEG taranmış ekler görsel bir modelle okunur (bildirim başına en fazla 2 ek, ek başına en fazla 3 sayfa). Panelde "metni yapay zekâ ile okundu" notuyla gösterilir. Faks (CCITT), JBIG2 ve şerit hâlindeki taramalar okunmaz.
+- **Bildirim bekletme:** içeriği değişen bir bildirimin push bildirimi en fazla 5 dakika model kararını bekler ve karar gelince hemen gönderilir. Karar geç gelir ve önemi yükseltirse, son bir saatteki bildirimler için tek seferlik gecikmeli push gider.
+- **Panel:** AI'ın değerlendirdiği bildirimlerde "Yapay zekâ özeti" kutusu çıkar ve önem etiketinin yanında ✦ işareti görünür. `EventOut` yanıtına `severity_source` (`ai` / `form` / `rules`) ve `ai_summary` alanları eklendi. Eklerin `status` alanı `ocr` değerini de alabilir.
+- **Ölçüm:** ayrılmış 140 bildirimlik test kümesinde doğru önem oranı kurallarla %68 (95/140), yeni sistemle %94 (132/140). "Yüksek" kesinliği %38'den %93'e çıktı. Etiketler tek kişi tarafından istem ayarından önce verildi.
+- Model, anahtar veya ayar yoksa (`KAP_TRIAGE_ENABLED=false`) eski kurallar aynen çalışır ve push bekletilmez. Göç `030` üç sütun ekler: `triage_json`, `triaged_at`, `triage_attempts`.
+
 ### Hesap doğruluğu denetimi ve geçmiş verisiyle testler
 
 Ayrıntılar: [docs/hesap-denetimi-2026-11.md](./docs/hesap-denetimi-2026-11.md).

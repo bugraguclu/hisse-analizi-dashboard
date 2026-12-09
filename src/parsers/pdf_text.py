@@ -124,3 +124,62 @@ def extract_pdf_text(data: bytes, *, max_pages: int = 20, max_chars: int = 30_00
         pages_with_text=pages_with_text,
         truncated=truncated,
     )
+
+
+#: A page image this large (pixels per side) is a scan of the page, not a logo or stamp.
+_MIN_SCAN_SIDE = 800
+_JPEG_MAGIC = b"\xff\xd8\xff"
+
+
+def scanned_page_images(data: bytes, *, max_pages: int = 3) -> list[bytes]:
+    """JPEG bytes of the first ``max_pages`` pages that are one full-page JPEG scan.
+
+    A KAP PDF without a text layer is usually a scanner's output: every page draws one
+    large ``/DCTDecode`` image, whose stream *is* a JPEG file, so it can be handed to a
+    vision model without decoding (no Pillow). Other scans (fax/CCITT, JBIG2, raw bitmaps,
+    many strips per page) would need a renderer and are skipped. Raises
+    :class:`PdfTextError` when the PDF cannot be opened.
+    """
+    if not data.startswith(PDF_MAGIC):
+        raise PdfTextError("not a PDF")
+    from pypdf import PdfReader
+    from pypdf.generic import DictionaryObject, StreamObject
+
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            reader.decrypt("")
+        pages = list(reader.pages[:max_pages])
+    except Exception as e:
+        raise PdfTextError(f"{type(e).__name__}: {e}"[:200]) from e
+
+    images: list[bytes] = []
+    for number, page in enumerate(pages):
+        try:
+            resources = page.get("/Resources")
+            resources = resources.get_object() if resources is not None else None
+            if not isinstance(resources, DictionaryObject):
+                continue
+            xobjects = resources.get("/XObject")
+            xobjects = xobjects.get_object() if xobjects is not None else None
+            if not isinstance(xobjects, DictionaryObject):
+                continue
+            scans = []
+            for name in xobjects:
+                obj = xobjects[name].get_object()
+                if not isinstance(obj, StreamObject):
+                    continue
+                filters = obj.get("/Filter")
+                filters = [str(f) for f in filters] if isinstance(filters, list) else [str(filters)]
+                width, height = int(obj.get("/Width") or 0), int(obj.get("/Height") or 0)
+                if (
+                    obj.get("/Subtype") == "/Image"
+                    and filters == ["/DCTDecode"]
+                    and min(width, height) >= _MIN_SCAN_SIDE
+                ):
+                    scans.append(obj._data)
+            if len(scans) == 1 and scans[0].startswith(_JPEG_MAGIC):
+                images.append(bytes(scans[0]))
+        except Exception as e:  # one odd page must not hide the others
+            logger.info("pdf_scan_unreadable", page=number + 1, error=f"{type(e).__name__}: {e}"[:200])
+    return images

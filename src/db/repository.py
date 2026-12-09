@@ -373,6 +373,20 @@ class _EnrichmentRow(Protocol):
     metadata_json: dict[str, Any] | None
     severity: Severity
     category: EventCategory | None
+    triage_json: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class TriageRow:
+    """One company row of a disclosure waiting for its AI verdict."""
+
+    id: uuid.UUID
+    company_id: uuid.UUID
+    ticker: str
+    title: str | None
+    excerpt: str | None
+    severity: Severity
+    published_at: datetime
 
 
 @dataclass(frozen=True)
@@ -535,6 +549,7 @@ class NormalizedEventRepository:
                 NormalizedEvent.metadata_json,
                 NormalizedEvent.severity,
                 NormalizedEvent.category,
+                NormalizedEvent.triage_json,
             ).where(NormalizedEvent.event_url.in_(list(urls)))
         )
         return result.all()  # type: ignore[return-value]
@@ -546,8 +561,10 @@ class NormalizedEventRepository:
 
     async def iter_classification_batches(
         self, batch_size: int = 500
-    ) -> AsyncIterator[Sequence[Row[tuple[uuid.UUID, str | None, str | None, str, Severity, EventCategory | None]]]]:
-        """Yield (id, title, excerpt, source_code, severity, category) rows in keyset pages."""
+    ) -> AsyncIterator[
+        Sequence[Row[tuple[uuid.UUID, str | None, str | None, str, Severity, EventCategory | None, dict[str, Any] | None]]]
+    ]:
+        """Yield (id, title, excerpt, source_code, severity, category, triage_json) rows in keyset pages."""
         last_id: uuid.UUID | None = None
         while True:
             q = (
@@ -558,6 +575,7 @@ class NormalizedEventRepository:
                     NormalizedEvent.source_code,
                     NormalizedEvent.severity,
                     NormalizedEvent.category,
+                    NormalizedEvent.triage_json,
                 )
                 .order_by(NormalizedEvent.id)
                 .limit(batch_size)
@@ -571,8 +589,80 @@ class NormalizedEventRepository:
             last_id = rows[-1][0]
 
     async def bulk_update_classification(self, changes: list[dict[str, Any]]) -> None:
-        """ORM bulk UPDATE by primary key; each dict holds id, severity, category."""
-        await self.bulk_update_events(changes)
+        """ORM bulk UPDATE by primary key; each dict holds id, severity, category (and
+        triage_json when it changes)."""
+        # Rows with and without triage_json cannot share one executemany statement.
+        for keys in {tuple(sorted(change)) for change in changes}:
+            await self.bulk_update_events([c for c in changes if tuple(sorted(c)) == keys])
+
+    # --- AI importance (src/workers/triage_worker.py) ------------------------------------
+
+    async def triage_queue(self, *, since: datetime, max_attempts: int, limit: int) -> list[str]:
+        """KAP disclosure URLs published since ``since`` whose full text is cached but which
+        have no verdict yet, newest first; one that failed ``max_attempts`` times keeps its
+        rule severity."""
+        query = (
+            select(NormalizedEvent.event_url)
+            .where(
+                NormalizedEvent.source_code == "kap",
+                NormalizedEvent.event_url.is_not(None),
+                NormalizedEvent.published_at >= since,
+                NormalizedEvent.triaged_at.is_(None),
+                NormalizedEvent.content_fetched_at.is_not(None),
+            )
+            .group_by(NormalizedEvent.event_url)
+            .having(func.max(NormalizedEvent.triage_attempts) < max_attempts)
+            .order_by(func.max(NormalizedEvent.published_at).desc())
+            .limit(limit)
+        )
+        return [url for url in (await self.session.execute(query)).scalars() if url]
+
+    async def triage_rows(self, event_url: str) -> list[TriageRow]:
+        """Every company row of the disclosure, with what the triage needs."""
+        rows = await self.session.execute(
+            select(
+                NormalizedEvent.id,
+                NormalizedEvent.company_id,
+                Company.ticker,
+                NormalizedEvent.title,
+                NormalizedEvent.excerpt,
+                NormalizedEvent.severity,
+                NormalizedEvent.published_at,
+            )
+            .join(Company, Company.id == NormalizedEvent.company_id)
+            .where(NormalizedEvent.event_url == event_url)
+            .order_by(Company.ticker)
+        )
+        return [TriageRow(*row) for row in rows.all()]
+
+    async def cached_content(self, event_url: str) -> tuple[dict[str, Any] | None, str | None]:
+        """``(content_json, body_text)`` of one row of the disclosure."""
+        row = (
+            await self.session.execute(
+                select(NormalizedEvent.content_json, NormalizedEvent.body_text)
+                .where(NormalizedEvent.event_url == event_url, NormalizedEvent.content_fetched_at.is_not(None))
+                .limit(1)
+            )
+        ).first()
+        return (row[0], row[1]) if row is not None else (None, None)
+
+    async def save_triage(
+        self, event_url: str, severity: Severity, triage_json: dict[str, Any], triaged_at: datetime
+    ) -> None:
+        await self.session.execute(
+            update(NormalizedEvent)
+            .where(NormalizedEvent.event_url == event_url)
+            .values(severity=severity, triage_json=triage_json, triaged_at=triaged_at)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def mark_triage_attempt(self, event_url: str) -> None:
+        await self.session.execute(
+            update(NormalizedEvent)
+            .where(NormalizedEvent.event_url == event_url)
+            .values(triage_attempts=NormalizedEvent.triage_attempts + 1)
+            .execution_options(synchronize_session=False)
+        )
 
     # --- Background content prefetch (src/workers/content_worker.py) -------------------
 
@@ -913,15 +1003,46 @@ class OutboxRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def create(self, normalized_event_id: uuid.UUID, payload: dict[str, Any]) -> EventOutbox:
+    async def create(
+        self, normalized_event_id: uuid.UUID, payload: dict[str, Any], *, available_at: datetime | None = None
+    ) -> EventOutbox:
         entry = EventOutbox(
             normalized_event_id=normalized_event_id,
             payload_json=payload,
             status=OutboxStatus.PENDING,
+            available_at=available_at,
         )
         self.session.add(entry)
         await self.session.flush()
         return entry
+
+    async def release_held(self, event_ids: Sequence[uuid.UUID]) -> int:
+        """Make the pending, not-yet-due entries of these events due now (their AI verdict
+        is in); returns how many were held."""
+        if not event_ids:
+            return 0
+        result = await self.session.execute(
+            update(EventOutbox)
+            .where(
+                EventOutbox.normalized_event_id.in_(list(event_ids)),
+                EventOutbox.status == OutboxStatus.PENDING,
+                EventOutbox.attempts == 0,
+                EventOutbox.available_at > func.now(),
+            )
+            .values(available_at=func.now(), updated_at=func.now())
+            .execution_options(synchronize_session=False)
+        )
+        return int(result.rowcount or 0)  # type: ignore[attr-defined]
+
+    async def pending_for(self, event_ids: Sequence[uuid.UUID]) -> int:
+        """Entries of these events not processed yet (their alerts are still to come)."""
+        if not event_ids:
+            return 0
+        query = select(func.count()).where(
+            EventOutbox.normalized_event_id.in_(list(event_ids)),
+            EventOutbox.status.in_((OutboxStatus.PENDING, OutboxStatus.PROCESSING)),
+        )
+        return int((await self.session.execute(query)).scalar_one())
 
     async def claim_pending(self, limit: int = 10) -> list[ClaimedOutboxEntry]:
         """Atomically claim due pending entries (SELECT ... FOR UPDATE SKIP LOCKED).
