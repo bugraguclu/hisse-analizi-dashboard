@@ -5,9 +5,11 @@
 
 Borsa İstanbul için piyasa takibi ve hisse analizi uygulaması: piyasa özeti, etkileşimli grafikler, teknik ve temel analiz, KAP bildirimleri, makroekonomik veriler ve hisse taraması. Next.js ile yazılmış arayüzün arkasında FastAPI, PostgreSQL ve verileri kaynaklardan düzenli olarak toplayan ayrı bir worker süreci çalışır.
 
+Uygulamada kaynak gösteren bir [veri asistanı](#veri-asistanı) da var: araç çağıran (tool-calling) bir dil modeli ajanı (NVIDIA Nemotron 3 Ultra, 550B) soruları yalnızca platformun kendi verileriyle yanıtlar, her olgusal ifadeye numaralı kaynak bağlar ve Türkçe, İngilizce ya da Fransızca konuşur. Yatırım tavsiyesi istekleri model çağrılmadan reddedilir.
+
 Web arayüzü [`dashboard/`](./dashboard), iOS uygulaması (Expo Router) [`mobile/`](./mobile/README.md) altındadır. iOS uygulaması henüz web ile aynı kapsamda değildir: mum grafiği, çizim araçları ve CSV dışa aktarma yalnızca web sürümündedir. Güncel entegrasyon ve doğrulama durumu [havuz kalite incelemesinde](./docs/havuz-kalite-incelemesi.md) açıklanır.
 
-**Canlı:** [hisse-analizi.duckdns.org](https://hisse-analizi.duckdns.org) · [Statik demo](#statik-demo-github-pages) · [Özellikler](#özellikler) · [Ekran görüntüleri](#ekran-görüntüleri) · [Veri kaynakları](#veri-kaynakları) · [Mimari](#mimari) · [Kurulum](#kurulum) · [Sunucuya kurulum](#sunucuya-kurulum) · [API](#api) · [Değişiklik günlüğü](./CHANGELOG.md)
+**Canlı:** [hisse-analizi.duckdns.org](https://hisse-analizi.duckdns.org) · [Statik demo](#statik-demo-github-pages) · [Özellikler](#özellikler) · [Veri asistanı](#veri-asistanı) · [Ekran görüntüleri](#ekran-görüntüleri) · [Veri kaynakları](#veri-kaynakları) · [Mimari](#mimari) · [Kurulum](#kurulum) · [Sunucuya kurulum](#sunucuya-kurulum) · [API](#api) · [Değişiklik günlüğü](./CHANGELOG.md)
 
 <a href="https://hisse-analizi.duckdns.org">
   <picture>
@@ -61,10 +63,27 @@ Demoya hisse eklemek için `dashboard/scripts/capture-demo-data.mjs` içindeki `
 | **Alarmlar** | Fiyat eşiği (üstüne çıkınca / altına inince), günlük değişim ve KAP bildirimi alarmları; Web Push ile tarayıcı bildirimi. Hesap gerekmez; `VAPID_*` anahtarları tanımlı değilse alarmlar kaydedilir ama bildirim gönderilmez |
 | **Rehber, atlas, endeks ve sektörler** | Oranlar, göstergeler ve veri kuralları için kavram rehberi (`/rehber`) ve yatırım kavram atlası (`/atlas`); endeks (`/endeks`) ve sektör (`/sektor`) sayfaları |
 | **Sayfalarım ve düzenleme** | Her sayfa kişiselleştirilebilir: kartları sürükleyip taşıma, sütun genişliğini ve kart yüksekliğini kenarından ayarlama, kart gizleme ve 36 widget arasından ekleme, geri al ve varsayılana dön. "Sayfalarım"da boş sayfadan ya da şablondan kendi sayfalarınız; her kart ayrı bir hisseyi izleyebilir |
-| **Veri asistanı** | "Bu oran nasıl hesaplandı?", "THYAO'nun son bilançosu ne söylüyor?", "Takip listemde bugün hangi KAP'lar var?" gibi soruları yalnızca uygulamanın verileriyle yanıtlar; her bilgiye numaralı kaynak (hisse sayfası, KAP bildirimi, yöntem sayfası) bağlar, veri yoksa bunu söyler, al/sat önerisi vermez. Başlıktaki ✦ düğmesi ya da `⌘K` aramasındaki "Asistana sor" satırı; dil modeli anahtarı tanımlı değilse gizlenir |
+| **Veri asistanı** | Araç çağıran dil modeli ajanı: "Bu oran nasıl hesaplandı?", "THYAO'nun son bilançosu ne söylüyor?", "Takip listemde bugün hangi KAP'lar var?" gibi soruları 13 araçla (fiyat, KAP bildirimleri, finansal tablolar, oranlar, makro…) yalnızca uygulamanın verilerinden yanıtlar; her bilgiye numaralı kaynak (hisse sayfası, KAP bildirimi, yöntem sayfası) bağlar, veri yoksa bunu söyler, al/sat önerisi vermez. Türkçe, İngilizce ve Fransızca. Başlıktaki ✦ düğmesi ya da `⌘K` aramasındaki "Asistana sor" satırı; dil modeli anahtarı tanımlı değilse gizlenir. Ayrıntılar: [Veri asistanı](#veri-asistanı) |
 | **Her sayfada** | Piyasa şeridi (BIST 100/30/Banka/Sınai, USD ve EUR, gram ve ons altın, Brent, 2 ve 10 yıllık tahvil faizi, seans durumu); `⌘K` ile hisse arama; Türkçe, İngilizce ve Fransızca; açık ve koyu tema; telefon uyumu; ana ekrana kurulabilir (PWA), bağlantı yokken son açılan sayfaların kayıtlı kopyası; tarama, KAP ve takvim filtreleri URL'de saklanır ve bağlantıyla paylaşılabilir |
 
 Eksik veri hiçbir ekranda `0` olarak gösterilmez: değer yoksa `—` yazılır; yükleniyor, boş veri ve kaynak hatası durumları ayrı gösterilir.
+
+## Veri asistanı
+
+Asistan, OpenAI uyumlu bir sohbet uç noktası üzerinden çalışan, araç çağıran bir dil modeli ajanıdır (varsayılan: NVIDIA NIM, `nvidia/nemotron-3-ultra-550b-a55b`). Model kendi bilgisinden yanıt vermez; soruyu yanıtlamak için platformun verilerini araçlarla çeker ve yanıtı yalnızca bu sonuçlara dayandırır. Kod: [`src/services/assistant/`](./src/services/assistant).
+
+| Araç grubu | Araçlar |
+|---|---|
+| Fiyat ve teknik | `get_stock_quote`, `get_technical_summary` |
+| Finansal tablolar ve oranlar | `get_financial_statement`, `get_financial_ratios`, `get_scorecard`, `get_dividends` |
+| KAP bildirimleri | `get_kap_disclosures`, `search_kap` (tam metin ve PDF ekleri içinde arama), `read_kap_disclosure` |
+| Haber ve makro | `get_news`, `get_macro_overview`, `get_economic_calendar` |
+| Yöntem | `explain_methodology` (bir oranın ya da puanın nasıl hesaplandığı) |
+
+- **Kaynak gösterme:** Her araç sonucu istek bazında numaralanan bir kaynak listesine eklenir. Yanıttaki her olgusal cümle `[n]` işaretiyle bir kaynağa bağlanır. Yanıt üretildikten sonra kod kaynaksız cümleleri bulur: rakam içerenleri, rakamın geldiği araç sonucuna bağlar; kalanlar için modelden yalnızca işaret eklemesini ister ve yeni kelime ya da rakam eklenmişse bu düzeltmeyi kabul etmez. Listede olmayan numaralar kaynak sayılmaz ([`citations.py`](./src/services/assistant/citations.py), [`grounding.py`](./src/services/assistant/grounding.py)).
+- **Model öncesi kapı:** Al/sat/tut önerisi ya da fiyat tahmini isteyen sorular, dil modeli hiç çağrılmadan kalıp eşleştirmeyle tanınır ve sabit bir ret mesajıyla yanıtlanır ([`guardrails.py`](./src/services/assistant/guardrails.py)).
+- **Güvenilmeyen metin:** KAP bildirimi ve haber metinleri modele veri olarak verilmeden önce temizlenir: kontrol ve yön karakterleri atılır, köşeli ayraçlar değiştirilir (sahte `[n]` kaynak işareti üretilemez), uzunluk sınırlanır. Bu, üçüncü taraf metinle yapılan prompt injection denemelerine karşı bir katmandır.
+- **Sınırlar:** Soru uzunluğu, konuşma geçmişi, takip listesi boyutu, tur sayısı ve süre kodda sınırlanır; IP başına oran sınırı vardır (`ASSISTANT_RATE_LIMIT`). Yanıt Server-Sent Events olarak akar ve her yanıtta yasal uyarı bulunur.
 
 ## Ekran görüntüleri
 
@@ -224,6 +243,7 @@ flowchart LR
 | Arayüz | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, TanStack Query, TradingView Lightweight Charts, Recharts; Node.js 22.18+ (CI ve Docker imajı 24) |
 | iOS | Expo SDK 58 (Expo Router), React Native 0.88 |
 | API ve worker | Python 3.11+ (CI ve Docker imajı 3.12), FastAPI, Pydantic 2, SQLAlchemy 2 (async) ve asyncpg, slowapi, structlog |
+| Yapay zekâ | Araç çağıran LLM ajanı; NVIDIA NIM (OpenAI uyumlu API), Nemotron 3 Ultra 550B; Server-Sent Events ile akış |
 | Veri | PostgreSQL 16, Alembic; kaynak erişimi için httpx, BeautifulSoup, pypdf (KAP ekleri) ve [borsapy](https://pypi.org/project/borsapy/) |
 | Altyapı | Docker Compose, Caddy, GitHub Actions; canlı sürüm Oracle Cloud Always Free (Ampere A1) |
 
