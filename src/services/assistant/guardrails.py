@@ -53,8 +53,11 @@ _ADVICE_PATTERNS = tuple(
         r"\b(almali|satmali|tutmali|eklemeli|girmeli|cikmali|yatirim yapmali)\s*(mi|mı|miyim|miyiz|yim)?\b",
         r"\b(alinir|satilir|alinmali|satilmali|tutulmali|toplanir) ?mi\b",
         r"\b(alayim|satayim|tutayim|alsam|satsam|girsem|cikayim) ?(mi|mı)?\b",
+        # Switching holdings: "THYAO'yu satıp ASELS'e geçeyim mi?"
+        r"\b(geceyim|gecsem|gecmeli miyim|gireyim|bozayim|bozsam|aktarayim|aktarsam) ?(mi|mı)?\b",
         r"\b(al|sat|tut) (mi|mı)\b",
         r"\bhangi hisse(yi|leri|ler)? (al|sat|tavsiye|oner)",
+        r"\bhangi hisse\w* (iyi|daha iyi|mantikli|cazip|uygun) ?(olur|olabilir|mi|mı)?\b",
         r"\b(tavsiye|oneri|onerir) (eder misin|edermisin|verir misin|misin|var mi)\b",
         r"\b(hisse|hisseyi|hisseleri)? ?(onerir misin|tavsiye eder misin)\b",
         r"\b(yukselir|duser|ucar|coker|yukselecek|dusecek) (mi|mı)\b",
@@ -95,6 +98,16 @@ _EXPLAIN_RE = re.compile(
     r"|how (is|are|do|does) .{0,60}(calculated|computed|defined|determined|work)"
     r"|what does .{0,40} mean|comment .{0,60}calcul|que signifie)"
 )
+#: "Will it go up?" patterns that a conditional or "after X" clause turns into a question
+#: about how things work ("Faiz artarsa banka kârları düşer mi?"), which is answered.
+_FORECAST_PATTERNS = frozenset({
+    r"\b(yukselir|duser|ucar|coker|yukselecek|dusecek) (mi|mı)\b",
+})
+#: A named ticker keeps "will it go up?" a forecast even in a conditional clause.
+_NAMED_TICKER_RE = re.compile(r"\b[A-ZÇĞİÖŞÜ]{4,6}\b")
+_MECHANISM_RE = re.compile(
+    r"\b\w+(?:arsa|erse|irse|ursa)\b|\b(?:sonra|sonrasinda|neden|nicin|genelde|genellikle|tarihsel olarak|nasil etkiler)\b"
+)
 _CLAUSE_SPLIT_RE = re.compile(r"[?!.;,]+|\b(?:ve|ama|and|but|et|mais)\b")
 
 
@@ -105,11 +118,14 @@ def is_advice_request(question: str) -> bool:
     is still refused while "How are price targets calculated?" is not.
     """
     folded = fold_turkish(question)
+    named_ticker = bool(_NAMED_TICKER_RE.search(question))
     for clause in _CLAUSE_SPLIT_RE.split(folded):
         clause = clause.strip()
         if not clause or _EXPLAIN_RE.search(clause):
             continue
-        if any(pattern.search(clause) for pattern in _ADVICE_PATTERNS):
+        mechanism = not named_ticker and bool(_MECHANISM_RE.search(clause))
+        if any(pattern.search(clause) for pattern in _ADVICE_PATTERNS
+               if not (mechanism and pattern.pattern in _FORECAST_PATTERNS)):
             return True
     return False
 

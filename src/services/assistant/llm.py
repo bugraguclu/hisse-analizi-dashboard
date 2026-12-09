@@ -13,12 +13,19 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import httpx
+import structlog
 
 from src.core.config import settings
 
-#: A request that failed before anything streamed (connection, 429/5xx) is tried once more.
+logger = structlog.get_logger(__name__)
+
+#: A request that failed before anything streamed (connection, 5xx) is tried once more;
+#: a 429 (provider quota) up to twice more, after the provider's Retry-After or a backoff.
 _ATTEMPTS = 2
+_BUSY_ATTEMPTS = 3
 _RETRY_DELAY_SECONDS = 1.0
+_BUSY_DELAYS_SECONDS = (3.0, 8.0)
+_MAX_RETRY_AFTER_SECONDS = 12.0
 _RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 
@@ -37,9 +44,21 @@ class LLMError(Exception):
 
 
 class _Retryable(Exception):
-    def __init__(self, error: LLMError) -> None:
+    def __init__(self, error: LLMError, retry_after: float | None = None) -> None:
         super().__init__(error.code)
         self.error = error
+        self.retry_after = retry_after
+
+
+def _retry_after(value: str | None) -> float | None:
+    """Seconds from a ``Retry-After`` header (delta form only), capped."""
+    try:
+        seconds = float(value) if value else None
+    except ValueError:
+        return None
+    if seconds is None or seconds < 0:
+        return None
+    return min(seconds, _MAX_RETRY_AFTER_SECONDS)
 
 
 @dataclass
@@ -133,6 +152,8 @@ class OpenAICompatibleChat:
         max_tokens: int,
         transport: httpx.AsyncBaseTransport | None = None,
         retry_delay: float = _RETRY_DELAY_SECONDS,
+        busy_delays: Sequence[float] = _BUSY_DELAYS_SECONDS,
+        fallback_model: str | None = None,
     ) -> None:
         self.model = model
         self._api_key = api_key
@@ -141,6 +162,8 @@ class OpenAICompatibleChat:
         self._max_tokens = max_tokens
         self._transport = transport
         self._retry_delay = retry_delay
+        self._busy_delays = tuple(busy_delays)
+        self._fallback_model = fallback_model or None
 
     async def stream_chat(
         self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]] | None
@@ -161,15 +184,33 @@ class OpenAICompatibleChat:
             # short or tool-calling turns can come back empty. A system prompt
             # ("/no_think") or reasoning_effort does not switch it off; this does.
             body["chat_template_kwargs"] = {"enable_thinking": False}
-        for attempt in range(1, _ATTEMPTS + 1):
+        attempt = 0
+        while True:
+            attempt += 1
             acc = _Accumulator()
             try:
                 async for text in self._stream_once(body, acc):
                     yield TextDelta(text)
             except _Retryable as e:
-                if attempt == _ATTEMPTS:
+                busy = e.error.code == "llm_busy"
+                if attempt >= (_BUSY_ATTEMPTS if busy else _ATTEMPTS):
+                    if busy and self._fallback_model and body["model"] != self._fallback_model:
+                        # The primary's quota is exhausted for now: one try on the fallback model.
+                        logger.warning("llm_fallback", model=self._fallback_model, attempts=attempt)
+                        body = {**body, "model": self._fallback_model}
+                        if not _thinks_by_default(self._fallback_model):
+                            body.pop("chat_template_kwargs", None)
+                        attempt = _BUSY_ATTEMPTS - 1
+                        continue
+                    logger.warning("llm_gave_up", code=e.error.code, status=e.error.status, attempts=attempt)
                     raise e.error from e
-                await asyncio.sleep(self._retry_delay)
+                if busy:
+                    backoff = self._busy_delays[min(attempt - 1, len(self._busy_delays) - 1)] if self._busy_delays else 0.0
+                    delay = max(backoff, e.retry_after or 0.0)
+                else:
+                    delay = self._retry_delay
+                logger.info("llm_retry", code=e.error.code, status=e.error.status, attempt=attempt, delay=delay)
+                await asyncio.sleep(delay)
                 continue
             yield acc.completion()
             return
@@ -183,7 +224,9 @@ class OpenAICompatibleChat:
                     if response.status_code != 200:
                         await response.aread()
                         error = _error_for_status(response.status_code)
-                        raise _Retryable(error) if response.status_code in _RETRY_STATUSES else error
+                        if response.status_code in _RETRY_STATUSES:
+                            raise _Retryable(error, _retry_after(response.headers.get("retry-after")))
+                        raise error
                     async for line in response.aiter_lines():
                         if not line.startswith("data:"):
                             continue
@@ -224,4 +267,5 @@ def configured_model() -> OpenAICompatibleChat | None:
         model=settings.llm_model,
         timeout_seconds=settings.llm_timeout_seconds,
         max_tokens=settings.llm_max_output_tokens,
+        fallback_model=settings.llm_fallback_model or None,
     )

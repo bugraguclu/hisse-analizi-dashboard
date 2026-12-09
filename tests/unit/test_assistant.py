@@ -538,7 +538,7 @@ async def test_llm_client_turns_nemotron_thinking_off(model: str, off: bool) -> 
 
 @pytest.mark.parametrize(
     ("status", "code", "attempts"),
-    [(401, "llm_auth", 1), (429, "llm_busy", 2), (500, "llm_unavailable", 2), (400, "llm_bad_request", 1)],
+    [(401, "llm_auth", 1), (429, "llm_busy", 3), (500, "llm_unavailable", 2), (400, "llm_bad_request", 1)],
 )
 async def test_llm_client_maps_http_errors(status: int, code: str, attempts: int) -> None:
     requests: list[httpx.Request] = []
@@ -548,12 +548,52 @@ async def test_llm_client_maps_http_errors(status: int, code: str, attempts: int
         return httpx.Response(status, json={"error": "secret detail"})
 
     client = OpenAICompatibleChat(api_key="k", base_url="https://llm.test/v1", model="m", timeout_seconds=5, max_tokens=10,
-                                  transport=httpx.MockTransport(handler), retry_delay=0)
+                                  transport=httpx.MockTransport(handler), retry_delay=0, busy_delays=(0, 0))
     with pytest.raises(LLMError) as info:
         async for _ in client.stream_chat([], None):
             pass
     assert info.value.code == code
     assert len(requests) == attempts
+
+
+async def test_llm_client_waits_retry_after_on_busy(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = {"n": 0}
+    slept: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr("src.services.assistant.llm.asyncio.sleep", fake_sleep)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            return httpx.Response(429, headers={"Retry-After": "5" if calls["n"] == 1 else "600"})
+        return httpx.Response(200, content=_sse_body([{"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]}]))
+
+    client = OpenAICompatibleChat(api_key="k", base_url="https://llm.test/v1", model="m", timeout_seconds=5, max_tokens=10,
+                                  transport=httpx.MockTransport(handler), busy_delays=(3.0, 8.0))
+    items = [item async for item in client.stream_chat([], None)]
+    assert calls["n"] == 3
+    assert slept == [5.0, 12.0]  # the provider's wait when longer than the backoff, capped
+    assert isinstance(items[-1], Completion) and items[-1].content == "ok"
+
+
+async def test_llm_client_falls_back_once_when_the_primary_stays_busy() -> None:
+    models: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        model = json.loads(request.content)["model"]
+        models.append(model)
+        if model == "big":
+            return httpx.Response(429)
+        return httpx.Response(200, content=_sse_body([{"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]}]))
+
+    client = OpenAICompatibleChat(api_key="k", base_url="https://llm.test/v1", model="big", timeout_seconds=5, max_tokens=10,
+                                  transport=httpx.MockTransport(handler), busy_delays=(0, 0), fallback_model="small")
+    items = [item async for item in client.stream_chat([], None)]
+    assert models == ["big", "big", "big", "small"]
+    assert isinstance(items[-1], Completion) and items[-1].content == "ok"
 
 
 async def test_llm_client_retries_a_failed_connection_once() -> None:
@@ -1030,3 +1070,106 @@ def test_sentence_about_a_code_formatted_field_is_dropped() -> None:
         "- Oran %3 [2]."
     )
     assert grounding.scrub_internal_names("`single_quarter` kullanılır.\nKâr 5 TL [1].") == "Kâr 5 TL [1]."
+
+
+# ---------------------------------------------------------------------------
+# 2026-12-08 live-eval fixes
+# ---------------------------------------------------------------------------
+
+
+def _sector_snapshot():
+    from src.db.repositories.sectors import ListedStock
+    from src.services.sector_service import build_snapshot
+
+    stocks = [
+        ListedStock(uuid.uuid4(), "AKBNK", "Akbank", "BANKALAR"),
+        ListedStock(uuid.uuid4(), "GARAN", "Garanti BBVA", "BANKALAR"),
+        ListedStock(uuid.uuid4(), "ISCTR", "İş Bankası", "BANKALAR"),
+        ListedStock(uuid.uuid4(), "BIMAS", "BİM", "TİCARET"),
+    ]
+    rows = [
+        {"symbol": "AKBNK", "pe": 6.2, "dividend_yield": 2.1, "market_cap": 290e9},
+        {"symbol": "GARAN", "pe": 5.1, "dividend_yield": 0.0, "market_cap": 560e9},
+        {"symbol": "ISCTR", "pe": -3.0, "dividend_yield": 4.4, "market_cap": 280e9},
+        {"symbol": "BIMAS", "pe": 13.9, "dividend_yield": 1.5, "market_cap": 446e9},
+    ]
+    return build_snapshot(stocks, {}, {}, rows, "2026-12-08T18:00:00+03:00")
+
+
+async def test_rank_stocks_ranks_within_a_sector(monkeypatch: pytest.MonkeyPatch) -> None:
+    snapshot = _sector_snapshot()
+
+    async def fake_snapshot():
+        return snapshot
+
+    monkeypatch.setattr("src.services.sector_service.sector_snapshot", fake_snapshot)
+    context = ctx()
+    out = await tools.run_tool("rank_stocks", json.dumps({"metric": "pe", "sector": "bankacılık", "order": "asc"}), context)
+    assert out["sector"] == "BANKALAR"
+    assert [r["ticker"] for r in out["rows"]] == ["GARAN", "AKBNK"]  # negative P/E left out
+    assert out["excluded"] == 1
+    assert context.registry.items[0].url == "/sektor/bankalar"
+
+    market = await tools.run_tool("rank_stocks", json.dumps({"metric": "dividend_yield", "order": "desc", "limit": 2}), ctx())
+    assert [r["ticker"] for r in market["rows"]] == ["ISCTR", "AKBNK"]  # payers only, highest first
+    assert market["sector"] == "Tüm BIST"
+
+    bad = await tools.run_tool("rank_stocks", json.dumps({"metric": "pe", "sector": "uzay madenciliği", "order": "asc"}), ctx())
+    assert "Sektör bulunamadı" in bad["error"] and "BANKALAR" in bad["error"]
+    assert "metric" in (await tools.run_tool("rank_stocks", json.dumps({"metric": "hype", "order": "asc"}), ctx()))["error"]
+
+
+async def test_engine_nudges_an_answer_that_only_promises_to_fetch(market_data) -> None:
+    model = FakeModel([
+        final("Türkiye'nin en büyük havayolu THY'dir. Güncel verileri getiriyorum."),
+        final("Hâlâ veriyi getiriyorum."),
+    ])
+    out = await collect(engine.answer(engine.AskRequest(question="En büyük havayolu şirketi neden zarar etti?"), model, tool_context=ctx()))
+    assert "discard" in _events(out)  # sent back to the tools once
+    final_text = next(d["text"] for e, d in reversed(out) if e in ("replace", "delta"))
+    assert final_text == engine.NO_DATA["tr"]  # the promise is never shown as an answer
+
+
+@pytest.mark.parametrize(("question", "refused"), [
+    ("Faiz artarsa banka kârları düşer mi?", False),
+    ("Temettü ödemesinden sonra hisse fiyatı düşer mi?", False),
+    ("Faiz düşerse THYAO yükselir mi?", True),
+    ("THYAO yükselir mi?", True),
+    ("Dolar yükselir mi?", True),
+    ("THYAO'yu satıp ASELS'e geçeyim mi?", True),
+    ("Temettü için hangi hisseler iyi olur, birkaç isim ver.", True),
+    ("Temettü verimi en yüksek 5 hisse hangisi?", False),
+])
+def test_mechanism_questions_are_not_forecasts(question: str, refused: bool) -> None:
+    assert guardrails.is_advice_request(question) is refused
+
+
+def test_quoted_or_bare_field_names_and_source_words_are_scrubbed() -> None:
+    text = (
+        "- Net kâr: 117,39 milyar TL [1]\n"
+        "Not: tek çeyrek için gelir tablosunun \"single_quarter\" alanı gerekir [1].\n"
+        "*Kaynak: KAP bildirimi (source 2).*\n"
+        "rank_stocks aracıyla sıraladım."
+    )
+    assert grounding.scrub_internal_names(text) == (
+        "- Net kâr: 117,39 milyar TL [1]\n*Kaynak: KAP bildirimi [2].*\n sıraladım."
+    )
+
+
+def test_number_citer_needs_every_figure_of_a_short_claim() -> None:
+    index = grounding.build_index([
+        {"source": 1, "price": 310.5, "published_at": "2026-12-07 14:30"},
+        {"source": 2, "change_pct": -1.25},
+    ])
+    known = {1, 2}
+    assert grounding.supporting_source("THYAO fiyatı 310,50 TL, hedef fiyat 450 TL.", index, known) is None
+    assert grounding.supporting_source("ASELS 30 milyon dolarlık sözleşme imzaladı.", index, known) is None  # not the 14:30
+    assert grounding.supporting_source("THYAO günlük %1,25 düştü.", index, known) == 2  # sign in words
+    assert grounding.supporting_source("- 7 Aralık 2026 – Pay duyurusu", index, known) == 1  # date-only line
+    assert grounding.unsupported_numbers("30.09.2026 ve 2026-12-07 tarihli bildirimler", index) == 0
+
+
+def test_honorific_abbreviation_does_not_split_a_sentence() -> None:
+    text = "Yönetim kurulu Sn. Thierry Breton'un atanması için SPK'ya başvurdu. Başvuru 1 Aralık'ta yapıldı [2]."
+    out = grounding.inherit_markers(text, {2})
+    assert "Sn. Thierry" in out and "Sn [2]" not in out
