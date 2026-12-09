@@ -238,25 +238,29 @@
   opacity: 0.76;
 }
 
-/* Modal/drawer close X (yemek-takibi 2445a732): backgroundless; darkens on mouse hover,
-   thickens stroke when pressed or tapped. */
-.close-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-inline-size: 2rem;
-  min-block-size: 2rem;
-  border-radius: var(--radius-md);
-  color: var(--muted-foreground);
-  transition: color var(--motion-press) var(--motion-ease-out);
-}
-@media (hover: hover) {
-  .close-icon-btn:hover:not(:disabled) {
+/* In the components layer so utilities on the element (e.g. text-foreground)
+   still win over the default muted color. */
+@layer components {
+  /* Modal/drawer close X (yemek-takibi 2445a732): backgroundless; darkens on mouse hover,
+     thickens stroke when pressed or tapped. */
+  .close-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2rem;
+    min-block-size: 2rem;
+    border-radius: var(--radius-md);
+    color: var(--muted-foreground);
+    transition: color var(--motion-press) var(--motion-ease-out);
+  }
+  @media (hover: hover) {
+    .close-icon-btn:hover:not(:disabled) {
+      color: var(--foreground);
+    }
+  }
+  .close-icon-btn:active:not(:disabled) {
     color: var(--foreground);
   }
-}
-.close-icon-btn:active:not(:disabled) {
-  color: var(--foreground);
 }
 .close-icon-btn:active:not(:disabled) svg {
   stroke-width: 2.6;
