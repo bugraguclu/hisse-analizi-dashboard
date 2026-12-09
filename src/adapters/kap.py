@@ -40,7 +40,7 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.db.models import PollingState
 from src.parsers.helpers import clean_whitespace, compute_content_hash, parse_date
-from src.parsers.pdf_text import PdfText, PdfTextError, extract_pdf_text
+from src.parsers.pdf_text import PdfText, PdfTextError, extract_pdf_text, scanned_page_images
 
 logger = structlog.get_logger(__name__)
 
@@ -864,6 +864,22 @@ async def _fetch_attachment_text(index: str, obj_id: str) -> PdfText:
         parse_ms=round((time.perf_counter() - started) * 1000),
     )
     return pdf
+
+
+async def fetch_scanned_pages(index: str, obj_id: str, *, max_pages: int = 3) -> list[bytes]:
+    """Full-page JPEG scans of an attachment without a text layer (``no_text``), for the
+    vision model (:mod:`src.services.pdf_ocr`). One more KAP download, under the same
+    spacing and cool-down as every other KAP request; ``[]`` when the scan is not a plain
+    JPEG per page. Raises :class:`KapUnavailableError` / :class:`AttachmentError`."""
+    raw = await _request_file(
+        KAP_FILE_URL.format(obj_id=obj_id),
+        referer=KAP_DISCLOSURE_URL.format(index=index),
+        max_bytes=_MAX_PDF_BYTES,
+    )
+    try:
+        return await asyncio.to_thread(scanned_page_images, unwrap_kap_file(raw), max_pages=max_pages)
+    except PdfTextError as e:
+        raise AttachmentError("unreadable", str(e)) from e
 
 
 # Single-flight: simultaneous first views of one disclosure share a single KAP request.

@@ -1,4 +1,4 @@
-"""Worker entrypoint: polling, KAP content, notification, news and data-platform loops.
+"""Worker entrypoint: polling, KAP content, KAP triage, notification, news and data-platform loops.
 
 Run with: python -m src.workers.run_workers
 
@@ -44,6 +44,7 @@ from src.workers.news_worker import news_loop
 from src.workers.notification_worker import notification_loop
 from src.workers.polling_worker import polling_loop
 from src.workers.push_worker import push_loop
+from src.workers.triage_worker import triage_loop
 
 logger = structlog.get_logger(__name__)
 
@@ -107,6 +108,7 @@ async def main() -> int:
         asyncio.create_task(notification_loop(stop), name="notifications"),
         asyncio.create_task(push_loop(stop), name="push"),
         asyncio.create_task(content_loop(stop), name="kap_content"),
+        asyncio.create_task(triage_loop(stop), name="kap_triage"),
     ]
     for name, loop_factory in load_data_platform_loops():
         cooperative.append(asyncio.create_task(loop_factory(stop), name=name))

@@ -201,11 +201,14 @@ async def test_reclassify_events_is_idempotent_and_honours_dry_run(monkeypatch, 
     title_oda = "Özel Durum Açıklaması (Genel)"
     title_form = "Şirket Genel Bilgi Formu"
     title_div = "Kar Payı Dağıtım İşlemlerine İlişkin Bildirim"
+    ai = {"source": "ai", "severity": "HIGH", "summary": "x"}
     rows = [
-        (uuid.uuid4(), title_oda, title_oda, "kap", Severity.HIGH, EventCategory.OTHER),  # -> WATCH
-        (uuid.uuid4(), title_form, title_form, "kap", Severity.WATCH, EventCategory.OTHER),  # -> INFO
-        (uuid.uuid4(), title_div, title_div, "kap", Severity.HIGH, EventCategory.DIVIDEND),  # unchanged
-        (uuid.uuid4(), "Esas Sözleşme", "Esas Sözleşme", "kap", Severity.WATCH, EventCategory.NEW_BUSINESS),
+        (uuid.uuid4(), title_oda, title_oda, "kap", Severity.HIGH, EventCategory.OTHER, None),  # -> WATCH
+        (uuid.uuid4(), title_form, title_form, "kap", Severity.WATCH, EventCategory.OTHER, None),  # -> INFO (fixed form)
+        (uuid.uuid4(), title_div, title_div, "kap", Severity.HIGH, EventCategory.DIVIDEND, None),  # unchanged
+        (uuid.uuid4(), "Esas Sözleşme", "Esas Sözleşme", "kap", Severity.WATCH, EventCategory.NEW_BUSINESS, None),
+        # The model's verdict stands although the rules would say WATCH.
+        (uuid.uuid4(), title_oda, title_oda, "kap", Severity.HIGH, EventCategory.OTHER, ai),
     ]
     repo = _FakeRepo(rows)
     monkeypatch.setattr(event_service, "NormalizedEventRepository", lambda session: repo)
@@ -213,7 +216,7 @@ async def test_reclassify_events_is_idempotent_and_honours_dry_run(monkeypatch, 
 
     result = await reclassify_events(session, dry_run=dry_run, batch_size=2)
 
-    assert result["scanned"] == 4
+    assert result["scanned"] == 5
     assert result["changed"] == 3
     assert result["severity_changes"] == {"HIGH->WATCH": 1, "WATCH->INFO": 1}
     assert result["category_changes"] == {"NEW_BUSINESS->OTHER": 1}
@@ -222,4 +225,6 @@ async def test_reclassify_events_is_idempotent_and_honours_dry_run(monkeypatch, 
         session.commit.assert_not_awaited()
     else:
         assert {u["id"] for u in repo.updates} == {rows[0][0], rows[1][0], rows[3][0]}
+        form_update = next(u for u in repo.updates if u["id"] == rows[1][0])
+        assert form_update["triage_json"] == {"source": "form", "severity": "INFO"}
         session.commit.assert_awaited_once()
