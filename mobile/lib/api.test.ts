@@ -60,3 +60,27 @@ test("HTTP failures are surfaced and an already cancelled request stays cancelle
   controller.abort();
   await assert.rejects(mobileApi.marketOverview(controller.signal), { name: "AbortError" });
 });
+
+test("failed extras parts are reported, while a 404 (nothing for this symbol) is not", async () => {
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requests.push(url);
+    if (url.pathname.endsWith("/dividends")) return new Response(null, { status: 503 });
+    if (url.pathname.endsWith("/recommendations") || url.pathname.endsWith("/price-targets")) {
+      return new Response(null, { status: 500 });
+    }
+    if (url.pathname.startsWith("/api/news/")) return new Response(null, { status: 404 });
+    return Response.json([]);
+  };
+  const extras = await mobileApi.stockOverviewExtras("THYAO");
+  assert.deepEqual(extras.failed, ["dividends", "analyst"]);
+});
+
+test("pull-to-refresh refetches the screener universe instead of reusing a finished response", async () => {
+  responses["/api/market/screener/universe"] = { rows: [] };
+  await mobileApi.screenerUniverse(undefined, { force: true });
+  await mobileApi.screenerUniverse();
+  assert.equal(requests.length, 1, "a normal call within 45 s reuses the response");
+  await mobileApi.screenerUniverse(undefined, { force: true });
+  assert.equal(requests.length, 2, "a forced call goes to the server again");
+});

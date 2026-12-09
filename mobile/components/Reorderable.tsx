@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   PanResponder,
@@ -190,6 +190,15 @@ export function ReorderableList<T>({
         haptic.light();
         pendingReset.current = true;
         state.onReorder(from, to);
+        // If the parent keeps the old order (rejected move, no re-render), the
+        // layout effect never runs: release the list anyway so it cannot lock.
+        if (fallbackTimer.current) clearTimeout(fallbackTimer.current);
+        fallbackTimer.current = setTimeout(() => {
+          fallbackTimer.current = null;
+          if (!pendingReset.current) return;
+          pendingReset.current = false;
+          reset();
+        }, 400);
       } else {
         reset();
       }
@@ -199,6 +208,13 @@ export function ReorderableList<T>({
   // After the parent commits the new order, rows are already in their new
   // slots: clear every offset in the same frame so nothing jumps.
   const pendingReset = useRef(false);
+  const fallbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (fallbackTimer.current) clearTimeout(fallbackTimer.current);
+    },
+    [],
+  );
   const signature = keys.join("|");
   useLayoutEffect(() => {
     if (!pendingReset.current) return;

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -102,12 +102,20 @@ export default function MakroScreen() {
     fetcher: (signal) => mobileApi.macroOverview(signal),
   });
 
-  // Sync deep-link `?piyasa=` once market instruments arrive or param changes.
+  // Apply a deep-link `?piyasa=` once per link: the tab switches when the param
+  // changes, and the instrument is picked once markets arrive. Later refreshes of
+  // the overview never pull the user back to the linked tab or instrument.
+  const appliedTabParamRef = useRef<string | null>(null);
+  const appliedMarketParamRef = useRef<string | null>(null);
   useEffect(() => {
     if (!params.piyasa) return;
     const norm = params.piyasa.trim().toLowerCase();
-    setTab(initialTabForParam(norm));
-    if (overview.data?.markets && overview.data.markets.length > 0) {
+    if (appliedTabParamRef.current !== norm) {
+      appliedTabParamRef.current = norm;
+      setTab(initialTabForParam(norm));
+    }
+    if (appliedMarketParamRef.current !== norm && overview.data?.markets && overview.data.markets.length > 0) {
+      appliedMarketParamRef.current = norm;
       setSelectedMarketKey(resolveRequestedMarketKey(norm, overview.data.markets));
     }
   }, [overview.data?.markets, params.piyasa]);
@@ -256,7 +264,11 @@ export default function MakroScreen() {
                   label: history.name,
                   values: history.points.map((pt) => pt.close),
                   color:
-                    (history.change_percent ?? 0) >= 0 ? colors.up : colors.down,
+                    history.change_percent == null
+                      ? colors.accent
+                      : history.change_percent >= 0
+                        ? colors.up
+                        : colors.down,
                   strokeWidth: 2,
                 },
               ]}
@@ -610,7 +622,7 @@ export default function MakroScreen() {
                           </Text>
                           <Text style={{ color: colors.textPrimary, fontSize: FontSize.xs, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
                             {formatPercent(chg.rate)}{" "}
-                            <Text style={{ color: (chg.change_bp ?? 0) >= 0 ? colors.down : colors.up }}>
+                            <Text style={{ color: chg.change_bp == null ? colors.textMuted : chg.change_bp >= 0 ? colors.down : colors.up }}>
                               ({formatBp(chg.change_bp)})
                             </Text>
                           </Text>

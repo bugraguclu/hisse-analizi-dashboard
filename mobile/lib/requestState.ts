@@ -49,14 +49,17 @@ export function applyCachedSnapshot<T>(
   // Never overwrite fresh data that already arrived from the network.
   if (state.status === "ready" || state.status === "empty") return state;
   const empty = isEmpty ? isEmpty(data) : false;
+  // The network request may already have failed before the (slower) cache read
+  // resolved: keep its error and stop the spinner so the retry action stays visible.
+  const failed = state.error !== null;
   return {
     key,
-    status: empty ? "empty" : "stale",
+    status: empty && !failed ? "empty" : "stale",
     data,
     fetchedAt: savedAt,
-    refreshing: true,
-    error: null,
-    errorStatus: null,
+    refreshing: !failed,
+    error: state.error,
+    errorStatus: state.errorStatus,
   };
 }
 

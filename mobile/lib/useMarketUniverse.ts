@@ -12,7 +12,7 @@ export function useMarketUniverse(enabled = true) {
     key: "screener:universe",
     cacheKey: "screener_universe",
     enabled,
-    fetcher: (signal) => mobileApi.screenerUniverse(signal),
+    fetcher: (signal, { force }) => mobileApi.screenerUniverse(signal, { force }),
     isEmpty: (data) => !data.rows || data.rows.length === 0,
   });
 

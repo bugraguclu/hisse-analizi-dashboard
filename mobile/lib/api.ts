@@ -149,13 +149,28 @@ export interface StockOverviewExtras {
   dividends: DividendItem[];
   analyst: AnalystSummary | null;
   earnings: EarningsItem[];
+  /** Parts whose request failed: shown as an error with retry, never as "no data". */
+  failed?: StockExtrasPart[];
   fetchedAt: string;
 }
+
+export type StockExtrasPart = "kap" | "news" | "dividends" | "analyst" | "earnings" | "holders" | "sector";
+
+export const STOCK_EXTRAS_PART_LABELS: Record<StockExtrasPart, string> = {
+  kap: "KAP bildirimleri",
+  news: "haberler",
+  dividends: "temettü",
+  analyst: "analist görüşü",
+  earnings: "bilanço tarihleri",
+  holders: "ortaklık yapısı",
+  sector: "sektör karşılaştırması",
+};
 
 export interface StockFundamentalsExtras {
   ticker: string;
   holders: HolderItem[];
   sector: CompanySectorOut | null;
+  failed?: StockExtrasPart[];
   fetchedAt: string;
 }
 
@@ -248,6 +263,17 @@ async function settleOptional<T>(promise: Promise<T>, signal?: AbortSignal): Pro
   }
 }
 
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+/** A 404 means the backend has nothing for this symbol (legacy contract), not that the request broke. */
+function broke(res: Settled<unknown>): boolean {
+  return !res.ok && !(res.error instanceof MobileApiError && res.error.status === 404);
+}
+
+export function failedParts(flags: Partial<Record<StockExtrasPart, boolean>>): StockExtrasPart[] {
+  return (Object.keys(flags) as StockExtrasPart[]).filter((part) => flags[part]);
+}
+
 const STATEMENT_ENDPOINT: Record<StatementKind, string> = {
   balance: "balance-sheet",
   income: "income-statement",
@@ -255,7 +281,7 @@ const STATEMENT_ENDPOINT: Record<StatementKind, string> = {
 };
 
 const UNIVERSE_REUSE_MS = 45_000;
-let universeMemo: { at: number; promise: Promise<ScreenerUniverseOut> } | null = null;
+let universeMemo: { at: number; promise: Promise<ScreenerUniverseOut>; settled: boolean } | null = null;
 
 /** Lets one caller stop waiting on a shared request without cancelling it for the others. */
 function abortError(): Error {
@@ -343,17 +369,28 @@ export const mobileApi = {
    * one request, and a fresh result is reused for a short window so switching
    * tabs does not download it again.
    */
-  async screenerUniverse(signal?: AbortSignal): Promise<ScreenerUniverseOut> {
+  async screenerUniverse(signal?: AbortSignal, options: { force?: boolean } = {}): Promise<ScreenerUniverseOut> {
     const now = Date.now();
-    if (universeMemo && now - universeMemo.at < UNIVERSE_REUSE_MS) {
+    // A forced refresh (pull-to-refresh) only joins a request that is still in
+    // flight; an already finished response is never handed back as "new".
+    const reusable =
+      universeMemo &&
+      (options.force ? !universeMemo.settled : now - universeMemo.at < UNIVERSE_REUSE_MS);
+    if (universeMemo && reusable) {
       return abortable(universeMemo.promise, signal);
     }
     const promise = fetchJson<ScreenerUniverseOut>("/market/screener/universe");
-    const entry = { at: now, promise };
+    const entry = { at: now, promise, settled: false };
     universeMemo = entry;
-    promise.catch(() => {
-      if (universeMemo === entry) universeMemo = null;
-    });
+    promise.then(
+      () => {
+        entry.settled = true;
+      },
+      () => {
+        entry.settled = true;
+        if (universeMemo === entry) universeMemo = null;
+      },
+    );
     return abortable(promise, signal);
   },
 
@@ -469,6 +506,13 @@ export const mobileApi = {
       dividends: divRes.ok ? parseDividends(divRes.value) : [],
       analyst: parseAnalystSummary(recRes.ok ? recRes.value : null, targetRes.ok ? targetRes.value : null),
       earnings: earnRes.ok ? parseEarnings(earnRes.value) : [],
+      failed: failedParts({
+        kap: broke(dbKapRes) && broke(liveKapRes),
+        news: broke(newsRes),
+        dividends: broke(divRes),
+        analyst: broke(recRes) && broke(targetRes),
+        earnings: broke(earnRes),
+      }),
       fetchedAt: new Date().toISOString(),
     };
   },
@@ -503,6 +547,7 @@ export const mobileApi = {
       ticker: clean,
       holders: holdersRes.ok ? parseHolders(holdersRes.value) : [],
       sector: sectorRes.ok ? sectorRes.value : null,
+      failed: failedParts({ holders: broke(holdersRes), sector: broke(sectorRes) }),
       fetchedAt: new Date().toISOString(),
     };
   },

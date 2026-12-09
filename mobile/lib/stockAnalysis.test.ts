@@ -148,16 +148,23 @@ describe("snapshot cache", () => {
     assert.equal(await cache.read("missing"), null);
   });
 
-  test("evicts the oldest snapshots beyond the cap", async () => {
+  test("keeps every snapshot (no entry cap) and drops the legacy index", async () => {
     const store = memoryStore();
-    const cache = createSnapshotCache(store, 3);
-    for (const key of ["a", "b", "c", "d", "e"]) {
-      await cache.write(key, key);
-      await new Promise((resolve) => setTimeout(resolve, 2));
-    }
-    assert.equal(await cache.read("a"), null);
-    assert.equal(await cache.read("b"), null);
-    assert.equal((await cache.read<string>("e"))?.data, "e");
-    assert.equal(store.keys().filter((k) => !k.endsWith("__index")).length, 3);
+    await store.setItem("hisse_analizi_cache_v1:__index", "{}");
+    const cache = createSnapshotCache(store);
+    const keys = Array.from({ length: 120 }, (_, i) => `k${i}`);
+    for (const key of keys) await cache.write(key, key);
+    for (const key of keys) assert.equal((await cache.read<string>(key))?.data, key);
+    assert.equal(store.keys().length, 120);
+    assert.ok(!store.keys().some((k) => k.endsWith("__index")));
+  });
+
+  test("a newer write to the same key replaces the older one", async () => {
+    const store = memoryStore();
+    const cache = createSnapshotCache(store);
+    await cache.write("THYAO:1y", 1, "2026-11-24T10:00:00.000Z");
+    await cache.write("THYAO:1y", 2, "2026-11-25T10:00:00.000Z");
+    assert.deepEqual(await cache.read("THYAO:1y"), { savedAt: "2026-11-25T10:00:00.000Z", data: 2 });
+    assert.equal(store.keys().length, 1);
   });
 });

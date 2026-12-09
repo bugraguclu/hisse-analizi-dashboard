@@ -33,7 +33,8 @@ export interface UseResourceOptions<T> {
   /** Revalidate when returning from background after at least `foregroundStaleMs`. */
   revalidateOnForeground?: boolean;
   foregroundStaleMs?: number;
-  fetcher: (signal: AbortSignal) => Promise<T>;
+  /** `force` is true for explicit refreshes (pull-to-refresh, foreground): skip any short-lived reuse. */
+  fetcher: (signal: AbortSignal, options: { force: boolean }) => Promise<T>;
 }
 
 export interface UseResourceResult<T> extends ResourceState<T> {
@@ -76,7 +77,7 @@ export function useResource<T>(options: UseResourceOptions<T>): UseResourceResul
       }
 
       void fetcherRef
-        .current(signal)
+        .current(signal, { force: !readCache })
         .then((data) => {
           if (!guardRef.current.isCurrent(token, targetKey)) return;
           const nowIso = new Date().toISOString();

@@ -414,7 +414,7 @@ export function MacdSubChart({
           <View
             style={[
               styles.legendDot,
-              { backgroundColor: (histVal ?? 0) >= 0 ? colors.up : colors.down },
+              { backgroundColor: histVal == null ? colors.textMuted : histVal >= 0 ? colors.up : colors.down },
             ]}
           />
           <Text style={[styles.legendText, { color: colors.textSecondary }]}>
