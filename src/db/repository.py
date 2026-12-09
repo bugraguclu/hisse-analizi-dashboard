@@ -387,6 +387,7 @@ class TriageRow:
     excerpt: str | None
     severity: Severity
     published_at: datetime
+    company_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -628,6 +629,7 @@ class NormalizedEventRepository:
                 NormalizedEvent.excerpt,
                 NormalizedEvent.severity,
                 NormalizedEvent.published_at,
+                Company.display_name,
             )
             .join(Company, Company.id == NormalizedEvent.company_id)
             .where(NormalizedEvent.event_url == event_url)

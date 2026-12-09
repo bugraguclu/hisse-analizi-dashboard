@@ -81,7 +81,14 @@ async def triage_disclosure(
     if not rows:
         return None
     first = rows[0]
-    inp = triage_input(first.title, first.excerpt, [r.ticker for r in rows], content, body_text)
+    inp = triage_input(
+        first.title,
+        first.excerpt,
+        [r.ticker for r in rows],
+        content,
+        body_text,
+        companies=[r.company_name for r in rows],
+    )
     try:
         verdict = await triage(chat, inp)
     except TriageError as e:

@@ -9,7 +9,18 @@ import pytest
 from src.core.enums import Severity
 from src.services import kap_triage
 from src.services.event_service import fixed_form_severity, rule_severity
-from src.services.kap_triage import Attachment, TriageError, TriageInput, grounded_summary, parse_verdict, triage, triage_input
+from src.services.kap_triage import (
+    MAX_SUMMARY_CHARS,
+    Attachment,
+    TriageError,
+    TriageInput,
+    build_messages,
+    grounded_summary,
+    parse_verdict,
+    shorten_summary,
+    triage,
+    triage_input,
+)
 
 
 class FakeChat:
@@ -38,6 +49,9 @@ class FakeChat:
         ("Pay Dışında Sermaye Piyasası Aracı İşlemlerine İlişkin Bildirim (Faiz İçeren)", Severity.INFO),
         ("İzahname-İhraççı Bİlgi Dokümanı (SPK Tarafından Onaylanan)", Severity.INFO),
         ("Temerrüt İşlemi", Severity.INFO),
+        # a market-wide bulletin listed under dozens of tickers, and an already announced ex-date
+        ("SPK İşlem Yasağı Nedeniyle Pay Duyurusu", Severity.INFO),
+        ("Hak Kullanımı", Severity.INFO),
     ],
 )
 def test_fixed_forms_have_a_fixed_severity(title, severity):
@@ -80,7 +94,7 @@ def test_attachments_keep_their_own_budget():
     user = kap_triage.build_messages(inp)[1]["content"]
     assert "Goldman Sachs %5 eşiğinin altına indi." in user
     assert len(user) < kap_triage.MAX_TEXT_CHARS + kap_triage.MAX_ATTACHMENTS_CHARS + 1_000
-    assert "Şirket kodları: KRDMD" in user
+    assert "Şirket: KRDMD" in user
 
 
 def test_unreadable_and_machine_read_attachments_are_named():
@@ -169,3 +183,30 @@ async def test_content_dependent_forms_are_read_by_the_model():
         "severity": "INFO",
         "summary": "Goldman Sachs payını %4,97'ye indirdi.",
     }
+
+
+# --- company line and summary length ---------------------------------------------------
+
+
+def test_the_prompt_names_the_company():
+    inp = triage_input(
+        "Finansal Duran Varlık Edinimi", "TOGG", ["TCELL"], None, "Şirketimiz pay aldı", companies=["Turkcell"]
+    )
+    user = build_messages(inp)[1]["content"]
+    assert "Şirket: TCELL (Turkcell)" in user
+
+
+def test_a_market_wide_notice_is_shown_as_a_count():
+    tickers = [f"T{i:02d}" for i in range(44)]
+    user = build_messages(TriageInput(title="Duyuru", summary=None, tickers=tickers, companies=tickers))[1]["content"]
+    assert "44 şirketi ilgilendiren toplu duyuru" in user
+    assert "T43" not in user
+
+
+def test_a_long_summary_is_cut_after_a_whole_word():
+    summary = "TAB GIDA geri alım programı kapsamında " + "kelime " * 60
+    cut = shorten_summary(summary)
+    assert len(cut) <= MAX_SUMMARY_CHARS
+    assert cut.endswith("kelime…")
+    assert shorten_summary("kısa özet") == "kısa özet"
+    assert grounded_summary(summary, summary) == cut

@@ -248,6 +248,9 @@ FIXED_FORM_SEVERITY: tuple[tuple[str, Severity], ...] = (
     ("izahname", Severity.INFO),
     ("temerrut islemi", Severity.INFO),
     ("pay mali hak kullanim islemi", Severity.INFO),
+    ("hak kullanimi", Severity.INFO),  # ex-date notice of an already announced dividend/rights issue
+    # a market-wide bulletin listing the shares of investors banned by the SPK (dozens of tickers)
+    ("spk islem yasagi nedeniyle pay duyurusu", Severity.INFO),
     ("borsada islem goren tipe donusum", Severity.INFO),
     ("endekslerde kullanilan fiili dolasim", Severity.INFO),
     ("bist pay endeksleri", Severity.INFO),
@@ -299,11 +302,17 @@ async def reclassify_events(session: AsyncSession, *, dry_run: bool = True, batc
         updates: list[dict[str, Any]] = []
         for event_id, title, excerpt, source_code, severity, category, triage_json in rows:
             scanned += 1
-            # The model's verdict stands; the rules re-run only where they decided.
-            new_severity = severity if is_ai_triaged(triage_json) else rule_severity(title, excerpt, source_code)
+            # A fixed form decides even over an earlier model verdict (the form was added to
+            # the table after the model read it); otherwise the model's verdict stands and
+            # the rules re-run only where they decided.
+            fixed = fixed_form_severity(title) if source_code == "kap" else None
+            if fixed is not None:
+                new_severity, new_triage = fixed, form_triage_json(fixed)
+            elif is_ai_triaged(triage_json):
+                new_severity, new_triage = severity, triage_json
+            else:
+                new_severity, new_triage = rule_severity(title, excerpt, source_code), triage_json
             new_category = classify_category(title, excerpt)
-            fixed = fixed_form_severity(title) if source_code == "kap" and not is_ai_triaged(triage_json) else None
-            new_triage = form_triage_json(fixed) if fixed is not None else triage_json
             if new_severity == severity and new_category == category and new_triage == triage_json:
                 continue
             changed += 1

@@ -30,12 +30,16 @@ from src.services.disclosure_content import blocks_to_text
 from src.services.event_service import fixed_form_severity
 
 #: Stored with every verdict; bump it when the prompt changes enough to re-triage.
-TRIAGE_VERSION = 2
+TRIAGE_VERSION = 3
 
 MAX_TEXT_CHARS = 4_000  # the disclosure's own form/text
 MAX_ATTACHMENTS_CHARS = 7_000  # all attachments together
 MAX_ATTACHMENT_CHARS = 4_000  # one attachment
 MAX_SUMMARY_CHARS = 240
+#: The schema lets the model run past MAX_SUMMARY_CHARS so the cut lands on a word or
+#: sentence boundary here, not mid-word inside the constrained decoder.
+MAX_SUMMARY_SCHEMA_CHARS = 400
+MAX_LISTED_COMPANIES = 5  # a market-wide notice lists dozens of tickers
 
 _ATTACHMENT_NOTES = {
     "no_text": "taranmış görüntü, metni okunamadı",
@@ -81,20 +85,27 @@ INFO — rutin, usule ilişkin veya tekrar niteliğindeki bildirim. Örnekler:
 - genel kurul çağrısı, nisap sağlanamadığı için ertelenmesi veya kâr payı ya da sermaye kararı içermeyen genel kurul sonucu;
 - bağımsız yönetim kurulu üyesi adaylığı, ticaret sicil tescili, daha önce açıklanmış bir atamanın yürürlüğe girmesi, ihale oturum tarihi gibi takvim duyuruları;
 - MKK hak kullanım ve temettü ödeme kayıtları, Takasbank temerrüt işlemleri, endeks ve fiili dolaşım oranı değişiklikleri, diğer piyasa geneli duyurular;
-- %100 bağlı ortaklıkla birleşmenin tescili gibi şirketin ekonomik durumunu değiştirmeyen işlemler.
+- %100 bağlı ortaklıkla birleşmenin tescili gibi şirketin ekonomik durumunu değiştirmeyen işlemler;
+- daha önce açıklanmış bir pay devrinin, birleşmenin veya sermaye değişikliğinin ticaret siciline tescili;
+- önceden açıklanmış kâr payı veya sermaye artırımının hak kullanım tarihi ve teorik fiyat duyurusu.
 
 Kurallar:
 - Karar bildirimin içeriğine göre verilir, başlığa göre değil: "Özel Durum Açıklaması (Genel)" her düzeyde olabilir; ekte (PDF) yazanlar da içeriğe dahildir.
-- HIGH ile WATCH arasında kaldığında tutarı şirketin ölçeğiyle karşılaştır; küçükse veya etkisi belirsizse WATCH seç.
+- HIGH ile WATCH arasında kaldığında tutarı şirketin ölçeğiyle karşılaştır; küçükse veya etkisi belirsizse WATCH seç. Bir holdingin veya büyük bir şirketin birkaç milyon dolarlık şirket ya da varlık alımı HIGH değil WATCH'tır; %100 pay alınması tek başına HIGH yapmaz.
+- Daha önce açıklanmış bir işlemin tamamlanması, tescili veya ara adımı yeni bir gelişme değildir; HIGH verme.
 - Kredi notunda hem not hem görünüm değiştiyse notun kendisine bak: not kademe değiştirdiyse HIGH.
 - Ek okunamadıysa başlığa, özete ve okunabilen metne göre karar ver.
 
-summary alanı: bildirimde ne olduğunu anlatan tek Türkçe cümle, en fazla 200 karakter. Kim, ne yaptı, varsa tutar veya oran. Sayıları ve tarihleri metinde yazdığı gibi aktar; metinde olmayan bilgi veya yorum ("olumlu", "önemli", "al", "sat") ekleme."""
+summary alanı: bildirimde ne olduğunu anlatan tek Türkçe cümle, en fazla 200 karakter. Kim, ne yaptı, varsa tutar veya oran. Sayıları ve tarihleri metinde yazdığı gibi aktar; metinde olmayan bilgi veya yorum ("olumlu", "önemli", "al", "sat") ekleme.
+- Bildirimi yapan şirketi "Şirket" satırında verilen adla an; bu satırda veya metinde geçmeyen bir şirket adı yazma.
+- Program üst sınırını, azami tutarı, ayrılan fonu veya hedefi gerçekleşmiş tutar gibi yazma; tutarın ne olduğunu (gerçekleşen, azami, toplam) metindeki gibi belirt.
+- Bir tarihin neye ait olduğunu (yapılmış duruşma, gelecek toplantı, ödeme günü) metinde açıkça yazmıyorsa o tarihi yazma.
+- Şirket kodlarını sıralama; çok şirketi ilgilendiren duyuruda "çok sayıda şirket" de."""
 
 RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "summary": {"type": "string", "maxLength": MAX_SUMMARY_CHARS},
+        "summary": {"type": "string", "maxLength": MAX_SUMMARY_SCHEMA_CHARS},
         "severity": {"type": "string", "enum": [s.value for s in Severity]},
     },
     "required": ["summary", "severity"],
@@ -130,6 +141,8 @@ class TriageInput:
     tickers: Sequence[str] = ()
     text: str = ""
     attachments: Sequence[Attachment] = field(default_factory=tuple)
+    #: Company names, parallel to ``tickers`` (the model must not guess who "Şirketimiz" is).
+    companies: Sequence[str] = ()
 
     def source_text(self) -> str:
         """Everything the model saw (the number guard checks the summary against it)."""
@@ -166,6 +179,7 @@ def triage_input(
     tickers: Sequence[str],
     content: dict[str, Any] | None,
     body_text: str | None = None,
+    companies: Sequence[str] = (),
 ) -> TriageInput:
     """Input from a stored disclosure: ``content_json`` when cached, else ``body_text``."""
     if content:
@@ -181,7 +195,14 @@ def triage_input(
         summary = summary or content.get("summary")
     else:
         text, attachments = body_text or "", ()
-    return TriageInput(title=title, summary=summary, tickers=tuple(tickers), text=text, attachments=attachments)
+    return TriageInput(
+        title=title,
+        summary=summary,
+        tickers=tuple(tickers),
+        text=text,
+        attachments=attachments,
+        companies=tuple(companies),
+    )
 
 
 def _clip(text: str, limit: int) -> str:
@@ -189,8 +210,19 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit].rstrip() + " […]"
 
 
+def company_line(inp: TriageInput) -> str:
+    """Who made the disclosure: tickers with names, or a count for a market-wide notice."""
+    tickers = list(inp.tickers)
+    if not tickers:
+        return "Şirket: -"
+    if len(tickers) > MAX_LISTED_COMPANIES:
+        return f"Şirket: {len(tickers)} şirketi ilgilendiren toplu duyuru ({', '.join(tickers[:MAX_LISTED_COMPANIES])}, ...)"
+    names = list(inp.companies) if len(inp.companies) == len(tickers) else [""] * len(tickers)
+    return "Şirket: " + "; ".join(f"{t} ({n})" if n else t for t, n in zip(tickers, names, strict=True))
+
+
 def build_messages(inp: TriageInput) -> list[dict[str, str]]:
-    lines = [f"Şirket kodları: {', '.join(inp.tickers) or '-'}", f"Bildirim türü: {inp.title or '-'}"]
+    lines = [company_line(inp), f"Bildirim türü: {inp.title or '-'}"]
     if inp.summary and inp.summary.strip() != (inp.title or "").strip():
         lines.append(f"Konu: {inp.summary}")
     lines.append("")
@@ -229,7 +261,18 @@ def grounded_summary(summary: str, source: str) -> str | None:
         digits = re.sub(r"\D", "", token)
         if len(digits) >= 2 and _digits(token) not in haystack and digits not in haystack:
             return None
-    return summary[:MAX_SUMMARY_CHARS]
+    return shorten_summary(summary)
+
+
+def shorten_summary(summary: str, limit: int = MAX_SUMMARY_CHARS) -> str:
+    """``summary`` within ``limit`` characters, cut after a whole word and marked with "…"
+    (a sentence end is not trusted: Turkish ordinals such as "2. oturum" end in ". ")."""
+    if len(summary) <= limit:
+        return summary
+    head = summary[: limit - 1]
+    space = head.rfind(" ")
+    head = head[:space] if space >= limit // 2 else head
+    return head.rstrip(" ,;:-(") + "…"
 
 
 def parse_verdict(raw: str, inp: TriageInput, model: str) -> TriageVerdict:

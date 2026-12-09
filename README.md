@@ -3,7 +3,7 @@
 [![CI](https://github.com/bugraguclu/hisse-analizi-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/bugraguclu/hisse-analizi-dashboard/actions/workflows/ci.yml)
 [![Canlı site](https://img.shields.io/website?url=https%3A%2F%2Fhisse-analizi.duckdns.org&label=canl%C4%B1%20site&up_message=%C3%A7evrimi%C3%A7i&down_message=eri%C5%9Filemiyor)](https://hisse-analizi.duckdns.org)
 
-> **English summary.** A market-tracking and stock-analysis platform for Borsa Istanbul (BIST): market overview, interactive charts, technical and fundamental analysis, KAP (Public Disclosure Platform) filings, macroeconomic data and a stock screener. A Next.js front end runs on FastAPI, PostgreSQL and a separate worker that collects the data from its sources. Its data assistant is a tool-calling LLM agent (NVIDIA Nemotron 3 Ultra, 550B) that answers only from the platform's own data through 14 tools, links a numbered source to every factual claim, refuses investment-advice requests before the model is called, and replies in Turkish, English or French. Live at [hisse-analizi.duckdns.org](https://hisse-analizi.duckdns.org); the rest of this README is in Turkish.
+> **English summary.** A market-tracking and stock-analysis platform for Borsa Istanbul (BIST): market overview, interactive charts, technical and fundamental analysis, KAP (Public Disclosure Platform) filings, macroeconomic data and a stock screener. A Next.js front end runs on FastAPI, PostgreSQL and a separate worker that collects the data from its sources. Its data assistant is a tool-calling LLM agent (NVIDIA Nemotron 3 Ultra, 550B) that answers only from the platform's own data through 14 tools, links a numbered source to every factual claim, refuses investment-advice requests before the model is called, and replies in Turkish, English or French. The importance of each KAP filing (which drives push alerts) is set by a fixed-form table plus an LLM that reads the filing and its PDF attachments, scans included; an independent blind evaluation is documented in [docs/kap-onem-siniflandirma.md](./docs/kap-onem-siniflandirma.md). Live at [hisse-analizi.duckdns.org](https://hisse-analizi.duckdns.org); the rest of this README is in Turkish.
 
 Borsa İstanbul için piyasa takibi ve hisse analizi uygulaması: piyasa özeti, etkileşimli grafikler, teknik ve temel analiz, KAP bildirimleri, makroekonomik veriler ve hisse taraması. Next.js ile yazılmış arayüzün arkasında FastAPI, PostgreSQL ve verileri kaynaklardan düzenli olarak toplayan ayrı bir worker süreci çalışır.
 
@@ -87,6 +87,25 @@ Asistan, OpenAI uyumlu bir sohbet uç noktası üzerinden çalışan, araç ça�
 - **Model öncesi kapı:** Al/sat/tut önerisi ya da fiyat tahmini isteyen sorular, dil modeli hiç çağrılmadan kalıp eşleştirmeyle tanınır ve sabit bir ret mesajıyla yanıtlanır ([`guardrails.py`](./src/services/assistant/guardrails.py)).
 - **Güvenilmeyen metin:** KAP bildirimi ve haber metinleri modele veri olarak verilmeden önce temizlenir: kontrol ve yön karakterleri atılır, köşeli ayraçlar değiştirilir (sahte `[n]` kaynak işareti üretilemez), uzunluk sınırlanır. Bu, üçüncü taraf metinle yapılan prompt injection denemelerine karşı bir katmandır.
 - **Sınırlar:** Soru uzunluğu, konuşma geçmişi, takip listesi boyutu, tur sayısı ve süre kodda sınırlanır; IP başına oran sınırı vardır (`ASSISTANT_RATE_LIMIT`). Yanıt Server-Sent Events olarak akar ve her yanıtta yasal uyarı bulunur.
+
+## KAP bildirimlerinin önemi
+
+Her KAP bildirimi **Yüksek**, **İzle** ya da **Bilgi** önem düzeyi alır. KAP alarmları bu düzeye göre push gönderir. Önem düzeyi iki yoldan verilir:
+
+- **Sabit formlar:** finansal rapor, devre kesici, sorumluluk beyanı, borçlanma aracı ihraçları gibi önemi içerikten bağımsız formlar bir tabloyla anında karara bağlanır.
+- **İçeriği değişen formlar:** Özel Durum, Pay Alım Satım, Geri Alım, Kredi Notu, Kâr Payı gibi formları dil modeli (varsayılan `nvidia/nemotron-3-ultra-550b-a55b`) metni ve PDF ekleriyle birlikte okur. Model bir önem düzeyi ve tek cümlelik bir özet verir. Taranmış ekler önce görsel bir modelle okunur.
+
+Bu formların push bildirimi en fazla 5 dakika model kararını bekler. Model yoksa ya da yanıt vermezse eski anahtar kelime kuralları devreye girer. Özette metinde geçmeyen bir rakam varsa özet atılır.
+
+Bağımsız ölçüm: daha önce kullanılmamış 160 bildirim, üç ayrı etiketçi tarafından kör etiketlendi.
+
+| | Eski kurallar | Model (istem v2) |
+|---|---|---|
+| Doğru önem | %43 | %59 |
+| "Yüksek" dediklerinin gerçekten önemli olanı | 5/38 | 6/15 |
+| İki kademe hata (Bilgi↔Yüksek) | 22 | 3 |
+
+Akış, korumalar, ölçüm yöntemi ve sınırlar: [docs/kap-onem-siniflandirma.md](./docs/kap-onem-siniflandirma.md).
 
 ## Ekran görüntüleri
 
@@ -434,12 +453,13 @@ OpenAPI sözleşmesi çalışma zamanında üretilir: Swagger `/docs`, ReDoc `/r
 - Haberler (Google News) yalnızca BIST 100 şirketleri için toplanır.
 - Kullanıcı hesabı yoktur: site herkese açık bir analiz ekranıdır. Yönetim işlemleri anahtarla korunur; takip listeleri, sayfa düzenleri ve "Sayfalarım" tarayıcıda saklanır (cihazlar arasında taşınmaz). Alarmlar ve hisse notları sunucuda, tarayıcının rastgele cihaz anahtarına bağlı tutulur; anahtar ve notlar çalışma alanı yedeğindedir. Çevrimdışı yapılan değişiklikler kuyrukta bekler, bağlantı gelince gönderilir.
 - Veri asistanı bir dil modeli kullanır: yanıtlar kaynak gösterir ama hata içerebilir; soru metni ve sayfa bağlamı yapılandırılan sağlayıcıya (varsayılan NVIDIA) gönderilir, sunucu günlüklerine yazılmaz.
-- KAP eklerinden yalnızca metin katmanı olan PDF'ler okunur (bildirim başına en fazla 3 ek); taranmış belgeler adıyla listelenir.
+- KAP eklerinden metin katmanı olan PDF'ler ve tam sayfa JPEG taramalar okunur (bildirim başına en fazla 3 ek; taramalar görsel modelle, "yapay zekâ ile okundu" notuyla). Faks (CCITT), JBIG2 ve şerit taramalar adıyla listelenir.
+- KAP önem düzeyi ve özetleri bir dil modelinden gelir ve hata yapabilir (bkz. [ölçüm](./docs/kap-onem-siniflandirma.md#ölçüm)); yalnızca son 72 saatin bildirimleri modele okutulur.
 - iOS'ta Web Push yalnızca ana ekrana eklenmiş sitede çalışır (iOS 16.4+).
 - iOS uygulaması web ile aynı kapsamda değildir (bkz. [mobile/README.md](./mobile/README.md)).
 - Worker tek replika çalışacak şekilde tasarlanmıştır (bkz. [Mimari](#mimari)).
 
-Değişiklik geçmişi [CHANGELOG.md](./CHANGELOG.md), yönetici özeti [PROJE_OZETI.md](./PROJE_OZETI.md), veri platformu ayrıntıları [docs/data-platform.md](./docs/data-platform.md) dosyasındadır.
+Değişiklik geçmişi [CHANGELOG.md](./CHANGELOG.md), yönetici özeti [PROJE_OZETI.md](./PROJE_OZETI.md), veri platformu ayrıntıları [docs/data-platform.md](./docs/data-platform.md), KAP önem sınıflandırması [docs/kap-onem-siniflandirma.md](./docs/kap-onem-siniflandirma.md) dosyasındadır.
 
 ## Lisans
 

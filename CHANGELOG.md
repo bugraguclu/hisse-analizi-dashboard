@@ -11,7 +11,17 @@
 - **Taranmış PDF'ler:** metin katmanı olmayan, tam sayfa JPEG taranmış ekler görsel bir modelle okunur (bildirim başına en fazla 2 ek, ek başına en fazla 3 sayfa). Panelde "metni yapay zekâ ile okundu" notuyla gösterilir. Faks (CCITT), JBIG2 ve şerit hâlindeki taramalar okunmaz.
 - **Bildirim bekletme:** içeriği değişen bir bildirimin push bildirimi en fazla 5 dakika model kararını bekler ve karar gelince hemen gönderilir. Karar geç gelir ve önemi yükseltirse, son bir saatteki bildirimler için tek seferlik gecikmeli push gider.
 - **Panel:** AI'ın değerlendirdiği bildirimlerde "Yapay zekâ özeti" kutusu çıkar ve önem etiketinin yanında ✦ işareti görünür. `EventOut` yanıtına `severity_source` (`ai` / `form` / `rules`) ve `ai_summary` alanları eklendi. Eklerin `status` alanı `ocr` değerini de alabilir.
-- **Ölçüm:** ayrılmış 140 bildirimlik test kümesinde doğru önem oranı kurallarla %68 (95/140), yeni sistemle %94 (132/140). "Yüksek" kesinliği %38'den %93'e çıktı. Etiketler tek kişi tarafından istem ayarından önce verildi.
+- **Ölçüm:** ilk ölçümde 140 bildirimlik kümede doğru önem %68'den %94'e çıkmıştı. Bu ölçümde etiketleri istemi yazan kişi vermişti, bu yüzden sonuç gerçek performansı olduğundan iyi gösterdi. Bağımsız ölçüm şöyle yapıldı: daha önce kullanılmamış 160 bildirim, sistemin kararını görmeyen üç etiketçi tarafından "hisseyi tutan biri bunu bugün push olarak ister mi?" sorusuyla etiketlendi.
+  - Doğru önem: kurallar %43, model %59.
+  - "Yüksek" dediklerinden gerçekten önemli olan: kurallarda 5/38, modelde 6/15.
+  - İki kademe hata: 22'den 3'e indi.
+  - Ayrıntılar: [docs/kap-onem-siniflandirma.md](./docs/kap-onem-siniflandirma.md).
+- **Bağımsız ölçümün bulduğu hatalar düzeltildi (istem v3):**
+  - "SPK İşlem Yasağı Nedeniyle Pay Duyurusu" 40'tan fazla şirkete bağlı bir piyasa duyurusu ve her şirket için "Yüksek" sayılıyordu. Bu duyuru ve "Hak Kullanımı" artık sabit "Bilgi" formu. Yeniden sınıflandırma, bu formların önceki model kararlarını da düzeltir.
+  - Modele şirketin adı veriliyor; önceden TCELL için "Türk Telekom" yazmıştı. Toplu duyurularda yalnızca şirket sayısı veriliyor.
+  - İstem üç noktada sıkılaştırıldı: daha önce açıklanmış işlemin tescili ya da tamamlanması, büyük bir şirketin küçük alımları, üst sınırın gerçekleşen tutar gibi yazılması.
+  - Özet artık cümle ortasında değil, kelime sınırında "…" ile kesiliyor.
+  - Aynı 160 bildirimde ölçüm: doğru önem %62, "Yüksek" isabeti 6/11, iki kademe hata 0. Yanlış bilgi içeren özet 7/74'ten 4/68'e indi.
 - Model, anahtar veya ayar yoksa (`KAP_TRIAGE_ENABLED=false`) eski kurallar aynen çalışır ve push bekletilmez. Göç `030` üç sütun ekler: `triage_json`, `triaged_at`, `triage_attempts`.
 
 ### Hesap doğruluğu denetimi ve geçmiş verisiyle testler
