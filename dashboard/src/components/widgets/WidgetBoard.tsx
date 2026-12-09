@@ -219,12 +219,12 @@ function LazyMount({
   }, [visible]);
 
   return (
-    <div ref={ref} className="flex min-w-0 grow flex-col [&>*]:grow">
+    <div ref={ref} className="flex min-h-0 min-w-0 grow flex-col [&>*]:grow">
       {shown ? (
         <div
           data-widget-body
           data-empty-label={emptyLabel}
-          className="flex min-w-0 grow flex-col [&>*]:grow empty:flex empty:min-h-12 empty:items-center empty:justify-center empty:text-xs empty:text-muted-foreground [&:empty:after]:content-[attr(data-empty-label)]"
+          className="flex min-h-0 min-w-0 grow flex-col [&>*]:grow empty:flex empty:min-h-12 empty:items-center empty:justify-center empty:text-xs empty:text-muted-foreground [&:empty:after]:content-[attr(data-empty-label)]"
         >
           {children}
         </div>

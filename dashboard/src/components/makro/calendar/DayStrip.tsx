@@ -82,7 +82,7 @@ export function DayStrip({
         aria-label={`${tt("days")} — ${tt("dayHint")}`}
         title={tt("dayHint")}
         onKeyDown={onStripKey}
-        className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 pt-0.5 mask-fade-x scrollbar-none"
+        className="-mx-1 flex gap-1 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-0.5 mask-fade-x scrollbar-none"
       >
         {days.map((day, index) => {
           const stats = dayCounts.get(day);

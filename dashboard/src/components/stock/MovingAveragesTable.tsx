@@ -56,7 +56,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
               ) : null}
             </p>
           ) : null}
-          <div className="relative -mx-4 overflow-x-auto scrollbar-thin sm:-mx-5">
+          <div className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5">
             <table className="w-full min-w-[30rem] text-xs">
               <thead>
                 <tr className="border-b border-border/50 text-[10px] uppercase tracking-wider text-muted-foreground">

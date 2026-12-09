@@ -134,7 +134,7 @@ export function WidgetGallery({
               size="sm"
               value={category}
               onChange={setCategory}
-              className="max-w-full overflow-x-auto scrollbar-none"
+              className="max-w-full overflow-x-auto overflow-y-hidden scrollbar-none"
               options={[{ value: "all" as const, label: t("category.all") }, ...availableCategories.map((c) => ({ value: c, label: t(`category.${c}` as WidgetKey) }))]}
             />
           </div> : null}

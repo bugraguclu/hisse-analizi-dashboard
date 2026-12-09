@@ -50,7 +50,7 @@ function StockTabs({ ticker, active }: { ticker: string; active: StockView }) {
     <nav aria-label={t("tabs.label")} className="relative min-w-0">
       <ul
         ref={listRef}
-        className="relative -mx-1.5 flex overflow-x-auto scrollbar-none fb-fade-x sm:-mx-2.5"
+        className="relative -mx-1.5 flex overflow-x-auto overflow-y-hidden scrollbar-none fb-fade-x sm:-mx-2.5"
       >
         {TABS.map((tab) => {
           const current = tab.view === active;

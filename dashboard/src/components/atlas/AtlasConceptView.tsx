@@ -138,7 +138,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
       {concept.formula && (
         <section className="card-surface bg-surface/60 px-5 py-4" aria-label={copy.formula}>
           <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.formula}</p>
-          <p className="mt-1.5 overflow-x-auto font-mono text-[13px] font-medium text-foreground">
+          <p className="mt-1.5 overflow-x-auto overflow-y-hidden font-mono text-[13px] font-medium text-foreground">
             {concept.formula[locale]}
           </p>
         </section>

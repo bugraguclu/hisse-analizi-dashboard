@@ -333,7 +333,7 @@ export function ScreenerTable({
       role="region"
       aria-label={t("results.caption")}
       tabIndex={0}
-      className="overflow-x-auto scrollbar-thin outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="overflow-x-auto overflow-y-hidden scrollbar-thin outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <table className="w-full border-separate border-spacing-0 text-[13px]">
         <caption className="sr-only">{t("results.caption")}</caption>
