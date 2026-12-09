@@ -1075,6 +1075,39 @@ class StockNote(Base):
 
 
 # ---------------------------------------------------------------------------
+# Cookieless site usage counter (migration 029, see src/api/routers_stats.py)
+# ---------------------------------------------------------------------------
+
+class SiteVisit(Base):
+    """One browser on one UTC day: page views and visible minutes.
+
+    ``visitor`` is a random id the browser makes anew every day, so days cannot be
+    linked to each other; it only says whether the browser had visited on
+    an earlier day (``is_returning``). No IP address, user agent or device key is stored.
+    """
+
+    __tablename__ = "site_visits"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    visitor: Mapped[str] = mapped_column(String(32), primary_key=True)
+    is_returning: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    pageviews: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    active_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SitePageView(Base):
+    """Daily view count per page section (path with tickers and ids folded)."""
+
+    __tablename__ = "site_page_views"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    path: Mapped[str] = mapped_column(String(64), primary_key=True)
+    views: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+# ---------------------------------------------------------------------------
 # News, AI usage, audit — unchanged
 # ---------------------------------------------------------------------------
 
