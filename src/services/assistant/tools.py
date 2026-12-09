@@ -36,7 +36,7 @@ from src.db.session import async_session_factory
 from src.schemas.events import EventOut
 from src.adapters.index_adapter import list_indices
 from src.services import fundamentals_service, kap_search, macro_service, news_service, reference_service
-from src.services.assistant import methodology
+from src.services.assistant import knowledge, methodology
 from src.services.assistant.citations import CitationRegistry
 from src.services.assistant.guardrails import untrusted
 from src.services.assistant.scorecard import compute_scorecard
@@ -82,6 +82,7 @@ SOURCE_TITLES: dict[str, dict[str, str]] = {
     "scorecard": {"tr": "{ticker} analiz karnesi", "en": "{ticker} scorecard", "fr": "{ticker} bulletin d'analyse"},
     "technical": {"tr": "{ticker} teknik analiz", "en": "{ticker} technical analysis", "fr": "{ticker} analyse technique"},
     "methodology": {"tr": "Yöntem: {title}", "en": "Methodology: {title}", "fr": "Méthodologie : {title}"},
+    "knowledge": knowledge.SOURCE_TITLE,
     "kap_item": {"tr": "KAP: {ticker} {title}", "en": "KAP: {ticker} {title}", "fr": "KAP : {ticker} {title}"},
     "kap_detail": {"tr": "{ticker} bildirim detayı", "en": "{ticker} disclosure details", "fr": "{ticker} détail de la publication"},
     "kap_feed": {"tr": "KAP haberleri (filtreli liste)", "en": "KAP disclosures (filtered list)", "fr": "Publications KAP (liste filtrée)"},
@@ -173,17 +174,23 @@ def _methodology_sources(ctx: ToolContext, ids: Sequence[str]) -> dict[str, int]
 async def explain_methodology(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     topic = str(args.get("topic") or "").strip()[:200]
     entries = methodology.search(topic, limit=3)
-    if not entries:
+    concepts = knowledge.search(topic, limit=3)
+    if not entries and not concepts:
         return {
             "found": False,
-            "note": "Bu konu yöntem rehberinde yok.",
+            "note": "Bu konu yöntem rehberinde ve bilgi bankasında yok.",
             "available_topics": [entry.title for entry in methodology.ENTRIES],
+            "knowledge_areas": list(knowledge.CATEGORIES.values()),
         }
     items = []
     for entry in entries:
         ref = ctx.registry.add(ctx.title("methodology", title=entry.title), entry.url, "methodology")
         items.append({"source": ref, "title": entry.title, "formula": entry.formula, "how_hisse_analizi_computes": entry.how})
-    return {"found": True, "entries": items}
+    explained = []
+    for concept in concepts:
+        ref = ctx.registry.add(ctx.title("knowledge", title=concept.title), concept.url, "methodology")
+        explained.append({"source": ref, "title": concept.title, "plain_explanation": concept.answer})
+    return {"found": True, "entries": items, "concepts": explained}
 
 
 async def get_stock_quote(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
@@ -940,7 +947,7 @@ _TICKER_PARAM = {"type": "string", "description": "BIST hisse kodu, ör. THYAO"}
 TOOL_SPECS: list[dict[str, Any]] = [
     {"type": "function", "function": {
         "name": "explain_methodology",
-        "description": "Bir oranın/göstergenin/karnenin Hisse Analizi'nde NASIL hesaplandığını (formül, veri kaynağı, istisnalar) getirir. Ör. F/K, PD/DD, FD/FAVÖK, ROE, marjlar, TTM, analiz karnesi, teknik özet, RSI, temettü verimi.",
+        "description": "Bir oranın/göstergenin/karnenin Hisse Analizi'nde NASIL hesaplandığını (formül, veri kaynağı, istisnalar) ve bir borsa/piyasa kavramının sade açıklamasını (ör. bedelsiz, halka arz, takas, tavan-taban, temettü, endeks, açığa satış) bilgi bankasından getirir. Ör. F/K, PD/DD, FD/FAVÖK, ROE, marjlar, TTM, analiz karnesi, teknik özet, RSI, temettü verimi.",
         "parameters": {"type": "object", "properties": {"topic": {"type": "string", "description": "Konu, ör. 'FD/FAVÖK' ya da 'analiz karnesi'"}}, "required": ["topic"]},
     }},
     {"type": "function", "function": {
