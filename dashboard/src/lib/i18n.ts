@@ -118,6 +118,7 @@ const translations = {
   "search.unavailable": { tr: "Arama geçici olarak kullanılamıyor", en: "Search is temporarily unavailable", fr: "La recherche est temporairement indisponible" },
   "search.resultCount": { tr: "{count} sonuç", en: "{count} results", fr: "{count} résultats" },
   "search.mostTraded": { tr: "En çok işlem gören", en: "Most traded", fr: "Les plus échangées" },
+  "search.recent": { tr: "Son bakılanlar", en: "Recently viewed", fr: "Consultées récemment" },
   "search.quickAccess": { tr: "Hızlı erişim", en: "Quick access", fr: "Accès rapide" },
   "search.kind.stock": { tr: "Hisse", en: "Stock", fr: "Action" },
   "search.kind.tool": { tr: "Araç", en: "Tool", fr: "Outil" },

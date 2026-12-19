@@ -22,6 +22,7 @@ import { useCompanySector, useQuote, useSignals, type IdentityState } from "./ho
 import { useStockI18n } from "./i18n";
 import { SectorLink } from "./sector-ui";
 import { InfoPopover, SignalBadge, VoteBar } from "./ui";
+import { WatchlistToggle } from "./WatchlistToggle";
 
 const TREND_ICON = { up: TrendingUp, down: TrendingDown, flat: Minus } as const;
 
@@ -166,6 +167,7 @@ export function StockHeader({ ticker, identity }: { ticker: string; identity: Id
 
       <div className="flex min-h-7 flex-wrap items-center gap-2 md:col-start-1 md:row-start-2">
         <TechnicalSignal ticker={ticker} />
+        <WatchlistToggle ticker={ticker} />
         {isFeatureEnabled("pushNotifications") ? <AlertQuickAction ticker={ticker} currentPrice={quote?.last ?? null} /> : null}
       </div>
     </header>
