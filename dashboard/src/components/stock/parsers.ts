@@ -19,7 +19,6 @@ import type {
   Holder,
   Indicators,
   KapItem,
-  NewsItem,
   Pivots,
   PriceBar,
   PriceHistory,
@@ -810,18 +809,4 @@ export function mergeKapItems(dbItems: KapItem[], liveItems: KapItem[], limit = 
   return merged.sort((a, b) => b.time - a.time).slice(0, limit);
 }
 
-/** `GET /news/{t}?hours=N` → { news: [{ title, url, source, published_at }] }. */
-export function parseNews(resp: unknown): NewsItem[] {
-  const out: NewsItem[] = [];
-  for (const row of records(resp, "news")) {
-    const title = asStr(row.title);
-    if (!title) continue;
-    out.push({
-      title,
-      url: safeExternalUrl(row.url),
-      source: asStr(row.source),
-      publishedAt: asStr(row.published_at),
-    });
-  }
-  return out.sort((a, b) => (parseTimestamp(b.publishedAt) ?? 0) - (parseTimestamp(a.publishedAt) ?? 0));
-}
+export { parseNews } from "@/components/news/model";

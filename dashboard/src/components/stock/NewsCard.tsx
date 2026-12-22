@@ -1,15 +1,12 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
-import { formatMarketDate, formatRelativeTime, parseDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { NewsList, type NewsListLabels } from "@/components/news/NewsList";
 import { isNotFoundError, useTickerNews } from "./hooks";
 import { useStockI18n, type StockKey } from "./i18n";
 import { useShellIdentity } from "./identity-context";
-import type { NewsItem } from "./types";
 import { usePanel } from "@/components/workspace/panel";
 import { SectionCard, SectionEmpty, SectionError, Segmented } from "./ui";
 
@@ -23,51 +20,6 @@ const WINDOWS: Array<{ hours: number; label: StockKey }> = [
 const DEFAULT_HOURS = 168;
 /** Same length as the KAP card beside it; the rest opens on request. */
 const VISIBLE_ITEMS = 10;
-
-function NewsRow({ item, now }: { item: NewsItem; now: number | null }) {
-  const { t } = useStockI18n();
-  const published = parseDate(item.publishedAt);
-
-  const content = (
-    <>
-      <span className="min-w-0">
-        <span className="line-clamp-2 text-[13px] leading-snug text-foreground" title={item.title}>
-          {item.title}
-        </span>
-        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
-          {published ? (
-            <time dateTime={published.toISOString()} title={formatMarketDate(published, "dateTime")} className="whitespace-nowrap tabular-nums">
-              {now !== null ? formatRelativeTime(published, now) : formatMarketDate(published, "dayMonthTime")}
-            </time>
-          ) : null}
-          {published && item.source ? <span aria-hidden>·</span> : null}
-          {item.source ? (
-            <span className="max-w-[14rem] truncate" title={item.source}>
-              {item.source}
-            </span>
-          ) : null}
-        </span>
-      </span>
-      {item.url ? (
-        <ArrowUpRight aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
-      ) : null}
-    </>
-  );
-
-  const rowClass = "group grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3";
-  if (!item.url) return <div className={rowClass}>{content}</div>;
-  return (
-    <a
-      href={item.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={cn(rowClass, "transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}
-    >
-      {content}
-      <span className="sr-only">{t("common.opensInNewTab")}</span>
-    </a>
-  );
-}
 
 /** Row-shaped placeholder: two title lines and a meta line per article. */
 function NewsSkeleton() {
@@ -86,10 +38,26 @@ function NewsSkeleton() {
   );
 }
 
-/** Google News items (tracked companies only). */
+/** The list's wording in the stock page's dictionary. */
+export function useNewsLabels(): NewsListLabels {
+  const { t } = useStockI18n();
+  return useMemo(
+    () => ({
+      today: t("news.today"),
+      yesterday: t("news.yesterday"),
+      opensInNewTab: t("common.opensInNewTab"),
+      moreSources: (count) => t("news.moreSources", { count }),
+      moreSourcesLabel: (count) => t("news.moreSourcesLabel", { count }),
+    }),
+    [t],
+  );
+}
+
+/** Google News stories about the company, grouped by day. */
 export function NewsCard({ ticker }: { ticker: string }) {
   const { t } = useStockI18n();
   const now = useNow();
+  const labels = useNewsLabels();
   const identity = useShellIdentity();
   const [hours, setHours] = useState(DEFAULT_HOURS);
   const [expanded, setExpanded] = useState(false);
@@ -121,13 +89,7 @@ export function NewsCard({ ticker }: { ticker: string }) {
     const items = expanded || fill ? newsQ.data : newsQ.data.slice(0, VISIBLE_ITEMS);
     body = (
       <>
-        <ul className="divide-y divide-border">
-          {items.map((item, index) => (
-            <li key={item.url ?? `${item.title}-${index}`}>
-              <NewsRow item={item} now={now} />
-            </li>
-          ))}
-        </ul>
+        <NewsList items={items} now={now} labels={labels} hideTicker={ticker} />
         {!fill && newsQ.data.length > VISIBLE_ITEMS ? (
           <div className="border-t border-border px-4 py-2.5">
             <button

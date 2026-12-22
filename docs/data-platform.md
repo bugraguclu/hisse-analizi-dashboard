@@ -274,6 +274,44 @@ tanımlıdır (varsayılanlar §7.2-§7.4'te anıldı); tam liste: `QUALITY_WORK
 `QUALITY_PRICE_CROSSCHECK_BARS`, `QUALITY_PRICE_CROSSCHECK_WARN_PCT`,
 `QUALITY_PRICE_CROSSCHECK_FAIL_PCT`, `QUALITY_PRICE_CROSSCHECK_TIMEOUT_SECONDS`.
 
+### 7.6 Günlük arşiv (`daily_archive`) ve haber deposu
+
+Sitenin gösterdiği verilerin çoğu ya yalnızca canlıdır (tarama alanları, makro piyasa
+kotasyonları) ya da bir sonraki yenilemenin üzerine yazdığı "son durum" satırıdır (analist
+hedefleri, ortaklık yapısı, endeks bileşenleri). `src/services/archive.py` bunların günlük
+kopyasını `daily_archive` tablosunda tutar; `quality.daily` işinin sonunda çalışır
+(`ARCHIVE_DAILY_ENABLED`, en iyi çaba: bir veri kümesinin hatası diğerlerini durdurmaz).
+
+| Veri kümesi | İçerik | Kaynak |
+|---|---|---|
+| `screener` | ~600 hissenin tarama satırı: fiyat, hacim, piyasa değeri, F/K, PD/DD, FD/FAVÖK, temettü verimi, ROE, marj, RSI, SMA, TradingView önerisi, dönem getirileri, yabancı oranı, hedef fiyat, AL/TUT/SAT, endeks üyelikleri | `get_screener_universe()` |
+| `macro_markets` | Tahvil faizleri, döviz, altın, Brent, DXY, ABD 10Y: son değer ve önceki kapanış | `get_market_snapshot()` |
+| `macro_indicators` | 21 makro gösterge: son iki gözlem ve referans dönemi | `get_macro_indicators()` |
+| `index_members` | Endeks başına üye listesi | `index_memberships` |
+| `analyst_targets` | Şirket × kaynak hedef fiyat ve öneri | `analyst_targets` |
+| `shareholders` | Şirket × kaynak ortaklar ve payları | `shareholders` |
+| `company_ratios` | Halka açıklık ve yabancı oranı | `companies` |
+
+**Biçim ve boyut.** Satırlar sütun yönelimli JSON'a çevrilir (her alan adı bir kez), sayılar
+altı anlamlı basamağa yuvarlanır, sonuç LZMA ile sıkıştırılır. İçeriği son saklanan günle
+aynı olan gün (hafta sonu, tatil, değişmeyen ortaklık listesi) **hiç yazılmaz**; okurken
+eksik gün "önceki saklanan günle aynı" demektir. Ölçüm (2026-12-19, canlı veri): `screener`
+günü 146 KB → 41 KB, iki makro küme toplam 1,3 KB. Yılda ~250 işlem günüyle toplam ~11 MB.
+
+**Okuma.** `archive.load(session, "screener", start, end)` satırları sözlük olarak döndürür;
+`python scripts/export_archive.py screener --start 2027-01-01 -o screener.csv` CSV yazar
+(`--list` saklananları ve boyutlarını gösterir, `--fill` değişmeyen günleri tekrarlar).
+
+**Arşivlenmeyenler.** Gün içi kotasyonlar (günlük barlar `price_bars`'ta), ekonomik takvim
+(gerçekleşen/beklenti değerleri) ve TradingView'in gün içi zaman dilimi teknik oyları.
+
+**Haber deposu (migration `031`).** `news_items` yerine üç tablo: `news_sources` (yayın adı
+bir kez), `news_articles` (her haber bir kez; tekillik URL'nin MD5'i üzerinde, 16 baytlık
+indeks anahtarı), `news_mentions` (haber × şirket). Eski tabloda URL tek başına tekildi:
+iki şirketi ilgilendiren haber yalnızca ilk şirkete yazılıyordu. Başlığı tekrar eden
+`snippet` kolonu kaldırıldı. Ölçüm (20.000 satır): satır başına 1.118 → 702 bayt. Haberler
+silinmez; aynı olayın kopyaları okuma sırasında tek satırda toplanır (`news_service.cluster`).
+
 ## 8. Birleştirme notları (data-infra → master)
 
 > **Durum (26.09.2026): birleştirildi.** Aşağıdaki kurallar uygulandı (taban `2080f8b`, 020 → `down_revision = "011"`).

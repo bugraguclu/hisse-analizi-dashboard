@@ -121,10 +121,10 @@ class _Session:
 
 class WorkerRateLimitTest(unittest.TestCase):
     def test_cycle_stops_after_rate_limit_and_skips_remaining(self):
-        companies = [type("C", (), {"id": i, "ticker": f"T{i}", "display_name": f"Şirket {i}"})() for i in range(6)]
+        companies = [type("C", (), {"id": i, "ticker": f"T{i}", "display_name": f"Şirket {i}", "tracking_tier": "core"})() for i in range(6)]
         calls = []
 
-        async def ingest(session, company, excluded):
+        async def ingest(session, company, excluded, days=30):
             calls.append(company.ticker)
             if company.ticker == "T1":
                 raise news.NewsRateLimited(90.0)

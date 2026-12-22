@@ -230,12 +230,7 @@ export interface KapItem {
   attachmentCount?: number | null;
 }
 
-export interface NewsItem {
-  title: string;
-  url: string | null;
-  source: string | null;
-  publishedAt: string | null;
-}
+export type { NewsCopy, NewsItem } from "@/components/news/model";
 
 export interface Indicators {
   rsi: number | null;

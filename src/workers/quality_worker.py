@@ -15,6 +15,8 @@ and the scheduled loop never race, wraps the checks in ``run_job("quality.daily"
 and then runs housekeeping (best-effort, does not fail the run): purge expired
 ``data_snapshots``, old ``data_quality_checks`` (``QUALITY_RETENTION_DAYS``, default
 90) and old ``ingestion_runs`` (``QUALITY_INGESTION_RETENTION_DAYS``, default 30).
+Last, the day's copy of the overwritten datasets goes to ``daily_archive``
+(``src/services/archive.py``; ``ARCHIVE_DAILY_ENABLED``), also best-effort.
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ from src.core.time import utcnow
 from src.db.models import IngestionRun
 from src.db.repositories.platform import QualityCheckRepository, SnapshotRepository
 from src.db.session import async_session_factory
-from src.services import quality_service
+from src.services import archive, quality_service
 from src.services.ingestion import latest_runs, run_job
 from src.workers.polling_worker import sleep_or_stop, source_lock
 
@@ -88,6 +90,11 @@ async def _housekeeping() -> dict[str, Any]:
     return {"snapshots": purged_snapshots, "quality_checks": purged_checks, "ingestion_runs": purged_runs}
 
 
+async def _archive() -> dict[str, str]:
+    async with async_session_factory() as session:
+        return await archive.run_daily(session, datetime.now(ISTANBUL_TZ).date())
+
+
 async def run_quality_once(names: list[str] | None = None) -> dict[str, Any]:
     """Run the quality checks now, then best-effort housekeeping (manual/admin trigger)."""
     async with source_lock(JOB_NAME) as acquired:
@@ -106,6 +113,12 @@ async def run_quality_once(names: list[str] | None = None) -> dict[str, Any]:
         except Exception as e:
             logger.warning("quality_housekeeping_failed", error=f"{type(e).__name__}: {e}")
             outcome["housekeeping"] = {"error": str(e)}
+        if settings.archive_daily_enabled:
+            try:
+                outcome["archive"] = await _archive()
+            except Exception as e:
+                logger.warning("archive_daily_failed", error=f"{type(e).__name__}: {e}")
+                outcome["archive"] = {"error": str(e)}
         return outcome
 
 

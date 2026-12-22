@@ -1,7 +1,9 @@
 """Haber toplama worker'ı (Faz 2).
 
-Her NEWS_POLL_INTERVAL_SECONDS'ta (varsayılan 15 dk, ±%10 jitter) aktif tüm
-şirketler için Google News RSS'i tarar; yeni haberleri dedup ile kaydeder.
+Her NEWS_POLL_INTERVAL_SECONDS'ta (varsayılan 15 dk, ±%10 jitter) çekirdek (BIST 100)
+şirketlerin tümü ve evrenin geri kalanından sırayla NEWS_UNIVERSE_BATCH_SIZE şirket için
+Google News RSS'i tarar; yeni haberleri dedup ile kaydeder. Bir şirket bu süreçte ilk kez
+taranırken son 30 gün, sonraki turlarda son ``_REFRESH_DAYS`` gün istenir.
 Eş zamanlılık NEWS_FETCH_CONCURRENCY ile, tek
 şirket süresi ``_COMPANY_TIMEOUT`` ile sınırlıdır. Tüm tur başarısız olursa
 (ör. veritabanı erişilemez) 1 dakikadan başlayıp aralığa kadar büyüyen
@@ -28,6 +30,22 @@ logger = structlog.get_logger(__name__)
 _COMPANY_TIMEOUT = 120.0
 _MIN_BACKOFF = 60.0
 _JITTER = 0.1
+_BACKFILL_DAYS = 30
+_REFRESH_DAYS = 3  # worker'ın 3 günden kısa kesintileri boşluk bırakmaz; daha uzunu yeniden başlatmada 30 günle kapanır
+
+_polled: set[str] = set()  # bu süreçte en az bir kez başarıyla taranan şirketler
+_universe_cursor = 0
+
+
+def take_universe_batch(tickers: list[str], size: int) -> list[str]:
+    """Evrenin sıradaki ``size`` şirketi; her tur kaldığı yerden sürer ve sona gelince başa döner."""
+    global _universe_cursor
+    if size <= 0 or not tickers:
+        return []
+    start = _universe_cursor % len(tickers)
+    batch = (tickers[start:] + tickers[:start])[: min(size, len(tickers))]
+    _universe_cursor = (start + len(batch)) % len(tickers)
+    return batch
 
 
 def exclusion_names(companies: list[tuple[str, str]]) -> dict[str, list[str]]:
@@ -52,13 +70,16 @@ def exclusion_names(companies: list[tuple[str, str]]) -> dict[str, list[str]]:
 
 async def _poll_once() -> int:
     async with async_session_factory() as session:
-        # Haber taraması yalnızca çekirdek (BIST 100) şirketler için; evren ~600 şirkete büyüdü.
-        companies = list(
-            (await session.execute(select(Company).where(Company.is_active.is_(True), Company.tracking_tier == "core")))
+        active = list(
+            (await session.execute(select(Company).where(Company.is_active.is_(True)).order_by(Company.ticker)))
             .scalars()
             .all()
         )
-    excluded = exclusion_names([(str(c.ticker), str(c.display_name or c.ticker)) for c in companies])
+    # Çekirdek (BIST 100) her tur; evrenin geri kalanı (~500 şirket) küçük dilimlerle sırayla taranır.
+    companies = [c for c in active if c.tracking_tier == "core"]
+    rest = {str(c.ticker): c for c in active if c.tracking_tier != "core"}
+    companies += [rest[t] for t in take_universe_batch(sorted(rest), settings.news_universe_batch_size)]
+    excluded = exclusion_names([(str(c.ticker), str(c.display_name or c.ticker)) for c in active])
 
     sem = asyncio.Semaphore(max(1, settings.news_fetch_concurrency))
     counts: list[int] = []
@@ -76,10 +97,12 @@ async def _poll_once() -> int:
                     # Company nesnesini bu session'a bağla
                     attached = await session.get(Company, company.id)
                     if attached is not None:
+                        days = _REFRESH_DAYS if ticker in _polled else _BACKFILL_DAYS
                         added = await asyncio.wait_for(
-                            news_service.ingest_for_company(session, attached, excluded.get(ticker, [])),
+                            news_service.ingest_for_company(session, attached, excluded.get(ticker, []), days=days),
                             timeout=_COMPANY_TIMEOUT,
                         )
+                        _polled.add(ticker)
                         counts.append(added)
             except asyncio.CancelledError:
                 raise
