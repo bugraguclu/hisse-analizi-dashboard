@@ -357,14 +357,14 @@ function CalendarRowView({
         <td className="hidden px-2 py-2 align-top sm:table-cell">
           <ImportanceText level={row.importance} locale={locale} />
         </td>
-        <td className="min-w-[10rem] px-2 py-2 align-top sm:min-w-[13rem]">
+        <td className="min-w-[8.5rem] px-2 py-2 align-top sm:min-w-[13rem]">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
             <button
               type="button"
               onClick={() => onToggle(row.id)}
               aria-expanded={expanded}
               aria-controls={expanded ? detailId : undefined}
-              className="inline-flex min-h-5 items-center rounded-md text-left text-[13px] leading-snug text-foreground underline-offset-2 motion-press-subtle hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+              className="relative inline-flex min-h-5 items-center rounded-md text-left text-[13px] leading-snug text-foreground underline-offset-2 motion-press-subtle hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-bottom-2.5 pointer-coarse:after:-top-3.5 pointer-coarse:after:content-['']"
             >
               <Highlight text={row.title} terms={terms} />
             </button>
@@ -391,7 +391,8 @@ function CalendarRowView({
                     title={TAG_LABELS[tag].long[locale]}
                     onClick={() => onToggleTag(tag)}
                     className={cn(
-                      "rounded-md border px-1.5 py-px text-[10px] transition-colors motion-press-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-2.5",
+                      // Touch: the chip keeps its size; the tap area grows downward and sideways instead.
+                      "relative rounded-md border px-1.5 py-px text-[10px] transition-colors motion-press-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:px-2 pointer-coarse:py-0.5 pointer-coarse:text-[11px] pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-bottom-5 pointer-coarse:after:-top-1 pointer-coarse:after:content-['']",
                       active ? "border-border bg-muted text-foreground" : "border-border/70 text-muted-foreground hover:text-foreground",
                     )}
                   >
@@ -405,7 +406,7 @@ function CalendarRowView({
             <ImportanceText level={row.importance} locale={locale} className="font-sans" />
             <span>
               <span className="font-sans text-muted-foreground">{tt("colActual")}: </span>
-              <span className="font-semibold text-foreground">{formatValue(row.actual, locale, row.unit)}</span>
+              <span className="whitespace-nowrap font-semibold text-foreground">{formatValue(row.actual, locale, row.unit)}</span>
             </span>
             {row.forecast && (
               <span className="text-muted-foreground">
@@ -616,7 +617,7 @@ function EventDetail({
                 href={row.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+                className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3 pointer-coarse:after:content-[''] inline-flex items-center gap-1 rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 {agencyLabel(row.countryCode, row.sourceName, locale)}
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -627,7 +628,7 @@ function EventDetail({
           </p>
         )}
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 pointer-coarse:gap-2.5">
           {row.tags.map((tag) => {
             const active = selectedTags.includes(tag);
             return (
@@ -637,7 +638,7 @@ function EventDetail({
                 aria-pressed={active}
                 onClick={() => onToggleTag(tag)}
                 className={cn(
-                  "rounded-md border px-2 py-0.5 text-[11px] transition-colors motion-press-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:px-2.5",
+                  "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3 pointer-coarse:after:content-[''] rounded-md border px-2 py-0.5 text-[11px] transition-colors motion-press-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:px-2.5 pointer-coarse:py-1",
                   active ? "border-border bg-muted text-foreground" : "border-border/70 text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -700,34 +701,27 @@ function NextReleaseLine({
   const day = formatDay(next.date, locale, { weekday: "long", day: "numeric", month: "long" });
   const period = formatPeriod(next, locale);
   return (
-    <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
-      <span>{tt("nextRelease")}:</span>
+    <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+      <span className="-mr-2">{tt("nextRelease")}:</span>
       <button
         type="button"
         onClick={() => onJump(next)}
         title={tt("showInTable")}
         className={cn(
           buttonVariants({ variant: "link", size: "sm" }),
-          "h-auto p-0 text-[11px] text-foreground pointer-coarse:min-h-11",
+          "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3 pointer-coarse:after:content-[''] h-auto p-0 text-[11px] text-foreground",
         )}
       >
         {next.allDay ? day : `${day}, ${next.time}`}
       </button>
-      {now > 0 && !next.allDay && (
-        <span>
-          <span aria-hidden="true">· </span>
-          {tt("inTime", { x: formatDuration(next.ts - now, locale) })}
-        </span>
-      )}
+      {now > 0 && !next.allDay && <span>{tt("inTime", { x: formatDuration(next.ts - now, locale) })}</span>}
       {period && (
         <span>
-          <span aria-hidden="true">· </span>
           {tt("period")}: {period}
         </span>
       )}
       {next.forecast && (
         <span>
-          <span aria-hidden="true">· </span>
           {tt("colForecast")}: <span className="font-mono tabular-nums text-foreground">{formatValue(next.forecast, locale, next.unit)}</span>
         </span>
       )}

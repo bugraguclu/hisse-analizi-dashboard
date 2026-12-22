@@ -164,7 +164,8 @@ export function PriceChange({ value, className, withIcon = false }: { value: num
  * ink, because "up" is neither good nor bad for inflation, yields or unemployment.
  */
 export function NeutralChange({ value, text, className }: { value: number | null | undefined; text: string; className?: string }) {
-  const tone = trendTone(value);
+  // The glyph follows what is printed: a move that rounds to "0 bp" is flat, not down.
+  const tone = /[1-9]/.test(text) ? trendTone(value) : "flat";
   const glyph = tone === "up" ? "▲" : tone === "down" ? "▼" : "■";
   return (
     <span className={cn("inline-flex items-center gap-1 font-mono tabular-nums text-muted-foreground", className)}>
