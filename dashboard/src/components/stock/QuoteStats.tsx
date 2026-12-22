@@ -2,11 +2,12 @@
 
 import type { ReactNode } from "react";
 import { useMarketStatus } from "@/hooks/use-market-status";
-import { formatCompact, formatNumber, formatPercent, formatPrice } from "@/lib/format";
+import { formatChangePercent, formatCompact, formatNumber, formatPercent, formatPrice } from "@/lib/format";
 import { useCompanySector, useFastInfo, useQuote } from "./hooks";
 import { useStockI18n } from "./i18n";
 import { SectorMedianSub } from "./sector-ui";
 import { SectionError, Stat } from "./ui";
+import { yearRange } from "./year-range";
 
 /** P/E and P/B are meaningless when ≤ 0 (losses / negative equity). */
 function positiveMultiple(value: number | null | undefined): number | null {
@@ -48,6 +49,49 @@ function StatGrid({ items }: { items: StatItem[] }) {
         />
       ))}
     </dl>
+  );
+}
+
+/**
+ * 52-week range as a bar (low … high) with a marker at the last price and the
+ * distance to both ends, the way quote pages show "how far from the top".
+ */
+function YearRangeBar({ last, low, high }: { last: number | null | undefined; low: number | null | undefined; high: number | null | undefined }) {
+  const { t } = useStockI18n();
+  const range = yearRange(last, low, high);
+  if (!range || last == null || low == null || high == null) return null;
+  const percent = Math.round(range.fraction * 100);
+  return (
+    <div className="border-t border-border px-4 py-3.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="text-[11px] font-medium uppercase leading-4 tracking-wide text-muted-foreground">{t("stats.yearRange")}</p>
+        <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span>{t("stats.fromHigh", { value: formatChangePercent(range.fromHigh, 1) })}</span>
+          <span aria-hidden>{" · "}</span>
+          <span>{t("stats.fromLow", { value: formatChangePercent(range.fromLow, 1) })}</span>
+        </p>
+      </div>
+      <div className="mt-2 flex items-center gap-3 font-mono text-xs tabular-nums">
+        <span className="shrink-0 text-muted-foreground">{formatPrice(low)}</span>
+        <div
+          role="meter"
+          aria-label={t("stats.yearRange")}
+          aria-valuemin={low}
+          aria-valuemax={high}
+          aria-valuenow={Math.min(high, Math.max(low, last))}
+          aria-valuetext={t("stats.yearRangeMarker", { price: formatPrice(last), percent })}
+          className="relative h-1.5 min-w-0 flex-1 rounded-full bg-muted"
+        >
+          <div className="absolute inset-y-0 left-0 rounded-full bg-foreground/25" style={{ width: `${percent}%` }} />
+          <div
+            aria-hidden
+            className="absolute top-1/2 h-3.5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground shadow-[0_0_0_2px_var(--card)]"
+            style={{ left: `${percent}%` }}
+          />
+        </div>
+        <span className="shrink-0 text-muted-foreground">{formatPrice(high)}</span>
+      </div>
+    </div>
   );
 }
 
@@ -117,6 +161,7 @@ export function QuoteStats({ ticker }: { ticker: string }) {
           <StatGrid items={valuation} />
         )}
       </div>
+      <YearRangeBar last={quote?.last ?? fi?.last} low={fi?.yearLow} high={fi?.yearHigh} />
     </section>
   );
 }

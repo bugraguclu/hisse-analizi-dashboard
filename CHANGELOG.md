@@ -2,6 +2,14 @@
 
 ## Yayımlanmamış
 
+### Hisse sayfası ve arama: favori, 52 haftalık aralık, son bakılanlar
+
+Uygulama bir kullanıcı gibi gezildi, benzer siteler (stockanalysis, Finviz, Yahoo Finance, TradingView, Investing TR, Simply Wall St) incelendi. Üç eksik giderildi:
+
+- **Favorilere ekle (hisse sayfası):** Bir hisseyi takip listesine eklemek önceden yalnızca Hisse Tarama'daki yıldızla ya da ana sayfadaki karttan yapılabiliyordu. Hisse başlığına "Favorilere ekle / Favorilerde" düğmesi eklendi. Aynı favori listesini kullanır; çıkarınca bildirimde "Geri al" çıkar ve hisse eski sırasına döner.
+- **52 haftalık aralık çubuğu:** İstatistik kartının altında en düşük–en yüksek arasında son fiyatın yeri ve "Zirveden −%5,0 · Dipten +%39,5" uzaklıkları gösterilir (ekran okuyucuda `meter`).
+- **Son bakılanlar:** Arama kutusu boşken açılınca son bakılan (en fazla 3–4) hisse en üstte listelenir; açık olan hisse listede yer almaz. Kayıt yalnızca bu tarayıcıda tutulur (`recent-stocks`).
+
 ### KAP bildirimlerinin önemini yapay zekâ belirliyor (PDF ekleri ve taranmış belgeler dahil)
 
 Önem düzeyi (Yüksek / İzle / Bilgi) önceden yalnızca başlıktaki anahtar kelimelere bakılarak veriliyordu. Bu yüzden 90 günde 836 bildirim "Yüksek" sayılmıştı ve bunların 449'u rutin geri alım bildirimleriydi. PDF eklerinin içeriği önem kararına hiç girmiyordu.

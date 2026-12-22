@@ -5,6 +5,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { TickerSearch } from "@/components/shared/TickerSearch";
 import { buttonVariants } from "@/components/ui/button";
+import { recordRecentStock } from "@/hooks/recent-stocks";
 import { cn } from "@/lib/utils";
 import { useStockIdentity } from "./hooks";
 import { StockIdentityContext, useShellIdentity } from "./identity-context";
@@ -121,6 +122,11 @@ export function StockShell({
   children: ReactNode;
 }) {
   const identity = useStockIdentity(ticker);
+  // A known stock joins "recently viewed" in the search box (an unknown ticker does not).
+  const found = identity.status === "found";
+  useEffect(() => {
+    if (found) recordRecentStock(ticker);
+  }, [found, ticker]);
   if (identity.status === "notFound") return <StockNotFound ticker={ticker} />;
   return (
     <div className="mx-auto max-w-7xl">
