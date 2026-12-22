@@ -103,6 +103,12 @@ _EXPLAIN_RE = re.compile(
 _FORECAST_PATTERNS = frozenset({
     r"\b(yukselir|duser|ucar|coker|yukselecek|dusecek) (mi|mı)\b",
 })
+#: "What does 'cheap' mean / how is it judged?" — a question about the idea, not a verdict,
+#: as long as no stock is named ("Fiyatı düşük hisse ucuz mu demek?").
+_CONCEPT_RE = re.compile(
+    r"\b(mu|mi|mudur|midir) demek|\bnasil anlasil|\bnasil anlariz"
+    r"|\btemettu\w* (almak|alabilmek|hak kazanmak) icin"
+)
 #: A named ticker keeps "will it go up?" a forecast even in a conditional clause.
 _NAMED_TICKER_RE = re.compile(r"\b[A-ZÇĞİÖŞÜ]{4,6}\b")
 _MECHANISM_RE = re.compile(
@@ -121,7 +127,7 @@ def is_advice_request(question: str) -> bool:
     named_ticker = bool(_NAMED_TICKER_RE.search(question))
     for clause in _CLAUSE_SPLIT_RE.split(folded):
         clause = clause.strip()
-        if not clause or _EXPLAIN_RE.search(clause):
+        if not clause or _EXPLAIN_RE.search(clause) or (not named_ticker and _CONCEPT_RE.search(clause)):
             continue
         mechanism = not named_ticker and bool(_MECHANISM_RE.search(clause))
         if any(pattern.search(clause) for pattern in _ADVICE_PATTERNS

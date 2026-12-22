@@ -247,6 +247,35 @@ class Settings(BaseSettings):
     kap_content_max_attempts: int = 5  # failed fetches before a disclosure is left alone
     kap_content_retry_hours: float = 1.0  # a failed disclosure waits at least this long
 
+    # AI importance of KAP disclosures (src/services/kap_triage.py, src/workers/triage_worker.py).
+    # Once a disclosure's full text (PDF attachments included) is cached, the model reads
+    # it and sets its severity; fixed forms (circuit breakers, market making, bond
+    # coupons, ...) never reach the model. Uses the LLM_* key and endpoint; without a key
+    # (or with KAP_TRIAGE_ENABLED=false) the keyword rules keep deciding.
+    kap_triage_enabled: bool = True
+    kap_triage_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    # Tried once when kap_triage_model stays rate limited (429); empty = off. Lightning
+    # scored 124/140 on the labelled test set (Ultra 132/140, the rules 95/140).
+    kap_triage_fallback_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    kap_triage_timeout_seconds: float = 60.0
+    kap_triage_lookback_hours: float = 72.0  # disclosures published this recently are triaged
+    kap_triage_batch_size: int = 20
+    kap_triage_interval_seconds: float = 3.0  # between model calls (the assistant shares the quota)
+    kap_triage_idle_seconds: float = 15.0  # pause when nothing is queued
+    kap_triage_busy_seconds: float = 120.0  # pause after the provider failed / rate limited
+    kap_triage_max_attempts: int = 3  # unusable answers before a disclosure keeps its rule severity
+    # A new content-dependent disclosure's alerts wait at most this long for its AI verdict
+    # (released as soon as it is triaged), so a push carries the right importance.
+    kap_triage_hold_seconds: float = 300.0
+    # A verdict that arrives after the alerts went out and raises the importance still
+    # pushes to the rules it now matches (once per rule), if the disclosure is this recent.
+    kap_triage_late_alert_minutes: float = 60.0
+    # Scanned PDF attachments (no text layer): each full-page JPEG scan is read by a vision
+    # model in the content worker (src/services/pdf_ocr.py). Empty model = off.
+    kap_ocr_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    kap_ocr_max_pages: int = 3  # per attachment
+    kap_ocr_timeout_seconds: float = 90.0
+
     # AI explanation assistant (src/services/assistant): an OpenAI-compatible chat
     # completions endpoint (default NVIDIA's) answering only from the app's own data.
     # Without a key the assistant is disabled: /assistant/status says so and
@@ -303,6 +332,11 @@ class Settings(BaseSettings):
     def llm_effective_api_key(self) -> str:
         """LLM_API_KEY, else NVIDIA_API_KEY (empty = assistant disabled)."""
         return (self.llm_api_key or self.nvidia_api_key).strip()
+
+    @property
+    def kap_triage_active(self) -> bool:
+        """KAP disclosures are read by the model (enabled and an LLM key is set)."""
+        return self.kap_triage_enabled and bool(self.llm_effective_api_key) and bool(self.kap_triage_model)
 
     @property
     def push_enabled(self) -> bool:

@@ -12,6 +12,7 @@ import type { Locale } from "@/lib/i18n";
 import { CustomLayoutsProvider } from "@/components/widgets/custom-layouts-context";
 import type { BuiltInPage } from "@/components/widgets/defaults";
 import { LocalDataBridge } from "./LocalDataBridge";
+import { UsageBeacon } from "./UsageBeacon";
 
 export function Providers({
   children,
@@ -29,6 +30,7 @@ export function Providers({
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
         <LocalDataBridge />
+        <UsageBeacon />
         <LocaleProvider initialLocale={initialLocale}>
           <SoftKeyboardTracker />
           <CustomLayoutsProvider customLayouts={customLayouts}>

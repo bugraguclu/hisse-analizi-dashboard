@@ -42,6 +42,10 @@ export interface EventOut {
   /** Corrected ("düzeltme") disclosure. */
   is_correction?: boolean;
   attachment_count?: number | null;
+  /** Who set `severity`: ai (the model read the whole disclosure, PDFs included), form (a fixed KAP form) or rules. */
+  severity_source?: "ai" | "form" | "rules";
+  /** The model's one-sentence account of the disclosure (its numbers are checked against the text). */
+  ai_summary?: string | null;
 }
 
 export interface EventDetailOut extends EventOut {
@@ -75,11 +79,12 @@ export type EventContentBlock =
   | { type: "table"; rows: string[][] };
 
 /**
- * text: `text` holds the PDF's extracted text · no_text: scanned PDF · too_large /
+ * text: `text` holds the PDF's extracted text · ocr: a scan whose `text` was read by a vision
+ * model · no_text: scanned PDF that could not be read · too_large /
  * unreadable: not readable here · failed: KAP did not answer, a later view retries ·
  * skipped / unsupported (or null in older caches): listed by name only.
  */
-export type EventAttachmentStatus = "text" | "no_text" | "too_large" | "unreadable" | "failed" | "skipped" | "unsupported";
+export type EventAttachmentStatus = "text" | "ocr" | "no_text" | "too_large" | "unreadable" | "failed" | "skipped" | "unsupported";
 
 export interface EventContentAttachment {
   name: string;

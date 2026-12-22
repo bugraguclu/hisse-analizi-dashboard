@@ -20,14 +20,21 @@ whose page cannot be parsed, or whose attachments keep failing, is retried at mo
 blocks the newest-first queue. A KAP outage is not the disclosure's fault and does not
 count. While attachments are missing the readable part is stored as ``body_text`` so the
 disclosure is searchable anyway.
+
+Scanned attachments (no text layer) are read by the vision model before the content is
+stored (:func:`ocr_scanned_attachments`): one more KAP download per scan, paced like any
+other request. A scan that cannot be read keeps its ``no_text`` status. Content cached by
+a view before the worker got to it is not revisited.
 """
 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -37,13 +44,20 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.db.repository import NormalizedEventRepository
 from src.db.session import async_session_factory
+from src.services.assistant.llm import LLMError
 from src.services.disclosure_content import blocks_to_text, store_content
+from src.services.pdf_ocr import configured_vision_model, read_scans
 from src.workers.polling_worker import sleep_or_stop
 
 logger = structlog.get_logger(__name__)
 
 Fetch = Callable[[str], Awaitable[kap.DisclosureContent]]
 Pause = Callable[[float], Awaitable[None]]
+#: (disclosure index, content) -> (content with scans read, KAP requests it cost)
+Ocr = Callable[[str, kap.DisclosureContent], Awaitable[tuple[kap.DisclosureContent, int]]]
+
+#: Scanned attachments read per disclosure (each costs a KAP download and model calls).
+MAX_OCR_ATTACHMENTS = 2
 
 # Attachment statuses that did not download anything.
 _NO_DOWNLOAD = frozenset({"unsupported", "skipped"})
@@ -64,10 +78,41 @@ def kap_requests(content: kap.DisclosureContent) -> int:
     return 1 + sum(1 for attachment in content.attachments if attachment.get("status") not in _NO_DOWNLOAD)
 
 
+async def ocr_scanned_attachments(index: str, content: kap.DisclosureContent) -> tuple[kap.DisclosureContent, int]:
+    """Read the disclosure's scanned attachments with the vision model (status ``ocr``)."""
+    chat = configured_vision_model()
+    if chat is None or not content.attachments_settled:
+        return content, 0
+    attachments: list[dict[str, Any]] = []
+    requests = 0
+    changed = False
+    for attachment in content.attachments:
+        if (
+            attachment.get("status") == "no_text"
+            and attachment.get("id")
+            and requests < MAX_OCR_ATTACHMENTS
+            and not kap.cooling_down()
+        ):
+            requests += 1
+            text = ""
+            try:
+                pages = await kap.fetch_scanned_pages(index, str(attachment["id"]), max_pages=settings.kap_ocr_max_pages)
+                text = await read_scans(chat, pages) if pages else ""
+            except (kap.KapUnavailableError, kap.AttachmentError, LLMError) as e:
+                logger.info("kap_ocr_failed", index=index, error=f"{type(e).__name__}: {e}"[:200])
+            logger.info("kap_ocr", index=index, chars=len(text))
+            if text:
+                attachment = {**attachment, "status": "ocr", "text": text}
+                changed = True
+        attachments.append(attachment)
+    return (dataclasses.replace(content, attachments=attachments) if changed else content), requests
+
+
 async def run_content_cycle(
     stop: asyncio.Event,
     *,
     fetch: Fetch = kap.fetch_disclosure_content,
+    ocr: Ocr = ocr_scanned_attachments,
     pause: Pause | None = None,
     session_factory: async_sessionmaker[AsyncSession] = async_session_factory,
 ) -> CycleStats:
@@ -115,6 +160,7 @@ async def run_content_cycle(
             stats.failed += 1
             await pause(settings.kap_content_request_interval_seconds)
             continue
+        content, scan_requests = await ocr(index, content)
 
         async with session_factory() as session:
             repo = NormalizedEventRepository(session)
@@ -135,7 +181,7 @@ async def run_content_cycle(
         if not content.attachments_settled:  # KAP failed a download: back off
             stats.blocked = True
             break
-        await pause(settings.kap_content_request_interval_seconds * kap_requests(content))
+        await pause(settings.kap_content_request_interval_seconds * (kap_requests(content) + scan_requests))
     return stats
 
 

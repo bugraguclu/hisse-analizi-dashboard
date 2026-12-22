@@ -28,7 +28,7 @@ from typing import Any, Literal
 import structlog
 
 from src.core.config import settings
-from src.services.assistant import grounding, guardrails
+from src.services.assistant import grounding, guardrails, knowledge
 from src.services.assistant.citations import CitationRegistry
 from src.services.assistant.llm import ChatModel, Completion, LLMError, TextDelta
 from src.services.assistant.tools import IST, TOOL_LABELS, TOOL_SPECS, ToolContext, run_tool, serialize_result
@@ -174,16 +174,34 @@ _PROMISE_RE = re.compile(
 )
 
 
-def _needs_data(req: AskRequest, answer_text: str) -> bool:
+def _needs_data(req: AskRequest, answer_text: str, *, has_knowledge: bool = False) -> bool:
     """A tool-less answer is sent back to the tools when it states figures or the user named a ticker.
 
-    Greetings and "what can you do?" are answered as they are (no ticker named).
+    Greetings and "what can you do?" are answered as they are (no ticker named). A concept
+    question answered from the knowledge base ("bedelsiz nedir?") is kept even on a stock
+    page and even with figures: they come from the matched entries and are checked against them.
     """
-    if bool(_TICKER_TOKEN_RE.search(req.question)) or bool(req.page_ticker):
+    if _names_ticker(req, has_knowledge=has_knowledge):
+        return True
+    if has_knowledge:
+        return bool(_PROMISE_RE.search(answer_text))
+    if req.page_ticker:
         return True
     if _is_small_talk(req):
         return False
     return grounding.has_digits(answer_text) or bool(_PROMISE_RE.search(answer_text))
+
+
+def _names_ticker(req: AskRequest, *, has_knowledge: bool) -> bool:
+    """The question names a stock ("VİOP nedir?" does not, when it matched a knowledge-base topic)."""
+    tokens = _TICKER_TOKEN_RE.findall(req.question)
+    if has_knowledge:
+        tokens = [token for token in tokens if not knowledge.is_term(token)]
+    return bool(tokens)
+
+
+#: A closing marker repeating the one that ends the last sentence ("… piyasadır [1]. [1]").
+_TRAILING_MARKER_RE = re.compile(r"(\[(\d+)\])\.?\s+\[\2\]\s*$")
 
 
 def _is_small_talk(req: AskRequest) -> bool:
@@ -203,8 +221,10 @@ def _context_note(req: AskRequest, now: datetime) -> str:
     return "\n".join(lines)
 
 
-def build_messages(req: AskRequest, now: datetime) -> list[dict[str, Any]]:
+def build_messages(req: AskRequest, now: datetime, knowledge_block: str = "") -> list[dict[str, Any]]:
     system = SYSTEM_PROMPT.format(language=_LANGUAGE.get(req.locale, "Türkçe")) + "\n\nBağlam:\n" + _context_note(req, now)
+    if knowledge_block:
+        system += "\n\n" + knowledge_block
     messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
     for turn in list(req.history)[-guardrails.MAX_HISTORY_TURNS :]:
         # Earlier answers' [n] markers point at sources this request does not have.
@@ -246,14 +266,18 @@ async def answer(
         log.info("assistant_answer", outcome="refused_advice", rounds=0, tools=[], seconds=0.0)
         return
 
-    messages = build_messages(req, datetime.now(IST))
+    # Ready-made explanations that match the question go into the first prompt, so a
+    # "what is…" question needs no tool round.
+    knowledge_block, knowledge_records = knowledge.context(req.question, registry, req.locale)
+    preloaded = len(registry)
+    messages = build_messages(req, datetime.now(IST), knowledge_block or knowledge.NO_MATCH_NOTE)
     tools_used: list[str] = []
     final_text = ""
     shown_text = ""  # what the client currently displays
     rounds = 0
     nudged = False
     outcome = "ok"
-    tool_results: list[dict[str, Any]] = []
+    tool_results: list[dict[str, Any]] = list(knowledge_records)
     try:
         for round_index in range(max_rounds + 1):
             rounds = round_index + 1
@@ -282,7 +306,9 @@ async def answer(
                 # Nothing looked up yet: send the model back to the tools once (an answer
                 # must come from tool results; a greeting or scope reply survives the retry).
                 # A greeting or scope reply (no figures, no ticker asked about) is kept as is.
-                if allow_tools and not nudged and not len(registry) and _needs_data(req, final_text):
+                if allow_tools and not nudged and not tools_used and len(registry) <= preloaded and _needs_data(
+                    req, final_text, has_knowledge=bool(knowledge_block)
+                ):
                     nudged = True
                     if shown_text:
                         yield "discard", {}
@@ -328,18 +354,31 @@ async def answer(
         return
 
     known = {c.id for c in registry.items}
+    looked_up = bool(tools_used) or len(registry) > preloaded  # not only the knowledge base
     text = grounding.strip_unknown_markers(grounding.scrub_internal_names(grounding.tables_to_lists(final_text)), known)
     if not known:
         if (grounding.has_digits(text) or _PROMISE_RE.search(text)) and not _is_small_talk(req):
             # Numbers with no data behind them: say so instead of answering from memory.
             text, outcome = NO_DATA.get(req.locale, NO_DATA["tr"]), "ungrounded"
+    elif not looked_up and not _is_small_talk(req) and (
+        _PROMISE_RE.search(text)
+        or (_names_ticker(req, has_knowledge=True)
+            and grounding.unsupported_numbers(text, grounding.build_index(tool_results)))
+    ):
+        # Only knowledge-base text behind an answer about a named stock, yet it states
+        # figures that text does not contain ("THYAO F/K 4,2" from memory): same as no data.
+        # A concept answer's own illustration ("10 TL'lik hisse…") is kept.
+        text, outcome = NO_DATA.get(req.locale, NO_DATA["tr"]), "ungrounded"
+        known = set()
     else:
         # Figures are cited with the tool record they came from; then the markers the
         # model put on a list intro / paragraph cover that block's other sentences.
         index = grounding.build_index(tool_results)
         text = grounding.inherit_markers(grounding.attribute_numbers(text, index, known), known)
+    text = _TRAILING_MARKER_RE.sub(r"\1.", text.rstrip())
     check = grounding.audit(text, known)
-    if known and not check.complete:
+    # The citation rewrite is for tool data; a knowledge-base-only explanation is kept as written.
+    if known and looked_up and not check.complete:
         budget = min(REPAIR_MAX_SECONDS, deadline - time.monotonic())
         outcome = "ok_partial"
         if budget >= REPAIR_MIN_SECONDS:
@@ -356,9 +395,10 @@ async def answer(
         # One event: the client swaps in exactly the checked text (no blank in between).
         yield "replace", {"text": text}
 
-    citations = registry.payload(text)
+    # NO_DATA stands alone: no knowledge-base entry is listed under it.
+    citations = [] if outcome == "ungrounded" else registry.payload(text)
     log.info("assistant_answer", outcome=outcome, rounds=rounds, tools=tools_used, sources=len(citations),
-             cited=sum(1 for c in citations if c["cited"]), factual_lines=check.factual,
+             knowledge=bool(knowledge_block), cited=sum(1 for c in citations if c["cited"]), factual_lines=check.factual,
              unsupported_numbers=grounding.unsupported_numbers(text, grounding.build_index(tool_results)) if known else None,
              uncited_lines=len(check.uncited), seconds=round(time.monotonic() - started, 2))
     yield "done", {

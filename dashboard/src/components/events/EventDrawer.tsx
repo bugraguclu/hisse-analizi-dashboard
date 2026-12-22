@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { Dialog } from "@base-ui/react/dialog";
-import { Check, ChevronDown, ChevronUp, ExternalLink, LineChart, Link2, ListFilter, Hourglass, RefreshCw, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, ExternalLink, LineChart, Link2, ListFilter, Hourglass, RefreshCw, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { categoryKeys, SEVERITY_TEXT_CLASS, severityKeys } from "@/components/shared/SeverityBadge";
 import { useNow } from "@/hooks/use-now";
@@ -147,6 +147,16 @@ function EventDetailBody({
       </p>
       <Dialog.Title className="mt-2 text-lg font-semibold leading-snug text-foreground sm:text-xl">{headline}</Dialog.Title>
       {formName ? <p className="mt-1.5 text-[13px] text-muted-foreground">{formName}</p> : null}
+      {event.severity_source === "ai" && event.ai_summary?.trim() ? (
+        <section aria-label={t("drawer.ai.label")} className="mt-4 rounded-md border border-border bg-surface px-3 py-2.5">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+            {t("drawer.ai.label")}
+          </p>
+          <p className="mt-1 text-[13px] leading-relaxed text-foreground">{event.ai_summary.trim()}</p>
+          <p className="mt-1.5 text-[11px] text-muted-foreground">{t("drawer.ai.note")}</p>
+        </section>
+      ) : null}
 
       {tickers.length > 0 || publisher ? (
         <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-y border-border py-3 text-[13px]">
@@ -362,9 +372,13 @@ export function EventDrawer({
           <div className="flex items-center gap-1 border-b border-border py-2 pl-4 pr-2 sm:pl-6 sm:pr-3">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
               {event && severity !== "INFO" ? (
-                <span className={cn("inline-flex items-center gap-1.5 font-medium", SEVERITY_TEXT_CLASS[severity])}>
+                <span
+                  className={cn("inline-flex items-center gap-1.5 font-medium", SEVERITY_TEXT_CLASS[severity])}
+                  title={event.severity_source === "ai" ? t("drawer.ai.severityTitle") : undefined}
+                >
                   <SeverityMarker level={severity} />
                   {tShared(severityKeys[severity])}
+                  {event.severity_source === "ai" ? <Sparkles aria-hidden="true" className="h-3 w-3 opacity-70" /> : null}
                 </span>
               ) : null}
               {category ? <span className="text-muted-foreground">{tShared(categoryKeys[category])}</span> : null}

@@ -165,25 +165,66 @@ class OpenAICompatibleChat:
         self._busy_delays = tuple(busy_delays)
         self._fallback_model = fallback_model or None
 
-    async def stream_chat(
-        self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]] | None
-    ) -> AsyncGenerator[StreamItem, None]:
+    def _body(self, messages: Sequence[dict[str, Any]], *, temperature: float, max_tokens: int) -> dict[str, Any]:
         body: dict[str, Any] = {
             "model": self.model,
             "messages": list(messages),
-            "temperature": 0.2,
+            "temperature": temperature,
             "top_p": 0.9,
-            "max_tokens": self._max_tokens,
+            "max_tokens": max_tokens,
             "stream": True,
         }
-        if tools:
-            body["tools"] = list(tools)
-            body["tool_choice"] = "auto"
         if _thinks_by_default(self.model):
             # Nemotron reasons before answering unless told not to: slower, and
             # short or tool-calling turns can come back empty. A system prompt
             # ("/no_think") or reasoning_effort does not switch it off; this does.
             body["chat_template_kwargs"] = {"enable_thinking": False}
+        return body
+
+    async def stream_chat(
+        self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]] | None
+    ) -> AsyncGenerator[StreamItem, None]:
+        body = self._body(messages, temperature=0.2, max_tokens=self._max_tokens)
+        if tools:
+            body["tools"] = list(tools)
+            body["tool_choice"] = "auto"
+        async for item in self._run(body):
+            yield item
+
+    async def complete(
+        self,
+        messages: Sequence[dict[str, Any]],
+        *,
+        max_tokens: int = 400,
+        temperature: float = 0.0,
+        response_format: dict[str, Any] | None = None,
+    ) -> str:
+        """One non-tool completion (messages may carry images); returns its text. Same
+        retries and fallback model as :meth:`stream_chat`."""
+        body = self._body(messages, temperature=temperature, max_tokens=max_tokens)
+        if response_format:
+            body["response_format"] = response_format
+        content = ""
+        async for item in self._run(body):
+            if isinstance(item, Completion):
+                content = item.content
+        return content
+
+    async def complete_json(
+        self,
+        messages: Sequence[dict[str, Any]],
+        schema: dict[str, Any],
+        *,
+        name: str = "answer",
+        max_tokens: int = 400,
+        temperature: float = 0.0,
+    ) -> str:
+        """One completion constrained to the JSON ``schema`` (OpenAI ``response_format``);
+        returns the raw JSON text."""
+        response_format = {"type": "json_schema", "json_schema": {"name": name, "schema": schema, "strict": True}}
+        return await self.complete(messages, max_tokens=max_tokens, temperature=temperature, response_format=response_format)
+
+    async def _run(self, body: dict[str, Any]) -> AsyncGenerator[StreamItem, None]:
         attempt = 0
         while True:
             attempt += 1
@@ -256,16 +297,19 @@ class OpenAICompatibleChat:
             raise (error if streamed else _Retryable(error)) from e
 
 
-def configured_model() -> OpenAICompatibleChat | None:
-    """The configured client, or ``None`` when no API key is set (assistant disabled)."""
+def configured_model(
+    model: str | None = None, *, fallback_model: str | None = None, timeout_seconds: float | None = None
+) -> OpenAICompatibleChat | None:
+    """The configured client (the assistant's model unless ``model`` is given), or ``None``
+    when no API key is set (AI features disabled)."""
     key = settings.llm_effective_api_key
     if not key:
         return None
     return OpenAICompatibleChat(
         api_key=key,
         base_url=settings.llm_base_url,
-        model=settings.llm_model,
-        timeout_seconds=settings.llm_timeout_seconds,
+        model=model or settings.llm_model,
+        timeout_seconds=timeout_seconds or settings.llm_timeout_seconds,
         max_tokens=settings.llm_max_output_tokens,
-        fallback_model=settings.llm_fallback_model or None,
+        fallback_model=(settings.llm_fallback_model if model is None else fallback_model) or None,
     )

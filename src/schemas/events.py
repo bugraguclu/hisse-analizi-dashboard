@@ -87,6 +87,14 @@ class EventOut(BaseModel):
     publisher: str | None = Field(default=None, description="Bildirimi yayımlayan kurum (KAP)")
     is_correction: bool = False
     attachment_count: int | None = None
+    severity_source: Literal["ai", "form", "rules"] = Field(
+        default="rules",
+        description="Önemi kim belirledi: ai (yapay zekâ bildirimin tamamını, PDF ekleri dahil, okudu), "
+        "form (içeriği önemsiz sabit KAP formu) veya rules (başlık ve özette anahtar kelime kuralları)",
+    )
+    ai_summary: str | None = Field(
+        default=None, description="Yapay zekânın bildirimde ne olduğunu anlatan tek cümlesi (sayılar metinle denetlenir)"
+    )
     model_config = {"from_attributes": True}
 
 

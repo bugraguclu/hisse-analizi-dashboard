@@ -391,7 +391,8 @@ def _events(items: list[tuple[str, dict[str, Any]]]) -> list[str]:
 async def test_engine_tool_round_then_cited_answer(market_data) -> None:
     model = FakeModel([
         [Completion(content="", tool_calls=[call("get_financial_ratios", {"ticker": "THYAO"})])],
-        final("F/K 3,8 [1]. Yöntem [3]."),
+        # [1] is the knowledge-base entry matched before the first model call; the tool adds [2]…
+        final("F/K 3,8 [2]. Yöntem [1]."),
     ])
     req = engine.AskRequest(question="THYAO F/K nasıl hesaplandı?", page_path="/hisse/THYAO", page_ticker="THYAO")
     out = await collect(engine.answer(req, model, tool_context=ctx()))
@@ -655,8 +656,9 @@ def test_ask_without_key_is_503(client: TestClient, monkeypatch: pytest.MonkeyPa
 
 
 def test_ask_streams_sse(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    # A tool-less answer is sent back to the tools once; a definition without data survives.
-    model = FakeModel([final("F/K = piyasa değeri / net kâr."), final("F/K = piyasa değeri / net kâr.")])
+    # A concept question matched in the knowledge base is answered in one round, even on a
+    # stock page (no ticker named in the question).
+    model = FakeModel([final("F/K = piyasa değeri / net kâr [1].")])
     monkeypatch.setattr(routers_assistant, "configured_model", lambda: model)
     response = client.post("/assistant/ask", json={
         "question": "F/K nedir?", "locale": "en", "page": "/hisse/THYAO", "ticker": "thyao",
@@ -666,7 +668,7 @@ def test_ask_streams_sse(client: TestClient, monkeypatch: pytest.MonkeyPatch) ->
     assert response.headers["content-type"].startswith("text/event-stream")
     assert "no-transform" in response.headers["cache-control"]
     events = _parse_sse(response.text)
-    assert [e for e, _ in events] == ["meta", "delta", "discard", "delta", "done"]
+    assert [e for e, _ in events] == ["meta", "delta", "done"]
     assert events[-1][1]["disclaimer"].startswith("Not investment advice")
     system = model.calls[0]["messages"][0]["content"]
     assert "THYAO, GARAN" in system and "bad one" not in system and "English" in system

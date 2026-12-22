@@ -2,7 +2,7 @@ import math
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import structlog
@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters.base import PriceRecord, RawEventData
 from src.adapters.kap import disclosure_metadata, event_from_item
+from src.core.config import settings
 from src.core.enums import EventCategory, EventType, Severity
 from src.core.time import utcnow
 from src.db.models import Company, Source
@@ -212,6 +213,81 @@ def classify_severity(title: str | None, summary: str | None, source_code: str) 
     return SOURCE_TO_SEVERITY.get(source_code, Severity.INFO)
 
 
+# --- Fixed-form disclosures ----------------------------------------------------------
+# KAP form names whose importance does not depend on what the disclosure says: the AI
+# triage (src/services/kap_triage.py) skips them and they keep this severity. Every other
+# form ("Özel Durum Açıklaması (Genel)", "Pay Alım Satım Bildirimi", "Payların Geri
+# Alınmasına İlişkin Bildirim", "Kredi Derecelendirmesi", ...) is read by the model.
+# Matched as a prefix of the folded title.
+FIXED_FORM_SEVERITY: tuple[tuple[str, Severity], ...] = (
+    ("finansal rapor", Severity.HIGH),  # the periodic statements themselves
+    ("pay bazinda devre kesici", Severity.WATCH),  # a sharp move in the share price
+    ("sorumluluk beyani", Severity.INFO),
+    ("faaliyet raporu", Severity.INFO),
+    ("sirket genel bilgi formu", Severity.INFO),
+    ("kurumsal yonetim", Severity.INFO),  # bilgi formu, uyum derecelendirmesi, ...
+    ("surdurulebilirlik raporu", Severity.INFO),
+    ("finansal takvim", Severity.INFO),
+    ("yatirimci raporu", Severity.INFO),
+    ("degerleme raporu", Severity.INFO),
+    ("yonetim kurulu komiteleri", Severity.INFO),
+    ("bagimsiz denetim kurulusunun belirlenmesi", Severity.INFO),
+    ("bilgilendirme politikasi", Severity.INFO),
+    ("katilim finansi ilkeleri", Severity.INFO),
+    ("portfoy sinirlamalarina uyum", Severity.INFO),
+    ("piyasa yapiciligi", Severity.INFO),
+    ("likidite saglayicilik", Severity.INFO),
+    ("yatirim kurulusu varant", Severity.INFO),
+    ("varantlarin veya sertifikalarin", Severity.INFO),
+    ("pay disinda sermaye piyasasi araci", Severity.INFO),
+    ("borclanma araclari, yatirim fonlari ve varant", Severity.INFO),
+    ("borclanma araclarinin / kira sertifikalarinin", Severity.INFO),
+    ("ihrac tavanina iliskin", Severity.INFO),
+    ("ihrac belgesi", Severity.INFO),
+    ("tertip ihrac belgesi", Severity.INFO),
+    ("izahname", Severity.INFO),
+    ("temerrut islemi", Severity.INFO),
+    ("pay mali hak kullanim islemi", Severity.INFO),
+    ("hak kullanimi", Severity.INFO),  # ex-date notice of an already announced dividend/rights issue
+    # a market-wide bulletin listing the shares of investors banned by the SPK (dozens of tickers)
+    ("spk islem yasagi nedeniyle pay duyurusu", Severity.INFO),
+    ("borsada islem goren tipe donusum", Severity.INFO),
+    ("endekslerde kullanilan fiili dolasim", Severity.INFO),
+    ("bist pay endeksleri", Severity.INFO),
+    ("bistech", Severity.INFO),
+    ("viop", Severity.INFO),
+)
+
+
+def fixed_form_severity(title: str | None) -> Severity | None:
+    """Severity of a fixed-form disclosure (see ``FIXED_FORM_SEVERITY``); None = the form's
+    importance depends on its content."""
+    folded = fold_turkish(title or "")
+    for prefix, severity in FIXED_FORM_SEVERITY:
+        if folded.startswith(prefix):
+            return severity
+    return None
+
+
+def rule_severity(title: str | None, summary: str | None, source_code: str) -> Severity:
+    """The severity without the model: a KAP fixed form's, else the keyword rules'."""
+    if source_code == "kap":
+        fixed = fixed_form_severity(title)
+        if fixed is not None:
+            return fixed
+    return classify_severity(title, summary, source_code)
+
+
+def form_triage_json(severity: Severity) -> dict[str, Any]:
+    """``triage_json`` of a fixed-form disclosure (decided without the model)."""
+    return {"source": "form", "severity": severity.value}
+
+
+def is_ai_triaged(triage_json: Any) -> bool:
+    """The stored severity is the model's: rule re-runs must keep it."""
+    return isinstance(triage_json, dict) and triage_json.get("source") == "ai"
+
+
 async def reclassify_events(session: AsyncSession, *, dry_run: bool = True, batch_size: int = 500) -> dict[str, Any]:
     """Re-apply the current classification rules to every stored event (idempotent).
 
@@ -224,11 +300,20 @@ async def reclassify_events(session: AsyncSession, *, dry_run: bool = True, batc
 
     async for rows in repo.iter_classification_batches(batch_size):
         updates: list[dict[str, Any]] = []
-        for event_id, title, excerpt, source_code, severity, category in rows:
+        for event_id, title, excerpt, source_code, severity, category, triage_json in rows:
             scanned += 1
-            new_severity = classify_severity(title, excerpt, source_code)
+            # A fixed form decides even over an earlier model verdict (the form was added to
+            # the table after the model read it); otherwise the model's verdict stands and
+            # the rules re-run only where they decided.
+            fixed = fixed_form_severity(title) if source_code == "kap" else None
+            if fixed is not None:
+                new_severity, new_triage = fixed, form_triage_json(fixed)
+            elif is_ai_triaged(triage_json):
+                new_severity, new_triage = severity, triage_json
+            else:
+                new_severity, new_triage = rule_severity(title, excerpt, source_code), triage_json
             new_category = classify_category(title, excerpt)
-            if new_severity == severity and new_category == category:
+            if new_severity == severity and new_category == category and new_triage == triage_json:
                 continue
             changed += 1
             if new_severity != severity:
@@ -236,7 +321,10 @@ async def reclassify_events(session: AsyncSession, *, dry_run: bool = True, batc
             if new_category != category:
                 old_name = category.name if category is not None else "NONE"
                 category_changes[f"{old_name}->{new_category.name}"] += 1
-            updates.append({"id": event_id, "severity": new_severity, "category": new_category})
+            update: dict[str, Any] = {"id": event_id, "severity": new_severity, "category": new_category}
+            if new_triage != triage_json:
+                update["triage_json"] = new_triage
+            updates.append(update)
         if updates and not dry_run:
             await repo.bulk_update_classification(updates)
 
@@ -284,7 +372,7 @@ async def enrich_kap_events(session: AsyncSession, items: Iterable[Mapping[str, 
             stats["matched"] += 1
             excerpt = clean_whitespace(event.summary)[:_MAX_EXCERPT] or row.excerpt
             metadata = {**(row.metadata_json or {}), **disclosure_metadata(event.raw_payload_json)}
-            severity = classify_severity(row.title, excerpt, row.source_code)
+            severity = row.severity if is_ai_triaged(row.triage_json) else rule_severity(row.title, excerpt, row.source_code)
             category = classify_category(row.title, excerpt)
             if (excerpt, metadata, severity, category) == (row.excerpt, row.metadata_json, row.severity, row.category):
                 continue
@@ -351,8 +439,14 @@ class EventService:
                 continue
             stats["new_raw"] += 1
 
-            severity = classify_severity(event_data.title, event_data.summary, source_code)
+            severity = rule_severity(event_data.title, event_data.summary, source_code)
             category = classify_category(event_data.title, event_data.summary)
+            # A fixed KAP form is decided now; any other KAP disclosure is read by the model
+            # once its full text is cached, and its alerts wait for that verdict (at most
+            # KAP_TRIAGE_HOLD_SECONDS; the triage worker releases them as soon as it is in).
+            fixed = fixed_form_severity(event_data.title) if source_code == "kap" else None
+            triage_json = form_triage_json(fixed) if fixed is not None else None
+            hold_alerts = source_code == "kap" and fixed is None and settings.kap_triage_active
             # Missing publication time: fall back to ingestion time and flag it.
             published_at = event_data.published_at or utcnow()
             metadata: dict[str, Any] = disclosure_metadata(event_data.raw_payload_json) if source_code == "kap" else {}
@@ -382,6 +476,8 @@ class EventService:
                 category=category,
                 dedup_key=dedup_key,
                 metadata_json=metadata,
+                triage_json=triage_json,
+                triaged_at=utcnow() if triage_json is not None else None,
             )
 
             if norm_event is None:
@@ -397,7 +493,8 @@ class EventService:
                 "published_at": published_at.isoformat(),
                 "event_url": event_data.canonical_url,
             }
-            await self.outbox_repo.create(norm_event.id, payload)
+            available_at = utcnow() + timedelta(seconds=settings.kap_triage_hold_seconds) if hold_alerts else None
+            await self.outbox_repo.create(norm_event.id, payload, available_at=available_at)
             stats["outbox_created"] += 1
 
         await self.session.commit()
@@ -505,9 +602,6 @@ class FinancialService:
 
     async def process_financials(self, raw_data: Iterable[RawEventData], company: Company) -> dict[str, int]:
         """Refresh ``company`` when due (``raw_data`` is the adapter's refresh marker)."""
-        from datetime import timedelta
-
-        from src.core.config import settings
         from src.services.fundamentals_service import refresh_company_statements
 
         hours = (
