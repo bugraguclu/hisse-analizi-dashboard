@@ -552,7 +552,7 @@ export function TickerSearch({
           {showRows ? (
             <>
               {!hasQuery && (
-                <div id={headingId} className="px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <div id={headingId} className="px-3 pb-1 pt-2.5 text-[11px] font-medium text-muted-foreground">
                   {t(firstGroup)}
                 </div>
               )}
@@ -571,7 +571,7 @@ export function TickerSearch({
                     {groupTitle ? (
                       <li
                         role="presentation"
-                        className="mt-1 border-t border-border px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+                        className="mt-1 border-t border-border px-3 pb-1 pt-2.5 text-[11px] font-medium text-muted-foreground"
                       >
                         {t(groupTitle)}
                       </li>

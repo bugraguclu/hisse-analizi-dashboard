@@ -171,7 +171,7 @@ export function ComparePicker({
 
             {suggestions && suggestions.length > 0 && !needle ? (
               <div className="border-b border-border px-3 py-2">
-                <h3 className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t("bench.suggested")}</h3>
+                <h3 className="text-[11px] font-medium text-muted-foreground">{t("bench.suggested")}</h3>
                 <ul className="mt-1.5 flex flex-wrap gap-1">
                   {suggestions.map((choice) => {
                     const selected = active.get(choice.symbol);
@@ -204,7 +204,7 @@ export function ComparePicker({
             {items.length > 0 ? (
               <div className="border-b border-border px-3 py-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t("compare.active")}</h3>
+                  <h3 className="text-[11px] font-medium text-muted-foreground">{t("compare.active")}</h3>
                   <button
                     type="button"
                     onClick={onClear}
@@ -242,7 +242,7 @@ export function ComparePicker({
                   index === 0 && indexCount > 0 ? t("compare.indices") : index === indexCount && choice.kind === "ticker" ? t("compare.stocks") : null;
                 return (
                   <div key={`${choice.kind}:${choice.symbol}`}>
-                    {header ? <p className="px-3 pb-0.5 pt-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{header}</p> : null}
+                    {header ? <p className="px-3 pb-0.5 pt-2 text-[11px] font-medium text-muted-foreground">{header}</p> : null}
                     <div
                       id={nav.optionId(index)}
                       role="option"

@@ -60,7 +60,7 @@ export function Panel({
 
 /** Small-caps data label ("POLİTİKA FAİZİ"). */
 export function DataLabel({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cn("text-[11px] font-medium uppercase tracking-wider text-muted-foreground", className)}>{children}</span>;
+  return <span className={cn("text-[11px] font-medium text-muted-foreground", className)}>{children}</span>;
 }
 
 const SOURCE_KEYS: Record<string, MakroKey> = {

@@ -301,7 +301,7 @@ export function ScreenerTable({
         scope="col"
         aria-sort={spec.sortable ? (active ? (dir === "asc" ? "ascending" : "descending") : "none") : undefined}
         className={cn(
-          "whitespace-nowrap border-b border-border px-3 py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground",
+          "whitespace-nowrap border-b border-border px-3 py-2 text-[11px] font-medium text-muted-foreground",
           spec.align === "right" ? "text-right" : "text-left",
           sticky && "sticky left-0 z-20 bg-card pl-4",
           spec.className,
@@ -313,7 +313,7 @@ export function ScreenerTable({
             onClick={() => onSort(key as SortKey)}
             title={title}
             className={cn(
-              "inline-flex items-center gap-1 rounded-md uppercase tracking-wider outline-none motion-press-subtle hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+              "inline-flex items-center gap-1 rounded-md outline-none motion-press-subtle hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background pointer-coarse:min-h-11 pointer-coarse:min-w-11",
               spec.align === "right" && "flex-row-reverse justify-start",
               active && "text-foreground",
             )}

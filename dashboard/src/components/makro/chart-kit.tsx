@@ -126,7 +126,7 @@ export function ChartTable({
                 key={column.key}
                 scope="col"
                 className={cn(
-                  "whitespace-nowrap py-1.5 pr-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground last:pr-0",
+                  "whitespace-nowrap py-1.5 pr-3 text-[11px] font-medium text-muted-foreground last:pr-0",
                   column.align === "right" ? "text-right" : "text-left",
                 )}
               >

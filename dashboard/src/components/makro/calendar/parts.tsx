@@ -54,7 +54,7 @@ export function CountryCodeBadge({ code, className }: { code: string; className?
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex h-4 min-w-[1.5rem] shrink-0 items-center justify-center rounded-sm border border-border bg-muted/60 px-1 font-mono text-[10px] font-medium uppercase leading-none tracking-wider text-foreground",
+        "inline-flex h-4 min-w-[1.5rem] shrink-0 items-center justify-center rounded-sm border border-border bg-muted/60 px-1 font-mono text-[11px] font-medium leading-none text-foreground",
         className,
       )}
     >

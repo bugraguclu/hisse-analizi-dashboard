@@ -110,7 +110,7 @@ export function NewsList({
       {groupByDay(items).map((day) => (
         <section key={day.key || "undated"}>
           {day.key ? (
-            <h4 className="border-b border-border bg-muted/30 px-4 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <h4 className="border-b border-border bg-muted/30 px-4 py-1 text-[11px] font-semibold text-muted-foreground">
               {day.key === today ? labels.today : day.key === yesterday ? labels.yesterday : day.key}
             </h4>
           ) : null}

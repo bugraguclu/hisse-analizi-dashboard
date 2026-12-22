@@ -181,7 +181,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
         <table className="w-full border-separate border-spacing-0 text-xs">
           <caption className="sr-only">{t("similar.caption", { ticker })}</caption>
           <thead>
-            <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            <tr className="text-[11px] text-muted-foreground">
               <th scope="col" className={cn(STICKY, "bg-card font-semibold", short ? "sm:w-52" : "sm:w-72")}>
                 {t("peers.stock")}
               </th>
@@ -197,7 +197,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
           </thead>
           <tbody>
             <tr className="font-semibold">
-              <th scope="row" className={cn(STICKY, "bg-card font-normal shadow-[inset_2px_0_0_var(--foreground)]")}>
+              <th scope="row" className={cn(STICKY, "bg-muted font-normal")}>
                 <span className="block min-w-0">{nameBlock(data.company.symbol, data.company.name, true)}</span>
               </th>
               <td className={cn(CELL, "text-muted-foreground/70")}>{EMPTY_VALUE}</td>

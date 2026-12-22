@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useMarketStatus } from "@/hooks/use-market-status";
 import { formatChangePercent, formatCompact, formatNumber, formatPercent, formatPrice } from "@/lib/format";
 import { useCompanySector, useFastInfo, useQuote } from "./hooks";
 import { useStockI18n } from "./i18n";
@@ -25,10 +24,10 @@ interface StatItem {
 }
 
 /**
- * 3 columns on phones, 4 from a 512px card, one row of 8 from 896px — both
- * groups have 8 stats, so every step fills its rows and the columns line up.
+ * 3 columns on phones, one row of 6 from a 768px card — both groups have 6 stats,
+ * so every step fills its rows and the columns line up.
  */
-const GRID = "grid grid-cols-3 gap-x-3 gap-y-3.5 skeleton-rows @lg:grid-cols-4 @lg:gap-x-5 @4xl:grid-cols-8";
+const GRID = "grid grid-cols-3 gap-x-3 gap-y-3.5 skeleton-rows @lg:gap-x-5 @3xl:grid-cols-6";
 
 /**
  * Values sit on the bottom line of their cell (labels may wrap). When some stats
@@ -64,7 +63,7 @@ function YearRangeBar({ last, low, high }: { last: number | null | undefined; lo
   return (
     <div className="border-t border-border px-4 py-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-[11px] font-medium uppercase leading-4 tracking-wide text-muted-foreground">{t("stats.yearRange")}</p>
+        <p className="text-[11px] font-medium leading-4 text-muted-foreground">{t("stats.yearRange")}</p>
         <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
           <span>{t("stats.fromHigh", { value: formatChangePercent(range.fromHigh, 1) })}</span>
           <span aria-hidden>{" · "}</span>
@@ -96,17 +95,15 @@ function YearRangeBar({ last, low, high }: { last: number | null | undefined; lo
 }
 
 /**
- * Today's trading (open/high/low/previous close/last, volume, turnover, market
- * value) above valuation multiples, 52-week and average price levels and
- * ownership (TradingView fast_info). "Son" is shown while the session is open,
- * "Kapanış" after it closes.
+ * Today's trading (open/high/low, volume, turnover, market value) above valuation
+ * multiples, ownership and average price levels (TradingView fast_info). The last price
+ * and previous close are in the page header, the 52-week low and high on the range bar.
  */
 export function QuoteStats({ ticker }: { ticker: string }) {
   const { t } = useStockI18n();
   const { quote, isPending: quotePending } = useQuote(ticker);
   const fastQ = useFastInfo(ticker);
   const sectorQ = useCompanySector(ticker);
-  const market = useMarketStatus();
   const fi = fastQ.data ?? null;
   const fastPending = fastQ.isPending;
   const eitherPending = quotePending || fastPending;
@@ -125,8 +122,6 @@ export function QuoteStats({ ticker }: { ticker: string }) {
     item("open", t("quote.open"), quote?.open ?? fi?.open, formatPrice, eitherPending),
     item("high", t("quote.high"), quote?.high ?? fi?.dayHigh, formatPrice, eitherPending),
     item("low", t("quote.low"), quote?.low ?? fi?.dayLow, formatPrice, eitherPending),
-    item("prev", t("quote.prevClose"), quote?.prevClose ?? fi?.prevClose, formatPrice, eitherPending),
-    item("last", market?.isOpen ? t("quote.last") : t("quote.close"), quote?.last, formatPrice, quotePending),
     item("volume", t("quote.volume"), quote?.volume ?? fi?.volume, formatCompact, eitherPending),
     item("amount", t("quote.amount"), fi?.amount, formatCompact, fastPending),
     item("mcap", t("stats.marketCap"), fi?.marketCap ?? quote?.marketCap, formatCompact, eitherPending),
@@ -143,8 +138,6 @@ export function QuoteStats({ ticker }: { ticker: string }) {
     { ...item("pb", t("stats.pb"), positiveMultiple(fi?.pb), formatNumber, fastPending), sub: sectorSub("pb", formatNumber) },
     item("float", t("stats.freeFloat"), fi?.freeFloat, percent, fastPending),
     { ...item("foreign", t("stats.foreignRatio"), fi?.foreignRatio, percent2, fastPending), sub: sectorSub("foreign_ratio", percent2) },
-    item("hi52", t("stats.yearHigh"), fi?.yearHigh, formatPrice, fastPending),
-    item("lo52", t("stats.yearLow"), fi?.yearLow, formatPrice, fastPending),
     item("avg50", t("stats.avg50"), fi?.avg50, formatPrice, fastPending),
     item("avg200", t("stats.avg200"), fi?.avg200, formatPrice, fastPending),
   ];

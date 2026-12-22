@@ -203,7 +203,7 @@ function Sources({ citations, onNavigate }: { citations: Citation[]; onNavigate:
     <div className="mt-3 border-t border-border pt-2.5">
       {cited.length > 0 ? (
         <>
-          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t("assistant.sources")}</p>
+          <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">{t("assistant.sources")}</p>
           <ol className="space-y-1.5">{cited.map(row)}</ol>
         </>
       ) : null}
@@ -449,7 +449,7 @@ export function AssistantPanel() {
                   </p>
                 ) : (
                   <div>
-                    <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t("assistant.suggestions")}</p>
+                    <p className="mb-2 text-[11px] font-medium text-muted-foreground">{t("assistant.suggestions")}</p>
                     <ul className="space-y-1.5">
                       {suggestions.map((question) => (
                         <li key={question}>

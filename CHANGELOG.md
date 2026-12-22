@@ -2,6 +2,18 @@
 
 ## Yayımlanmamış
 
+### Arayüz sadeleştirme: tekrarlar, süs öğeleri ve teknik dil
+
+Yeni özellik eklenmedi; var olan ekranlar gezilip düzeltildi.
+
+- **BIST Endeksleri ve KAP Sektörleri** kart ızgarası yerine tablo. Endekslerde 14 endeksin tamamının son değeri ve günlük değişimi (önceden yalnızca 4'ünde vardı), yükselen/düşen sayısı ve medyan F/K yan yana. Sektörler sütun başlığına tıklanarak sıralanır; verisi olmayan sektör her iki yönde de sonda kalır.
+- **Kavram Atlası** numaralı kartlar yerine tek listede; "3 uygulama bağlantısı" gibi satırlar kaldırıldı.
+- **Hisse sayfası:** başlıkta zaten yazan son fiyat ve önceki kapanış ile 52 hafta çubuğunda yazan en yüksek/en düşük değerler istatistik kartından çıkarıldı. "Not ekle" diğer düğmelerin yanına alındı. Analiz karnesinin puanı "3,6/5" olarak yazılır.
+- **Yanlış etiket:** medyan olarak hesaplanan değerler "Sektör ortalaması" diye yazılıyordu; hisse sayfasında ve taramada "Sektör medyanı" oldu.
+- **Menü:** "Kombine" üst menüden kalktı; hisse sayfasının sekmesi olarak duruyor (`/analiz/…` bağlantıları çalışır).
+- **Görünüm:** 9–10 px aralıklı BÜYÜK HARF etiketler 11 px normal yazıya çevrildi (filtre çubuğu hariç). Satır kenarındaki renkli çizgiler kaldırıldı; önem düzeyi yazıyla gösterilmeye devam eder.
+- **Dil:** "kalıcı keşif sayfaları", "cihaz anahtarı", "service worker etkinken" gibi ifadeler sade Türkçeyle değiştirildi (EN/FR dahil).
+
 ### Hisse sayfası ve arama: favori, 52 haftalık aralık, son bakılanlar
 
 Uygulama bir kullanıcı gibi gezildi, benzer siteler (stockanalysis, Finviz, Yahoo Finance, TradingView, Investing TR, Simply Wall St) incelendi. Üç eksik giderildi:
@@ -9,6 +21,7 @@ Uygulama bir kullanıcı gibi gezildi, benzer siteler (stockanalysis, Finviz, Ya
 - **Favorilere ekle (hisse sayfası):** Bir hisseyi takip listesine eklemek önceden yalnızca Hisse Tarama'daki yıldızla ya da ana sayfadaki karttan yapılabiliyordu. Hisse başlığına "Favorilere ekle / Favorilerde" düğmesi eklendi. Aynı favori listesini kullanır; çıkarınca bildirimde "Geri al" çıkar ve hisse eski sırasına döner.
 - **52 haftalık aralık çubuğu:** İstatistik kartının altında en düşük–en yüksek arasında son fiyatın yeri ve "Zirveden −%5,0 · Dipten +%39,5" uzaklıkları gösterilir (ekran okuyucuda `meter`).
 - **Son bakılanlar:** Arama kutusu boşken açılınca son bakılan (en fazla 3–4) hisse en üstte listelenir; açık olan hisse listede yer almaz. Kayıt yalnızca bu tarayıcıda tutulur (`recent-stocks`).
+
 ### Haberler: kaçan haberler, yanlış eşleşmeler, kompakt depo ve günlük arşiv
 
 - **Kaçan haberler.** Google News araması tarih sınırı olmadan alaka sırasıyla yıllar öncesinin sonuçlarını döndürüyordu ve yalnızca bülten adıyla ("Ereğli Demir Çelik") arıyordu; basın ise "Erdemir", "THY", "Kontrolmatik" yazıyor. Arama artık `when:Nd` tarih sınırı, basın adları (`PRESS_NAMES`), `companies.aliases` ve hisse koduyla yapılıyor. Aynı gün ölçüm (30 günlük haber): EREGL 2 → 15, KONTR 1 → 19, SASA 3 → 13, BIMAS 1 → 60, THYAO 20 → 89. Eski sonuçlardaki KONTR ve BIMAS kayıtları haber değil, fiyat/grafik sayfasıydı.

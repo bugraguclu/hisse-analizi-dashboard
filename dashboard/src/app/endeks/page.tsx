@@ -13,9 +13,9 @@ const TITLES: Record<Locale, string> = {
 };
 
 const DESCRIPTIONS: Record<Locale, string> = {
-  tr: "BIST 100, BIST 30, BIST Banka, BIST Sınai ve tematik endeksler için kalıcı keşif sayfaları, grafikler ve medyan çarpanlar.",
-  en: "Canonical discovery pages, live charts and median ratios for BIST 100, BIST 30, BIST Banks, BIST Industrials and thematic indices.",
-  fr: "Pages canoniques, graphiques en direct et médianes pour le BIST 100, le BIST 30, BIST Banques et les indices thématiques.",
+  tr: "BIST 100, BIST 30, Banka, Sınai ve tematik endekslerin son değeri, günlük değişimi, şirketleri ve medyan F/K oranı.",
+  en: "Latest level, daily change, companies and median P/E of BIST 100, BIST 30, Banks, Industrials and thematic indices.",
+  fr: "Dernier niveau, variation du jour, sociétés et PER médian du BIST 100, du BIST 30, des banques et des indices thématiques.",
 };
 
 export async function generateMetadata(): Promise<Metadata> {

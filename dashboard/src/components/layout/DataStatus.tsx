@@ -132,7 +132,7 @@ export function DataStatus({ variant, className }: { variant: "inline" | "panel"
 
   return (
     <section aria-label={t("status.title")} className={cn("text-xs", className)}>
-      <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t("status.title")}</p>
+      <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">{t("status.title")}</p>
       <p className="flex items-center gap-2 text-foreground" role="status">
         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClass)} aria-hidden="true" />
         {label}

@@ -133,7 +133,7 @@ function StartOptions({ pages, onCreate, ticker }: { pages: readonly CustomPage[
           <span className="block text-[13px] text-muted-foreground">{t("pages.startBlankDesc")}</span>
         </span>
       </button>
-      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t("pages.templates")}</p>
+      <p className="text-[11px] font-medium text-muted-foreground">{t("pages.templates")}</p>
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {TEMPLATES.map((template) => {
           const Icon = TEMPLATE_ICONS[template.id];
@@ -411,7 +411,7 @@ function RenameForm({ name, onSave, onCancel }: { name: string; onSave: (name: s
       className="space-y-4"
     >
       <div className="space-y-2">
-        <label htmlFor={id} className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <label htmlFor={id} className="block text-[11px] font-medium text-muted-foreground">
           {t("pages.name")}
         </label>
         <input

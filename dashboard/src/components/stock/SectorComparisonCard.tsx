@@ -108,7 +108,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         className={cn(
           STICKY,
           "font-normal transition-colors",
-          isSelf ? "border-l-2 border-l-foreground bg-card" : "bg-card group-hover:bg-surface",
+          isSelf ? "bg-muted" : "bg-card group-hover:bg-surface",
         )}
       >
         {isSelf ? (
@@ -127,7 +127,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         )}
       </th>
       {columns.map((column) => (
-        <td key={column.metric} className={cn(CELL, "text-foreground transition-colors", !isSelf && "group-hover:bg-surface")}>
+        <td key={column.metric} className={cn(CELL, "text-foreground transition-colors", isSelf ? "bg-muted" : "group-hover:bg-surface")}>
           {value(peer, column)}
         </td>
       ))}
@@ -168,7 +168,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         <table className="w-full border-separate border-spacing-0 text-xs">
           <caption className="sr-only">{t("peers.caption", { ticker, sector: sectorName })}</caption>
           <thead>
-            <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            <tr className="text-[11px] text-muted-foreground">
               {/* A set width: with few figure columns (a bank's) the spare room goes between the figures. */}
               <th scope="col" className={cn(STICKY, "bg-card font-semibold", short ? "sm:w-52" : "sm:w-64")}>
                 {t("peers.stock")}

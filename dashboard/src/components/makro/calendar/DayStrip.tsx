@@ -128,7 +128,7 @@ export function DayStrip({
                 )}
               >
                 {high > 0 && <span className="absolute inset-x-2.5 top-0 h-0.5 rounded-full bg-destructive" aria-hidden="true" />}
-                <span className={cn("text-[9px] font-medium uppercase tracking-wide", monthStart && !isToday && "text-foreground")}>
+                <span className={cn("text-[11px] font-medium", monthStart && !isToday && "text-foreground")}>
                   {isToday ? tt("today") : formatDay(day, locale, monthStart ? { month: "short" } : { weekday: "short" })}
                 </span>
                 <span className={cn("font-mono text-sm font-semibold tabular-nums", (selected || isToday) && "text-foreground")}>

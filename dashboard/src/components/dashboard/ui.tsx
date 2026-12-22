@@ -101,7 +101,7 @@ export function CardHeading({
   );
 }
 
-const GROUP_LABEL_CLASS = "px-4 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
+const GROUP_LABEL_CLASS = "px-4 pb-1 pt-3 text-[11px] font-medium text-muted-foreground";
 
 /**
  * Small-caps label above a group of rows inside a panel ("EN ÇOK YÜKSELENLER").

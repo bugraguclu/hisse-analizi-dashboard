@@ -29,7 +29,7 @@ export function HeadingWidget({ options }: { options: Record<string, OptionValue
   const Heading = useSectionHeadingLevel() === 3 ? "h3" : "h2";
   if (options.style === "caps") {
     return (
-      <Heading id={anchor || undefined} className="scroll-mt-24 -mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <Heading id={anchor || undefined} className="scroll-mt-24 -mb-1 text-[11px] font-medium text-muted-foreground">
         {label}
       </Heading>
     );

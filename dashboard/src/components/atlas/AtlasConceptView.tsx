@@ -43,10 +43,10 @@ const COPY: Record<
     back: "Tüm kavramlar",
     formula: "Formül",
     pointsHeading: "Neye dikkat etmeli?",
-    methodologyHeading: "Hisse Analizi metodolojisi ve kaynak",
+    methodologyHeading: "Nasıl hesaplıyoruz?",
     sourceLabel: "Veri kaynağı",
-    actionsHeading: "Uygulamada gör",
-    actionsLead: "Bu kavramı doğrudan canlı tarama, grafik veya keşif ekranında uygulayın.",
+    actionsHeading: "Sitede gör",
+    actionsLead: "Bu kavramı kullanan ekranlar:",
     relatedHeading: "İlgili kavramlar",
     openAction: "Ekranı aç",
     prev: "Önceki kavram",
@@ -63,10 +63,10 @@ const COPY: Record<
     back: "All concepts",
     formula: "Formula",
     pointsHeading: "What to watch for",
-    methodologyHeading: "Hisse Analizi methodology & source",
+    methodologyHeading: "How we calculate it",
     sourceLabel: "Data source",
-    actionsHeading: "Open in the app",
-    actionsLead: "Jump directly from this concept into live screens, charts or discovery views.",
+    actionsHeading: "See it on the site",
+    actionsLead: "Screens that use this concept:",
     relatedHeading: "Related concepts",
     openAction: "Open view",
     prev: "Previous concept",
@@ -83,10 +83,10 @@ const COPY: Record<
     back: "Tous les concepts",
     formula: "Formule",
     pointsHeading: "Points d'attention",
-    methodologyHeading: "Méthodologie et sources",
+    methodologyHeading: "Notre calcul",
     sourceLabel: "Source des données",
     actionsHeading: "Ouvrir dans l'application",
-    actionsLead: "Accédez directement aux filtres, graphiques ou pages de découverte associés.",
+    actionsLead: "Écrans qui utilisent ce concept :",
     relatedHeading: "Concepts associés",
     openAction: "Ouvrir",
     prev: "Concept précédent",
@@ -137,7 +137,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
       {/* Formula block when present */}
       {concept.formula && (
         <section className="card-surface bg-surface/60 px-5 py-4" aria-label={copy.formula}>
-          <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.formula}</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{copy.formula}</p>
           <p className="mt-1.5 overflow-x-auto overflow-y-hidden font-mono text-[13px] font-medium text-foreground">
             {concept.formula[locale]}
           </p>
@@ -242,7 +242,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
-              <span className="block text-[10px] uppercase tracking-wider text-muted-foreground/75">{copy.prev}</span>
+              <span className="block text-[11px] text-muted-foreground/75">{copy.prev}</span>
               <span className="font-medium text-foreground">{prev.title[locale]}</span>
             </span>
           </Link>
@@ -259,7 +259,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
             className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-right text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
           >
             <span>
-              <span className="block text-[10px] uppercase tracking-wider text-muted-foreground/75">{copy.next}</span>
+              <span className="block text-[11px] text-muted-foreground/75">{copy.next}</span>
               <span className="font-medium text-foreground">{next.title[locale]}</span>
             </span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

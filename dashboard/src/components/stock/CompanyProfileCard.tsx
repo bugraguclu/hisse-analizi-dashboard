@@ -85,7 +85,7 @@ function YearRange({ low, high, current }: { low: number; high: number; current:
   return (
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("profile.yearRange")}</span>
+        <span className="text-[11px] font-semibold text-muted-foreground">{t("profile.yearRange")}</span>
         {current != null && fromHigh != null ? (
           <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
             <span className="font-semibold text-foreground">{formatPrice(current)}</span> {t("profile.fromHigh", { value: fromHigh })}
@@ -207,7 +207,7 @@ export function CompanyProfileCard({ ticker }: { ticker: string }) {
             ))}
           </dl>
           <div className="border-t border-border/40 pt-4">
-            <h3 className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("profile.valuation")}</h3>
+            <h3 className="mb-3 text-[11px] font-semibold text-muted-foreground">{t("profile.valuation")}</h3>
             <dl className={cn(statGrid, "skeleton-rows")}>
               {valuation.map((item) => {
                 // Computed ratios are needed for F/S, FD/FAVÖK and as the F/K–PD/DD fallback.

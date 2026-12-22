@@ -65,7 +65,7 @@ export function FxBulletinPanel({ className }: { className?: string }) {
             <table className="w-full min-w-[34rem] text-xs">
               <caption className="sr-only">{t("fx.title")}</caption>
               <thead className="sticky top-0 z-10 bg-card">
-                <tr className="border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border text-[11px] text-muted-foreground">
                   <th scope="col" className="py-1.5 pr-3 text-left font-medium">{t("fx.currency")}</th>
                   <th scope="col" className="py-1.5 pr-3 text-right font-medium">{t("fx.forexBuying")}</th>
                   <th scope="col" className="py-1.5 pr-3 text-right font-medium">{t("fx.forexSelling")}</th>

@@ -64,7 +64,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
           <div className="mt-4 grid gap-5 sm:grid-cols-2">
             {groups.map(([title, rows]) => (
               <section key={title} className={title === "keys.group.draw" ? "sm:col-span-2" : undefined}>
-                <h3 className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t(title)}</h3>
+                <h3 className="text-[11px] font-medium text-muted-foreground">{t(title)}</h3>
                 <dl className="mt-1.5 space-y-1.5">
                   {rows.map(([keys, label]) => (
                     <div key={`${keys.join()}-${label}`} className="flex items-baseline justify-between gap-3 text-xs">

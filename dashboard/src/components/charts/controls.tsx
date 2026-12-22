@@ -96,7 +96,7 @@ export const POPUP_CLASS =
 export const MENU_ITEM_CLASS =
   "flex min-h-8 cursor-default select-none items-center gap-2.5 rounded-md px-2 py-1 text-[12px] text-foreground outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-muted";
 
-export const MENU_GROUP_LABEL_CLASS = "px-2 pb-1 pt-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground";
+export const MENU_GROUP_LABEL_CLASS = "px-2 pb-1 pt-1.5 text-[11px] font-medium text-muted-foreground";
 
 export function CheckMark({ checked }: { checked: boolean }) {
   return (

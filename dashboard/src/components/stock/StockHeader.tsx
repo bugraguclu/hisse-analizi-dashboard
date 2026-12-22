@@ -1,6 +1,7 @@
 "use client";
 
 import { isFeatureEnabled } from "@/lib/demo";
+import type { ReactNode } from "react";
 import { Info, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -62,7 +63,7 @@ function TechnicalSignal({ ticker }: { ticker: string }) {
  * Phones stack identity → quote → technical signal; from md the quote sits on
  * the right, spanning both rows.
  */
-export function StockHeader({ ticker, identity }: { ticker: string; identity: IdentityState }) {
+export function StockHeader({ ticker, identity, actions }: { ticker: string; identity: IdentityState; actions?: ReactNode }) {
   const { t } = useStockI18n();
   const { quote, isPending, isError, updatedAt, refetch } = useQuote(ticker);
   const sector = useCompanySector(ticker).data ?? null;
@@ -169,6 +170,7 @@ export function StockHeader({ ticker, identity }: { ticker: string; identity: Id
         <TechnicalSignal ticker={ticker} />
         <WatchlistToggle ticker={ticker} />
         {isFeatureEnabled("pushNotifications") ? <AlertQuickAction ticker={ticker} currentPrice={quote?.last ?? null} /> : null}
+        {actions}
       </div>
     </header>
   );

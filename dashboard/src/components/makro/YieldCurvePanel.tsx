@@ -171,7 +171,7 @@ export function YieldCurvePanel({ selected, onSelect, className }: { selected: s
             <table className="w-full self-start text-xs">
               <caption className="sr-only">{t("yc.title")}</caption>
               <thead>
-                <tr className="border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border text-[11px] text-muted-foreground">
                   <th scope="col" className="py-1.5 text-left font-medium">{t("yc.tenor")}</th>
                   <th scope="col" className="py-1.5 text-right font-medium">{t("yc.yield")}</th>
                   <th scope="col" className="py-1.5 text-right font-medium">{t("yc.dailyBp")}</th>

@@ -284,7 +284,7 @@ export function SignalBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center whitespace-nowrap rounded-sm font-semibold uppercase leading-none tracking-wide",
+        "inline-flex shrink-0 items-center whitespace-nowrap rounded-sm font-semibold leading-none",
         size === "sm" ? "h-[18px] px-1.5 text-[10px]" : "h-6 px-2 text-[11px]",
         level === null ? TREND_PILL_CLASS.flat : tone === "flat" ? "bg-warn/10 text-warn" : TREND_PILL_CLASS[tone],
         className,
@@ -364,7 +364,7 @@ export function Stat({
       <dt
         title={typeof label === "string" ? label : undefined}
         className={cn(
-          "text-[11px] font-medium uppercase leading-4 tracking-wide text-muted-foreground",
+          "text-[11px] font-medium leading-4 text-muted-foreground",
           wrapLabel ? "line-clamp-2" : "truncate",
         )}
       >

@@ -81,7 +81,7 @@ export function DividendHistory({ ticker }: { ticker: string }) {
           <div className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5">
             <table className={cn("w-full text-xs", slotted ? "@md:min-w-[30rem]" : "min-w-[30rem]")}>
               <thead>
-                <tr className="border-b border-border/50 text-[10px] uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border/50 text-[11px] text-muted-foreground">
                   <th scope="col" className="py-2 pl-4 pr-3 text-left font-semibold sm:pl-5">{t("div.date")}</th>
                   <th scope="col" className="px-3 py-2 text-right font-semibold">{t("div.gross")}</th>
                   <th scope="col" className={cn("px-3 py-2 text-right font-semibold", narrowHidden)}>{t("div.net")}</th>

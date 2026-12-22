@@ -223,7 +223,7 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
         switch (group.kind) {
           case "heading":
             return (
-              <h4 key={index} className="pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground first:pt-0">
+              <h4 key={index} className="pt-2 text-[11px] font-semibold text-muted-foreground first:pt-0">
                 {group.text}
               </h4>
             );
@@ -261,7 +261,7 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
 
       {attachments.length > 0 ? (
         <section className="space-y-2 border-t border-border pt-4">
-          <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("drawer.attachments")}</h4>
+          <h4 className="text-[11px] font-semibold text-muted-foreground">{t("drawer.attachments")}</h4>
           <ul className="space-y-2">
             {attachments.map((attachment, index) => {
               if (attachment.status === "text" || attachment.status === "ocr") {

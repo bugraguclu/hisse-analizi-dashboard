@@ -141,10 +141,11 @@ export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
       title={t("score.title")}
       actions={
         overall != null && !pending ? (
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-warn/20 bg-warn/10 px-2 py-1 text-[11px] font-semibold text-warn">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-muted-foreground">
             {t("score.overall")}
-            <span className="font-mono tabular-nums" aria-label={outOf(overall)}>
+            <span className="font-mono font-semibold tabular-nums text-foreground" aria-label={outOf(overall)}>
               {formatNumber(overall, 1)}
+              <span className="font-normal text-muted-foreground">/5</span>
             </span>
           </span>
         ) : null
@@ -222,7 +223,7 @@ export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
               <div className="overflow-x-auto overflow-y-hidden scrollbar-thin">
                 <table className="w-full min-w-[26rem] text-left">
                   <thead>
-                    <tr className="border-b border-border/40 text-[10px] uppercase tracking-wider">
+                    <tr className="border-b border-border/40 text-[11px]">
                       <th scope="col" className="py-1 pr-2 font-semibold">{t("score.metric")}</th>
                       <th scope="col" className="py-1 pr-2 text-right font-semibold">{t("score.value")}</th>
                       <th scope="col" className="py-1 pr-2 text-right font-semibold">{t("score.points")}</th>

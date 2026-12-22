@@ -182,7 +182,7 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
               </caption>
               <thead>
                 <tr>
-                  <th scope="col" className="sticky left-0 top-0 z-20 border-b border-border/50 bg-card py-2 pl-4 pr-3 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <th scope="col" className="sticky left-0 top-0 z-20 border-b border-border/50 bg-card py-2 pl-4 pr-3 text-left text-[11px] font-semibold text-muted-foreground">
                     {t("fin.unitShort")}
                   </th>
                   {periods.map((period) => {

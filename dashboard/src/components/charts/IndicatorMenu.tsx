@@ -197,7 +197,7 @@ export function IndicatorMenu({
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-thin">
               {!needle ? (
                 <section className="border-b border-border px-1.5 py-2">
-                  <h3 className="px-1.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t("templates.title")}</h3>
+                  <h3 className="px-1.5 pb-1 text-[11px] font-medium text-muted-foreground">{t("templates.title")}</h3>
                   <div className="grid grid-cols-2 gap-1 px-1">
                     {TEMPLATES.map((template) => {
                       const disabled = template.needsVolume === true && !hasVolume;
@@ -220,7 +220,7 @@ export function IndicatorMenu({
               ) : null}
               {!needle && indicators.length > 0 ? (
                 <section className="border-b border-border px-1.5 py-2">
-                  <h3 className="px-1.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t("ind.onChart")}</h3>
+                  <h3 className="px-1.5 pb-1 text-[11px] font-medium text-muted-foreground">{t("ind.onChart")}</h3>
                   <ul className="flex flex-wrap gap-1 px-1 pointer-coarse:gap-3">
                     {indicators.map((config) => (
                       <li key={config.id}>
@@ -251,7 +251,7 @@ export function IndicatorMenu({
                   if (kinds.length === 0) return null;
                   return (
                     <div key={group} role="group" aria-label={t(label)}>
-                      <p className="px-3 pb-0.5 pt-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t(label)}</p>
+                      <p className="px-3 pb-0.5 pt-2 text-[11px] font-medium text-muted-foreground">{t(label)}</p>
                       {kinds.map((kind) => {
                         const index = matches.indexOf(kind);
                         const def = INDICATORS[kind];
