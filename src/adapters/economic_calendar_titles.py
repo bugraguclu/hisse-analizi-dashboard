@@ -44,6 +44,8 @@ QUALIFIERS: tuple[tuple[str, str], ...] = (
     ("Flash", "Öncü"),
     ("Adv", "Öncü"),
     ("Final", "Final"),
+    ("NSA", "Mevsimsellikten Arındırılmamış"),
+    ("Revised", "Revize"),
     ("s.a.", "Mevsimsellikten Arındırılmış"),
     ("s.a", "Mevsimsellikten Arındırılmış"),
     ("YTD", "YBB"),
@@ -135,6 +137,13 @@ _INSTRUMENTS = {
 }
 _TENOR_AUCTION_RE = re.compile(r"^(?P<n>\d+)-(?P<unit>Year|Month|Week) (?P<instrument>.+) Auctions?$")
 _AUCTION_RE = re.compile(r"^(?P<instrument>.+) Auctions?$")
+# The result lines TradingView lists next to an auction ("3-Month Bill Auction Bid-to-Cover").
+_AUCTION_METRICS = {
+    "Bid-to-Cover": "Talep/Satış Oranı",
+    "Allotted at High": "En Yüksek Faizden Karşılanan Pay",
+    "Total Accepted": "Kabul Edilen Tutar",
+}
+_AUCTION_METRIC_RE = re.compile(rf"^(?P<auction>.+ Auctions?) (?P<metric>{'|'.join(_AUCTION_METRICS)})$")
 _PRESS_RE = re.compile(rf"^(?P<who>(?:{_BANKS})(?: [A-Z][\w&-]*)?) Press Conference$")
 _MINUTES_RE = re.compile(rf"^(?P<who>{_BANKS}) (?:Meeting )?Minutes$")
 _DECISION_RE = re.compile(r"^(?:(?P<bank>[A-Z][\w&.]*) )?Interest Rate Decision$")
@@ -199,6 +208,45 @@ MANUAL: dict[str, str] = {
     "Private Capital Expenditure": "Özel Sermaye Harcamaları",
     "Fed Chair Powell Testimony": "Fed Başkanı Powell'ın Kongre Sunumu",
     "Chicago PMI": "Chicago PMI",
+    # Türkiye
+    "Net Foreign Exchange Reserves": "Net Döviz Rezervleri",
+    "Istanbul Inflation Rate": "İstanbul Enflasyon Oranı",
+    "Consumer Price Index": "Tüketici Fiyat Endeksi",
+    "Core Consumer Prices": "Çekirdek Tüketici Fiyatları",
+    "Labour Underutilization Rate": "Atıl İşgücü Oranı",
+    "Non-Performing Loans Ratio": "Takipteki Krediler Oranı",
+    "Late Liquidity Window Rate": "Geç Likidite Penceresi Faizi",
+    "LSEG/Ipsos Primary Consumer Sentiment Index": "LSEG/Ipsos Tüketici Güven Endeksi",
+    "CBRT Survey Year-End CPI Expectation": "TCMB Anketi Yıl Sonu TÜFE Beklentisi",
+    # United States
+    "Interest Rate": "Faiz Oranı",
+    "Interest Rate on Reserve Balances": "Rezerv Bakiyelerine Uygulanan Faiz",
+    "CPI seasonally adjusted": "TÜFE (Mevsimsellikten Arındırılmış)",
+    "CPI-W": "TÜFE-W (Ücretli Çalışanlar)",
+    "PPI Machinery Manufacturing": "ÜFE (Makine İmalatı)",
+    "PCE Prices ex Food, Energy & Housing": "PCE Fiyatları (Gıda, Enerji ve Konut Hariç)",
+    "PCE Services Prices ex Energy & Housing": "PCE Hizmet Fiyatları (Enerji ve Konut Hariç)",
+    "NY Fed 1-Year Inflation Expectations": "NY Fed 1 Yıllık Enflasyon Beklentisi",
+    "Real Average Weekly Earnings": "Reel Ortalama Haftalık Kazançlar",
+    "Unit Labour Costs": "Birim İşgücü Maliyetleri",
+    "Car Sales": "Otomobil Satışları",
+    "Truck Sales": "Kamyon Satışları",
+    "Pending Home Sales Index": "Bekleyen Konut Satışları Endeksi",
+    "S&P/Case-Shiller 20-City Home Price": "S&P/Case-Shiller 20 Şehir Konut Fiyatları",
+    "MBA 15-Year Mortgage Contract Rate": "MBA 15 Yıllık Mortgage Sözleşme Faizi",
+    "MBA 15-Year Mortgage Effective Rate": "MBA 15 Yıllık Mortgage Efektif Faizi",
+    "MBA 15-Year Mortgage Points": "MBA 15 Yıllık Mortgage Puanları",
+    "MBA 5/1 ARM Contract Rate": "MBA 5/1 Değişken Faizli Mortgage Sözleşme Faizi",
+    "MBA 5/1 ARM Effective Rate": "MBA 5/1 Değişken Faizli Mortgage Efektif Faizi",
+    "MBA 5/1 ARM Points": "MBA 5/1 Değişken Faizli Mortgage Puanları",
+    "EIA Crude Oil Exports Change": "EIA Ham Petrol İhracatı Değişimi",
+    "EIA Ethanol Production": "EIA Etanol Üretimi",
+    "EIA Ethanol Stocks": "EIA Etanol Stokları",
+    "Baker Hughes Gas Rig Count": "Baker Hughes Doğal Gaz Kulesi Sayısı",
+    "NOPA Soybean Oil Stocks": "NOPA Soya Yağı Stokları",
+    "WASDE Poultry Production": "WASDE Kanatlı Eti Üretimi",
+    "USDA Pork Gross Export Sales": "USDA Domuz Eti Brüt İhracat Satışları",
+    "USDA Pork Net Export Sales": "USDA Domuz Eti Net İhracat Satışları",
 }
 
 # Holidays and one-off days TradingView lists as all-day events.
@@ -289,6 +337,9 @@ def _instrument(name: str) -> str:
 
 
 def _auction(base: str) -> str | None:
+    if match := _AUCTION_METRIC_RE.match(base):
+        auction = _translate_base(match["auction"])
+        return f"{auction}: {_AUCTION_METRICS[match['metric']]}" if auction else None
     if match := _TENOR_AUCTION_RE.match(base):
         return f"{match['n']} {_TENORS[match['unit']]} {_instrument(match['instrument'])} İhalesi"
     if match := _AUCTION_RE.match(base):
@@ -379,6 +430,31 @@ def _anchors(title: str) -> set[str]:
 
 
 # Named by the patterns above, never guessed from a lone same-time neighbour.
+# Result lines and niche weekly series TradingView rates "medium": they bury the releases a
+# Turkish equity investor follows, so they rank low unless doviz.com rated them itself.
+_MINOR_RE = re.compile(
+    rf" (?:{'|'.join(_AUCTION_METRICS)})$|^USDA |^WASDE |^NOPA |^EIA Ethanol |^MBA .*(?:ARM|15-Year|Points)"
+)
+
+
+# Series TradingView lists under its raw database name; the readable English name instead.
+_RAW_TITLES = {
+    "United States-Imports/Exports-Export Prices YY *": "Export Prices YoY",
+    "United States-NY Fed Consumer Expectation-NY Fed Inflation Expectation 1yr *": "NY Fed 1-Year Inflation Expectations",
+}
+
+
+def clean_title(title_en: str) -> str:
+    """The event's English name, whitespace collapsed and raw database names replaced."""
+    title = _clean(title_en)
+    return _RAW_TITLES.get(title, title)
+
+
+def is_minor_series(title_en: str) -> bool:
+    """Auction result lines, USDA / WASDE / NOPA farm series, ethanol and the lesser MBA mortgage rows."""
+    return bool(_MINOR_RE.search(_clean(title_en)))
+
+
 _PATTERN_ONLY_RE = re.compile(r"(?: Speech| PMI(?: Final| Flash| Prel)?| Auction)$")
 
 

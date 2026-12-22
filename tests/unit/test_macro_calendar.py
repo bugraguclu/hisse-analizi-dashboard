@@ -357,7 +357,23 @@ def test_tradingview_values_are_written_like_doviz(value, unit, scale, text):
 
 @pytest.mark.parametrize(
     ("period", "label"),
-    [("Aug", "Ağu"), ("Sept", "Eyl"), ("Sep/04", "4 Eyl"), ("Q3", "3. Çeyrek"), ("H1", "H1"), (None, None)],
+    [
+        ("Aug", "Ağu"),
+        ("Sept", "Eyl"),
+        ("Sep/04", "4 Eyl"),
+        ("Q3", "3. Çeyrek"),
+        ("H1", "H1"),
+        (None, None),
+        # the notation TradingView switched to
+        ("Oct. 2026", "Eki 2026"),
+        ("Oct 2026", "Eki 2026"),
+        ("Dec. 14, 2026", "14 Ara 2026"),
+        ("10 Nov 2026", "10 Kas 2026"),
+        ("w/o Nov. 23, 2026", "23 Kas 2026 haftası"),
+        ("Q3 2026", "3. Çeyrek 2026"),
+        ("2026", "2026"),
+        ("Foo. 2026", "Foo. 2026"),
+    ],
 )
 def test_period_labels_in_turkish(period, label):
     assert cal.period_label_tr(period) == label
@@ -680,3 +696,43 @@ def test_endpoint_rejects_invalid_filters_with_400(client, source):
 
     assert response.status_code == 400
     assert "Geçersiz ülke kodu" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("title_en", "title_tr"),
+    [
+        ("3-Month Bill Auction Bid-to-Cover", "3 Aylık Bono İhalesi: Talep/Satış Oranı"),
+        ("10-Year Note Auction Total Accepted", "10 Yıllık Tahvil İhalesi: Kabul Edilen Tutar"),
+        ("Istanbul Inflation Rate MoM", "İstanbul Enflasyon Oranı (Aylık)"),
+        ("Industrial Production MoM NSA", "Sanayi Üretimi (Aylık) (Mevsimsellikten Arındırılmamış)"),
+        ("Net Foreign Exchange Reserves", "Net Döviz Rezervleri"),
+    ],
+)
+def test_result_lines_and_late_additions_have_turkish_names(title_en, title_tr):
+    from src.adapters.economic_calendar_titles import translate_title
+
+    assert translate_title(title_en) == title_tr
+
+
+def test_auction_result_lines_and_farm_series_rank_low():
+    def importance(title: str) -> str:
+        event = {"id": "9", "country": "US", "date": "2026-12-14T16:30:00Z", "title": title, "importance": 0}
+        return cal.tradingview_record(event)["Importance"]
+
+    assert importance("3-Month Bill Auction Bid-to-Cover") == "low"
+    assert importance("USDA Pork Net Export Sales") == "low"
+    assert importance("MBA 5/1 ARM Points") == "low"
+    assert importance("Philadelphia Fed Manufacturing Index") == "mid"  # TradingView's own level stays
+
+
+def test_truck_sales_and_rig_counts_get_a_topic():
+    assert cal.tradingview_tags("Truck Sales", None, "bsnss", False) == ["consumer"]
+    assert cal.tradingview_tags("Baker Hughes Gas Rig Count", None, None, False) == ["energy"]
+
+
+def test_raw_database_names_become_readable():
+    event = {"id": "7", "country": "US", "date": "2026-12-17T13:30:00Z", "title": "United States-Imports/Exports-Export Prices YY *"}
+    row = cal.tradingview_record(event)
+
+    assert row["title_en"] == "Export Prices YoY" and row["title_tr"] == "İhracat Fiyatları (Yıllık)"
+    assert row["tags"] == ["inflation", "trade"]

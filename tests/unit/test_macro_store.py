@@ -525,6 +525,69 @@ async def test_get_fx_store_first_does_not_write_through_a_tradingview_fallback(
 ISTANBUL = macro_worker.ISTANBUL_TZ
 
 
+# ---------------------------------------------------------------------------
+# Database down: the store is a cache, the live source still answers
+# ---------------------------------------------------------------------------
+
+class _DownSession:
+    """An AsyncSession whose database is unreachable: every call raises, rollback included."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def _fail(self, *_args, **_kwargs):
+        self.calls += 1
+        raise ConnectionRefusedError("connection refused")
+
+    execute = scalar = scalars = commit = rollback = flush = _fail
+
+
+async def test_store_first_reads_serve_live_data_when_the_database_is_down(monkeypatch):
+    rates = {"source": "TCMB", "source_url": "u", "as_of": "2026-09-03", "data": [{"type": "policy", "date": "2026-09-03", "borrowing": None, "lending": 40.5}]}
+    policy = {"source": "TCMB", "source_url": "u", "as_of": "2026-09-03", "policy_rate": {"value": 40.5, "date": "2026-09-03"}, "history": [], "changes": []}
+    inflation = {
+        "source": "TÜİK",
+        "source_url": "u",
+        "as_of": "2026-08-31",
+        "latest": {"date": "2026-08-31", "yearly_inflation": 31.5},
+        "tufe_history": [{"Date": "2026-08-31T00:00:00", "YearlyInflation": 31.5, "MonthlyInflation": 2.0}],
+        "ufe_history": [],
+    }
+    fx = {"currency": "USD", "source": "TCMB", "rate_type": "forex_selling", "as_of": "2026-09-03", "info": {"forex_selling": 41.2}, "history": []}
+
+    async def answer(payload):
+        return payload
+
+    monkeypatch.setattr(macro_service.macro_adapter, "get_tcmb_rates", lambda: answer(rates))
+    monkeypatch.setattr(macro_service.macro_adapter, "get_policy_rate", lambda: answer(policy))
+    monkeypatch.setattr(macro_service.macro_adapter, "get_inflation", lambda: answer(inflation))
+    monkeypatch.setattr(macro_service.macro_adapter, "get_fx_rates", lambda code: answer(fx))
+
+    session = _DownSession()
+    results = [
+        await macro_service.get_tcmb_store_first(session),
+        await macro_service.get_policy_rate_store_first(session),
+        await macro_service.get_inflation_store_first(session),
+        await macro_service.get_fx_store_first(session, "USD"),
+    ]
+
+    assert session.calls > 0  # the store was tried, and its failure swallowed
+    for result, live in zip(results, (rates, policy, inflation, fx), strict=True):
+        assert result["meta"]["served_from"] == "live"
+        assert {key: value for key, value in result.items() if key != "meta"} == live
+
+
+async def test_store_first_read_keeps_the_error_contract_when_database_and_source_are_both_down(monkeypatch):
+    async def failing():
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(macro_service.macro_adapter, "get_tcmb_rates", failing)
+
+    result = await macro_service.get_tcmb_store_first(_DownSession())
+
+    assert "error" in result and "meta" not in result
+
+
 def test_next_run_time_picks_the_soonest_later_time_today():
     now = datetime(2026, 9, 23, 9, 0, tzinfo=ISTANBUL)
     target = macro_worker.next_run_time(now, (macro_worker._RATES_TIMES))
