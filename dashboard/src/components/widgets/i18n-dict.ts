@@ -73,6 +73,8 @@ const dict = {
   "w.market.breadth.desc": { tr: "Yükselen/düşen dağılımı ve günün hareketlileri", en: "Advancers vs decliners and the day's movers", fr: "Hausses/baisses et plus fortes variations du jour" },
   "w.market.events": { tr: "Son KAP bildirimleri", en: "Latest KAP disclosures", fr: "Dernières publications KAP" },
   "w.market.events.desc": { tr: "Tüm şirketlerden en yeni açıklamalar", en: "The newest filings from every company", fr: "Les publications les plus récentes de toutes les sociétés" },
+  "w.market.news": { tr: "Şirket haberleri", en: "Company news", fr: "Actualités des sociétés" },
+  "w.market.news.desc": { tr: "Tüm şirketlerle ilgili basın haberleri, gün gün", en: "Press coverage of every company, day by day", fr: "La presse sur toutes les sociétés, jour par jour" },
 
   // Macro widgets
   "w.macro.kpis": { tr: "Makro göstergeler şeridi", en: "Macro headline figures", fr: "Chiffres macro clés" },

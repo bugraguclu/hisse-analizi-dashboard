@@ -203,6 +203,10 @@ const dict = {
   "news.empty": { tr: "Son {window} içinde haber yok", en: "No news in the last {window}", fr: "Aucune actualité sur {window}" },
   "news.emptyHint": { tr: "Daha uzun bir zaman aralığı seçebilirsiniz.", en: "Try a longer time range.", fr: "Essayez une période plus longue." },
   "news.notTracked": { tr: "Bu hisse için haber takibi yapılmıyor", en: "News is not tracked for this stock", fr: "Les actualités ne sont pas suivies pour cette action" },
+  "news.today": { tr: "Bugün", en: "Today", fr: "Aujourd'hui" },
+  "news.yesterday": { tr: "Dün", en: "Yesterday", fr: "Hier" },
+  "news.moreSources": { tr: "+{count} kaynak", en: "+{count} sources", fr: "+{count} sources" },
+  "news.moreSourcesLabel": { tr: "Aynı haberi veren {count} kaynak daha", en: "{count} more outlets on this story", fr: "{count} autres sources sur ce sujet" },
   "news.footer": { tr: "Kaynak: Google News.", en: "Source: Google News.", fr: "Source : Google News." },
 
   // Analysts

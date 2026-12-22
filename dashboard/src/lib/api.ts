@@ -361,6 +361,8 @@ export const api = {
     get(`/fundamentals/${ticker}/live-news`),
   tickerNews: (ticker: string, hours = 48) =>
     get(`/news/${ticker}?hours=${hours}`),
+  latestNews: (hours = 24, limit = 60) =>
+    get(`/news/latest?hours=${hours}&limit=${limit}`),
 
   // Macro (backend caches 600s)
   tcmb: () => get("/macro/tcmb"),

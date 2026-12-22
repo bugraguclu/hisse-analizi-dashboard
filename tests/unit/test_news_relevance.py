@@ -61,10 +61,58 @@ def test_other_organisations_and_sports_teams_are_not_company_news(title, ticker
 
 
 def test_query_uses_company_name_and_finance_context_for_generic_names():
-    assert news.build_query("THYAO", "Türk Hava Yolları") == '"Türk Hava Yolları" OR "THYAO hisse"'
+    assert news.build_query("THYAO", "Türk Hava Yolları") == '"Türk Hava Yolları" OR "THY" OR "THYAO"'
     assert news.build_query("AKSA", "Aksa").startswith('"Aksa" (hisse OR borsa')
+    # Press names and stored aliases are searched too; short codes are everyday words ("MAVI").
+    assert news.build_query("EREGL", "Ereğli Demir Çelik", days=3) == '"Ereğli Demir Çelik" OR "Erdemir" OR "EREGL" when:3d'
+    assert news.build_query("MAVI", "Mavi Giyim", ["Mavi Jeans"]) == '"Mavi Giyim" OR "Mavi Jeans" OR "MAVI hisse"'
     assert news.company_short_name("ASELSAN ELEKTRONİK SANAYİ VE TİCARET A.Ş.") == "ASELSAN ELEKTRONİK"
     assert news.company_short_name("AKBANK T.A.Ş.") == "AKBANK"
+
+
+@pytest.mark.parametrize(
+    ("title", "ticker", "name", "expected"),
+    [
+        # The press name, not the bulletin name.
+        ("Kontrolmatik, tahvil kupon ödemesini vade tarihinde yapamadı", "KONTR", "Kontrolmatik Teknoloji", True),
+        ("THY uçağına bomba ihbarı: Zagreb Havalimanı kapatıldı", "THYAO", "Türk Hava Yolları", True),
+        ("ERDEMİR ve Eren Enerji ile kritik imza", "EREGL", "Ereğli Demir Çelik", True),
+        ("TikTok fenomeni Dan Thy'nin ailesi bir uyarı yayınladı", "THYAO", "Türk Hava Yolları", False),
+        # "Erdemir" is also a surname: on its own it needs finance context.
+        ("YENİ Partili Erdemir, Bayırlı'yı yalanladı", "EREGL", "Ereğli Demir Çelik", False),
+        ("Erdemir'in üçüncü çeyrek net kârı açıklandı", "EREGL", "Ereğli Demir Çelik", True),
+        # A volleyball fixture carrying the sponsor's name.
+        ("Maça Doğru | Galatasaray Daikin - Türk Hava Yolları", "THYAO", "Türk Hava Yolları", False),
+        # The bank's volleyball team is not the bank.
+        ("VakıfBank set vermedi, liderliğini sürdürdü", "VAKBN", "Vakıflar Bankası", False),
+        ("Dünya şampiyonu VakıfBank yurda döndü", "VAKBN", "Vakıflar Bankası", False),
+        ("VakıfBank'ın yıldızından flaş karar: İmzayı attı", "VAKBN", "Vakıflar Bankası", False),
+        ("VakıfBank'tan ihracata 2 milyar euroluk rekor finansman", "VAKBN", "Vakıflar Bankası", True),
+        ("VakıfBank'ta yeni dönem: Yönetim Kurulu Başkanı Adnan Ertem oldu", "VAKBN", "Vakıflar Bankası", True),
+    ],
+)
+def test_press_names_match_like_the_display_name(title, ticker, name, expected):
+    assert news.is_relevant(title, "", ticker, name) is expected
+
+
+def test_stored_aliases_are_matched():
+    assert news.is_relevant("Qua Granite'ten yeni fabrika", "", "QUAGR", "Qua Granite Hayal Yapı", aliases=["Qua Granite"])
+    assert not news.is_relevant("Qua Granite'ten yeni fabrika", "", "QUAGR", "Qua Granite Hayal Yapı")
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "KONTR Hisse Senedi Fiyatı ve Grafiği - Kontrolmatik Teknoloji Enerji ve Mühendislik A.Ş.",
+        "EREGL Hisse Yorumları (EREGLI DEMIR CELIK Güncel Yorumlar)",
+        "BIM MAGAZALAR Hisse Senedi Canlı Grafik",
+        "Türk Hava Yolları (THY): tarihçe, kuşaklar, şirketler | PD Ansiklopedi",
+        "BİM aktüel 22 Aralık kataloğu yayınlandı",
+    ],
+)
+def test_stock_pages_and_leaflets_are_not_news(title):
+    assert news.is_not_news(title)
+    assert not news.is_not_news("Kontrolmatik KAP'a bildirdi: kupon ödemesi yapılamadı")
 
 
 def test_canonical_url_strips_tracking_parameters():
@@ -92,6 +140,55 @@ def test_parse_feed_filters_irrelevant_old_undated_and_duplicate_items():
     assert [i["url"] for i in items] == ["https://news.google.com/rss/articles/A"]
     assert items[0]["title"] == "Aksa'da temettü sonrası fiyat"
     assert items[0]["published_at"] == datetime(2026, 9, 21, 7, 0, tzinfo=timezone.utc)
+
+
+def test_feed_description_that_repeats_the_headline_is_not_kept_as_a_summary():
+    feed = FEED.replace("</item>", "<description>&lt;a href=\"x\"&gt;Aksa'da temettü sonrası fiyat&lt;/a&gt; CNBC-e</description></item>", 1)
+    assert news.parse_feed(feed, "AKSA", "Aksa", now=NOW)[0]["snippet"] == ""
+
+
+def _row(title, hour, source="A", tickers=("THYAO",)):
+    return news_service.NewsRow(
+        title=title, url=f"https://example.com/{hour}-{source}", source_name=source,
+        published_at=datetime(2026, 12, 13, hour, 0, tzinfo=timezone.utc), tickers=list(tickers),
+    )
+
+
+def test_cluster_folds_copies_of_a_story_into_the_earliest_article():
+    rows = [
+        _row("THY’de zemzem suyu taşımak ücretli mi? Türk Hava Yolları’ndan 100 dolar iddiasına açıklama", 9, "Haberton"),
+        _row("Türk Hava Yolları'ndan 'zemzem taşımak için 100 dolar' iddiasına açıklama", 3, "Türkiye", ("THYAO", "PGSUS")),
+        _row("Türk Hava Yolları, Semerkant seferlerini artırıyor", 5, "Hava"),
+        _row("Türk Hava Yolları, dijital menü hizmetini başlattı", 6, "Hava"),
+    ]
+
+    stories = news_service.cluster(rows, ["THYAO", "Türk Hava Yolları", "THY"])
+
+    assert [s.source_name for s in stories] == ["Hava", "Hava", "Türkiye"]  # newest story first
+    assert [o.source_name for o in stories[2].also] == ["Haberton"]
+    assert stories[2].tickers == ["THYAO", "PGSUS"]
+    # Sharing only the company's name is not the same story.
+    assert not stories[0].also and not stories[1].also
+
+
+def test_cluster_keeps_stories_more_than_three_days_apart():
+    early = _row("Aselsan yeni ihracat sözleşmesi imzaladı tutar açıklandı", 1)
+    late = news_service.NewsRow(
+        title=early.title, url="https://example.com/late", source_name="B",
+        published_at=datetime(2026, 12, 17, 1, 0, tzinfo=timezone.utc),
+    )
+    assert len(news_service.cluster([early, late])) == 2
+
+
+def test_universe_batches_rotate_through_every_company(monkeypatch):
+    monkeypatch.setattr(news_worker, "_universe_cursor", 0)
+    tickers = ["A", "B", "C", "D", "E"]
+
+    assert news_worker.take_universe_batch(tickers, 2) == ["A", "B"]
+    assert news_worker.take_universe_batch(tickers, 2) == ["C", "D"]
+    assert news_worker.take_universe_batch(tickers, 2) == ["E", "A"]
+    assert news_worker.take_universe_batch(tickers, 0) == []
+    assert news_worker.take_universe_batch(tickers, 9) == ["B", "C", "D", "E", "A"]
 
 
 def test_title_key_ignores_case_diacritics_and_punctuation():

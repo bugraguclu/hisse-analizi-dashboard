@@ -77,7 +77,7 @@ const LAZY_TYPES: ReadonlyArray<[Loader, readonly string[]]> = [
       "stock.pivots",
     ],
   ],
-  [market, ["market.index", "market.watchlist", "market.breadth", "market.events"]],
+  [market, ["market.index", "market.watchlist", "market.breadth", "market.events", "market.news"]],
   [
     macro,
     [

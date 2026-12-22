@@ -114,6 +114,8 @@ class Settings(BaseSettings):
     news_poll_enabled: bool = True
     news_poll_interval_seconds: int = 900  # 15 dakika
     news_fetch_concurrency: int = 4
+    # BIST 100 dışındaki şirketlerden her turda taranacak sayı (0 = kapalı). 20 → ~500 şirket ~6 saatte bir.
+    news_universe_batch_size: int = 20
     # Google News 429 önlemi: istekler arasında en az bu kadar saniye; 429 sürerse tur durur ve
     # news_rate_limit_cooldown_seconds'tan başlayıp her seferinde ikiye katlanan mola verilir (en çok 4 sa).
     news_request_spacing_seconds: float = 2.0
@@ -213,6 +215,7 @@ class Settings(BaseSettings):
     quality_stale_run_hours: float = 24.0  # on worker start: run now if the last good run is older
     quality_retention_days: int = 90  # data_quality_checks rows older than this are purged
     quality_ingestion_retention_days: int = 30  # ingestion_runs rows older than this are purged
+    archive_daily_enabled: bool = True  # daily_archive: compressed daily copies of overwritten data
     quality_snapshot_purge_grace_days: int = 14  # data_snapshots kept this long past expires_at
     quality_refresh_timeout_seconds: float = 120.0  # POST /admin/data/refresh time budget
     # Freshness thresholds (see docs/data-platform.md §7 for the full catalogue).
