@@ -120,4 +120,12 @@ describe("suggestedQuestions", () => {
   it("has page-specific questions for macro", () => {
     assert.ok(suggestedQuestions("/makro", null, "fr", true)[0].includes("taux directeur"));
   });
+
+  it("asks about the open Atlas concept on its page", () => {
+    const questions = suggestedQuestions("/atlas/rsi", null, "tr", true);
+    assert.equal(questions.length, 4);
+    assert.ok(questions[0].includes("RSI"));
+    assert.ok(questions[2].includes("THYAO"));
+    assert.ok(!suggestedQuestions("/atlas", null, "tr", false).some((q) => q.includes("RSI")));
+  });
 });

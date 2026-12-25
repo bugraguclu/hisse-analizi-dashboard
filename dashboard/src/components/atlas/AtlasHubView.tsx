@@ -17,6 +17,7 @@ import {
 import type { Locale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
+import { AtlasAskFallback } from "./AtlasAsk";
 
 const COPY: Record<
   Locale,
@@ -31,6 +32,7 @@ const COPY: Record<
     readMore: string;
     actionCount: (n: number) => string;
     noMatches: string;
+    resultCount: (n: number) => string;
     faqHeading: string;
     exploreIndices: string;
     exploreIndicesDesc: string;
@@ -49,6 +51,7 @@ const COPY: Record<
     readMore: "İncele",
     actionCount: (n) => `${n} uygulama bağlantısı`,
     noMatches: "Aramanızla eşleşen kavram bulunamadı.",
+    resultCount: (n) => `${n} kavram`,
     faqHeading: "Sık sorulan sorular",
     exploreIndices: "BIST Endeksleri",
     exploreIndicesDesc: "BIST 100, BIST 30, Banka, Sınai ve tematik endekslerin kalıcı keşif sayfaları.",
@@ -66,6 +69,7 @@ const COPY: Record<
     readMore: "Open",
     actionCount: (n) => `${n} live links`,
     noMatches: "No concepts match your search.",
+    resultCount: (n) => (n === 1 ? "1 concept" : `${n} concepts`),
     faqHeading: "Frequently asked questions",
     exploreIndices: "BIST Indices",
     exploreIndicesDesc: "Canonical discovery pages for BIST 100, BIST 30, Banks, Industrials and thematic indices.",
@@ -83,6 +87,7 @@ const COPY: Record<
     readMore: "Consulter",
     actionCount: (n) => `${n} liens directs`,
     noMatches: "Aucun concept ne correspond à votre recherche.",
+    resultCount: (n) => (n === 1 ? "1 concept" : `${n} concepts`),
     faqHeading: "Questions fréquentes",
     exploreIndices: "Indices BIST",
     exploreIndicesDesc: "Pages canoniques du BIST 100, BIST 30, Banques, Industrie et indices thématiques.",
@@ -103,6 +108,15 @@ export function AtlasHubView() {
     if (category === "all") return base;
     return base.filter((item) => item.category === category);
   }, [category, locale, query]);
+
+  // The full list reads as chapters (one per category); a search or a category filter is a flat list.
+  const grouped = category === "all" && !query.trim();
+  const sections = grouped
+    ? ATLAS_CATEGORIES.map((cat) => ({ category: cat as AtlasCategory | null, items: concepts.filter((item) => item.category === cat) })).filter(
+        (section) => section.items.length > 0,
+      )
+    : [{ category: null as AtlasCategory | null, items: concepts }];
+  const numberOf = new Map(sections.flatMap((section) => section.items).map((item, index) => [item.slug, index + 1]));
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
@@ -186,44 +200,64 @@ export function AtlasHubView() {
       </div>
 
       {/* Numbered editorial concept list (Belif atlas pattern) */}
+      <p className="sr-only" role="status">
+        {query.trim() || category !== "all" ? copy.resultCount(concepts.length) : ""}
+      </p>
       {concepts.length === 0 ? (
-        <div className="card-surface p-8 text-center text-sm text-muted-foreground">{copy.noMatches}</div>
+        <div className="card-surface flex flex-col items-center p-8 text-center text-sm text-muted-foreground">
+          <p>{copy.noMatches}</p>
+          <AtlasAskFallback query={query} />
+        </div>
       ) : (
-        <ol className="space-y-3">
-          {concepts.map((concept, index) => (
-            <li key={concept.slug}>
-              <Link
-                href={atlasHref(concept.slug)}
-                className="group card-surface flex items-start gap-4 p-4 transition-colors hover:border-foreground/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:items-center sm:gap-6 sm:p-5"
-              >
-                <span className="w-8 shrink-0 pt-0.5 text-center font-mono text-lg font-medium tabular-nums text-muted-foreground/75 sm:w-10 sm:pt-0 sm:text-xl">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-sm bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
-                      {concept.badge}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {ATLAS_CATEGORY_LABELS[concept.category][locale]}
-                    </span>
-                  </div>
-                  <h2 className="text-base font-medium leading-snug text-foreground sm:text-[17px]">
-                    {concept.title[locale]}
-                  </h2>
-                  <p className="text-[13px] leading-relaxed text-muted-foreground">{concept.cardDesc[locale]}</p>
-                  <p className="pt-0.5 font-mono text-[11px] text-muted-foreground/85">
-                    {copy.actionCount(concept.actions.length)}
-                  </p>
+        <div className="space-y-8">
+          {sections.map((section) => (
+            <section key={section.category ?? "results"} className="space-y-3" aria-label={section.category ? ATLAS_CATEGORY_LABELS[section.category][locale] : copy.title}>
+              {section.category ? (
+                <div className="flex items-baseline justify-between gap-3 border-b border-border pb-2">
+                  <h2 className="text-sm font-semibold text-foreground">{ATLAS_CATEGORY_LABELS[section.category][locale]}</h2>
+                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{copy.resultCount(section.items.length)}</span>
                 </div>
-                <span className="hidden shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground sm:inline-flex">
-                  {copy.readMore}
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform motion-reduce:transform-none group-hover:translate-x-0.5" aria-hidden="true" />
-                </span>
-              </Link>
-            </li>
+              ) : (
+                <h2 className="sr-only">{copy.title}</h2>
+              )}
+              <ol className="space-y-3">
+                {section.items.map((concept) => (
+                <li key={concept.slug}>
+                  <Link
+                    href={atlasHref(concept.slug)}
+                    className="group card-surface flex items-start gap-4 p-4 transition-colors hover:border-foreground/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:items-center sm:gap-6 sm:p-5"
+                  >
+                    <span className="w-8 shrink-0 pt-0.5 text-center font-mono text-lg font-medium tabular-nums text-muted-foreground/75 sm:w-10 sm:pt-0 sm:text-xl">
+                      {String(numberOf.get(concept.slug) ?? 0).padStart(2, "0")}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-sm bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                          {concept.badge}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">
+                          {ATLAS_CATEGORY_LABELS[concept.category][locale]}
+                        </span>
+                      </div>
+                      <h3 className="text-base font-medium leading-snug text-foreground sm:text-[17px]">
+                        {concept.title[locale]}
+                      </h3>
+                      <p className="text-[13px] leading-relaxed text-muted-foreground">{concept.cardDesc[locale]}</p>
+                      <p className="pt-0.5 font-mono text-[11px] text-muted-foreground/85">
+                        {copy.actionCount(concept.actions.length)}
+                      </p>
+                    </div>
+                    <span className="hidden shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground sm:inline-flex">
+                      {copy.readMore}
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform motion-reduce:transform-none group-hover:translate-x-0.5" aria-hidden="true" />
+                    </span>
+                  </Link>
+                </li>
+                ))}
+              </ol>
+            </section>
           ))}
-        </ol>
+        </div>
       )}
 
       {/* Cross-links to canonical index & sector hubs */}

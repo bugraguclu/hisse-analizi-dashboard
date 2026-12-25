@@ -4,6 +4,7 @@
  * and page-aware suggested questions.
  */
 import type { Locale } from "@/lib/i18n";
+import { atlasAskPrompts, atlasConceptFromPath } from "../../lib/atlas.ts";
 
 export type CitationKind = "page" | "kap" | "methodology" | "news" | "external";
 
@@ -329,6 +330,9 @@ export function suggestedQuestions(pathname: string, ticker: string | null, loca
   } else if (section === "events") {
     keys = ["watchlistKap", "kapTicker", "macro", "scorecard"];
   } else if (section === "atlas" || section === "rehber") {
+    // On a concept page the questions are about that concept.
+    const concept = atlasConceptFromPath(pathname);
+    if (concept) return [...atlasAskPrompts(concept, locale), fill("scorecard")];
     keys = ["ttm", "scorecard", "ratio", "watchlistKap"];
   } else {
     keys = ["watchlistKap", "macro", "ratio", "scorecard"];

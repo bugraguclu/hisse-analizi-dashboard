@@ -27,6 +27,7 @@ const COPY: Record<
   {
     back: string;
     formula: string;
+    example: string;
     pointsHeading: string;
     methodologyHeading: string;
     sourceLabel: string;
@@ -42,6 +43,7 @@ const COPY: Record<
   tr: {
     back: "Tüm kavramlar",
     formula: "Formül",
+    example: "Örnek hesap",
     pointsHeading: "Neye dikkat etmeli?",
     methodologyHeading: "Hisse Analizi metodolojisi ve kaynak",
     sourceLabel: "Veri kaynağı",
@@ -62,6 +64,7 @@ const COPY: Record<
   en: {
     back: "All concepts",
     formula: "Formula",
+    example: "Worked example",
     pointsHeading: "What to watch for",
     methodologyHeading: "Hisse Analizi methodology & source",
     sourceLabel: "Data source",
@@ -82,6 +85,7 @@ const COPY: Record<
   fr: {
     back: "Tous les concepts",
     formula: "Formule",
+    example: "Exemple chiffré",
     pointsHeading: "Points d'attention",
     methodologyHeading: "Méthodologie et sources",
     sourceLabel: "Source des données",
@@ -134,15 +138,51 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
         </div>
       </div>
 
-      {/* Formula block when present */}
-      {concept.formula && (
-        <section className="card-surface bg-surface/60 px-5 py-4" aria-label={copy.formula}>
-          <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.formula}</p>
-          <p className="mt-1.5 overflow-x-auto overflow-y-hidden font-mono text-[13px] font-medium text-foreground">
-            {concept.formula[locale]}
-          </p>
+      {/* Formula and a worked example (illustrative figures) */}
+      {(concept.formula || concept.example) && (
+        <section className="card-surface divide-y divide-border bg-surface/60" aria-label={copy.formula}>
+          {concept.formula && (
+            <div className="px-5 py-4">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.formula}</p>
+              <p className="mt-1.5 overflow-x-auto overflow-y-hidden font-mono text-[13px] font-medium text-foreground">
+                {concept.formula[locale]}
+              </p>
+            </div>
+          )}
+          {concept.example && (
+            <div className="px-5 py-4">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.example}</p>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-foreground/85">{concept.example[locale]}</p>
+            </div>
+          )}
         </section>
       )}
+
+      {/* Key nuances */}
+      <section className="space-y-3" aria-labelledby="atlas-points-heading">
+        <h2 id="atlas-points-heading" className="text-lg font-semibold text-foreground">
+          {copy.pointsHeading}
+        </h2>
+        <ul className="space-y-2.5">
+          {concept.points[locale].map((point, idx) => (
+            <li key={idx} className="flex gap-3 text-sm leading-relaxed text-foreground/85">
+              <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+              <span>{point}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* Methodology & source provenance */}
+      <section className="card-surface space-y-2 p-5" aria-labelledby="atlas-methodology-heading">
+        <h2 id="atlas-methodology-heading" className="text-sm font-semibold text-foreground">
+          {copy.methodologyHeading}
+        </h2>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">{concept.methodology[locale]}</p>
+        <p className="pt-1 font-mono text-[11px] text-muted-foreground">
+          {copy.sourceLabel}: {concept.source[locale]}
+        </p>
+      </section>
 
       {/* Live in-app actions: direct transition to screener / chart / index / sector */}
       <section className="space-y-3" aria-labelledby="atlas-actions-heading">
@@ -179,32 +219,6 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
             );
           })}
         </div>
-      </section>
-
-      {/* Key nuances */}
-      <section className="space-y-3" aria-labelledby="atlas-points-heading">
-        <h2 id="atlas-points-heading" className="text-lg font-semibold text-foreground">
-          {copy.pointsHeading}
-        </h2>
-        <ul className="space-y-2.5">
-          {concept.points[locale].map((point, idx) => (
-            <li key={idx} className="flex gap-3 text-sm leading-relaxed text-foreground/85">
-              <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-              <span>{point}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* Methodology & source provenance */}
-      <section className="card-surface space-y-2 p-5" aria-labelledby="atlas-methodology-heading">
-        <h2 id="atlas-methodology-heading" className="text-sm font-semibold text-foreground">
-          {copy.methodologyHeading}
-        </h2>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">{concept.methodology[locale]}</p>
-        <p className="pt-1 font-mono text-[11px] text-muted-foreground">
-          {copy.sourceLabel}: {concept.source[locale]}
-        </p>
       </section>
 
       {/* Related concepts */}

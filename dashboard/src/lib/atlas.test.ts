@@ -5,9 +5,13 @@ import {
   ATLAS_CATEGORY_LABELS,
   ATLAS_CONCEPTS,
   ATLAS_FAQS,
+  atlasAskPrompts,
+  atlasConceptFromPath,
   atlasHref,
+  atlasTickerQuestion,
   getAtlasConcept,
   getRelatedConcepts,
+  normalizeAskTicker,
   searchAtlasConcepts,
 } from "./atlas.ts";
 
@@ -86,5 +90,39 @@ describe("getAtlasConcept and searchAtlasConcepts", () => {
     assert.equal(searchAtlasConcepts("enflasyon", "tr")[0]?.slug, "reel-getiri");
     assert.equal(searchAtlasConcepts("banka", "tr").some((c) => c.slug === "banka-ve-sanayi-oranlari"), true);
     assert.equal(searchAtlasConcepts("dividend", "en")[0]?.slug, "temettu-verimi");
+  });
+});
+
+describe("assistant hand-off", () => {
+  test("every concept has a per-stock question with a ticker slot in all locales", () => {
+    for (const concept of ATLAS_CONCEPTS) {
+      for (const locale of ["tr", "en", "fr"] as const) {
+        assert.equal(concept.askTicker[locale].split("{t}").length, 2, `${concept.slug} askTicker ${locale}`);
+        if (concept.example) assert.ok(concept.example[locale].trim().length > 0, `${concept.slug} example ${locale}`);
+        const prompts = atlasAskPrompts(concept, locale, "ASELS");
+        assert.equal(prompts.length, 3);
+        assert.equal(new Set(prompts).size, 3);
+        assert.ok(prompts.every((prompt) => prompt.length <= 500 && !prompt.includes("{")), concept.slug);
+        assert.ok(prompts[2].includes("ASELS"));
+      }
+    }
+  });
+
+  test("normalises typed tickers and falls back to the default", () => {
+    assert.equal(normalizeAskTicker(" asels "), "ASELS");
+    assert.equal(normalizeAskTicker("isctr"), "ISCTR");
+    assert.equal(normalizeAskTicker("a"), null);
+    assert.equal(normalizeAskTicker("THY AO"), null);
+    const concept = getAtlasConcept("rsi")!;
+    assert.ok(atlasTickerQuestion(concept, "tr", "garan").startsWith("GARAN"));
+    assert.ok(atlasTickerQuestion(concept, "tr", "??").startsWith("THYAO"));
+  });
+
+  test("resolves the concept of a detail page path only", () => {
+    assert.equal(atlasConceptFromPath("/atlas/fk-orani")?.slug, "fk-orani");
+    assert.equal(atlasConceptFromPath("/atlas/fk-orani/")?.slug, "fk-orani");
+    assert.equal(atlasConceptFromPath("/atlas"), null);
+    assert.equal(atlasConceptFromPath("/atlas/yok"), null);
+    assert.equal(atlasConceptFromPath("/hisse/THYAO"), null);
   });
 });
