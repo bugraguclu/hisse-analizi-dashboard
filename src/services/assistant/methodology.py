@@ -82,7 +82,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
         title="Borç / Özkaynak",
         formula="Borç / Özkaynak = Toplam Yükümlülükler / Toplam Özkaynaklar",
         how="Son bilanço kalemleriyle hesaplanır; özkaynak negatifse hesaplanmaz. Bankalarda gösterilmez.",
-        url="/atlas/net-borc-favok",
+        url="/atlas/borc-ozkaynak",
         keywords=("borc ozkaynak", "debt to equity", "d/e", "kaldirac"),
     ),
     MethodologyEntry(
@@ -101,7 +101,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
             "Brüt kâr, esas faaliyet kârı, FAVÖK ve net dönem kârı son 12 ay hasılatına bölünür. "
             "Banka ve sigorta şirketlerinde hasılat tanımı farklı olduğu için marjlar hesaplanmaz."
         ),
-        url="/atlas/banka-ve-sanayi-oranlari",
+        url="/atlas/kar-marjlari",
         keywords=("marj", "brut kar marji", "net kar marji", "faaliyet marji", "favok marji", "margin"),
     ),
     MethodologyEntry(
@@ -109,7 +109,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
         title="F/S (Fiyat / Satış)",
         formula="F/S = Piyasa Değeri / Hasılat (TTM)",
         how="Banka ve sigorta şirketlerinde hesaplanmaz.",
-        url="/atlas/fd-favok",
+        url="/atlas/fs-orani",
         keywords=("f/s", "fiyat satis", "p/s", "ps ratio"),
     ),
     MethodologyEntry(
@@ -120,7 +120,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
             "Nominal TL ile hesaplanır, enflasyondan arındırılmaz. Önceki dönem değeri sıfır veya negatifse "
             "(zarardan kâra geçiş) büyüme hesaplanmaz."
         ),
-        url="/atlas/ttm-son-12-ay",
+        url="/atlas/buyume-oranlari",
         keywords=("buyume", "growth", "hasilat buyumesi", "kar buyumesi", "yoy"),
     ),
     MethodologyEntry(
@@ -149,7 +149,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
             "Teknik trend: günlük teknik özet Güçlü al 5, Al 4, Nötr 3, Sat 2, Güçlü sat 1. "
             "Eşikler nominal TL verileri için basit kurallardır, sektör farklarını yansıtmaz; karne yatırım tavsiyesi değildir."
         ),
-        url="/rehber",
+        url="/atlas/analiz-karnesi",
         keywords=("karne", "analiz karnesi", "skor", "puan", "scorecard", "yildiz", "genel puan"),
     ),
     MethodologyEntry(
@@ -161,7 +161,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
             "ve 15 hareketli ortalama (EMA/SMA 10-200, Ichimoku, VWMA, HullMA) al/sat/nötr oyu verir; toplam puana göre "
             "Güçlü al … Güçlü sat etiketi oluşur. Bir öneri değil, göstergelerin mekanik özetidir."
         ),
-        url="/rehber?konu=rsi",
+        url="/atlas/teknik-ozet",
         keywords=("teknik ozet", "sinyal", "al sat", "teknik derecelendirme", "osilator", "hareketli ortalama"),
     ),
     MethodologyEntry(

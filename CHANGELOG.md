@@ -33,6 +33,13 @@ Uygulama bir kullanıcı gibi gezildi, benzer siteler (stockanalysis, Finviz, Ya
 - **Depo (göç `031`).** `news_items` → `news_sources` + `news_articles` + `news_mentions`; başlığı tekrar eden `snippet` kaldırıldı. Satır başına 1.118 → 702 bayt (20.000 satırla ölçüldü). API'deki `snippet` alanı duruyor ve `null` dönüyor.
 - **Günlük arşiv.** Sitenin üzerine yazdığı veriler (tarama satırları, makro piyasalar ve göstergeler, endeks üyelikleri, analist hedefleri, ortaklık yapısı, halka açıklık/yabancı oranı) her gün sıkıştırılmış olarak `daily_archive` tablosuna yazılır; değişmeyen gün yazılmaz. Yılda yaklaşık 11 MB. Okuma: `scripts/export_archive.py`. Ayrıntılar: [docs/data-platform.md §7.6](./docs/data-platform.md).
 
+### Kavram Atlası genişledi ve asistan açık kavramı tanıyor
+
+- **Altı yeni kavram (toplam 18):** F/S oranı, kâr marjları (brüt, faaliyet, FAVÖK, net), Borç / Özkaynak, hasılat ve net kâr büyümesi, şirket analiz karnesi ve günlük teknik özet. Hepsi TR/EN/FR; formül, örnek hesap, dikkat edilecekler, Hisse Analizi'ndeki hesaplama kuralı ve ilgili ekran bağlantılarıyla. Asistanın bu konulardaki kaynak bağlantıları artık yeni sayfalara gidiyor.
+- **Örnek hesap ve düzen:** kavramlara yuvarlak rakamlı "Örnek hesap" eklendi (sayısal hesabı olmayan iki sayfa hariç: banka–sanayi karşılaştırması ve teknik özet). Kavram sayfası formül → örnek → dikkat edilecekler → yöntem → uygulama bağlantıları sırasına alındı; ana sayfadaki liste kategori başlıklarıyla gruplanıyor.
+- **Asistan:** kavram sayfasındayken asistan panelinde önerilen sorular o kavrama göre gelir. Sunucu açık kavramı bilir; "bu oran nasıl hesaplanıyor?" gibi kavramın adını anmayan sorular o sayfanın yöntem kaydıyla, kaynak gösterilerek yanıtlanır. "Bu hafta…" gibi veri soruları bundan etkilenmez.
+- Atlas aramasında kavram bulunamazsa yazılan metin tek tıkla asistana sorulabilir (asistan yapılandırılmamışsa düğme görünmez).
+
 ### KAP bildirimlerinin önemini yapay zekâ belirliyor (PDF ekleri ve taranmış belgeler dahil)
 
 Önem düzeyi (Yüksek / İzle / Bilgi) önceden yalnızca başlıktaki anahtar kelimelere bakılarak veriliyordu. Bu yüzden 90 günde 836 bildirim "Yüksek" sayılmıştı ve bunların 449'u rutin geri alım bildirimleriydi. PDF eklerinin içeriği önem kararına hiç girmiyordu.

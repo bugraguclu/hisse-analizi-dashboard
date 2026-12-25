@@ -18,6 +18,7 @@ import {
 import type { Locale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
+import { AtlasAskFallback } from "./AtlasAsk";
 
 const COPY: Record<
   Locale,
@@ -29,6 +30,7 @@ const COPY: Record<
     searchLabel: string;
     clearSearch: string;
     noMatches: string;
+    resultCount: (n: number) => string;
     faqHeading: string;
     exploreIndices: string;
     exploreSectors: string;
@@ -42,6 +44,7 @@ const COPY: Record<
     searchLabel: "Kavram atlasında ara",
     clearSearch: "Aramayı temizle",
     noMatches: "Aramanızla eşleşen kavram bulunamadı.",
+    resultCount: (n) => `${n} kavram`,
     faqHeading: "Sık sorulan sorular",
     exploreIndices: "BIST Endeksleri",
     exploreSectors: "KAP Sektörleri",
@@ -54,6 +57,7 @@ const COPY: Record<
     searchLabel: "Search concept atlas",
     clearSearch: "Clear search",
     noMatches: "No concepts match your search.",
+    resultCount: (n) => (n === 1 ? "1 concept" : `${n} concepts`),
     faqHeading: "Frequently asked questions",
     exploreIndices: "BIST Indices",
     exploreSectors: "KAP Sectors",
@@ -66,6 +70,7 @@ const COPY: Record<
     searchLabel: "Rechercher dans l'atlas",
     clearSearch: "Effacer la recherche",
     noMatches: "Aucun concept ne correspond à votre recherche.",
+    resultCount: (n) => (n === 1 ? "1 concept" : `${n} concepts`),
     faqHeading: "Questions fréquentes",
     exploreIndices: "Indices BIST",
     exploreSectors: "Secteurs KAP",
@@ -84,6 +89,14 @@ export function AtlasHubView() {
     if (category === "all") return base;
     return base.filter((item) => item.category === category);
   }, [category, locale, query]);
+
+  // The full list reads as chapters (one per category); a search or a category filter is a flat list.
+  const grouped = category === "all" && !query.trim();
+  const sections = grouped
+    ? ATLAS_CATEGORIES.map((cat) => ({ category: cat as AtlasCategory | null, items: concepts.filter((item) => item.category === cat) })).filter(
+        (section) => section.items.length > 0,
+      )
+    : [{ category: null as AtlasCategory | null, items: concepts }];
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
@@ -173,22 +186,38 @@ export function AtlasHubView() {
         </div>
       </div>
 
+      <p className="sr-only" role="status">
+        {query.trim() || category !== "all" ? copy.resultCount(concepts.length) : ""}
+      </p>
       {concepts.length === 0 ? (
-        <div className="card-surface p-8 text-center text-sm text-muted-foreground">{copy.noMatches}</div>
+        <div className="card-surface flex flex-col items-center p-8 text-center text-sm text-muted-foreground">
+          <p>{copy.noMatches}</p>
+          <AtlasAskFallback query={query} />
+        </div>
       ) : (
-        <ul className="card-surface divide-y divide-border/60 overflow-hidden">
-          {concepts.map((concept) => (
-            <li key={concept.slug}>
-              <Link
-                href={atlasHref(concept.slug)}
-                className="group grid gap-x-6 gap-y-1 px-4 py-3.5 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:grid-cols-[16rem_minmax(0,1fr)]"
-              >
-                <h2 className="text-sm font-medium leading-snug text-foreground group-hover:text-primary">{concept.title[locale]}</h2>
-                <p className="text-[13px] leading-relaxed text-muted-foreground">{concept.cardDesc[locale]}</p>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-6">
+          {sections.map((section) => {
+            const heading = section.category ? ATLAS_CATEGORY_LABELS[section.category][locale] : copy.title;
+            return (
+              <section key={section.category ?? "results"} className="space-y-2" aria-label={heading}>
+                <h2 className={section.category ? "text-sm font-semibold text-foreground" : "sr-only"}>{heading}</h2>
+                <ul className="card-surface divide-y divide-border/60 overflow-hidden">
+                  {section.items.map((concept) => (
+                    <li key={concept.slug}>
+                      <Link
+                        href={atlasHref(concept.slug)}
+                        className="group grid gap-x-6 gap-y-1 px-4 py-3.5 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:grid-cols-[16rem_minmax(0,1fr)]"
+                      >
+                        <h3 className="text-sm font-medium leading-snug text-foreground group-hover:text-primary">{concept.title[locale]}</h3>
+                        <p className="text-[13px] leading-relaxed text-muted-foreground">{concept.cardDesc[locale]}</p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       )}
 
       {/* Native <details> FAQ accordion (no headings inside <summary> per a11y guidance) */}
