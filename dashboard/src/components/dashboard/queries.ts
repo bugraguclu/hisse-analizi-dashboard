@@ -46,3 +46,16 @@ export function useCompanies() {
     staleTime: STALE_TIME.reference,
   });
 }
+
+/**
+ * Full BIST equity universe from store-first `/market/companies/all`
+ * (shared query key with TickerSearch and ComparePicker).
+ */
+export function useAllCompanies(enabled = true) {
+  return useQuery({
+    queryKey: ["market-companies-all"],
+    queryFn: ({ signal }) => api.allCompanies(signal),
+    staleTime: STALE_TIME.reference,
+    enabled,
+  });
+}

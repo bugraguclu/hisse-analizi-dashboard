@@ -24,9 +24,11 @@ from src.core.config import settings
 from src.db.models import Company
 from src.db.session import async_session_factory
 from src.services import news_service
+from src.services.ingestion import run_job, source_lock
 
 logger = structlog.get_logger(__name__)
 
+JOB_NEWS = "news"
 _COMPANY_TIMEOUT = 120.0
 _MIN_BACKOFF = 60.0
 _JITTER = 0.1
@@ -69,55 +71,89 @@ def exclusion_names(companies: list[tuple[str, str]]) -> dict[str, list[str]]:
 
 
 async def _poll_once() -> int:
-    async with async_session_factory() as session:
-        active = list(
-            (await session.execute(select(Company).where(Company.is_active.is_(True)).order_by(Company.ticker)))
-            .scalars()
-            .all()
-        )
-    # Çekirdek (BIST 100) her tur; evrenin geri kalanı (~500 şirket) küçük dilimlerle sırayla taranır.
-    companies = [c for c in active if c.tracking_tier == "core"]
-    rest = {str(c.ticker): c for c in active if c.tracking_tier != "core"}
-    companies += [rest[t] for t in take_universe_batch(sorted(rest), settings.news_universe_batch_size)]
-    excluded = exclusion_names([(str(c.ticker), str(c.display_name or c.ticker)) for c in active])
-
-    sem = asyncio.Semaphore(max(1, settings.news_fetch_concurrency))
-    counts: list[int] = []
-    limited: list[float | None] = []  # Google News 429'da ısrar ediyor: kalan şirketler bu tur atlanır
-
-    async def _one(company: Company) -> None:
-        ticker = str(company.ticker)
-        if limited:
-            return
-        async with sem:
-            if limited:
-                return
-            try:
-                async with async_session_factory() as session:
-                    # Company nesnesini bu session'a bağla
-                    attached = await session.get(Company, company.id)
-                    if attached is not None:
-                        days = _REFRESH_DAYS if ticker in _polled else _BACKFILL_DAYS
-                        added = await asyncio.wait_for(
-                            news_service.ingest_for_company(session, attached, excluded.get(ticker, []), days=days),
-                            timeout=_COMPANY_TIMEOUT,
+    async with source_lock(JOB_NEWS) as acquired:
+        if not acquired:
+            logger.info("news_poll_skipped_locked")
+            return 0
+        async with run_job(JOB_NEWS, scope="core") as run:
+            async with async_session_factory() as session:
+                active = list(
+                    (
+                        await session.execute(
+                            select(Company).where(Company.is_active.is_(True)).order_by(Company.ticker)
                         )
-                        _polled.add(ticker)
-                        counts.append(added)
-            except asyncio.CancelledError:
-                raise
-            except NewsRateLimited as e:
-                limited.append(e.retry_after)
-            except Exception as e:
-                logger.warning("news_poll_company_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
+                    )
+                    .scalars()
+                    .all()
+                )
+            # Çekirdek (BIST 100) her tur; evrenin geri kalanı (~500 şirket) küçük dilimlerle sırayla taranır.
+            companies = [c for c in active if c.tracking_tier == "core"]
+            rest = {str(c.ticker): c for c in active if c.tracking_tier != "core"}
+            companies += [rest[t] for t in take_universe_batch(sorted(rest), settings.news_universe_batch_size)]
+            excluded = exclusion_names([(str(c.ticker), str(c.display_name or c.ticker)) for c in active])
 
-    await asyncio.gather(*(_one(c) for c in companies))
-    total_new = sum(counts)
-    logger.info("news_poll_cycle_done", companies=len(companies), new_items=total_new,
-                done=len(counts), rate_limited=bool(limited))
-    if limited:
-        raise NewsRateLimited(max((x for x in limited if x is not None), default=None))
-    return total_new
+            sem = asyncio.Semaphore(max(1, settings.news_fetch_concurrency))
+            counts: list[int] = []
+            failures: dict[str, str] = {}
+            limited: list[float | None] = []  # Google News 429'da ısrar ediyor: kalan şirketler bu tur atlanır
+
+            async def _one(company: Company) -> None:
+                ticker = str(company.ticker)
+                if limited:
+                    return
+                async with sem:
+                    if limited:
+                        return
+                    try:
+                        async with async_session_factory() as session:
+                            # Company nesnesini bu session'a bağla
+                            attached = await session.get(Company, company.id)
+                            if attached is not None:
+                                days = _REFRESH_DAYS if ticker in _polled else _BACKFILL_DAYS
+                                added = await asyncio.wait_for(
+                                    news_service.ingest_for_company(
+                                        session, attached, excluded.get(ticker, []), days=days
+                                    ),
+                                    timeout=_COMPANY_TIMEOUT,
+                                )
+                                _polled.add(ticker)
+                                counts.append(added)
+                    except asyncio.CancelledError:
+                        raise
+                    except NewsRateLimited as e:
+                        limited.append(e.retry_after)
+                    except Exception as e:
+                        error_text = f"{type(e).__name__}: {e}"[:300]
+                        failures[ticker] = error_text
+                        logger.warning("news_poll_company_error", ticker=ticker, error=error_text)
+
+            await asyncio.gather(*(_one(c) for c in companies))
+            total_new = sum(counts)
+            run.items_total = len(companies)
+            run.items_failed = len(companies) - len(counts)  # 429 yüzünden atlananlar dahil
+            run.items_ok = len(counts)
+            run.details = {
+                "new_items": total_new,
+                "skipped_rate_limited": len(companies) - len(counts) - len(failures) if limited else 0,
+                "failed_tickers": sorted(failures)[:20],
+                **({"sample_error": next(iter(failures.values()))} if failures else {}),
+            }
+            logger.info(
+                "news_poll_cycle_done",
+                companies=len(companies),
+                ok=run.items_ok,
+                failed=run.items_failed,
+                new_items=total_new,
+                rate_limited=bool(limited),
+            )
+            if companies and not limited and len(failures) == len(companies):
+                raise RuntimeError(
+                    f"all {len(companies)} companies failed; first error: {next(iter(failures.values()))}"
+                )
+        # run_job dışında: tur kısmen başarılı kaydedilir, döngü yalnızca molaya girer.
+        if limited:
+            raise NewsRateLimited(max((x for x in limited if x is not None), default=None))
+        return total_new
 
 
 _COOLDOWN_MAX = 4 * 3600.0

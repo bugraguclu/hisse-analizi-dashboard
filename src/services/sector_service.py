@@ -31,18 +31,19 @@ import statistics
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 import structlog
 
 from src.adapters.screener_adapter import EXCLUDED_SYMBOLS
 from src.adapters.screener_universe import PRICE_DELAY_MINUTES, get_screener_universe
-from src.adapters.utils import MarketDataError, cached, finite_float, upstream_failure
-from src.core.meta import DataMeta, with_meta
+from src.adapters.utils import TTL_MARKET, MarketDataError, cached, finite_float, upstream_failure
+from src.core.meta import DataMeta, ServedFrom, with_meta
 from src.core.time import utcnow
 from src.db.repositories.sectors import ListedStock, RatioRow, SectorRepository
 from src.db.session import async_session_factory
+from src.services import snapshots
 
 logger = structlog.get_logger(__name__)
 
@@ -61,6 +62,7 @@ WARNING_SECTORS = "sectors"
 _MSG_UNAVAILABLE = "Sektör verileri şu anda alınamıyor"
 _NOTE_METHOD = "Sektör ortalaması: KAP sektöründeki şirketlerin medyanı"
 _NOTE_MARKET_DOWN = "Piyasa verisi alınamadı; yalnızca finansal oranlar karşılaştırıldı"
+_NOTE_MARKET_STALE = "Piyasa sağlayıcısına ulaşılamadı; son kayıtlı tarama verisi kullanıldı"
 
 Source = Literal["market", "ratios"]
 
@@ -225,6 +227,8 @@ class SectorSnapshot:
     industries: dict[str, str] = field(default_factory=dict)
     #: TradingView industry key → Turkish label ("Airlines" → "Havayolları").
     industry_labels: dict[str, str] = field(default_factory=dict)
+    #: How the market universe was obtained ("store" | "live" | "stale"); None infers from market_as_of.
+    market_served_from: ServedFrom | None = None
     built_at: datetime = field(default_factory=utcnow)
 
 
@@ -235,6 +239,8 @@ def build_snapshot(
     market_rows: Sequence[Mapping[str, Any]],
     market_as_of: str | None = None,
     industry_labels: Mapping[str, str] | None = None,
+    *,
+    market_served_from: ServedFrom | None = None,
 ) -> SectorSnapshot:
     """Every sector's members, medians and samples from the listed stocks, their ratios and the scan rows."""
     market = {str(row.get("symbol") or "").upper(): row for row in market_rows if row.get("symbol")}
@@ -309,6 +315,7 @@ def build_snapshot(
         industry_labels={
             key: label for key, label in (industry_labels or {}).items() if isinstance(key, str) and isinstance(label, str)
         },
+        market_served_from=market_served_from,
     )
 
 
@@ -448,7 +455,7 @@ async def _db_inputs() -> DbInputs:
     return DbInputs(stocks=stocks, ratios=ratios, ratio_periods=periods, loaded_at=utcnow())
 
 
-_memo: tuple[tuple[datetime, str | None], SectorSnapshot] | None = None
+_memo: tuple[tuple[datetime, str | None, ServedFrom], SectorSnapshot] | None = None
 
 
 async def sector_snapshot() -> SectorSnapshot:
@@ -459,22 +466,43 @@ async def sector_snapshot() -> SectorSnapshot:
     except Exception as e:
         logger.warning("sectors_db_unavailable", error=f"{type(e).__name__}: {e}"[:300])
         raise MarketDataError(_MSG_UNAVAILABLE, status_code=503) from e
-    universe = await get_screener_universe()
+    universe = await snapshots.read_through(
+        "market.screener.universe",
+        lambda: get_screener_universe(),
+        kind="market.screener.universe",
+        source="isyatirim+tradingview",
+        max_age=timedelta(seconds=TTL_MARKET),
+        ttl=timedelta(days=7),
+        as_of=lambda p: p.get("as_of"),
+        delay_seconds=PRICE_DELAY_MINUTES * 60,
+        is_valid=lambda p: bool(p.get("rows")),
+    )
     failure = upstream_failure(universe)
     if failure is not None:
         logger.info("sectors_market_unavailable", error=failure[1])
         rows: list[Any] = []
         as_of: str | None = None
         industry_labels: dict[str, str] = {}
+        market_served_from: ServedFrom = "stale"
     else:
         rows = [row for row in universe.get("rows") or [] if isinstance(row, dict)]
         as_of = universe.get("as_of")
         labels = universe.get("industries")
         industry_labels = labels if isinstance(labels, dict) else {}
-    key = (db.loaded_at, as_of)
-    if _memo is not None and _memo[0] == key and as_of is not None:
+        raw_served = (universe.get("meta") or {}).get("served_from") if isinstance(universe.get("meta"), dict) else None
+        market_served_from = raw_served if raw_served in ("live", "store", "stale") else "live"
+    key = (db.loaded_at, as_of, market_served_from)
+    if _memo is not None and _memo[0] == key:
         return _memo[1]
-    snapshot = build_snapshot(db.stocks, db.ratios, db.ratio_periods, rows, as_of, industry_labels)
+    snapshot = build_snapshot(
+        db.stocks,
+        db.ratios,
+        db.ratio_periods,
+        rows,
+        as_of,
+        industry_labels,
+        market_served_from=market_served_from,
+    )
     _memo = (key, snapshot)
     return snapshot
 
@@ -487,14 +515,21 @@ def snapshot_meta(snapshot: SectorSnapshot, method_note: str = _NOTE_METHOD) -> 
             fetched = datetime.fromisoformat(snapshot.market_as_of)
         except ValueError:
             pass
-    notes = [method_note] + ([] if snapshot.market_as_of else [_NOTE_MARKET_DOWN])
+    if snapshot.market_as_of is None:
+        served_from: ServedFrom = "stale"
+        stale = True
+        notes = [method_note, _NOTE_MARKET_DOWN]
+    else:
+        served_from = snapshot.market_served_from or "live"
+        stale = served_from == "stale"
+        notes = [method_note, _NOTE_MARKET_STALE] if stale else [method_note]
     return DataMeta(
         source=SOURCE,
         fetched_at=fetched,
         source_url=SOURCE_URL,
         as_of=fetched.date().isoformat(),
-        served_from="store",
-        stale=snapshot.market_as_of is None,
+        served_from=served_from,
+        stale=stale,
         delay_seconds=PRICE_DELAY_MINUTES * 60 if snapshot.market_as_of else None,
         notes=notes,
     )

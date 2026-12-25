@@ -13,7 +13,7 @@ from src.api.dependencies import require_admin, validate_ticker
 from src.api.limiter import limiter
 from src.core.config import settings
 from src.core.enums import EventType, PriceInterval, parse_event_category, parse_severity
-from src.core.meta import DataMeta
+from src.core.meta import DataMeta, apply_meta_headers
 from src.core.mutations import (
     IDEMPOTENCY_KEY_HEADER,
     IDEMPOTENT_REPLAY_HEADER,
@@ -374,15 +374,7 @@ async def _refresh_daily_store(symbol: str, interval: PriceInterval) -> DataMeta
 
 def _meta_headers(response: Response, meta: DataMeta | None) -> None:
     """List responses cannot carry a ``meta`` object without breaking their shape: use headers."""
-    if meta is None:
-        return
-    response.headers["X-Data-Source"] = meta.source
-    response.headers["X-Data-Served-From"] = meta.served_from
-    response.headers["X-Data-Stale"] = "true" if meta.stale else "false"
-    if meta.as_of:
-        response.headers["X-Data-As-Of"] = meta.as_of
-    if meta.delay_seconds is not None:
-        response.headers["X-Data-Delay-Seconds"] = str(meta.delay_seconds)
+    apply_meta_headers(response, meta)
 
 
 @router.get("/prices", response_model=list[PriceOut])
@@ -439,14 +431,14 @@ async def list_financials(
 
     Store-first: refreshed from the providers when older than
     ``FUNDAMENTALS_MAX_AGE_STATEMENTS_HOURS``; the stored rows are returned when the
-    providers fail. Provenance/freshness (``meta``) is in the ``X-Data-Meta`` header
-    (the body stays a list).
+    providers fail. Provenance/freshness (``meta``) is in ``X-Data-Meta`` / ``X-Data-*``
+    headers (the body stays a list).
     """
-    from src.services.fundamentals_service import DATA_META_HEADER, meta_header, statements_for_api
+    from src.services.fundamentals_service import statements_for_api
 
     company = await _company_or_404(db, ticker)
     rows, meta = await statements_for_api(db, company, statement_type=statement_type, source=source)
-    response.headers[DATA_META_HEADER] = meta_header(meta)
+    apply_meta_headers(response, meta)
     return rows
 
 
@@ -461,13 +453,13 @@ async def list_ratios(
 
     Valuation multiples use the latest price and only appear on the newest row of
     each basis. Recomputed when older than ``FUNDAMENTALS_MAX_AGE_RATIOS_HOURS``;
-    ``meta`` is in the ``X-Data-Meta`` header.
+    ``meta`` is in ``X-Data-Meta`` / ``X-Data-*`` headers (the body stays a list).
     """
-    from src.services.fundamentals_service import DATA_META_HEADER, meta_header, ratios_for_api
+    from src.services.fundamentals_service import ratios_for_api
 
     company = await _company_or_404(db, ticker)
     rows, meta = await ratios_for_api(db, company, basis=basis)
-    response.headers[DATA_META_HEADER] = meta_header(meta)
+    apply_meta_headers(response, meta)
     return rows
 
 

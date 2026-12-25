@@ -5,6 +5,7 @@ import { CARD_CHART_HEIGHT, useCardChartHeight } from "@/components/charts/chart
 import { ChartAttribution, ChartWorkspace } from "@/components/charts/ChartWorkspace";
 import {
   CHART_PERIODS,
+  CHART_WARMUP_BARS,
   quoteInSeriesCurrency,
   rangeStats,
   useChartHistory,
@@ -24,6 +25,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useMarketStatus } from "@/hooks/use-market-status";
 import { useIsDisconnected, useOfflineSummary } from "@/hooks/use-network-status";
 import { useNow } from "@/hooks/use-now";
+import { chartHistoryPath } from "@/lib/api";
 import { formatChangePercent, formatMarketDate, formatNumber, formatSigned } from "@/lib/format";
 import type { TranslationKey } from "@/lib/i18n";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -317,10 +319,13 @@ export function IndexChartCard({ className }: { className?: string }) {
           />
         )}
       </dl>
-      <p className="shrink-0 border-t border-border px-4 py-2 text-[10px] text-muted-foreground slot-short:hidden">
+      <div className="shrink-0 border-t border-border px-4 py-2 text-[10px] text-muted-foreground slot-short:hidden">
         <ChartAttribution />
-        <ApiDataMeta path={`/market/index/${SYMBOL}`} className="mt-1" />
-      </p>
+        <ApiDataMeta
+          path={chartHistoryPath("index", SYMBOL, shownPeriod, CHART_WARMUP_BARS, history?.currency ?? currency)}
+          className="mt-1"
+        />
+      </div>
     </DashboardCard>
   );
 }

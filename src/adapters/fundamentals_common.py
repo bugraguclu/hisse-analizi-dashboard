@@ -118,30 +118,53 @@ class _KapGate:
         if self.loop is None:
             return 0.0
         try:
-            now = asyncio.get_running_loop().time()
+            loop = asyncio.get_running_loop()
         except RuntimeError:
             return 0.0
-        return max(0.0, self.blocked_until - now)
+        if loop is not self.loop:
+            return 0.0
+        return max(0.0, self.blocked_until - loop.time())
+
+    def reset(self) -> None:
+        """Forget cooldown, spacing, and loop binding (tests)."""
+        self.loop = None
+        self.lock = None
+        self.last_request = float("-inf")
+        self.blocked_until = float("-inf")
+        self.requests = 0
 
     def block(self, reason: str) -> None:
         loop, _ = self._bind()
         self.blocked_until = loop.time() + settings.fundamentals_kap_block_seconds
         logger.warning("kap_gate_blocked", reason=reason, seconds=settings.fundamentals_kap_block_seconds)
 
-    async def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        min_interval: float | None = None,
+        client: httpx.AsyncClient | None = None,
+        **kwargs: Any,
+    ) -> httpx.Response:
         """One kap.org.tr request through the gate (``kwargs`` go to ``httpx.AsyncClient.request``)."""
         loop, lock = self._bind()
         if self.blocked_until > loop.time():
             raise MarketDataError(_MSG_KAP_BLOCKED, status_code=503)
+        interval = max(
+            settings.fundamentals_kap_min_interval_seconds if min_interval is None else min_interval,
+            0.0,
+        )
+        http_client = get_http_client() if client is None else client
         async with lock:
-            wait = self.last_request + max(settings.fundamentals_kap_min_interval_seconds, 0.0) - loop.time()
+            wait = self.last_request + interval - loop.time()
             if wait > 0:
                 await asyncio.sleep(wait)
             if self.blocked_until > loop.time():
                 raise MarketDataError(_MSG_KAP_BLOCKED, status_code=503)
             self.requests += 1
             try:
-                response = await get_http_client().request(method, url, **kwargs)
+                response = await http_client.request(method, url, **kwargs)
             except httpx.TransportError as e:
                 self.block(f"{type(e).__name__}: {e}")
                 raise

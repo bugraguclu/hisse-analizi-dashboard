@@ -198,3 +198,43 @@ def test_classify_security():
     assert br.classify_security(_tv("ALTIN", isin="TRXDRP012213"), None) is None  # gold certificate
     assert br.classify_security(None, "YAPILANDIRILMIŞ ÜRÜNLER VE FON PAZARI") is None
     assert br.classify_security(None, "ALT PAZAR") == "stock"
+
+
+async def test_fetch_tradingview_universe_retries_transient_503_and_maps_429_to_503(monkeypatch):
+    import httpx
+
+    from src.adapters import utils
+
+    monkeypatch.setattr(utils, "_HTTP_RETRY_BASE_DELAY", 0.0)
+    calls = 0
+
+    def flaky(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return httpx.Response(503, text="busy")
+        return httpx.Response(
+            200,
+            json={
+                "totalCount": 1,
+                "data": [
+                    {
+                        "s": "BIST:THYAO",
+                        "d": ["THYAO", "THY", "TRATHYAO91M5", "Ulaştırma", "Hava Yolları", "stock", "common", 1e11, 50.0, []],
+                    }
+                ],
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(flaky))
+    monkeypatch.setattr(br, "get_http_client", lambda: client)
+    universe = await br.fetch_tradingview_universe()
+    assert "THYAO" in universe and calls == 2
+    await client.aclose()
+
+    rate_limited = httpx.AsyncClient(transport=httpx.MockTransport(lambda _r: httpx.Response(429, text="slow")))
+    monkeypatch.setattr(br, "get_http_client", lambda: rate_limited)
+    with pytest.raises(utils.MarketDataError) as exc_info:
+        await br.fetch_tradingview_universe()
+    assert exc_info.value.status_code == 503
+    await rate_limited.aclose()

@@ -34,15 +34,15 @@ from __future__ import annotations
 import asyncio
 import calendar
 import functools
-import json
 import statistics
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import structlog
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters import fundamentals_statements as fs
@@ -67,7 +67,7 @@ from src.adapters.fundamentals_common import (
 )
 from src.adapters.utils import MarketDataError, SymbolNotFoundError, tradingview_scan
 from src.core.config import settings
-from src.core.meta import DataMeta, ServedFrom, with_meta
+from src.core.meta import DATA_META_HEADER, DataMeta, ServedFrom, meta_header, with_meta
 from src.core.time import utcnow
 from src.db.models import Company, DataSnapshot, FinancialFact, FinancialRatio, FinancialStatement
 from src.db.repositories.fundamentals import FACT_COLUMNS, FundamentalsRepository, StatementUpsertResult
@@ -103,6 +103,12 @@ _CPI_SINCE = date(2023, 10, 1)
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
+
+
+def _aware_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 def _parse_iso(value: Any) -> datetime | None:
@@ -210,11 +216,12 @@ def refresh_due(manifest: Manifest | None, now: datetime, cadence: timedelta, re
     but not sooner than ``retry_after`` after a failed/partial attempt."""
     if manifest is None or not manifest.payload:
         return True
+    current = _aware_utc(now)
     refreshed = manifest.refreshed_at
-    if refreshed is not None and now - refreshed < cadence:
+    if refreshed is not None and current - _aware_utc(refreshed) < cadence:
         return False
     attempted = manifest.last_attempt_at
-    return attempted is None or now - attempted >= retry_after
+    return attempted is None or current - _aware_utc(attempted) >= retry_after
 
 
 # ---------------------------------------------------------------------------
@@ -262,18 +269,51 @@ class _LoopBound:
     def __init__(self) -> None:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.isy_semaphore: asyncio.Semaphore | None = None
+        self.reference_lock: asyncio.Lock | None = None
+        self.cpi_lock: asyncio.Lock | None = None
         self.refresh_tasks: dict[str, asyncio.Task[RefreshResult]] = {}
+        self.recompute_tasks: dict[str, asyncio.Task[None]] = {}
+        self.background_tasks: set[asyncio.Task[Any]] = set()
 
     def bind(self) -> _LoopBound:
         loop = asyncio.get_running_loop()
         if self.loop is not loop:
             self.loop = loop
             self.isy_semaphore = asyncio.Semaphore(max(1, settings.fundamentals_isy_concurrency))
+            self.reference_lock = asyncio.Lock()
+            self.cpi_lock = asyncio.Lock()
             self.refresh_tasks = {}
+            self.recompute_tasks = {}
+            self.background_tasks = set()
         return self
 
 
 _state = _LoopBound()
+
+
+def _track_background_task(task: asyncio.Task[Any], label: str) -> None:
+    """Hold a strong reference to a background task and retrieve/log unhandled exceptions."""
+    state = _state.bind()
+    state.background_tasks.add(task)
+
+    def _done(done: asyncio.Task[Any]) -> None:
+        state.background_tasks.discard(done)
+        if not done.cancelled():
+            exc = done.exception()
+            if exc is not None:
+                logger.warning("fundamentals_background_task_failed", task=label, error=_error_text(exc))
+
+    task.add_done_callback(_done)
+
+
+async def cancel_background_tasks() -> None:
+    """Cancel any in-flight tracked fundamentals tasks (call on graceful shutdown)."""
+    tasks = list(_state.background_tasks) + list(_state.refresh_tasks.values()) + list(_state.recompute_tasks.values())
+    unique = {id(t): t for t in tasks if not t.done()}
+    for task in unique.values():
+        task.cancel()
+    if unique:
+        await asyncio.gather(*unique.values(), return_exceptions=True)
 
 
 async def _fetch_kap(ticker: str) -> dict[str, Any]:
@@ -408,34 +448,48 @@ async def cpi_factors(session: AsyncSession) -> dict[str, float]:
 
 
 async def _cached_cpi_factors(session: AsyncSession) -> dict[str, float]:
-    """:func:`cpi_factors` for read paths (15 min in-process cache; ``{}`` on errors — single
+    """:func:`cpi_factors` for read paths (15 min single-flight in-process cache; ``{}`` on errors — single
     quarters and TTM then stay plain YTD differences)."""
     now = time.monotonic()
     at = _cpi_cache.get("at")
     if at is not None and now - at < _REFERENCE_CACHE_SECONDS:
         return dict(_cpi_cache["value"])
-    try:
-        value = await cpi_factors(session)
-    except Exception as e:
-        logger.warning("fundamentals_cpi_factors_failed", error=_error_text(e))
-        return {}
-    _cpi_cache.update(at=now, value=value)
-    return dict(value)
+    state = _state.bind()
+    assert state.cpi_lock is not None
+    async with state.cpi_lock:
+        now = time.monotonic()
+        at = _cpi_cache.get("at")
+        if at is not None and now - at < _REFERENCE_CACHE_SECONDS:
+            return dict(_cpi_cache["value"])
+        try:
+            value = await cpi_factors(session)
+        except Exception as e:
+            logger.warning("fundamentals_cpi_factors_failed", error=_error_text(e))
+            return {}
+        _cpi_cache.update(at=time.monotonic(), value=value)
+        return dict(value)
 
 
 async def _cached_reference(session: AsyncSession) -> dict[str, float]:
-    """:func:`restatement_reference` for read paths (15 min in-process cache; ``{}`` on errors)."""
+    """:func:`restatement_reference` for read paths (15 min single-flight in-process cache; ``{}`` on errors)."""
     now = time.monotonic()
     at = _reference_cache.get("at")
     if at is not None and now - at < _REFERENCE_CACHE_SECONDS:
         return dict(_reference_cache["value"])
-    try:
-        value = await restatement_reference(session)
-    except Exception as e:  # never fails a read; views then convert with own ratios only
-        logger.warning("fundamentals_restatement_reference_failed", error=_error_text(e))
-        return {}
-    _reference_cache.update(at=now, value=value)
-    return dict(value)
+    state = _state.bind()
+    assert state.reference_lock is not None
+    async with state.reference_lock:
+        now = time.monotonic()
+        at = _reference_cache.get("at")
+        if at is not None and now - at < _REFERENCE_CACHE_SECONDS:
+            return dict(_reference_cache["value"])
+        try:
+            value = await restatement_reference(session)
+        except Exception as e:  # never fails a read; views then convert with own ratios only
+            logger.warning("fundamentals_restatement_reference_failed", error=_error_text(e))
+            return {}
+        _reference_cache.update(at=time.monotonic(), value=value)
+        return dict(value)
 
 
 async def persist_refresh(
@@ -545,8 +599,7 @@ async def persist_refresh(
         rebuilt = Manifest(ticker=ticker, payload=payload)
         await repo.save_manifest(
             ticker, payload, fetched_at=rebuilt.last_success_at or now,
-            expires_at=(rebuilt.refreshed_at + timedelta(hours=settings.fundamentals_max_age_statements_hours))
-            if rebuilt.refreshed_at else None,
+            expires_at=None,
         )
         result.ok = True
         return result
@@ -599,7 +652,7 @@ async def persist_refresh(
         ticker,
         payload,
         fetched_at=fetched_at,
-        expires_at=(new_manifest.refreshed_at or fetched_at) + timedelta(hours=settings.fundamentals_max_age_statements_hours),
+        expires_at=None,
     )
     result.ok = kap is not None or isy is not None
     return result
@@ -633,6 +686,7 @@ async def rebuild_from_store(
     market: MarketInputs | None = None,
     session_factory: SessionFactory = async_session_factory,
     reference: Mapping[str, float] | None = None,
+    cpi: Mapping[str, float] | None = None,
 ) -> RefreshResult:
     """Re-derive rows (restatement flags, published dates), facts, company columns and ratios
     from the stored statements — no provider request. Use after mapping changes."""
@@ -653,7 +707,7 @@ async def rebuild_from_store(
         )
         if compute_ratios and result.facts:
             inputs = market if market is not None else (await load_market_inputs([ticker], session=session)).get(ticker)
-            result.ratios = await compute_company_ratios(session, company, inputs)
+            result.ratios = await compute_company_ratios(session, company, inputs, cpi=cpi)
         await session.commit()
     result.duration_seconds = time.monotonic() - started
     return result
@@ -673,6 +727,7 @@ async def rebuild_all_from_store(
     async with session_factory() as session:
         repo = FundamentalsRepository(session)
         reference = await restatement_reference(session)
+        cpi = await cpi_factors(session) if compute_ratios else None
         with_rows = set(await repo.companies_with_statements())
         companies = [
             c for c in await repo.companies(tickers=tickers, active_only=False, stocks_only=False) if c.id in with_rows
@@ -684,7 +739,7 @@ async def rebuild_all_from_store(
         try:
             result = await rebuild_from_store(
                 company.ticker, compute_ratios=compute_ratios, market=market.get(company.ticker),
-                session_factory=session_factory, reference=reference,
+                session_factory=session_factory, reference=reference, cpi=cpi,
             )
         except Exception as e:
             totals["failed"] += 1
@@ -708,6 +763,8 @@ async def _refresh(
     compute_ratios: bool,
     market: MarketInputs | None,
     session_factory: SessionFactory,
+    reference: Mapping[str, float] | None = None,
+    cpi: Mapping[str, float] | None = None,
 ) -> RefreshResult:
     started = time.monotonic()
     now = utcnow()
@@ -718,7 +775,7 @@ async def _refresh(
     if company is None:
         return RefreshResult(ticker=ticker, skipped="not_tracked")
     if max_age is not None and manifest is not None and manifest.refreshed_at is not None:
-        if now - manifest.refreshed_at < max_age:
+        if now - _aware_utc(manifest.refreshed_at) < max_age:
             return RefreshResult(ticker=ticker, ok=True, skipped="fresh")
 
     kap, isy, kap_error, isy_error = await fetch_sources(ticker, int(company.fiscal_year_end_month or 12))
@@ -731,13 +788,20 @@ async def _refresh(
             company = await FundamentalsRepository(session).company_by_ticker(ticker)
             assert company is not None
             result = await persist_refresh(
-                session, company, kap=kap, isy=isy, kap_error=kap_error, isy_error=isy_error, now=now
+                session,
+                company,
+                kap=kap,
+                isy=isy,
+                kap_error=kap_error,
+                isy_error=isy_error,
+                now=now,
+                reference=reference,
             )
             if compute_ratios and result.facts:
                 inputs = market
                 if inputs is None:
                     inputs = (await load_market_inputs([ticker], session=session)).get(ticker)
-                result.ratios = await compute_company_ratios(session, company, inputs)
+                result.ratios = await compute_company_ratios(session, company, inputs, cpi=cpi)
             await session.commit()
     result.kap, result.isy = kap, isy
     result.duration_seconds = time.monotonic() - started
@@ -753,6 +817,8 @@ async def refresh_company_statements(
     compute_ratios: bool = True,
     market: MarketInputs | None = None,
     session_factory: SessionFactory = async_session_factory,
+    reference: Mapping[str, float] | None = None,
+    cpi: Mapping[str, float] | None = None,
 ) -> RefreshResult:
     """Fetch KAP + İş Yatırım for ``ticker`` and store statements/facts (and ratios).
 
@@ -765,8 +831,15 @@ async def refresh_company_statements(
     task = state.refresh_tasks.get(ticker)
     if task is None or task.done():
         task = asyncio.get_running_loop().create_task(
-            _refresh(ticker, max_age=max_age, compute_ratios=compute_ratios, market=market,
-                     session_factory=session_factory),
+            _refresh(
+                ticker,
+                max_age=max_age,
+                compute_ratios=compute_ratios,
+                market=market,
+                session_factory=session_factory,
+                reference=reference,
+                cpi=cpi,
+            ),
             name=f"fundamentals-refresh:{ticker}",
         )
         state.refresh_tasks[ticker] = task
@@ -782,7 +855,7 @@ def _forget_task(ticker: str, task: asyncio.Task[RefreshResult]) -> None:
 
 
 def start_background_refresh(ticker: str, session_factory: SessionFactory = async_session_factory) -> None:
-    """Fire-and-forget refresh (the API's live path stores what it just fetched)."""
+    """Tracked background refresh (the API's live path stores what it just fetched)."""
 
     async def run() -> None:
         try:
@@ -790,7 +863,8 @@ def start_background_refresh(ticker: str, session_factory: SessionFactory = asyn
         except Exception as e:  # logged; readers fall back to the store
             logger.warning("fundamentals_background_refresh_failed", ticker=ticker, error=_error_text(e))
 
-    asyncio.get_running_loop().create_task(run(), name=f"fundamentals-bg:{ticker}")
+    task = asyncio.get_running_loop().create_task(run(), name=f"fundamentals-bg:{ticker}")
+    _track_background_task(task, f"fundamentals-bg:{ticker}")
 
 
 # ---------------------------------------------------------------------------
@@ -1095,7 +1169,12 @@ def accuracy_checks(
 
 
 async def compute_company_ratios(
-    session: AsyncSession, company: Company, market: MarketInputs | None, *, write_checks: bool = False
+    session: AsyncSession,
+    company: Company,
+    market: MarketInputs | None,
+    *,
+    write_checks: bool = False,
+    cpi: Mapping[str, float] | None = None,
 ) -> int:
     """Recompute every ``financial_ratios`` row of ``company`` from its stored facts (caller commits).
 
@@ -1110,7 +1189,9 @@ async def compute_company_ratios(
     fy = int(fact_rows[0].fiscal_year_end_month or company.fiscal_year_end_month or 12)
     template = fact_rows[0].template or company.statement_template or "industrial"
     quarter_factors = (
-        fs.ias29_quarter_factors(True, await cpi_factors(session)) if fs.applies_ias29_sources(sources, fy) else None
+        fs.ias29_quarter_factors(True, cpi if cpi is not None else await cpi_factors(session))
+        if fs.applies_ias29_sources(sources, fy)
+        else None
     )
     rows = ratio_rows(
         items, fiscal_year_end_month=fy, template=template, market=market, sources_by_period=sources,
@@ -1141,6 +1222,7 @@ async def recompute_ratios(
             c for c in await repo.companies(tickers=tickers, stocks_only=False, active_only=tickers is None)
             if c.id in with_facts
         ]
+        cpi = await cpi_factors(session) if companies else None
     inputs = dict(market) if market is not None else await load_market_inputs([c.ticker for c in companies])
     written = failed = 0
     errors: dict[str, str] = {}
@@ -1148,7 +1230,7 @@ async def recompute_ratios(
         try:
             async with session_factory() as session:
                 written += await compute_company_ratios(
-                    session, company, inputs.get(company.ticker), write_checks=write_checks
+                    session, company, inputs.get(company.ticker), write_checks=write_checks, cpi=cpi
                 )
                 await session.commit()
         except Exception as e:
@@ -1195,14 +1277,14 @@ class StoreState:
 
     def is_fresh(self, max_age: timedelta, now: datetime) -> bool:
         refreshed = self.refreshed_at
-        return refreshed is not None and now - refreshed <= max_age
+        return refreshed is not None and _aware_utc(now) - _aware_utc(refreshed) <= max_age
 
     def recently_attempted(self, now: datetime) -> bool:
         """A refresh failed moments ago: readers serve the store instead of retrying the providers."""
         if self.manifest is None or self.manifest.last_attempt_ok:
             return False
         attempted = self.manifest.last_attempt_at
-        return attempted is not None and now - attempted < _API_RETRY_COOLDOWN
+        return attempted is not None and _aware_utc(now) - _aware_utc(attempted) < _API_RETRY_COOLDOWN
 
     def sources(self) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         """Adapter payloads of the latest fetch (manifest periods; every stored period without one)."""
@@ -1443,12 +1525,54 @@ async def get_live_ratios_view(
 # /financials and /financials/ratios (store-first lists)
 # ---------------------------------------------------------------------------
 
-DATA_META_HEADER = "X-Data-Meta"
+
+async def _release_read_tx(session: AsyncSession) -> None:
+    """Release an idle read-only transaction before waiting on slow upstream I/O.
+
+    Never commits the caller's session and leaves dirty sessions untouched.
+    """
+    if (
+        hasattr(session, "in_transaction")
+        and session.in_transaction()
+        and not (session.new or session.dirty or session.deleted)
+    ):
+        await session.rollback()
 
 
-def meta_header(meta: DataMeta) -> str:
-    """``X-Data-Meta`` header value (list endpoints cannot carry a ``meta`` key)."""
-    return json.dumps(meta.to_dict(), ensure_ascii=True, separators=(",", ":"), default=str)
+async def _rehydrate_company(repo: FundamentalsRepository, company: Company, ticker: str) -> None:
+    """Re-hydrate ``company`` if rolling back the read transaction expired its attributes."""
+    try:
+        if sa_inspect(company).expired:
+            await repo.company_by_ticker(ticker, populate_existing=True)
+    except Exception:
+        pass
+
+
+def _start_recompute_task(ticker: str, *, session_factory: SessionFactory) -> asyncio.Task[None]:
+    """Single-flight tracked ratio-recompute task (never orphaned on ``wait_for`` timeout)."""
+    ticker = ticker.strip().upper()
+    state = _state.bind()
+    task = state.recompute_tasks.get(ticker)
+    if task is None or task.done():
+        async def _recompute() -> None:
+            result = await refresh_company_statements(
+                ticker,
+                max_age=timedelta(hours=settings.fundamentals_max_age_statements_hours),
+                session_factory=session_factory,
+            )
+            if result.skipped == "fresh" or not result.ok:
+                await recompute_ratios([ticker], session_factory=session_factory)
+
+        task = asyncio.get_running_loop().create_task(_recompute(), name=f"fundamentals-recompute:{ticker}")
+        state.recompute_tasks[ticker] = task
+        _track_background_task(task, f"fundamentals-recompute:{ticker}")
+
+        def _forget_recompute(done: asyncio.Task[None]) -> None:
+            if state.recompute_tasks.get(ticker) is done:
+                del state.recompute_tasks[ticker]
+
+        task.add_done_callback(_forget_recompute)
+    return task
 
 
 async def statements_for_api(
@@ -1460,7 +1584,7 @@ async def statements_for_api(
     session_factory: SessionFactory = async_session_factory,
 ) -> tuple[list[FinancialStatement], DataMeta]:
     """Stored statement rows, refreshed first when stale (bounded wait; stale rows on failure)."""
-    ticker, company_id = company.ticker, company.id  # ``company`` is expired after a refresh
+    ticker, company_id = company.ticker, company.id
     repo = FundamentalsRepository(session)
     manifest = Manifest.from_row(ticker, (await repo.manifests([ticker])).get(ticker))
     rows = await repo.statement_rows(company_id)
@@ -1472,7 +1596,7 @@ async def statements_for_api(
         if rows and state.recently_attempted(now):
             served_from, stale, notes = "stale", True, [_STALE_NOTE]
         else:
-            await session.commit()  # end the read transaction: no connection held while waiting
+            await _release_read_tx(session)  # end idle read tx: no connection held while waiting
             try:
                 result = await asyncio.wait_for(
                     refresh_company_statements(ticker, session_factory=session_factory),
@@ -1481,12 +1605,14 @@ async def statements_for_api(
                 if not result.ok:
                     raise MarketDataError(_MSG_STATEMENTS, status_code=503)
                 served_from = "live"
-                session.expire_all()  # rows written by the refresh session must be re-read, not the identity map
-                state.manifest = Manifest.from_row(ticker, (await repo.manifests([ticker])).get(ticker))
-                state.rows = await repo.statement_rows(company_id)
             except Exception as e:
                 logger.info("fundamentals_financials_stale", ticker=ticker, error=_error_text(e))
                 served_from, stale, notes = "stale", True, [_STALE_NOTE]
+            state.manifest = Manifest.from_row(
+                ticker, (await repo.manifests([ticker], populate_existing=True)).get(ticker)
+            )
+            state.rows = await repo.statement_rows(company_id, populate_existing=True)
+            await _rehydrate_company(repo, company, ticker)
     selected = [
         r for r in state.rows
         if (statement_type is None or r.statement_type == statement_type) and (source is None or r.source == source)
@@ -1502,39 +1628,36 @@ async def ratios_for_api(
     session_factory: SessionFactory = async_session_factory,
 ) -> tuple[list[FinancialRatio], DataMeta]:
     """Stored ratio rows; recomputed (statements refreshed if needed) when older than the ratio max age."""
-    ticker, company_id = company.ticker, company.id  # ``company`` is expired after a refresh
+    ticker, company_id = company.ticker, company.id
     repo = FundamentalsRepository(session)
     rows = await repo.ratio_rows(company_id)
     manifest = Manifest.from_row(ticker, (await repo.manifests([ticker])).get(ticker))
     now = utcnow()
-    calculated = max((r.calculated_at for r in rows), default=None)
+    calculated = max((_aware_utc(r.calculated_at) for r in rows), default=None)
     served_from: ServedFrom = "store"
     stale, notes = False, list[str]()
     if calculated is None or now - calculated > timedelta(hours=settings.fundamentals_max_age_ratios_hours):
-        await session.commit()  # end the read transaction: no connection held while waiting
+        await _release_read_tx(session)  # end idle read tx: no connection held while waiting
         try:
-            async def recompute() -> None:
-                result = await refresh_company_statements(
-                    ticker,
-                    max_age=timedelta(hours=settings.fundamentals_max_age_statements_hours),
-                    session_factory=session_factory,
-                )
-                if result.skipped == "fresh" or not result.ok:
-                    await recompute_ratios([ticker], session_factory=session_factory)
-
-            await asyncio.wait_for(asyncio.shield(recompute()), timeout=settings.fundamentals_live_timeout_seconds)
-            session.expire_all()  # re-read what the recompute session wrote
-            rows = await repo.ratio_rows(company_id)
+            task = _start_recompute_task(ticker, session_factory=session_factory)
+            await asyncio.wait_for(asyncio.shield(task), timeout=settings.fundamentals_live_timeout_seconds)
+            rows = await repo.ratio_rows(company_id, populate_existing=True)
+            manifest = Manifest.from_row(
+                ticker, (await repo.manifests([ticker], populate_existing=True)).get(ticker)
+            )
             served_from = "live"
             if not rows:
                 served_from, stale, notes = "stale", True, [_STALE_NOTE]
         except Exception as e:
             logger.info("fundamentals_ratios_stale", ticker=ticker, error=_error_text(e))
-            session.expire_all()
-            rows = await repo.ratio_rows(company_id)
+            rows = await repo.ratio_rows(company_id, populate_existing=True)
+            manifest = Manifest.from_row(
+                ticker, (await repo.manifests([ticker], populate_existing=True)).get(ticker)
+            )
             served_from, stale, notes = "stale", True, [_STALE_NOTE]
+        await _rehydrate_company(repo, company, ticker)
     selected = [r for r in rows if basis is None or r.basis == basis]
-    latest_calc = max((r.calculated_at for r in selected), default=None)
+    latest_calc = max((_aware_utc(r.calculated_at) for r in selected), default=None)
     meta = DataMeta(
         source="kap+isyatirim",
         fetched_at=latest_calc or now,
@@ -1590,7 +1713,21 @@ async def refresh_many(
     stop: asyncio.Event | None = None,
     session_factory: SessionFactory = async_session_factory,
 ) -> list[RefreshResult]:
-    """Refresh ``companies`` (KAP serialised by the gate, İş Yatırım ≤ FUNDAMENTALS_ISY_CONCURRENCY)."""
+    """Refresh ``companies`` (KAP serialised by the gate, İş Yatırım ≤ FUNDAMENTALS_ISY_CONCURRENCY).
+
+    Computes the cross-company IAS 29 reference (and CPI quarter factors when computing ratios)
+    once for the whole batch instead of re-querying per company.
+    """
+    reference: dict[str, float] | None = None
+    cpi: dict[str, float] | None = None
+    if companies:
+        try:
+            async with session_factory() as session:
+                reference = await restatement_reference(session)
+                if compute_ratios:
+                    cpi = await cpi_factors(session)
+        except Exception as e:
+            logger.warning("fundamentals_batch_reference_failed", error=_error_text(e))
     market = await load_market_inputs([c.ticker for c in companies]) if compute_ratios and companies else {}
     workers = max(1, settings.fundamentals_isy_concurrency)
     queue: asyncio.Queue[Company] = asyncio.Queue()
@@ -1610,6 +1747,8 @@ async def refresh_many(
                         compute_ratios=compute_ratios,
                         market=market.get(company.ticker),
                         session_factory=session_factory,
+                        reference=reference,
+                        cpi=cpi,
                     )
                 )
             except Exception as e:
@@ -1631,6 +1770,7 @@ __all__ = [
     "MarketInputs",
     "RefreshResult",
     "StoreState",
+    "cancel_background_tasks",
     "compute_company_ratios",
     "due_companies",
     "fetch_sources",

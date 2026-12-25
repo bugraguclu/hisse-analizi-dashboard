@@ -56,6 +56,8 @@ from src.adapters import price
 from src.adapters.utils import (
     ISTANBUL_TZ,
     TTL_DAILY_BARS,
+    TTL_INTRADAY_BARS,
+    TTL_LONG_BARS,
     TTL_QUOTE,
     ChartPeriod,
     MarketDataError,
@@ -163,22 +165,30 @@ def last_final_moment(now: datetime | None = None) -> datetime:
     return datetime.combine(day, price.SESSION_FINAL_TIME, tzinfo=ISTANBUL_TZ)
 
 
+def _aware_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
 def quote_is_fresh(fetched_at: datetime | None, now: datetime | None = None) -> bool:
     if fetched_at is None:
         return False
+    fetched = _aware_utc(fetched_at)
     current = _istanbul(now)
     if in_session(current):
-        return (current - fetched_at).total_seconds() <= settings.market_quote_max_age_seconds
-    return fetched_at >= last_final_moment(current)
+        return (current - fetched).total_seconds() <= settings.market_quote_max_age_seconds
+    return fetched >= last_final_moment(current)
 
 
 def running_bar_is_fresh(fetched_at: datetime | None, now: datetime | None = None) -> bool:
     if fetched_at is None:
         return False
+    fetched = _aware_utc(fetched_at)
     current = _istanbul(now)
     if in_session(current):
-        return (current - fetched_at).total_seconds() <= settings.market_bar_max_age_seconds
-    return fetched_at >= last_final_moment(current)
+        return (current - fetched).total_seconds() <= settings.market_bar_max_age_seconds
+    return fetched >= last_final_moment(current)
 
 
 # ---------------------------------------------------------------------------
@@ -186,21 +196,92 @@ def running_bar_is_fresh(fetched_at: datetime | None, now: datetime | None = Non
 # ---------------------------------------------------------------------------
 
 _store_down_until = 0.0
+_store_scope_down_until: dict[str, float] = {}
+
+_OPERATION_SCOPES: dict[str, str] = {
+    "read_quotes": "quotes",
+    "read_bars": "bars",
+    "read_quote_extras": "extras",
+    "read_paid_in_capitals": "capitals",
+    "read_chart_snapshot": "snapshots",
+    "write_quotes": "writes",
+    "write_bars": "writes",
+    "save_quote_extras": "writes",
+    "request_refresh": "writes",
+    "write_chart_snapshot": "writes",
+}
+_CONNECTION_ERROR_NAMES = frozenset(
+    {"CannotConnectNowError", "ConnectionDoesNotExistError", "TooManyConnectionsError", "InvalidCatalogNameError"}
+)
 
 
-def store_available() -> bool:
-    return settings.market_store_enabled and _time.monotonic() >= _store_down_until
+def _operation_scope(operation: str) -> str:
+    return _OPERATION_SCOPES.get(operation, operation)
+
+
+def _is_connection_outage(error: BaseException) -> bool:
+    """True for transport/connection-level DB outages (trip global breaker), False for per-query timeouts/errors."""
+    cur: BaseException | None = error
+    seen: set[int] = set()
+    for _ in range(6):
+        if cur is None or id(cur) in seen:
+            break
+        seen.add(id(cur))
+        if isinstance(cur, TimeoutError):
+            return False
+        if isinstance(cur, (ConnectionError, OSError)) or type(cur).__name__ in _CONNECTION_ERROR_NAMES:
+            return True
+        nxt = getattr(cur, "orig", None) or cur.__cause__
+        cur = nxt if isinstance(nxt, BaseException) else None
+    return False
+
+
+def store_available(scope: str | None = None) -> bool:
+    if not settings.market_store_enabled:
+        return False
+    now = _time.monotonic()
+    if now < _store_down_until:
+        return False
+    if scope is not None:
+        resolved = _operation_scope(scope)
+        if now < _store_scope_down_until.get(resolved, 0.0):
+            return False
+    return True
+
+
+def reset_store_circuit() -> None:
+    """Clear both global and per-scope market store circuit breakers (tests / recovery)."""
+    global _store_down_until
+    _store_down_until = 0.0
+    _store_scope_down_until.clear()
 
 
 def _mark_store_down(operation: str, error: BaseException) -> None:
     global _store_down_until
-    _store_down_until = _time.monotonic() + STORE_RETRY_SECONDS
-    logger.warning("market_store_unavailable", operation=operation, error=f"{type(error).__name__}: {error}"[:300])
+    until = _time.monotonic() + STORE_RETRY_SECONDS
+    scope = _operation_scope(operation)
+    if _is_connection_outage(error):
+        _store_down_until = until
+        logger.warning(
+            "market_store_unavailable",
+            operation=operation,
+            scope="global",
+            error=f"{type(error).__name__}: {error}"[:300],
+        )
+    else:
+        _store_scope_down_until[scope] = until
+        logger.warning(
+            "market_store_unavailable",
+            operation=operation,
+            scope=scope,
+            error=f"{type(error).__name__}: {error}"[:300],
+        )
 
 
 async def _store(operation: str, call: Callable[[], Awaitable[T]], default: T) -> T:
-    """Run a store call with the timeout/circuit breaker; ``default`` when the store is unusable."""
-    if not store_available():
+    """Run a store call with timeout and scoped circuit breaker; ``default`` when unusable."""
+    scope = _operation_scope(operation)
+    if not store_available(scope):
         return default
     try:
         return await asyncio.wait_for(call(), settings.market_store_timeout_seconds)
@@ -1224,8 +1305,136 @@ async def get_snapshot_row(symbol: str, columns: Sequence[str]) -> tuple[dict[st
 
 
 # ---------------------------------------------------------------------------
-# Chart windows (daily → store; weekly derived from stored daily; intraday/monthly live)
+# Chart windows (daily → store; weekly derived from stored daily; intraday/max → snapshots)
 # ---------------------------------------------------------------------------
+
+_CHART_SNAPSHOT_KIND = "market.chart"
+
+
+def _frame_to_snapshot_rows(frame: pd.DataFrame) -> list[list[Any]]:
+    """Serialize an OHLCV DataFrame to compact JSONB rows ``[iso_ts, O, H, L, C, V]``."""
+    if frame is None or frame.empty:
+        return []
+    rows: list[list[Any]] = []
+    for ts, values in zip(frame.index, frame.itertuples(index=False, name=None)):
+        record = dict(zip(frame.columns, values))
+        close = finite_float(record.get("Close"))
+        if close is None or close <= 0:
+            continue
+        stamp = pd.Timestamp(ts)
+        if stamp.tzinfo is None:
+            stamp = stamp.tz_localize(ISTANBUL_TZ)
+        else:
+            stamp = stamp.tz_convert(ISTANBUL_TZ)
+        rows.append(
+            [
+                stamp.isoformat(),
+                finite_float(record.get("Open")),
+                finite_float(record.get("High")),
+                finite_float(record.get("Low")),
+                close,
+                finite_float(record.get("Volume")),
+            ]
+        )
+    return rows
+
+
+def _snapshot_rows_to_frame(rows: Any) -> pd.DataFrame:
+    """Reconstruct a cleaned Istanbul-tz OHLCV DataFrame from snapshot rows."""
+    if not isinstance(rows, list) or not rows:
+        return price.clean_bars(None)
+    stamps: list[str] = []
+    opens: list[float | None] = []
+    highs: list[float | None] = []
+    lows: list[float | None] = []
+    closes: list[float | None] = []
+    volumes: list[float | None] = []
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or len(row) < 6 or not isinstance(row[0], str):
+            continue
+        stamps.append(row[0])
+        opens.append(finite_float(row[1]))
+        highs.append(finite_float(row[2]))
+        lows.append(finite_float(row[3]))
+        closes.append(finite_float(row[4]))
+        volumes.append(finite_float(row[5]))
+    if not stamps:
+        return price.clean_bars(None)
+    try:
+        index = pd.to_datetime(stamps, utc=True).tz_convert(ISTANBUL_TZ)
+    except Exception:
+        return price.clean_bars(None)
+    frame = pd.DataFrame(
+        {"Open": opens, "High": highs, "Low": lows, "Close": closes, "Volume": volumes},
+        index=index,
+        dtype="float64",
+    )
+    return price.clean_bars(frame)
+
+
+def _chart_snapshot_max_age(spec: ChartPeriod, current: datetime) -> timedelta:
+    base = timedelta(seconds=TTL_INTRADAY_BARS if spec.is_intraday else TTL_LONG_BARS)
+    if not in_session(current):
+        since_final = current - last_final_moment(current)
+        if since_final > base:
+            return since_final
+    return base
+
+
+async def _read_chart_snapshot(key: str) -> tuple[dict[str, Any], datetime] | None:
+    from src.db.repositories.platform import SnapshotRepository
+
+    async def call() -> tuple[dict[str, Any], datetime] | None:
+        async with async_session_factory() as session:
+            row = await SnapshotRepository(session).get(key)
+            if row is None or not isinstance(row.payload, dict):
+                return None
+            return row.payload, _aware_utc(row.fetched_at)
+
+    return await _store("read_chart_snapshot", call, None)
+
+
+async def _write_chart_snapshot(key: str, payload: dict[str, Any], *, ttl: timedelta) -> None:
+    from src.db.repositories.platform import SnapshotRepository
+
+    now = datetime.now(UTC)
+    expires_at = now + ttl
+
+    async def call() -> None:
+        async with async_session_factory() as session:
+            await SnapshotRepository(session).upsert(
+                key,
+                kind=_CHART_SNAPSHOT_KIND,
+                payload=payload,
+                source=TV_SOURCE,
+                fetched_at=now,
+                expires_at=expires_at,
+            )
+            await session.commit()
+
+    await _store("write_chart_snapshot", call, None)
+
+
+def _chart_window_from_snapshot(
+    symbol: str,
+    payload: dict[str, Any],
+    fetched_at: datetime,
+    served_from: ServedFrom,
+) -> ChartWindow | None:
+    window = _snapshot_rows_to_frame(payload.get("bars"))
+    if window.empty:
+        return None
+    before = _snapshot_rows_to_frame(payload.get("before"))
+    raw_ref = payload.get("reference")
+    reference = (
+        {"reference_close": finite_float(raw_ref.get("reference_close")), "reference_date": raw_ref.get("reference_date")}
+        if isinstance(raw_ref, dict)
+        else price.period_reference(before)
+    )
+    last = pd.Timestamp(window.index[-1]).tz_convert(ISTANBUL_TZ).date()
+    meta = build_meta(source=TV_SOURCE, fetched_at=fetched_at, served_from=served_from, as_of=last, symbol=symbol)
+    return ChartWindow(window, reference, meta, before)
+
 
 def weekly_from_daily(frame: pd.DataFrame) -> pd.DataFrame:
     """Weekly OHLCV bars from daily bars, stamped like TradingView's.
@@ -1288,13 +1497,49 @@ async def get_chart_window(
     ≥ 1 year of bars); weekly periods (2y, 5y) are derived from it when the store
     reaches back far enough — with ``warmup`` weeks more before the window when warmup
     bars are wanted — otherwise TradingView's weekly bars are fetched (5y / 10y of
-    history). Intraday (1g/5g) and monthly (max) bars are not stored and always come live.
+    history). Intraday (1g/5g) and monthly (max) periods are snapshot-backed in
+    ``data_snapshots`` (store-first + stale fallback on provider outage).
     """
     current = _istanbul(now)
     if spec.interval == "1d":
         daily = await get_daily_bars(symbol)
         window, before = price.split_chart_window(daily.frame, spec, current)
         return ChartWindow(window, price.period_reference(before), daily.meta, before)
+    if spec.is_intraday or spec.interval == "1mo":
+        key = f"market.chart:{symbol}:{spec.key}"
+        snapshot = await _read_chart_snapshot(key)
+        if snapshot is not None:
+            snap_payload, snap_fetched = snapshot
+            if (current - snap_fetched) <= _chart_snapshot_max_age(spec, current):
+                cached_window = _chart_window_from_snapshot(symbol, snap_payload, snap_fetched, "store")
+                if cached_window is not None:
+                    return cached_window
+        try:
+            window, before, reference = await price.get_chart_window_parts(symbol, spec)
+        except MarketDataError:
+            if snapshot is not None:
+                stale_window = _chart_window_from_snapshot(symbol, snapshot[0], snapshot[1], "stale")
+                if stale_window is not None:
+                    logger.info("market_chart_snapshot_stale", symbol=symbol, period=spec.key)
+                    return stale_window
+            raise
+        if window.empty and snapshot is not None:
+            stale_window = _chart_window_from_snapshot(symbol, snapshot[0], snapshot[1], "stale")
+            if stale_window is not None:
+                return stale_window
+        if not window.empty:
+            await _write_chart_snapshot(
+                key,
+                {
+                    "bars": _frame_to_snapshot_rows(window),
+                    "before": _frame_to_snapshot_rows(before),
+                    "reference": reference,
+                },
+                ttl=timedelta(days=7 if spec.is_intraday else 30),
+            )
+        last = pd.Timestamp(window.index[-1]).tz_convert(ISTANBUL_TZ).date() if not window.empty else None
+        meta = build_meta(source=TV_SOURCE, fetched_at=datetime.now(UTC), served_from="live", as_of=last, symbol=symbol)
+        return ChartWindow(window, reference, meta, before)
     stored: DailyBars | None = None
     if spec.interval == "1wk":
         start_ts = price.window_start(spec, current)
@@ -1312,7 +1557,7 @@ async def get_chart_window(
             raise
         window, before = price.split_chart_window(weekly_from_daily(stored.frame), spec, current)
         return ChartWindow(window, _daily_reference(stored.frame, window, before), stored.meta, before)
-    last = pd.Timestamp(window.index[-1]).date() if not window.empty else None
+    last = pd.Timestamp(window.index[-1]).tz_convert(ISTANBUL_TZ).date() if not window.empty else None
     meta = build_meta(source=TV_SOURCE, fetched_at=datetime.now(UTC), served_from="live", as_of=last, symbol=symbol)
     return ChartWindow(window, reference, meta, before)
 

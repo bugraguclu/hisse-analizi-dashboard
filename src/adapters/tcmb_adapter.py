@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -43,7 +44,7 @@ from xml.etree import ElementTree
 import structlog
 from bs4 import BeautifulSoup
 
-from src.adapters.utils import MarketDataError, get_http_client
+from src.adapters.utils import MarketDataError, get_http_client, request_with_retry
 
 logger = structlog.get_logger(__name__)
 
@@ -290,11 +291,14 @@ def parse_fx_bulletin_xml(xml_text: str) -> FxBulletinData:
 # Fetchers (network)
 # ---------------------------------------------------------------------------
 
+_FX_ARCHIVE_ABORT_CONSECUTIVE_ERRORS = 5
+
+
 async def fetch_rate_history(rate_type: str) -> list[RateObservation]:
     url = RATE_PAGE_URLS.get(rate_type)
     if url is None:
         raise ValueError(f"unknown rate_type: {rate_type!r} (expected one of {list(RATE_PAGE_URLS)})")
-    response = await get_http_client().get(url)
+    response = await request_with_retry(get_http_client(), "GET", url)
     response.raise_for_status()
     rows = parse_rate_table(response.text)
     if not rows:
@@ -303,7 +307,7 @@ async def fetch_rate_history(rate_type: str) -> list[RateObservation]:
 
 
 async def fetch_cpi_history() -> list[InflationObservation]:
-    response = await get_http_client().get(CPI_PAGE_URL)
+    response = await request_with_retry(get_http_client(), "GET", CPI_PAGE_URL)
     response.raise_for_status()
     rows = parse_cpi_table(response.text)
     if not rows:
@@ -312,7 +316,7 @@ async def fetch_cpi_history() -> list[InflationObservation]:
 
 
 async def fetch_ppi_history() -> list[InflationObservation]:
-    response = await get_http_client().get(PPI_PAGE_URL)
+    response = await request_with_retry(get_http_client(), "GET", PPI_PAGE_URL)
     response.raise_for_status()
     rows = parse_ppi_table(response.text)
     if not rows:
@@ -324,7 +328,7 @@ async def fetch_fx_bulletin(day: date | None = None) -> FxBulletinData | None:
     """Bulletin for ``day`` (``None`` = today's ``today.xml``). ``None`` on a 404
     (weekend/holiday — TCMB publishes no bulletin; never fabricate one)."""
     url = FX_TODAY_URL if day is None else fx_archive_url(day)
-    response = await get_http_client().get(url)
+    response = await request_with_retry(get_http_client(), "GET", url)
     if response.status_code == 404:
         return None
     response.raise_for_status()
@@ -332,30 +336,55 @@ async def fetch_fx_bulletin(day: date | None = None) -> FxBulletinData | None:
 
 
 async def fetch_fx_backfill(
-    days: int, *, concurrency: int = _FX_ARCHIVE_DEFAULT_CONCURRENCY
+    days: int,
+    *,
+    concurrency: int = _FX_ARCHIVE_DEFAULT_CONCURRENCY,
+    existing_dates: Collection[date] | None = None,
 ) -> list[FxBulletinData]:
-    """Today's bulletin plus up to ``days`` calendar days of history, ascending.
+    """Today's bulletin plus up to ``days`` calendar days of missing history, ascending.
 
-    Only weekday archive URLs are requested (TCMB never publishes on
-    Sat/Sun); a 404 (public holiday) is skipped, not fabricated.
+    Only weekday archive URLs absent from ``existing_dates`` are requested (TCMB never
+    publishes on Sat/Sun); a 404 (public holiday) is skipped, not fabricated.
     """
     current = await fetch_fx_bulletin(None)
     if current is None:
         raise MarketDataError("TCMB güncel kur bülteni alınamadı", status_code=502)
 
+    skip = set(existing_dates) if existing_dates else set()
     candidates = [
-        current.bulletin_date - timedelta(days=offset)
-        for offset in range(1, days + 1)
-        if (current.bulletin_date - timedelta(days=offset)).weekday() < 5
+        day
+        for offset in range(1, max(0, days) + 1)
+        if (day := current.bulletin_date - timedelta(days=offset)).weekday() < 5
+        and day not in skip
     ]
+    if not candidates:
+        return [current]
+
     semaphore = asyncio.Semaphore(max(1, concurrency))
+    consecutive_errors = 0
+    aborted = False
 
     async def _one(day: date) -> FxBulletinData | None:
+        nonlocal consecutive_errors, aborted
+        if aborted:
+            return None
         async with semaphore:
+            if aborted:
+                return None
             try:
-                return await fetch_fx_bulletin(day)
+                bulletin = await fetch_fx_bulletin(day)
+                consecutive_errors = 0
+                return bulletin
             except Exception as e:
+                consecutive_errors += 1
                 logger.info("tcmb_fx_archive_unavailable", day=day.isoformat(), error=f"{type(e).__name__}: {e}")
+                if consecutive_errors >= _FX_ARCHIVE_ABORT_CONSECUTIVE_ERRORS and not aborted:
+                    aborted = True
+                    logger.warning(
+                        "tcmb_fx_archive_aborted",
+                        consecutive_errors=consecutive_errors,
+                        last_day=day.isoformat(),
+                    )
                 return None
 
     results = await asyncio.gather(*(_one(day) for day in candidates))

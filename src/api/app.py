@@ -52,9 +52,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # They run in a dedicated worker process via: python -m src.workers.run_workers
     # See docker-compose.yml 'worker' service.
     yield
-    # Graceful shutdown: shared HTTP client + DB connection pool
+    # Graceful shutdown: background fundamentals tasks + TradingView chart WS + shared HTTP client + DB connection pool
+    from src.adapters.tradingview_chart import close_chart_client
     from src.adapters.utils import close_http_client
+    from src.services.fundamentals_service import cancel_background_tasks
 
+    await cancel_background_tasks()
+    close_chart_client("api_shutdown")
     await close_http_client()
     await dispose_engine()
 
@@ -121,7 +125,19 @@ app.add_middleware(
     allow_origins=settings.cors_allowed_origins,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Admin-Key", REQUEST_ID_HEADER, IDEMPOTENCY_KEY_HEADER, DEVICE_KEY_HEADER],
-    expose_headers=[REQUEST_ID_HEADER, IDEMPOTENT_REPLAY_HEADER, "Retry-After", "X-Total-Count", "X-Data-Meta"],
+    expose_headers=[
+        REQUEST_ID_HEADER,
+        IDEMPOTENT_REPLAY_HEADER,
+        "X-Idempotent-Replay",
+        "Retry-After",
+        "X-Total-Count",
+        "X-Data-Meta",
+        "X-Data-Source",
+        "X-Data-Served-From",
+        "X-Data-Stale",
+        "X-Data-As-Of",
+        "X-Data-Delay-Seconds",
+    ],
 )
 
 # API routers

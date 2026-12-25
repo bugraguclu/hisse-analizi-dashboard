@@ -33,6 +33,7 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
+import httpx
 import structlog
 from bs4 import BeautifulSoup
 from dateutil import parser as date_parser
@@ -490,6 +491,7 @@ async def fetch_news(
 
     Dönen kayıt: {title, url, snippet, source_name, published_at (UTC)}
     429 gelirse bir kez bekleyip yeniden dener; yine 429 ise ``NewsRateLimited`` fırlatır.
+    Diğer HTTP/ağ hataları da yukarı fırlatılır; worker şirketi başarısız sayar ve iş kaydına yazar.
     """
     days = max(1, min(int(days), _MAX_AGE_DAYS))
     url = _RSS_URL.format(query=quote(build_query(ticker, company_name, aliases, days)))
@@ -497,9 +499,9 @@ async def fetch_news(
         await _pace()
         try:
             resp = await get_http_client().get(url)
-        except Exception as e:
+        except httpx.HTTPError as e:
             logger.warning("news_rss_fetch_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
-            return []
+            raise
         if resp.status_code == 429:
             wait = _retry_after(resp.headers.get("Retry-After"))
             if attempt == 1:
@@ -511,9 +513,9 @@ async def fetch_news(
             raise NewsRateLimited(wait)
         try:
             resp.raise_for_status()
-        except Exception as e:
+        except httpx.HTTPError as e:
             logger.warning("news_rss_fetch_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
-            return []
+            raise
         return parse_feed(
             resp.text, ticker, company_name, exclude_names=exclude_names, aliases=aliases, limit=limit, max_age_days=days
         )

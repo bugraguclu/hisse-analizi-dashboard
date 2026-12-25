@@ -213,3 +213,103 @@ def test_parse_year_month_rejects_invalid_month():
     assert t._parse_year_month("08-2026") == date(2026, 8, 1)
     assert t._parse_year_month("13-2026") is None
     assert t._parse_year_month("garbage") is None
+
+
+# ---------------------------------------------------------------------------
+# Retry / backoff & incremental FX backfill
+# ---------------------------------------------------------------------------
+
+def _fx_xml(day: date, usd: str = "48.5000") -> str:
+    return (
+        f'<?xml version="1.0" encoding="UTF-8"?>'
+        f'<Tarih_Date Tarih="{day.strftime("%d.%m.%Y")}">'
+        f'<Currency Kod="USD" CurrencyCode="USD"><Unit>1</Unit>'
+        f'<Isim>ABD DOLARI</Isim><CurrencyName>US DOLLAR</CurrencyName>'
+        f'<ForexBuying>{usd}</ForexBuying><ForexSelling>{usd}</ForexSelling>'
+        f'</Currency></Tarih_Date>'
+    )
+
+
+async def test_fetch_fx_bulletin_retries_transient_503_and_does_not_retry_404(monkeypatch):
+    import httpx
+
+    from src.adapters import utils
+
+    monkeypatch.setattr(utils, "_HTTP_RETRY_BASE_DELAY", 0.0)
+    calls: list[str] = []
+    responses = [
+        httpx.Response(503, text="busy"),
+        httpx.Response(200, text=_fx_xml(date(2026, 9, 23))),
+        httpx.Response(404, text="holiday"),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        return responses.pop(0)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(t, "get_http_client", lambda: client)
+
+    got = await t.fetch_fx_bulletin(date(2026, 9, 23))
+    assert got is not None and got.bulletin_date == date(2026, 9, 23)
+    assert len(calls) == 2
+
+    holiday = await t.fetch_fx_bulletin(date(2026, 9, 22))
+    assert holiday is None
+    assert len(calls) == 3  # 404 returned immediately with zero retries
+    await client.aclose()
+
+
+async def test_fetch_fx_backfill_skips_existing_dates_and_aborts_on_outage(monkeypatch):
+    import httpx
+
+    from src.adapters import utils
+
+    monkeypatch.setattr(utils, "_HTTP_RETRY_BASE_DELAY", 0.0)
+    requested: list[str] = []
+
+    today_day = date(2026, 9, 25)  # Friday
+    d24 = date(2026, 9, 24)  # Thursday
+    d23 = date(2026, 9, 23)  # Wednesday
+    d22 = date(2026, 9, 22)  # Tuesday
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        requested.append(url)
+        if url == t.FX_TODAY_URL:
+            return httpx.Response(200, text=_fx_xml(today_day, "49.0000"))
+        if url == t.fx_archive_url(d23):
+            return httpx.Response(200, text=_fx_xml(d23, "48.8000"))
+        return httpx.Response(404, text="holiday")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(t, "get_http_client", lambda: client)
+
+    # d24 and d22 already exist in DB -> only today.xml + d23 should be requested
+    bulletins = await t.fetch_fx_backfill(3, existing_dates={d24, d22})
+    assert [b.bulletin_date for b in bulletins] == [d23, today_day]
+    assert requested == [t.FX_TODAY_URL, t.fx_archive_url(d23)]
+
+    # If all archive dates already exist, only today.xml is fetched (1 request)
+    requested.clear()
+    bulletins2 = await t.fetch_fx_backfill(3, existing_dates={d24, d23, d22})
+    assert [b.bulletin_date for b in bulletins2] == [today_day]
+    assert requested == [t.FX_TODAY_URL]
+    await client.aclose()
+
+    # Consecutive non-404 transport errors trip archive abort instead of hammering 30 days
+    outage_calls = 0
+
+    def outage_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal outage_calls
+        if str(request.url) == t.FX_TODAY_URL:
+            return httpx.Response(200, text=_fx_xml(today_day, "49.0000"))
+        outage_calls += 1
+        raise httpx.ConnectError("tcmb down")
+
+    outage_client = httpx.AsyncClient(transport=httpx.MockTransport(outage_handler))
+    monkeypatch.setattr(t, "get_http_client", lambda: outage_client)
+    res = await t.fetch_fx_backfill(40, concurrency=1)
+    assert [b.bulletin_date for b in res] == [today_day]
+    assert outage_calls == t._FX_ARCHIVE_ABORT_CONSECUTIVE_ERRORS * 3  # 5 aborted days * 3 retries
+    await outage_client.aclose()

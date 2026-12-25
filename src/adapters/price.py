@@ -56,7 +56,7 @@ NAN = float("nan")
 # Daily frame shared by charts (<= 1 year) and indicators: 730 bars ≈ 3 years,
 # enough for SMA200 plus a converged EMA200/Wilder RSI.
 DAILY_HISTORY_PERIOD = "2y"
-MAX_HISTORY_START = datetime(1985, 1, 1)
+MAX_HISTORY_START = datetime(1985, 1, 1, tzinfo=ISTANBUL_TZ)
 
 # borsapy turns a period into a bar count (5y of weekly bars = 260), which ends
 # one or two bars short of the calendar window get_chart_bars trims to, so the
@@ -96,7 +96,12 @@ def now_istanbul() -> datetime:
 
 def is_session_final(bar_date: date, now: datetime | None = None) -> bool:
     """True when the daily bar of ``bar_date`` is a completed session."""
-    current = (now or now_istanbul()).astimezone(ISTANBUL_TZ)
+    if now is None:
+        current = now_istanbul()
+    elif now.tzinfo is None:
+        current = now.replace(tzinfo=ISTANBUL_TZ)
+    else:
+        current = now.astimezone(ISTANBUL_TZ)
     if bar_date < current.date():
         return True
     return bar_date == current.date() and current.time() >= SESSION_FINAL_TIME
@@ -246,7 +251,9 @@ def last_sessions(frame: pd.DataFrame, sessions: int) -> pd.DataFrame:
 
 def window_start(spec: ChartPeriod, now: datetime | None = None) -> pd.Timestamp | None:
     """First timestamp kept for a calendar-window period (None = keep all)."""
-    current = pd.Timestamp(now or now_istanbul()).tz_convert(ISTANBUL_TZ)
+    raw = now or now_istanbul()
+    current = pd.Timestamp(raw)
+    current = current.tz_localize(ISTANBUL_TZ) if current.tzinfo is None else current.tz_convert(ISTANBUL_TZ)
     if spec.ytd:
         return pd.Timestamp(year=current.year, month=1, day=1, tz=ISTANBUL_TZ)
     if spec.months:
@@ -618,7 +625,9 @@ class PriceAdapter(BasePriceAdapter):
         records: list[PriceRecord] = []
         for idx, row in df.iterrows():
             timestamp = pd.Timestamp(idx)
-            if timestamp.tzinfo is not None:
+            if timestamp.tzinfo is None:
+                timestamp = timestamp.tz_localize(ISTANBUL_TZ)
+            else:
                 timestamp = timestamp.tz_convert(ISTANBUL_TZ)
             trading_date = timestamp.date()
             if not is_session_final(trading_date, now):

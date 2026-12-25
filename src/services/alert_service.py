@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -185,12 +185,17 @@ async def enqueue_delivery(
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
+def _istanbul(moment: datetime) -> datetime:
+    from src.adapters.price import ISTANBUL_TZ
+
+    aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
+    return aware.astimezone(ISTANBUL_TZ)
+
+
 def _time_label(moment: datetime | None) -> str:
     if moment is None:
         return "—"
-    from src.adapters.price import ISTANBUL_TZ
-
-    return moment.astimezone(ISTANBUL_TZ).strftime("%H:%M")
+    return _istanbul(moment).strftime("%H:%M")
 
 
 async def evaluate_quote_rules(session: AsyncSession, now: datetime) -> dict[str, int]:
@@ -200,10 +205,11 @@ async def evaluate_quote_rules(session: AsyncSession, now: datetime) -> dict[str
         return stats
     from src.services import market_service as ms
 
-    if not ms.in_session(now):
+    now_istanbul = _istanbul(now)
+    if not ms.in_session(now_istanbul):
         return stats
-    today = now.date()
-    fresh_after = now - timedelta(seconds=settings.alerts_quote_max_age_seconds)
+    today = now_istanbul.date()
+    fresh_after = now_istanbul - timedelta(seconds=settings.alerts_quote_max_age_seconds)
     rows = (
         await session.execute(
             select(AlertRule, Company.ticker, Device.locale, Quote.last, Quote.change_pct, Quote.quote_time, Quote.fetched_at)
@@ -244,7 +250,7 @@ async def evaluate_quote_rules(session: AsyncSession, now: datetime) -> dict[str
                 title = text(locale, rule.kind, ticker=ticker, threshold=format_number(rule.threshold, locale))
         elif rule.kind == "change_pct" and rule.threshold is not None and change_pct is not None:
             change = Decimal(change_pct)
-            already_today = rule.last_triggered_at is not None and rule.last_triggered_at.astimezone(now.tzinfo).date() == today
+            already_today = rule.last_triggered_at is not None and _istanbul(rule.last_triggered_at).date() == today
             if not already_today and change_triggered(rule.direction, Decimal(rule.threshold), change):
                 fire = True
                 dedup = f"change:{rule.id}:{today.isoformat()}"
@@ -254,7 +260,7 @@ async def evaluate_quote_rules(session: AsyncSession, now: datetime) -> dict[str
         if not fire and values["armed"] == rule.armed:
             continue
         if fire:
-            values.update(trigger_count=AlertRule.trigger_count + 1, last_triggered_at=now)
+            values.update(trigger_count=AlertRule.trigger_count + 1, last_triggered_at=now_istanbul)
         # Guard on version: a concurrent user edit wins and is evaluated next minute.
         updated = await session.execute(
             update(AlertRule)

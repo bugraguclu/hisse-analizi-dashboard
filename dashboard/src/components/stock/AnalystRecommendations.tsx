@@ -28,8 +28,8 @@ export function AnalystRecommendations({ ticker }: { ticker: string }) {
   const targets = targetsQ.data ?? null;
   const price = quote?.last ?? targets?.current ?? null;
 
-  const pending = recQ.isPending || targetsQ.isPending;
-  const failed = recQ.isError && targetsQ.isError;
+  const pending = !rec && !targets && (recQ.isPending || targetsQ.isPending);
+  const failed = !rec && !targets && recQ.isError && targetsQ.isError;
   const recUpside = upsidePct(rec?.target, price);
   const consensusTarget = targets?.mean ?? targets?.median ?? null;
   const consensusUpside = upsidePct(consensusTarget, price);
@@ -40,7 +40,7 @@ export function AnalystRecommendations({ ticker }: { ticker: string }) {
         <SectionSkeleton rows={5} />
       ) : failed ? (
         <SectionError
-          error={recQ.error}
+          error={recQ.error ?? targetsQ.error}
           onRetry={() => {
             void recQ.refetch();
             void targetsQ.refetch();

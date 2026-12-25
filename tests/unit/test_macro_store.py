@@ -12,6 +12,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from src.adapters import tcmb_adapter
 from src.db.models import FxBulletin, MacroObservation
@@ -149,6 +150,64 @@ async def test_has_fx_bulletin(pg_session):
     assert await repo.has_fx_bulletin(D2) is False
 
 
+async def test_latest_many_postgres_and_sqlite_fallback(pg_session):
+    repo = MacroRepository(pg_session)
+    await repo.upsert_observations(
+        [
+            ObservationRow("tcmb.policy_rate", D1, Decimal("45.00"), "tcmb"),
+            ObservationRow("tcmb.policy_rate", D3, Decimal("46.50"), "tcmb"),
+            ObservationRow("tuik.cpi.yoy", D1, Decimal("31.00"), "tuik"),
+            ObservationRow("tuik.cpi.yoy", D2, Decimal("32.00"), "tuik"),
+        ]
+    )
+    await pg_session.commit()
+
+    assert await repo.latest_many([]) == {}
+    got = await repo.latest_many(["tcmb.policy_rate", "tuik.cpi.yoy", "tcmb.policy_rate", "missing.series"])
+    assert set(got) == {"tcmb.policy_rate", "tuik.cpi.yoy"}
+    assert got["tcmb.policy_rate"].observation_date == D3 and got["tcmb.policy_rate"].value == Decimal("46.500000")
+    assert got["tuik.cpi.yoy"].observation_date == D2 and got["tuik.cpi.yoy"].value == Decimal("32.000000")
+
+    # Exercise SQLite row_number() fallback directly on an in-memory SQLite async engine
+    sqlite_engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with sqlite_engine.begin() as conn:
+        await conn.run_sync(lambda c: MacroObservation.__table__.create(c))
+    sqlite_factory = async_sessionmaker(sqlite_engine, class_=AsyncSession, expire_on_commit=False)
+    try:
+        async with sqlite_factory() as s:
+            s.add_all(
+                [
+                    MacroObservation(series_code="s1", observation_date=D1, value=Decimal("1.0"), source="tcmb"),
+                    MacroObservation(series_code="s1", observation_date=D3, value=Decimal("3.0"), source="tcmb"),
+                    MacroObservation(series_code="s2", observation_date=D2, value=Decimal("2.0"), source="tuik"),
+                ]
+            )
+            await s.commit()
+            sqlite_repo = MacroRepository(s)
+            res = await sqlite_repo.latest_many(["s1", "s2", "s3"])
+            assert set(res) == {"s1", "s2"}
+            assert res["s1"].observation_date == D3 and res["s1"].value == Decimal("3.000000")
+            assert res["s2"].observation_date == D2
+    finally:
+        await sqlite_engine.dispose()
+
+
+async def test_existing_fx_dates_returns_distinct_dates_and_handles_reversed_range(pg_session):
+    repo = MacroRepository(pg_session)
+    await repo.upsert_fx_bulletins(
+        [
+            _fx_row(D1, currency="USD"),
+            _fx_row(D1, currency="EUR"),
+            _fx_row(D3, currency="USD"),
+        ]
+    )
+    await pg_session.commit()
+
+    assert await repo.existing_fx_dates(D1, D3) == {D1, D3}
+    assert await repo.existing_fx_dates(D2, D3) == {D3}
+    assert await repo.existing_fx_dates(D3, D1) == set()
+
+
 # ---------------------------------------------------------------------------
 # Ingestion mapping rules (tcmb_adapter monkeypatched — pure mapping logic)
 # ---------------------------------------------------------------------------
@@ -220,6 +279,49 @@ async def test_ingest_fx_skips_currencies_with_no_rate_at_all(pg_session, monkey
 
     assert result["currencies"] == {"USD": 1}  # XXX has neither buying nor selling -> not stored
     assert result["bulletin_days"] == 1
+
+
+async def test_ingest_fx_uses_incremental_delta_when_store_is_populated(pg_session, monkeypatch):
+    from datetime import timedelta
+
+    today = datetime.now(macro_service.ISTANBUL_TZ).date()
+    d_old = today - timedelta(days=28)
+    d_prev = today - timedelta(days=1)
+    repo = MacroRepository(pg_session)
+    await repo.upsert_fx_bulletins([_fx_row(d_old, selling="47.00"), _fx_row(d_prev, selling="48.50")])
+    await pg_session.commit()
+
+    captured: list[tuple[int, set[date] | None]] = []
+
+    async def fake_backfill(days, *, concurrency=6, existing_dates=None):
+        captured.append((days, set(existing_dates) if existing_dates is not None else None))
+        return [
+            tcmb_adapter.FxBulletinData(
+                bulletin_date=today,
+                rates={"USD": {"quoted_unit": 1, "forex_buying": Decimal("48.9"), "forex_selling": Decimal("49.0")}},
+            )
+        ]
+
+    monkeypatch.setattr(tcmb_adapter, "fetch_fx_backfill", fake_backfill)
+
+    # 1) When stored history covers near window_start (d_old within 10d of today-30d),
+    #    only the short trailing lookback window is scanned with existing_dates passed.
+    res = await macro_service.ingest_fx(pg_session, backfill_days=30)
+    assert res["errors"] == {}
+    assert res["bulletin_days"] == 1
+    assert len(captured) == 1
+    effective_days, passed_existing = captured[0]
+    assert effective_days <= 10  # trailing lookback (~8 days), NOT 30
+    assert passed_existing == {d_old, d_prev}
+
+    # 2) When backfill_days is widened far beyond earliest stored date (e.g. 365 days),
+    #    full window is requested while still skipping all existing_dates.
+    captured.clear()
+    await macro_service.ingest_fx(pg_session, backfill_days=365)
+    assert len(captured) == 1
+    effective_days2, passed_existing2 = captured[0]
+    assert effective_days2 == 365
+    assert passed_existing2 == {d_old, d_prev, today}
 
 
 def _fut(value):

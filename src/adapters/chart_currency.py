@@ -58,7 +58,7 @@ _DAY_SHIFT = pd.Timedelta(hours=4)
 
 def _fx_history_sync(interval: str) -> Any:
     if interval in _INTRADAY_DAYS:
-        start = datetime.now() - timedelta(days=math.ceil(_INTRADAY_DAYS[interval] * _FX_DAY_FACTOR))
+        start = datetime.now(ISTANBUL_TZ) - timedelta(days=math.ceil(_INTRADAY_DAYS[interval] * _FX_DAY_FACTOR))
         return tradingview_chart.get_history(FX_SYMBOL, interval=interval, start=start, exchange=FX_EXCHANGE)
     if interval == "1d":
         # ≈ 7 years of weekdays: the stored daily frame (≈ 3 years) with its warmup.

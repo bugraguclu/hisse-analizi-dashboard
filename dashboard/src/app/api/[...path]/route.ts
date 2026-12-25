@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { clientIpFromForwardedFor, trustedProxyHops } from "@/lib/client-ip";
+import { clientIpFromForwardedFor, trustedProxyHops } from "../../../lib/client-ip.ts";
 
 /**
  * Same-origin proxy: browser → /api/<path> → FastAPI <API_URL>/<path>.
@@ -9,8 +9,11 @@ import { clientIpFromForwardedFor, trustedProxyHops } from "@/lib/client-ip";
  * - X-Forwarded-For is rebuilt as a single entry — the client address picked
  *   with TRUSTED_PROXY_HOPS (see lib/client-ip.ts) — so the backend limiter
  *   only has to trust this server.
- * - Responses are buffered under an upstream timeout and failures become
- *   JSON 502/504 errors with a Turkish `detail`. `text/event-stream` responses
+ * - Responses are buffered under an upstream timeout (30 s > backend 20 s
+ *   live fundamentals budget, < client 35 s timeout) and failures become
+ *   JSON 502/504 errors with a Turkish `detail`. Provenance/idempotency/ops
+ *   headers (`X-Data-*`, `X-Idempotent-*`, `X-Request-ID`, `X-Total-Count`,
+ *   `Retry-After`) pass through intact. `text/event-stream` responses
  *   (POST /assistant/ask) are streamed through unbuffered instead.
  */
 
@@ -23,6 +26,11 @@ type RouteContext = {
 
 /** Mount point of this route (app/api/[...path]). */
 const PROXY_PREFIX = "/api";
+/**
+ * Aligned between backend `fundamentals_live_timeout_seconds` (20 s) and
+ * dashboard client `REQUEST_TIMEOUT_MS` (35 s) so stale fallback triggers
+ * before a proxy 504, and proxy 504 arrives before client timeout.
+ */
 const UPSTREAM_TIMEOUT_MS = 30_000;
 const MAX_BODY_BYTES = 1_000_000;
 
@@ -36,6 +44,8 @@ const FORWARDED_REQUEST_HEADERS = [
   "user-agent",
   // Anonymous device identity for /me/* (alerts, push subscriptions, notes).
   "x-device-key",
+  // Trace correlation ID echoed by backend RequestContextMiddleware.
+  "x-request-id",
 ];
 
 const DROPPED_RESPONSE_HEADERS = [
@@ -45,28 +55,58 @@ const DROPPED_RESPONSE_HEADERS = [
   "date",
   "keep-alive",
   "proxy-authenticate",
+  "proxy-authorization",
   "server",
   "set-cookie",
+  "te",
   "trailer",
   "transfer-encoding",
   "upgrade",
   "x-powered-by",
 ];
 
+/** Headers explicitly protected from hop-by-hop stripping via `Connection`. */
+const PRESERVED_RESPONSE_HEADERS = new Set([
+  "cache-control",
+  "content-type",
+  "etag",
+  "last-modified",
+  "location",
+  "retry-after",
+  "vary",
+  "x-data-as-of",
+  "x-data-delay-seconds",
+  "x-data-meta",
+  "x-data-served-from",
+  "x-data-source",
+  "x-data-stale",
+  "x-idempotent-replay",
+  "x-idempotent-replayed",
+  "x-request-id",
+  "x-total-count",
+]);
+
 /**
  * Admin-only or personal-data endpoints — and the API docs, which list the admin
  * surface — are not reachable through the public proxy.
  */
 const BLOCKED_PATHS: readonly RegExp[] = [
-  /^admin(\/|$)/,
-  /^notifications(\/|$)/,
-  /^outbox(\/|$)/,
-  /^(docs|redoc)(\/|$)/,
-  /^openapi\.json$/,
+  /^admin(\/|$)/i,
+  /^notifications(\/|$)/i,
+  /^outbox(\/|$)/i,
+  /^(docs|redoc)(\/|$)/i,
+  /^openapi\.json$/i,
 ];
 
-function jsonError(status: number, detail: string, code: string): Response {
-  return Response.json({ detail, code }, { status, headers: { "cache-control": "no-store" } });
+function resolveUpstreamTimeoutMs(): number {
+  const configured = Number(process.env.API_PROXY_TIMEOUT_MS);
+  return Number.isFinite(configured) && configured > 0 ? configured : UPSTREAM_TIMEOUT_MS;
+}
+
+function jsonError(status: number, detail: string, code: string, requestId?: string | null): Response {
+  const headers: Record<string, string> = { "cache-control": "no-store" };
+  if (requestId) headers["x-request-id"] = requestId;
+  return Response.json({ detail, code }, { status, headers });
 }
 
 function getApiBaseUrl(): URL {
@@ -112,21 +152,45 @@ function rewriteLocation(location: string, apiBase: URL): string {
   try {
     const target = new URL(location, apiBase);
     const basePath = apiBase.pathname.replace(/\/$/, "");
-    if (target.origin !== apiBase.origin || !target.pathname.startsWith(basePath)) return location;
+    const underBase = basePath === "" || target.pathname === basePath || target.pathname.startsWith(`${basePath}/`);
+    if (target.origin !== apiBase.origin || !underBase) return location;
     return `${PROXY_PREFIX}${target.pathname.slice(basePath.length) || "/"}${target.search}`;
   } catch {
     return location;
   }
 }
 
+function isPreservedResponseHeader(name: string): boolean {
+  return name.startsWith("x-data-") || name.startsWith("x-idempotent-") || PRESERVED_RESPONSE_HEADERS.has(name);
+}
+
+function sanitizeResponseHeaders(upstreamHeaders: Headers, apiBase: URL): Headers {
+  const responseHeaders = new Headers(upstreamHeaders);
+  const connectionTokens = (upstreamHeaders.get("connection") ?? "")
+    .split(",")
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+  for (const name of DROPPED_RESPONSE_HEADERS) responseHeaders.delete(name);
+  for (const token of connectionTokens) {
+    if (!isPreservedResponseHeader(token)) responseHeaders.delete(token);
+  }
+  const location = upstreamHeaders.get("location");
+  if (location) responseHeaders.set("location", rewriteLocation(location, apiBase));
+  return responseHeaders;
+}
+
 async function proxyRequest(request: NextRequest, context: RouteContext): Promise<Response> {
+  const requestId = request.headers.get("x-request-id")?.trim().slice(0, 128) || null;
   const { path = [] } = await context.params;
-  if (path.length === 0 || path.some((segment) => segment === "" || segment === "." || segment === "..")) {
-    return jsonError(404, "İstenen kaynak bulunamadı.", "not_found");
+  if (
+    path.length === 0 ||
+    path.some((segment) => segment === "" || segment === "." || segment === ".." || segment.includes("/") || segment.includes("\\"))
+  ) {
+    return jsonError(404, "İstenen kaynak bulunamadı.", "not_found", requestId);
   }
   const relativePath = path.join("/");
   if (BLOCKED_PATHS.some((pattern) => pattern.test(relativePath))) {
-    return jsonError(404, "İstenen kaynak bulunamadı.", "not_found");
+    return jsonError(404, "İstenen kaynak bulunamadı.", "not_found", requestId);
   }
 
   let apiBase: URL;
@@ -134,11 +198,12 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
     apiBase = getApiBaseUrl();
   } catch (error) {
     console.error("API proxy misconfigured:", error instanceof Error ? error.message : error);
-    return jsonError(502, "Backend servisine şu anda ulaşılamıyor.", "proxy_misconfigured");
+    return jsonError(502, "Backend servisine şu anda ulaşılamıyor.", "proxy_misconfigured", requestId);
   }
+  const requestUrl = request.nextUrl ?? new URL(request.url);
   const upstreamUrl = new URL(apiBase);
   upstreamUrl.pathname = `${apiBase.pathname.replace(/\/$/, "")}/${path.map(encodeURIComponent).join("/")}`;
-  upstreamUrl.search = request.nextUrl.search;
+  upstreamUrl.search = requestUrl.search;
 
   const headers = new Headers();
   for (const name of FORWARDED_REQUEST_HEADERS) {
@@ -147,16 +212,18 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
   }
   const ip = clientIpFromForwardedFor(request.headers.get("x-forwarded-for"), trustedProxyHops());
   if (ip) headers.set("x-forwarded-for", ip);
-  const proto = request.headers.get("x-forwarded-proto") === "https" ? "https" : request.nextUrl.protocol.replace(":", "");
+  const proto = request.headers.get("x-forwarded-proto") === "https" ? "https" : requestUrl.protocol.replace(":", "");
   headers.set("x-forwarded-proto", proto === "https" ? "https" : "http");
 
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.method !== "GET" && request.method !== "HEAD") {
     const declaredTooLarge = Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES;
     const read = declaredTooLarge ? null : await readBodyWithin(request, MAX_BODY_BYTES);
-    if (!read) return jsonError(413, "İstek gövdesi çok büyük.", "payload_too_large");
+    if (!read) return jsonError(413, "İstek gövdesi çok büyük.", "payload_too_large", requestId);
     body = read;
   }
+
+  if (request.signal.aborted) return new Response(null, { status: 499 });
 
   // One controller cancels the upstream call on timeout *and* on client disconnect.
   const controller = new AbortController();
@@ -166,7 +233,7 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, UPSTREAM_TIMEOUT_MS);
+  }, resolveUpstreamTimeoutMs());
   const cleanup = () => {
     clearTimeout(timer);
     request.signal.removeEventListener("abort", abortFromClient);
@@ -174,10 +241,12 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
 
   const failure = (error: unknown): Response => {
     cleanup();
-    if (timedOut) return jsonError(504, "Backend servisi zamanında yanıt vermedi. Lütfen tekrar deneyin.", "upstream_timeout");
+    if (timedOut) {
+      return jsonError(504, "Backend servisi zamanında yanıt vermedi. Lütfen tekrar deneyin.", "upstream_timeout", requestId);
+    }
     if (request.signal.aborted) return new Response(null, { status: 499 });
     console.error(`API proxy: ${request.method} /${relativePath} failed:`, error instanceof Error ? error.message : error);
-    return jsonError(502, "Backend servisine şu anda ulaşılamıyor.", "upstream_unavailable");
+    return jsonError(502, "Backend servisine şu anda ulaşılamıyor.", "upstream_unavailable", requestId);
   };
 
   let upstream: Response;
@@ -194,15 +263,12 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
     return failure(error);
   }
 
-  const responseHeaders = new Headers(upstream.headers);
-  for (const name of DROPPED_RESPONSE_HEADERS) responseHeaders.delete(name);
-  const location = upstream.headers.get("location");
-  if (location) responseHeaders.set("location", rewriteLocation(location, apiBase));
+  const responseHeaders = sanitizeResponseHeaders(upstream.headers, apiBase);
 
   // Server-Sent Events (the assistant's answer) are passed through as they arrive: the
   // upstream timeout covers the wait for the response headers only — the backend bounds
   // the stream itself — and a client disconnect still cancels the upstream request.
-  if (upstream.body && (upstream.headers.get("content-type") ?? "").startsWith("text/event-stream")) {
+  if (upstream.body && (upstream.headers.get("content-type") ?? "").toLowerCase().startsWith("text/event-stream")) {
     clearTimeout(timer);
     responseHeaders.set("cache-control", "no-cache, no-transform");
     responseHeaders.set("x-accel-buffering", "no");
@@ -212,7 +278,11 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
   const hasNoBody = request.method === "HEAD" || [101, 204, 205, 304].includes(upstream.status);
   let payload: ArrayBuffer | null = null;
   try {
-    payload = hasNoBody ? null : await upstream.arrayBuffer();
+    if (hasNoBody) {
+      await upstream.body?.cancel().catch(() => {});
+    } else {
+      payload = await upstream.arrayBuffer();
+    }
   } catch (error) {
     return failure(error);
   }
