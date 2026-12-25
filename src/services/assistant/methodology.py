@@ -5,7 +5,7 @@ The formulas mirror the code that produces the numbers (keep them in sync):
 * ratios: :func:`src.services.analysis_service.compute_financial_ratios` and
   :func:`~src.services.analysis_service.derive_financial_amounts`;
 * the stock scorecard ("Şirket analiz karnesi"):
-  ``dashboard/src/components/stock/FinancialHealthScorecard.tsx`` (re-implemented in
+  ``dashboard/src/components/stock/scorecard.ts`` (re-implemented in
   :mod:`src.services.assistant.scorecard`);
 * concept pages: ``dashboard/src/lib/atlas.ts`` (``/atlas/<slug>``) and the guide
   (``/rehber?konu=<id>``).
@@ -138,16 +138,18 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
     MethodologyEntry(
         id="karne",
         title="Şirket analiz karnesi (1-5 puan)",
-        formula="Kategori puanı = göstergelerin ortalaması · Genel puan = puanlanabilen kategorilerin ortalaması",
+        formula="Alan puanı = göstergelerin ortalaması · Genel puan = puanlanabilen alanların ortalaması (en az 3 alan)",
         how=(
-            "Her gösterge eşiklere göre 1-5 puan alır (verisi olmayan gösterge/kategori sayılmaz). "
+            "Dört alanda dokuz gösterge sabit bir ölçekle 1-5 puan alır (verisi olmayan gösterge sayılmaz). "
             "Kârlılık: ROE ≥30→5, ≥20→4, ≥10→3, ≥0→2, aksi 1; net marj ≥15→5, ≥8→4, ≥3→3, ≥0→2. "
-            "Büyüme: hasılat ve net kâr büyümesi ≥50→5, ≥30→4, ≥15→3, ≥0→2. "
+            "Büyüme: hasılat ve net kâr büyümesi, dönem sonu ayının yıllık TÜFE'si düşüldükten sonra ≥20→5, ≥10→4, ≥0→3, ≥-10→2; "
+            "yani 3 ve üzeri, enflasyonun üstünde büyüme demektir. "
             "Finansal sağlık: cari oran ≥2→5, ≥1,5→4, ≥1→3, ≥0,8→2; borç/özkaynak ≤0,5→5, ≤1→4, ≤2→3, ≤3→2; "
             "net borç/FAVÖK ≤0→5, ≤1→4, ≤2,5→3, ≤4→2. "
             "Değerleme: F/K ≤8→5, ≤12→4, ≤18→3, ≤25→2 (zarar eden şirkette 1); PD/DD ≤1→5, ≤2→4, ≤3→3, ≤5→2 (negatifse 1). "
-            "Teknik trend: günlük teknik özet Güçlü al 5, Al 4, Nötr 3, Sat 2, Güçlü sat 1. "
-            "Eşikler nominal TL verileri için basit kurallardır, sektör farklarını yansıtmaz; karne yatırım tavsiyesi değildir."
+            "Banka ve finans şirketlerinde marj, hasılat büyümesi, cari oran ve borç oranları hesaplanmaz; finansal sağlık puanlanmaz. "
+            "Ölçek sektöre göre değişmez; kartta sektör medyanı ve geçen yılın değeri yanında gösterilir. "
+            "Teknik al/sat sinyali karneye girmez. Karne yatırım tavsiyesi değildir."
         ),
         url="/atlas/analiz-karnesi",
         keywords=("karne", "analiz karnesi", "skor", "puan", "scorecard", "yildiz", "genel puan"),

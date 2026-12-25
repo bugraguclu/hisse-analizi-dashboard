@@ -137,6 +137,12 @@ export interface RatioSet {
   periods: Partial<Record<RatioKey, RatioPeriod>>;
   /** Most common period across the set (shown in the card header). */
   mainPeriod: RatioPeriod | null;
+  /** The same ratios one year before `mainPeriod` (empty when that row is not stored). */
+  previous: Partial<Record<RatioKey, number>>;
+  /** Bank, insurer or other financial company: margins, liquidity and leverage are not computed. */
+  financial: boolean;
+  /** Net debt in TRY (negative = net cash), when known. */
+  netDebt: number | null;
 }
 
 export interface StatementPeriod {
@@ -230,7 +236,7 @@ export interface KapItem {
   attachmentCount?: number | null;
 }
 
-export type { NewsCopy, NewsItem } from "@/components/news/model";
+export type { NewsCopy, NewsItem } from "../news/model.ts";
 
 export interface Indicators {
   rsi: number | null;

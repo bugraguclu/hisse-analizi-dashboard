@@ -41,7 +41,17 @@ import {
   type TimeframeSignal,
 } from "../lib/stockParsers";
 import type { StatementKind } from "../lib/api";
-import { buildScorecard, LOSS_MAKING_PE, type ScoredMetric } from "../lib/scorecard";
+import {
+  buildScorecard,
+  extremeAreas,
+  MIN_AREAS,
+  type AreaId,
+  type InflationByMonth,
+  type MetricId,
+  type Scorecard,
+  type ScoredArea,
+  type ScoredMetric,
+} from "../lib/scorecard";
 import { BorderRadius, FontSize, Spacing, useThemeColors, type ThemeColors } from "../lib/theme";
 import { EmptyCard, ErrorCard, LoadingBlock, MetricTile, SectionCard } from "./StatusViews";
 
@@ -1018,126 +1028,187 @@ export function SectorComparisonPanel({
   );
 }
 
-function formatScoreValue(metric: ScoredMetric): string {
-  if (metric.value === null) return EMPTY_VALUE;
-  if (metric.id === "pe" && metric.value === LOSS_MAKING_PE) return "Zarar";
-  if (metric.kind === "pct") return formatPercent(metric.value, 1);
-  if (metric.kind === "multiple") return formatRatio(metric.value, 2);
-  return formatNumber(metric.value, 2);
+const AREA_TITLE: Record<AreaId, string> = {
+  profitability: "Kârlılık",
+  growth: "Büyüme",
+  health: "Finansal sağlık",
+  valuation: "Değerleme",
+};
+
+const METRIC_TITLE: Record<MetricId, string> = {
+  roe: "Özkaynak kârlılığı (ROE)",
+  netMargin: "Net kâr marjı",
+  revGrowth: "Satış büyümesi",
+  niGrowth: "Net kâr büyümesi",
+  current: "Cari oran",
+  de: "Borç / Özkaynak",
+  nde: "Net borç / FAVÖK",
+  pe: "F/K",
+  pb: "PD/DD",
+};
+
+const NOTE_TEXT: Record<NonNullable<ScoredMetric["note"]>, string> = {
+  loss: "Son 12 ayda zarar etti, F/K hesaplanmaz",
+  negativeEquity: "Özkaynak negatif: borçlar varlıklardan fazla",
+  negativeEbitda: "Net borcu var ama FAVÖK negatif",
+  netCash: "Nakit ve benzerleri finansal borçtan az değil",
+  turnedProfit: "Geçen yıl zarardaydı, bu yıl kârda; oran hesaplanmaz",
+  stillLoss: "Geçen yıl da zarardaydı; oran hesaplanmaz",
+  noInflation: "Enflasyon verisi alınamadı, puanlanmadı",
+};
+
+function formatScoreValue(id: MetricId, value: number | null): string {
+  if (value === null) return EMPTY_VALUE;
+  if (id === "pe" || id === "pb") return formatNumber(value, 2);
+  if (id === "current" || id === "de" || id === "nde") return formatRatio(value, 2);
+  return formatPercent(value, 1);
 }
 
-function ScoreBar({ score, colors }: { score: number | null; colors: ThemeColors }) {
-  const tone = score === null ? colors.textMuted : score >= 3.5 ? colors.up : score >= 2.5 ? colors.warn : colors.down;
+/** What the figure says, in the company's own numbers (web `useReading`). */
+function scoreReading(metric: ScoredMetric, card: Scorecard): string {
+  const { id, value, note, real } = metric;
+  if (note) return NOTE_TEXT[note];
+  if (value === null) return "Veri yok";
+  if (real !== null && card.inflation) {
+    return `Enflasyon (${formatPercent(card.inflation.rate, 1)}) düşülünce ${formatPercent(Math.abs(real), 1)} ${real < 0 ? "düşüş" : "artış"}`;
+  }
+  switch (id) {
+    case "roe":
+      return `Her 100 TL özkaynağa ${formatNumber(Math.abs(value), 1)} TL net ${value < 0 ? "zarar" : "kâr"}`;
+    case "netMargin":
+      return `Her 100 TL ${value < 0 ? "satışta" : "satıştan"} ${formatNumber(Math.abs(value), 1)} TL net ${value < 0 ? "zarar" : "kâr"}`;
+    case "current":
+      return `1 TL kısa vadeli borca karşılık ${formatNumber(value, 2)} TL dönen varlık`;
+    case "de":
+      return `1 TL özkaynağa karşılık ${formatNumber(value, 2)} TL toplam borç`;
+    case "nde":
+      return `Net borç, ${formatNumber(value, 2)} yıllık FAVÖK kadar`;
+    case "pe":
+      return `Yıllık net kârın 1 TL'si için ${formatNumber(value, 2)} TL fiyat`;
+    case "pb":
+      return `Özkaynağın 1 TL'si için ${formatNumber(value, 2)} TL fiyat`;
+    default:
+      return "";
+  }
+}
+
+/** 1–5 points as five ticks and the figure, in one colour: a position on a scale, not good or bad news. */
+function ScorePoints({ score, colors }: { score: number | null; colors: ThemeColors }) {
+  if (score === null) return <Text style={[styles.scoreDigit, { color: colors.textMuted }]}>{EMPTY_VALUE}</Text>;
   return (
-    <View style={styles.scoreBarRow}>
-      <View style={[styles.scoreTrack, { backgroundColor: colors.bgSecondary, borderColor: colors.border }]}>
-        {score !== null ? (
-          <View style={[styles.scoreFill, { width: `${(score / 5) * 100}%`, backgroundColor: tone }]} />
-        ) : null}
+    <View style={styles.scorePoints}>
+      {[1, 2, 3, 4, 5].map((step) => (
+        <View
+          key={step}
+          style={[styles.scoreTick, { backgroundColor: step <= score ? colors.textPrimary : colors.border }]}
+        />
+      ))}
+      <Text style={[styles.scoreDigit, { color: colors.textPrimary }]}>{score}</Text>
+    </View>
+  );
+}
+
+function ScoreRow({ metric, card, colors }: { metric: ScoredMetric; card: Scorecard; colors: ThemeColors }) {
+  const value = metric.note === "loss" ? "Zarar" : formatScoreValue(metric.id, metric.value);
+  const previous = metric.previous === null ? null : `Geçen yıl ${formatScoreValue(metric.id, metric.previous)}`;
+  const reading = scoreReading(metric, card);
+  return (
+    <View
+      style={[styles.scoreRow, { borderTopColor: colors.border }]}
+      accessible
+      accessibilityLabel={[
+        `${METRIC_TITLE[metric.id]} ${value === EMPTY_VALUE ? "" : value}`.trim(),
+        reading,
+        previous,
+        metric.score === null ? "puanlanmadı" : `5 üzerinden ${metric.score}`,
+      ]
+        .filter(Boolean)
+        .join(". ")}
+    >
+      <View style={styles.scoreMetricRow}>
+        <Text style={{ flex: 1, color: colors.textPrimary, fontSize: FontSize.sm }}>{METRIC_TITLE[metric.id]}</Text>
+        <Text style={[styles.scoreMetricValue, { color: colors.textPrimary }]}>{value}</Text>
+        <ScorePoints score={metric.score} colors={colors} />
       </View>
-      <Text style={[styles.scoreText, { color: score === null ? colors.textMuted : colors.textPrimary }]}>
-        {score === null ? EMPTY_VALUE : formatNumber(score, 1)}
-      </Text>
+      <Text style={{ color: colors.textMuted, fontSize: FontSize.xs, lineHeight: 16 }}>{reading}</Text>
+      {previous ? <Text style={{ color: colors.textMuted, fontSize: FontSize.xs, lineHeight: 16 }}>{previous}</Text> : null}
     </View>
   );
 }
 
 /**
- * "Şirket analiz karnesi": web FinancialHealthScorecard on the phone — four
- * fundamental categories plus the daily technical summary, each 1–5 points.
+ * "Şirket analiz karnesi": web FinancialHealthScorecard on the phone — nine
+ * figures in four areas, each with what it means, a year ago and 1–5 points.
  */
 export function ScorecardPanel({
   ratios,
   fastInfo,
-  technicalLevel,
+  inflation,
   loading,
 }: {
   ratios: RatioSet | null;
   fastInfo: StockFastInfo | null;
-  technicalLevel: SignalLevel | null;
+  inflation: InflationByMonth | null;
   loading?: boolean;
 }) {
   const colors = useThemeColors();
-  const [expanded, setExpanded] = React.useState(false);
-  const card = buildScorecard({
-    ratios: ratios?.values,
-    marketPe: fastInfo?.pe ?? null,
-    marketPb: fastInfo?.pb ?? null,
-    technicalLevel,
-  });
+  const card = buildScorecard({ ratios, marketPe: fastInfo?.pe, marketPb: fastInfo?.pb, inflation });
+  const extremes = extremeAreas(card);
+  const areaList = (areas: ScoredArea[]) =>
+    `${areas.map((area) => AREA_TITLE[area.id]).join(", ")} (${formatNumber(areas[0].score, 1)})`;
 
   return (
     <SectionCard
       title="Şirket analiz karnesi"
       subtitle={
         card.overall !== null
-          ? `Genel puan: 5 üzerinden ${formatNumber(card.overall, 1)}`
-          : "Kârlılık, büyüme, finansal sağlık, değerleme ve teknik trend"
+          ? `Genel puan ${formatNumber(card.overall, 1)} / 5`
+          : card.scoredAreas > 0
+            ? `Genel puan için en az ${MIN_AREAS} alan gerekir`
+            : undefined
       }
     >
-      {loading && card.overall === null ? (
+      {loading && card.scoredAreas === 0 ? (
         <LoadingBlock message="Karne hesaplanıyor…" />
-      ) : card.overall === null ? (
+      ) : card.scoredAreas === 0 ? (
         <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>Karne için yeterli veri yok.</Text>
       ) : (
-        <View style={{ gap: Spacing.sm }}>
-          {card.categories.map((category) => (
-            <View
-              key={category.id}
-              style={{ gap: 4 }}
-              accessible
-              accessibilityLabel={`${category.title}: ${
-                category.score === null ? "veri yok" : `5 üzerinden ${formatNumber(category.score, 1)}`
-              }. ${category.metrics
-                .map((m) => `${m.label} ${formatScoreValue(m) === EMPTY_VALUE ? "veri yok" : formatScoreValue(m)}`)
-                .join(", ")}`}
-            >
-              <Text style={[styles.subGroupTitle, { color: colors.textMuted }]}>
-                {category.title.toLocaleUpperCase("tr")}
-              </Text>
-              <ScoreBar score={category.score} colors={colors} />
-              {expanded
-                ? category.metrics.map((metric) => (
-                    <View key={metric.id} style={styles.scoreMetricRow}>
-                      <Text style={{ flex: 1, color: colors.textSecondary, fontSize: FontSize.xs }}>{metric.label}</Text>
-                      <Text style={[styles.scoreMetricValue, { color: colors.textPrimary }]}>
-                        {formatScoreValue(metric)}
-                      </Text>
-                      <Text style={[styles.scoreMetricValue, { color: colors.textMuted, width: 44 }]}>
-                        {metric.score === null ? EMPTY_VALUE : `${metric.score}/5`}
-                      </Text>
-                    </View>
-                  ))
-                : null}
-            </View>
-          ))}
-          <View
-            style={{ gap: 4 }}
-            accessible
-            accessibilityLabel={`Teknik trend: ${
-              card.technicalScore === null ? "veri yok" : `5 üzerinden ${card.technicalScore}`
-            }, günlük teknik özet ${signalLabelTr(card.technicalLevel)}`}
-          >
-            <Text style={[styles.subGroupTitle, { color: colors.textMuted }]}>TEKNİK TREND</Text>
-            <ScoreBar score={card.technicalScore} colors={colors} />
-            {expanded ? (
-              <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                Günlük teknik özet: {signalLabelTr(card.technicalLevel)} · Güçlü al 5 · Al 4 · Nötr 3 · Sat 2 · Güçlü sat 1
-              </Text>
-            ) : null}
-          </View>
-          <TouchableOpacity
-            onPress={() => setExpanded((v) => !v)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-          >
-            <Text style={{ color: colors.accent, fontSize: FontSize.xs, fontWeight: "600" }}>
-              {expanded ? "Ayrıntıları gizle" : "Göstergeler ve puanlar"}
+        <View style={{ gap: Spacing.md }}>
+          {card.overall !== null && extremes ? (
+            <Text style={{ color: colors.textSecondary, fontSize: FontSize.xs, lineHeight: 16 }}>
+              {`En yüksek: ${areaList(extremes.best)}. En düşük: ${areaList(extremes.worst)}.`}
             </Text>
-          </TouchableOpacity>
-          <Text style={{ color: colors.textMuted, fontSize: 11, lineHeight: 15 }}>
-            Her gösterge eşiklere göre 1–5 puan alır; kategori puanı göstergelerin, genel puan kategorilerin
-            ortalamasıdır. Eşikler nominal TL verisi için basit kurallardır, yatırım tavsiyesi değildir.
+          ) : null}
+          {card.areas
+            .filter((area) => area.metrics.length > 0)
+            .map((area) => (
+              <View key={area.id}>
+                <View
+                  style={styles.scoreAreaHeader}
+                  accessible
+                  accessibilityRole="header"
+                  accessibilityLabel={`${AREA_TITLE[area.id]}, ${
+                    area.score === null ? "puanlanmadı" : `5 üzerinden ${formatNumber(area.score, 1)}`
+                  }`}
+                >
+                  <Text style={{ color: colors.textPrimary, fontSize: FontSize.sm, fontWeight: "700" }}>
+                    {AREA_TITLE[area.id]}
+                  </Text>
+                  <Text style={[styles.scoreAreaScore, { color: colors.textPrimary }]}>
+                    {area.score === null ? EMPTY_VALUE : formatNumber(area.score, 1)}
+                  </Text>
+                </View>
+                {area.metrics.map((metric) => (
+                  <ScoreRow key={metric.id} metric={metric} card={card} colors={colors} />
+                ))}
+              </View>
+            ))}
+          <Text style={{ color: colors.textMuted, fontSize: FontSize.xs, lineHeight: 16 }}>
+            {card.financial
+              ? "Banka ve diğer finans şirketlerinde marj, satış büyümesi, cari oran ve borç oranları hesaplanmaz. "
+              : ""}
+            Göstergeler her şirket için aynı ölçekle 1–5 puan alır; büyüme enflasyon düşüldükten sonra puanlanır. Alan
+            puanı göstergelerin, genel puan alanların ortalamasıdır.
           </Text>
         </View>
       )}
@@ -1146,18 +1217,14 @@ export function ScorecardPanel({
 }
 
 const styles = StyleSheet.create({
-  scoreBarRow: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
-  scoreTrack: {
-    flex: 1,
-    height: 8,
-    borderRadius: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  scoreFill: { height: "100%", borderRadius: 4 },
-  scoreText: { width: 32, textAlign: "right", fontSize: FontSize.xs, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  scoreMetricRow: { flexDirection: "row", alignItems: "center", gap: Spacing.sm, paddingLeft: Spacing.xs },
-  scoreMetricValue: { fontSize: FontSize.xs, fontVariant: ["tabular-nums"], textAlign: "right", minWidth: 64 },
+  scoreAreaHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingBottom: 6 },
+  scoreAreaScore: { fontSize: FontSize.sm, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  scoreRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 8, gap: 2 },
+  scoreMetricRow: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
+  scoreMetricValue: { fontSize: FontSize.sm, fontWeight: "600", fontVariant: ["tabular-nums"], textAlign: "right" },
+  scorePoints: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 2, width: 56 },
+  scoreTick: { width: 4, height: 11, borderRadius: 1 },
+  scoreDigit: { minWidth: 14, textAlign: "right", fontSize: FontSize.sm, fontWeight: "700", fontVariant: ["tabular-nums"] },
   tileGrid: {
     flexDirection: "row",
     flexWrap: "wrap",

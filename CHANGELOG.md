@@ -40,6 +40,20 @@ Uygulama bir kullanıcı gibi gezildi, benzer siteler (stockanalysis, Finviz, Ya
 - **Asistan:** kavram sayfasındayken asistan panelinde önerilen sorular o kavrama göre gelir. Sunucu açık kavramı bilir; "bu oran nasıl hesaplanıyor?" gibi kavramın adını anmayan sorular o sayfanın yöntem kaydıyla, kaynak gösterilerek yanıtlanır. "Bu hafta…" gibi veri soruları bundan etkilenmez.
 - Atlas aramasında kavram bulunamazsa yazılan metin tek tıkla asistana sorulabilir (asistan yapılandırılmamışsa düğme görünmez).
 
+### Şirket analiz karnesi yeniden kuruldu
+
+Karne önceden her alan için tek bir puan ve küçük bir rakam satırı gösteriyordu. Puanın neye göre verildiği ancak ayrı bir tabloda görünüyordu.
+
+- **Her satır kendini açıklar:** dokuz göstergenin her birinde şirketin değeri, geçen yılın aynı dönemi, sektör medyanı ve 1-5 puan yan yana durur. Altındaki cümle rakamın anlamını şirketin kendi sayısıyla söyler ("1 TL kısa vadeli borca karşılık 0,97 TL dönen varlık").
+- **Büyüme enflasyondan arındırılarak puanlanır:** nominal oran, dönem sonu ayının yıllık TÜFE'siyle düzeltilir. Örnek: THYAO'nun 2026/09 net kârı %11,3 arttı ama enflasyon düşülünce %14,2 geriledi; puanı 2'den 1'e indi. Reel ölçek: ≥%20 5, ≥%10 4, ≥%0 3, ≥-%10 2. TÜFE alınamazsa büyüme gösterilir ama puanlanmaz.
+- **Teknik al/sat sinyali karneden çıktı:** günlük sinyal şirketin finansal durumunu anlatmaz ama genel puanın beşte birini belirliyordu. Sinyaller kendi kartlarında duruyor.
+- **Eksik veri artık zayıflığı gizlemiyor:** negatif özkaynak ve net borçla birlikte negatif FAVÖK 1 puan alır (önceden atlanıyordu). Geçen yıl zarar varsa büyüme oranının neden hesaplanmadığı yazılır.
+- **Genel puan** için en az üç alanın puanlanması gerekir. Banka ve finans şirketlerinde hesaplanmayan göstergeler tek bir notla açıklanır.
+- **"Nasıl puanlandı?"** her göstergenin formülünü ve ölçeğini gösterir; hissenin düştüğü aralık işaretlidir.
+- Yükleme hatası artık "yeterli veri yok" yerine hata ve "Tekrar dene" olarak görünür.
+- **Varsayılan düzen:** Genel Bakış'ta sinyaller analist görüşlerinin altına, oranlar tam genişliğe geçti. Temel Analiz'de rapor takvimi sağ sütuna taşındı. Kombine'de karneyle büyük ölçüde aynı rakamları gösteren oranlar kartı kaldırıldı; kart galerisinden eklenebilir. Kişiselleştirilmiş sayfalar değişmez.
+- Aynı kurallar iOS uygulamasında ve veri asistanında da geçerli. Kurallar `dashboard/src/components/stock/scorecard.ts` dosyasında; iki kopyanın ölçekleri testlerle karşılaştırılır.
+
 ### KAP bildirimlerinin önemini yapay zekâ belirliyor (PDF ekleri ve taranmış belgeler dahil)
 
 Önem düzeyi (Yüksek / İzle / Bilgi) önceden yalnızca başlıktaki anahtar kelimelere bakılarak veriliyordu. Bu yüzden 90 günde 836 bildirim "Yüksek" sayılmıştı ve bunların 449'u rutin geri alım bildirimleriydi. PDF eklerinin içeriği önem kararına hiç girmiyordu.

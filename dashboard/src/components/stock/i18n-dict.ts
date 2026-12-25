@@ -147,37 +147,155 @@ const dict = {
 
   // Scorecard
   "score.title": { tr: "Şirket analiz karnesi", en: "Stock scorecard", fr: "Bulletin de l'action" },
-  "score.overall": { tr: "Genel", en: "Overall", fr: "Global" },
+  "score.overall": { tr: "Genel puan", en: "Overall score", fr: "Note globale" },
   "score.outOf": { tr: "5 üzerinden {score}", en: "{score} out of 5", fr: "{score} sur 5" },
+  "score.extremes": {
+    tr: "En yüksek: {best}. En düşük: {worst}.",
+    en: "Highest: {best}. Lowest: {worst}.",
+    fr: "Plus haute : {best}. Plus basse : {worst}.",
+  },
+  "score.tooFewAreas": {
+    tr: "Genel puan verilmedi: en az {min} alan gerekir, bu hissede puanlanabilen alan sayısı {count}.",
+    en: "No overall score: it takes at least {min} scored areas and this stock has {count}.",
+    fr: "Pas de note globale : il faut au moins {min} domaines notés, cette action en compte {count}.",
+  },
+  "score.financialNote": {
+    tr: "Banka ve diğer finans şirketlerinde net kâr marjı, satış büyümesi, cari oran ve borç oranları hesaplanmaz. Bu yüzden finansal sağlık puanlanmadı.",
+    en: "Net margin, revenue growth, current ratio and debt ratios are not computed for banks and other financial companies, so financial health is not scored.",
+    fr: "Marge nette, croissance du CA, liquidité et ratios d'endettement ne sont pas calculés pour les banques et autres sociétés financières ; la santé financière n'est donc pas notée.",
+  },
   "score.profitability": { tr: "Kârlılık", en: "Profitability", fr: "Rentabilité" },
   "score.growth": { tr: "Büyüme", en: "Growth", fr: "Croissance" },
   "score.health": { tr: "Finansal sağlık", en: "Financial health", fr: "Santé financière" },
   "score.valuation": { tr: "Değerleme", en: "Valuation", fr: "Valorisation" },
   "score.lossMaking": { tr: "Zarar", en: "Loss", fr: "Perte" },
-  "score.technical": { tr: "Teknik trend", en: "Technical trend", fr: "Tendance technique" },
-  "score.technicalInput": { tr: "Günlük teknik özet: {signal}", en: "Daily technical summary: {signal}", fr: "Résumé technique quotidien : {signal}" },
+  "score.previous": { tr: "Geçen yıl", en: "Year ago", fr: "Il y a un an" },
+  "score.sector": { tr: "Sektör", en: "Sector", fr: "Secteur" },
+  "score.points": { tr: "Puan", en: "Score", fr: "Note" },
   "score.noData": { tr: "Veri yok", en: "No data", fr: "Pas de données" },
   "score.empty": { tr: "Karne için yeterli veri yok", en: "Not enough data for a scorecard", fr: "Pas assez de données" },
-  "score.howCalculated": { tr: "Nasıl hesaplandı?", en: "How is this calculated?", fr: "Comment est-ce calculé ?" },
-  "score.methodIntro": {
-    tr: "Her gösterge aşağıdaki eşiklere göre 1-5 puan alır; kategori puanı göstergelerin ortalamasıdır. Verisi olmayan gösterge ve kategoriler hesaba katılmaz.",
-    en: "Each metric scores 1-5 using the thresholds below; a category's score is the average of its metrics. Metrics or categories without data are skipped.",
-    fr: "Chaque indicateur reçoit 1 à 5 points selon les seuils ci-dessous ; la note d'une catégorie est la moyenne. Les données manquantes sont ignorées.",
+
+  // What each figure says, in the company's own numbers
+  "score.read.roe": {
+    tr: "Her 100 TL özkaynağa {v} TL net kâr",
+    en: "{v} TRY net profit per 100 TRY of equity",
+    fr: "{v} TRY de bénéfice net pour 100 TRY de fonds propres",
   },
-  "score.methodAverage": {
-    tr: "Genel puan, puanlanabilen kategorilerin ortalamasıdır. Eşikler nominal TL verileri için basit kurallardır; sektör farklılıklarını yansıtmaz.",
-    en: "The overall score is the average of the scored categories. Thresholds are simple rules of thumb on nominal TRY data and ignore sector differences.",
-    fr: "La note globale est la moyenne des catégories notées. Les seuils sont des règles simples sur des données nominales en TRY.",
+  "score.read.roeLoss": {
+    tr: "Her 100 TL özkaynağa {v} TL net zarar",
+    en: "{v} TRY net loss per 100 TRY of equity",
+    fr: "{v} TRY de perte nette pour 100 TRY de fonds propres",
+  },
+  "score.read.netMargin": {
+    tr: "Her 100 TL satıştan {v} TL net kâr",
+    en: "{v} TRY net profit per 100 TRY of sales",
+    fr: "{v} TRY de bénéfice net pour 100 TRY de ventes",
+  },
+  "score.read.netMarginLoss": {
+    tr: "Her 100 TL satışta {v} TL net zarar",
+    en: "{v} TRY net loss per 100 TRY of sales",
+    fr: "{v} TRY de perte nette pour 100 TRY de ventes",
+  },
+  "score.read.realUp": {
+    tr: "Enflasyon ({cpi}) düşülünce {v} artış",
+    en: "Up {v} after inflation ({cpi})",
+    fr: "Hausse de {v} après inflation ({cpi})",
+  },
+  "score.read.realDown": {
+    tr: "Enflasyon ({cpi}) düşülünce {v} düşüş",
+    en: "Down {v} after inflation ({cpi})",
+    fr: "Baisse de {v} après inflation ({cpi})",
+  },
+  "score.read.noInflation": {
+    tr: "Enflasyon verisi alınamadı, puanlanmadı",
+    en: "Inflation data unavailable, not scored",
+    fr: "Inflation indisponible, non noté",
+  },
+  "score.read.turnedProfit": {
+    tr: "Geçen yıl zarardaydı, bu yıl kârda; oran hesaplanmaz",
+    en: "Loss a year ago, profit now; no growth rate",
+    fr: "Perte il y a un an, bénéfice aujourd'hui ; pas de taux",
+  },
+  "score.read.stillLoss": {
+    tr: "Geçen yıl da zarardaydı; oran hesaplanmaz",
+    en: "Also a loss a year ago; no growth rate",
+    fr: "Déjà en perte il y a un an ; pas de taux",
+  },
+  "score.read.current": {
+    tr: "1 TL kısa vadeli borca karşılık {v} TL dönen varlık",
+    en: "{v} TRY of current assets per 1 TRY due within a year",
+    fr: "{v} TRY d'actifs courants pour 1 TRY dû à moins d'un an",
+  },
+  "score.read.de": {
+    tr: "1 TL özkaynağa karşılık {v} TL toplam borç",
+    en: "{v} TRY of total liabilities per 1 TRY of equity",
+    fr: "{v} TRY de dettes totales pour 1 TRY de fonds propres",
+  },
+  "score.read.nde": {
+    tr: "Net borç, {v} yıllık FAVÖK kadar",
+    en: "Net debt equals {v} years of EBITDA",
+    fr: "Dette nette égale à {v} années d'EBITDA",
+  },
+  "score.read.netCash": {
+    tr: "Nakit ve benzerleri finansal borçtan az değil",
+    en: "Cash and equivalents cover all financial debt",
+    fr: "La trésorerie couvre toute la dette financière",
+  },
+  "score.read.negativeEbitda": {
+    tr: "Net borcu var ama FAVÖK negatif",
+    en: "Has net debt but negative EBITDA",
+    fr: "Dette nette, mais EBITDA négatif",
+  },
+  "score.read.negativeEquity": {
+    tr: "Özkaynak negatif: borçlar varlıklardan fazla",
+    en: "Negative equity: liabilities exceed assets",
+    fr: "Fonds propres négatifs : dettes supérieures aux actifs",
+  },
+  "score.read.pe": {
+    tr: "Yıllık net kârın 1 TL'si için {v} TL fiyat",
+    en: "{v} TRY paid per 1 TRY of annual net profit",
+    fr: "{v} TRY payés pour 1 TRY de bénéfice annuel",
+  },
+  "score.read.loss": {
+    tr: "Son 12 ayda zarar etti, F/K hesaplanmaz",
+    en: "Loss over the last 12 months, no P/E",
+    fr: "Perte sur 12 mois, pas de PER",
+  },
+  "score.read.pb": {
+    tr: "Özkaynağın 1 TL'si için {v} TL fiyat",
+    en: "{v} TRY paid per 1 TRY of equity",
+    fr: "{v} TRY payés pour 1 TRY de fonds propres",
+  },
+
+  // How it is scored
+  "score.howCalculated": { tr: "Nasıl puanlandı?", en: "How is this scored?", fr: "Comment est-ce noté ?" },
+  "score.methodIntro": {
+    tr: "Ölçek her şirket için aynıdır, sektöre göre değişmez. İşaretli aralık bu hissenin yeridir. Alan puanı göstergelerinin, genel puan alanların ortalamasıdır.",
+    en: "The scale is the same for every company and does not vary by sector. The marked range is where this stock falls. An area's score is the average of its metrics; the overall score is the average of the areas.",
+    fr: "L'échelle est la même pour toutes les sociétés, quel que soit le secteur. La plage marquée est celle de cette action. La note d'un domaine est la moyenne de ses indicateurs, la note globale celle des domaines.",
+  },
+  "score.methodGrowth": {
+    tr: "Büyüme, enflasyon düşüldükten sonra puanlanır: tablodaki nominal oran, dönem sonu ayının yıllık TÜFE'siyle ({month}: {cpi}) düzeltilir.",
+    en: "Growth is scored after inflation: the nominal rate in the table is adjusted with annual CPI for the period's last month ({month}: {cpi}).",
+    fr: "La croissance est notée après inflation : le taux nominal du tableau est corrigé de l'IPC annuel du dernier mois de la période ({month} : {cpi}).",
+  },
+  "score.methodValuation": {
+    tr: "Değerlemede yüksek puan yalnızca çarpanın düşük olduğunu söyler; nedeni beklenen bir kâr düşüşü de olabilir. Teknik sinyaller karneye girmez.",
+    en: "A high valuation score only says the multiple is low; an expected fall in profit can be the reason. Technical signals are not part of the scorecard.",
+    fr: "Une note de valorisation élevée indique seulement un multiple bas ; une baisse attendue du bénéfice peut l'expliquer. Les signaux techniques n'entrent pas dans le bulletin.",
   },
   "score.metric": { tr: "Gösterge", en: "Metric", fr: "Indicateur" },
-  "score.value": { tr: "Değer", en: "Value", fr: "Valeur" },
-  "score.points": { tr: "Puan", en: "Points", fr: "Points" },
-  "score.thresholds": { tr: "Eşikler (puan: koşul)", en: "Thresholds (points: rule)", fr: "Seuils (points : règle)" },
-  "score.technicalRule": { tr: "Güçlü al 5 · Al 4 · Nötr 3 · Sat 2 · Güçlü sat 1", en: "Strong buy 5 · Buy 4 · Neutral 3 · Sell 2 · Strong sell 1", fr: "Achat fort 5 · Achat 4 · Neutre 3 · Vente 2 · Vente forte 1" },
-  "score.footer": {
-    tr: "Karne, açıklanan finansal tablolar ve piyasa verilerinden basit kurallarla üretilen bir özettir.",
-    en: "This scorecard is a summary built with simple rules from filed statements and market data.",
-    fr: "Ce bulletin est un résumé fondé sur des règles simples, à partir des états financiers publiés et des données de marché.",
+  "score.realSuffix": { tr: "enflasyon düşülmüş", en: "after inflation", fr: "après inflation" },
+  "score.footerSources": {
+    tr: "Oranlar KAP'taki finansal tablolardan, F/K ve PD/DD piyasa verisinden, enflasyon TÜİK'ten.",
+    en: "Ratios come from statements filed with KAP, P/E and P/B from market data, inflation from TurkStat.",
+    fr: "Ratios issus des états déposés au KAP, PER et C/VC des données de marché, inflation de TurkStat.",
+  },
+  "score.footerPrevious": { tr: "Geçen yıl: {period}.", en: "Year ago: {period}.", fr: "Il y a un an : {period}." },
+  "score.footerSector": {
+    tr: "Sektör: {sector} medyanı, {count} şirket.",
+    en: "Sector: median of {sector}, {count} companies.",
+    fr: "Secteur : médiane de {sector}, {count} sociétés.",
   },
 
   // Signals

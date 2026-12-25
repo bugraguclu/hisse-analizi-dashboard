@@ -496,6 +496,14 @@ export function fiscalPeriodLabel(raw: string | null): string | null {
   return `${m[1]}/${m[2].padStart(2, "0")}`;
 }
 
+/** Fiscal period one year earlier: "2026/09" → "2025/09". */
+function yearEarlier(period: string | null): string | null {
+  const m = period?.match(/^(\d{4})[/-](\d{1,2})$/);
+  return m ? `${Number(m[1]) - 1}/${m[2].padStart(2, "0")}` : null;
+}
+
+const FINANCIAL_TEMPLATES: ReadonlySet<string> = new Set(["bank", "insurance", "financial"]);
+
 /**
  * Live ratios (KAP statements + live valuation, `as_of` = fiscal period) are
  * preferred per field; DB ratios fill the gaps (e.g. net debt/EBITDA).
@@ -534,7 +542,19 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
   // Header period = the live (primary) source whenever it contributed; DB periods are shown per row.
   const usedLive = RATIO_KEYS.some((key) => toNum(live?.[key]) != null);
   const mainPeriod = (usedLive ? livePeriod : dbPeriod) ?? livePeriod ?? dbPeriod;
-  return { values, periods, mainPeriod };
+  // Last year's row on the same basis: a trailing year compares with a trailing year.
+  const mainRaw = usedLive || !db ? asStr(liveRoot?.as_of) : asStr(db.period);
+  const wanted = yearEarlier(mainRaw);
+  const earlier = dbRows.filter((row) => wanted !== null && asStr(row.period) === wanted);
+  const previousRow = earlier.find((row) => asStr(row.basis) === "ttm") ?? earlier[0] ?? null;
+  const previous: RatioSet["values"] = {};
+  for (const key of RATIO_KEYS) {
+    const value = toNum(previousRow?.[key]);
+    if (value != null) previous[key] = value;
+  }
+  const financial = FINANCIAL_TEMPLATES.has(asStr(liveRoot?.template) ?? "");
+  const netDebt = toNum(asObj(liveRoot?.valuation)?.net_debt);
+  return { values, periods, mainPeriod, previous, financial, netDebt };
 }
 
 // ---------------------------------------------------------------------------

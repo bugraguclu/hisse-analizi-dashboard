@@ -284,6 +284,12 @@ export interface RatioSet {
   values: Partial<Record<RatioKey, number>>;
   periods: Partial<Record<RatioKey, RatioPeriod>>;
   mainPeriod: RatioPeriod | null;
+  /** The same ratios one year before `mainPeriod` (empty when that row is not stored). */
+  previous: Partial<Record<RatioKey, number>>;
+  /** Bank, insurer or other financial company: margins, liquidity and leverage are not computed. */
+  financial: boolean;
+  /** Net debt in TRY (negative = net cash), when known. */
+  netDebt: number | null;
 }
 
 export function fiscalPeriodLabel(raw: string | null): string | null {
@@ -293,6 +299,14 @@ export function fiscalPeriodLabel(raw: string | null): string | null {
   if (!match[2] || Number(match[2]) === 12) return match[1];
   return `${match[1]}/${match[2].padStart(2, "0")}`;
 }
+
+/** Fiscal period one year earlier: "2026/09" → "2025/09". */
+function yearEarlier(period: string | null): string | null {
+  const m = period?.match(/^(\d{4})[/-](\d{1,2})$/);
+  return m ? `${Number(m[1]) - 1}/${m[2].padStart(2, "0")}` : null;
+}
+
+const FINANCIAL_TEMPLATES: ReadonlySet<string> = new Set(["bank", "insurance", "financial"]);
 
 export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null {
   const liveRoot = asObj(liveResp);
@@ -330,10 +344,27 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
     }
   }
   if (Object.keys(values).length === 0) return null;
+
+  // Last year's row on the same basis: a trailing year compares with a trailing year.
+  const mainRaw = usedLive || !db ? asStr(liveRoot?.as_of) : asStr(db.period);
+  const wanted = yearEarlier(mainRaw);
+  const earlier = dbRows.filter((row) => wanted !== null && asStr(row.period) === wanted);
+  const previousRow = earlier.find((row) => asStr(row.basis) === "ttm") ?? earlier[0] ?? null;
+  const previous: RatioSet["values"] = {};
+  for (const key of RATIO_KEYS) {
+    const value = toFiniteNumber(previousRow?.[key]);
+    if (value != null) previous[key] = value;
+  }
+  const financial = FINANCIAL_TEMPLATES.has(asStr(liveRoot?.template) ?? "");
+  const netDebt = toFiniteNumber(asObj(liveRoot?.valuation)?.net_debt);
+
   return {
     values,
     periods,
     mainPeriod: (usedLive ? livePeriod : dbPeriod) ?? livePeriod ?? dbPeriod,
+    previous,
+    financial,
+    netDebt,
   };
 }
 

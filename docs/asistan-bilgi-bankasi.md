@@ -1238,7 +1238,7 @@ Kaynak sayfası: `/tarama` · Kimlik: `tarama`
 - Analiz karnesi nedir?
 - Karne puanı ne anlatır?
 
-> Analiz karnesi, bir şirketin değerleme, kârlılık, büyüme ve borçluluk göstergelerini sabit eşiklere göre puanlayıp tek bakışta özetler. Puanlar mekanik kurallarla hesaplanır: aynı sayılar her zaman aynı puanı verir. Karne al ya da sat önerisi değildir; şirketin hangi alanda güçlü ya da zayıf göründüğünü hızlıca görmeni sağlar.
+> Analiz karnesi, bir şirketin kârlılık, büyüme, finansal sağlık ve değerleme göstergelerini sabit bir ölçekle 1-5 arası puanlar. Her göstergenin yanında geçen yılki değeri, sektör medyanı ve düz cümleyle anlamı yazar. Büyüme, enflasyon düşüldükten sonra puanlanır. Aynı sayılar her zaman aynı puanı verir; teknik al/sat sinyali karneye girmez. Karne al ya da sat önerisi değildir; şirketin hangi alanda güçlü ya da zayıf göründüğünü hızlıca görmeni sağlar.
 
 Kaynak sayfası: `/rehber` · Kimlik: `karne`
 

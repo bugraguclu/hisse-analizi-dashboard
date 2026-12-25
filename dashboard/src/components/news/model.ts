@@ -1,5 +1,5 @@
-import { formatMarketDate, parseDate } from "@/lib/format";
-import { safeExternalUrl } from "@/lib/url";
+import { formatMarketDate, parseDate } from "../../lib/format.ts";
+import { safeExternalUrl } from "../../lib/url.ts";
 
 /** Another outlet's article on the same story. */
 export interface NewsCopy {

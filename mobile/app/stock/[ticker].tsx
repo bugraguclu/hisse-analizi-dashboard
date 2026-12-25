@@ -752,8 +752,8 @@ export default function StockDetailScreen() {
             <ScorecardPanel
               ratios={overview.data?.ratios ?? null}
               fastInfo={overview.data?.fastInfo ?? null}
-              technicalLevel={technical.data?.signals?.summary?.level ?? null}
-              loading={overview.status === "loading" || technical.status === "loading"}
+              inflation={overview.data?.inflation ?? null}
+              loading={overview.status === "loading"}
             />
             {renderPriceChartCard(true)}
             <RatiosPanel ratios={overview.data?.ratios ?? null} compact />

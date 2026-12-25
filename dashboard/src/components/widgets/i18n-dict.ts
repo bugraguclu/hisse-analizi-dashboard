@@ -30,7 +30,7 @@ const dict = {
   "w.stock.chart": { tr: "Fiyat grafiği", en: "Price chart", fr: "Graphique des cours" },
   "w.stock.chart.desc": { tr: "İndikatörler, çizimler ve karşılaştırma ile etkileşimli grafik", en: "Interactive chart with indicators, drawings and comparison", fr: "Graphique interactif avec indicateurs, tracés et comparaison" },
   "w.stock.scorecard": { tr: "Analiz karnesi", en: "Scorecard", fr: "Bulletin" },
-  "w.stock.scorecard.desc": { tr: "Karlılık, büyüme, borçluluk ve değerlemenin özet notu", en: "Summary grade for profitability, growth, leverage and valuation", fr: "Note de synthèse : rentabilité, croissance, endettement, valorisation" },
+  "w.stock.scorecard.desc": { tr: "Kârlılık, büyüme, borçluluk ve değerleme; geçen yıl ve sektörle", en: "Profitability, growth, leverage and valuation against last year and the sector", fr: "Rentabilité, croissance, endettement, valorisation, face à l'an dernier et au secteur" },
   "w.stock.analysts": { tr: "Analist görüşleri", en: "Analyst views", fr: "Avis des analystes" },
   "w.stock.analysts.desc": { tr: "Al/tut/sat dağılımı ve hedef fiyatlar", en: "Buy/hold/sell split and price targets", fr: "Répartition achat/conserver/vente et objectifs de cours" },
   "w.stock.kap": { tr: "KAP bildirimleri", en: "KAP disclosures", fr: "Publications KAP" },

@@ -357,7 +357,7 @@ describe("A4: keyboard moves (a)-(f)", () => {
     l = moveWidgetStep(l, newsId, "up");
     l = moveWidgetStep(l, newsId, "right");
     assert.equal(shape(l)[3], "6:stock.kap 6:stock.news");
-    assert.equal(shape(l)[4], "6:stock.ratios 6:stock.signals");
+    assert.equal(shape(l)[4], "12:stock.ratios");
   });
 
   test("(b) overview: statements (lone, 12 wide) up swaps with dividends|earnings row", () => {

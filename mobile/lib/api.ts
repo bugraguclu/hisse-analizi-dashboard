@@ -69,6 +69,7 @@ import {
   type StockQuote,
   type TimeframeSignal,
 } from "./stockParsers.ts";
+import { inflationByMonth, type InflationByMonth } from "./scorecard.ts";
 
 const DEFAULT_API_BASE = "https://hisse-analizi.duckdns.org/api";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -129,6 +130,8 @@ export interface StockAnalysisOverview {
   fastInfo: StockFastInfo | null;
   profile: CompanyProfile | null;
   ratios: RatioSet | null;
+  /** Annual CPI change by month, for the scorecard's growth after inflation; empty when unavailable. */
+  inflation: InflationByMonth;
   fetchedAt: string;
 }
 
@@ -401,13 +404,14 @@ export const mobileApi = {
   async stockAnalysisOverview(ticker: string, signal?: AbortSignal): Promise<StockAnalysisOverview> {
     const clean = ticker.trim().toUpperCase();
     const seg = encodeURIComponent(clean);
-    const [snapshotRes, fastInfoRes, companyRes, infoRes, liveRatiosRes, dbRatiosRes] = await Promise.all([
+    const [snapshotRes, fastInfoRes, companyRes, infoRes, liveRatiosRes, dbRatiosRes, inflationRes] = await Promise.all([
       settleOptional(fetchJson<SnapshotOut>(`/market/snapshot?symbols=${seg}`, signal), signal),
       settleOptional(fetchJson<unknown>(`/fundamentals/${seg}/fast-info`, signal), signal),
       settleOptional(fetchJson<Company>(`/companies/${seg}`, signal), signal),
       settleOptional(fetchJson<unknown>(`/fundamentals/${seg}/info`, signal), signal),
       settleOptional(fetchJson<unknown>(`/fundamentals/${seg}/live-ratios`, signal), signal),
       settleOptional(fetchJson<FinancialRatioOut[]>(`/financials/ratios?ticker=${seg}`, signal), signal),
+      settleOptional(fetchJson<InflationOut>("/macro/inflation", signal), signal),
     ]);
 
     const coreResults = [snapshotRes, fastInfoRes, companyRes, infoRes];
@@ -436,6 +440,7 @@ export const mobileApi = {
       fastInfo,
       profile,
       ratios,
+      inflation: inflationByMonth(inflationRes.ok ? inflationRes.value?.tufe_history : null),
       fetchedAt: new Date().toISOString(),
     };
   },

@@ -36,10 +36,11 @@ from src.db.session import async_session_factory
 from src.schemas.events import EventOut
 from src.adapters.index_adapter import list_indices
 from src.services import fundamentals_service, kap_search, macro_service, news_service, reference_service
+from src.services.analysis_service import FINANCIAL_TEMPLATES
 from src.services.assistant import knowledge, methodology
 from src.services.assistant.citations import CitationRegistry
 from src.services.assistant.guardrails import untrusted
-from src.services.assistant.scorecard import compute_scorecard
+from src.services.assistant.scorecard import compute_scorecard, inflation_for_period
 
 logger = structlog.get_logger(__name__)
 
@@ -358,17 +359,22 @@ async def get_scorecard(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
             pe, pb = info.get("pe_ratio"), info.get("pb_ratio")
     except Exception:  # noqa: BLE001 - optional input; the ratios fallback applies
         pass
-    signal = None
+    period = ratios_payload.get("as_of")
     try:
-        signals = await get_ta_signals(ticker)
-        if isinstance(signals, dict) and not upstream_failure(signals):
-            signal = ((signals.get("signals") or {}).get("summary") or {}).get("recommendation")
-    except Exception:  # noqa: BLE001
-        pass
-    card = compute_scorecard(ratios_payload.get("ratios") or {}, pe=pe, pb=pb, signal=signal)
+        cpi = await _store_first(macro_service.get_inflation_store_first, get_inflation, ctx)
+    except Exception:  # noqa: BLE001 - optional input; growth then stays unscored, as on the page
+        cpi = {}
+    card = compute_scorecard(
+        ratios_payload.get("ratios") or {},
+        pe=pe,
+        pb=pb,
+        inflation=inflation_for_period(cpi, period),
+        net_debt=(ratios_payload.get("valuation") or {}).get("net_debt"),
+        financial=ratios_payload.get("template") in FINANCIAL_TEMPLATES,
+    )
     ref = ctx.registry.add(ctx.title("scorecard", ticker=ticker), f"/hisse/{ticker}", "page")
     method = _methodology_sources(ctx, ("karne",))
-    return {"source": ref, "methodology_source": method.get("karne"), "ticker": ticker, "period": ratios_payload.get("as_of"), **card}
+    return {"source": ref, "methodology_source": method.get("karne"), "ticker": ticker, "period": period, **card}
 
 
 #: Mechanical indicator summaries (TradingView-style codes) in words; not advice.
@@ -970,7 +976,7 @@ TOOL_SPECS: list[dict[str, Any]] = [
     }},
     {"type": "function", "function": {
         "name": "get_scorecard",
-        "description": "Hissenin 'Şirket analiz karnesi' puanları (kârlılık, büyüme, finansal sağlık, değerleme, teknik trend; 1-5) ve her puanın girdisi.",
+        "description": "Hissenin 'Şirket analiz karnesi' puanları (kârlılık, enflasyondan arındırılmış büyüme, finansal sağlık, değerleme; 1-5) ve her puanın girdisi.",
         "parameters": {"type": "object", "properties": {"ticker": _TICKER_PARAM}, "required": ["ticker"]},
     }},
     {"type": "function", "function": {
