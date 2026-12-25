@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { Fragment, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Hourglass, Search, X } from "lucide-react";
@@ -14,6 +14,7 @@ import { STALE_TIME } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { DEFAULT_TICKER, tickerFromPath, tickerHref } from "@/components/layout/nav";
 import { useOptionalShell } from "@/components/layout/shell-context";
+import { getRecentStocksServerSnapshot, getRecentStocksSnapshot, subscribeRecentStocks } from "@/hooks/recent-stocks";
 import { useAssistantStatus } from "@/components/assistant/client";
 import {
   getQuickAccessItems,
@@ -141,10 +142,24 @@ export function TickerSearch({
     staleTime: STALE_TIME.market,
     enabled: panelOpen && !hasQuery,
   });
-  const popularStocks = useMemo(
-    () => mostTraded(popularQ.data?.results, unified ? 4 : 5).map((item) => stockToUnifiedItem(item, pathname)),
-    [popularQ.data, pathname, unified],
-  );
+  const recentTickers = useSyncExternalStore(subscribeRecentStocks, getRecentStocksSnapshot, getRecentStocksServerSnapshot);
+  const recentStocks = useMemo(() => {
+    // Not in pickers that hand back a ticker (WatchlistCard): there the list is for adding new ones.
+    if (onSelect || recentTickers.length === 0) return [];
+    const names = new Map((index ?? []).map((option) => [option.ticker, option.name]));
+    return recentTickers
+      // The stock already on screen is not a shortcut.
+      .filter((ticker) => ticker !== tickerFromPath(pathname))
+      .slice(0, unified ? 3 : 4)
+      .map((ticker) => stockToUnifiedItem({ ticker, name: names.get(ticker) ?? "" }, pathname));
+  }, [recentTickers, index, pathname, unified, onSelect]);
+  const popularStocks = useMemo(() => {
+    const seen = new Set(recentStocks.map((item) => item.code));
+    return mostTraded(popularQ.data?.results, (unified ? 4 : 5) + seen.size)
+      .filter((item) => !seen.has(item.ticker))
+      .slice(0, unified ? 4 : 5)
+      .map((item) => stockToUnifiedItem(item, pathname));
+  }, [popularQ.data, pathname, unified, recentStocks]);
   const quickAccess = useMemo(
     () => (unified ? getQuickAccessItems(locale, activeTicker) : []),
     [unified, locale, activeTicker],
@@ -270,7 +285,11 @@ export function TickerSearch({
           href: "",
         }
       : null;
-  const rows: SearchRow[] = hasQuery ? (assistantRow ? [...results, assistantRow] : results) : [...popularStocks, ...quickAccess];
+  const rows: SearchRow[] = hasQuery
+    ? assistantRow
+      ? [...results, assistantRow]
+      : results
+    : [...recentStocks, ...popularStocks, ...quickAccess];
   const hasMixedKinds = unified && rows.some((row) => row.kind !== "stock");
   const showRows = panelOpen && rows.length > 0;
   const showStatus = panelOpen && hasQuery && rows.length === 0;
@@ -423,7 +442,16 @@ export function TickerSearch({
   const inputLabel = unified ? t("search.allLabel") : t("search.label");
   const inputPlaceholder = unified ? t("search.allPlaceholder") : t("search.placeholder");
   const listLabelProps = hasQuery ? { "aria-label": inputLabel } : { "aria-labelledby": headingId };
-  const quickAccessStart = popularStocks.length;
+  const popularStart = recentStocks.length;
+  const quickAccessStart = recentStocks.length + popularStocks.length;
+  // Group titles of the empty list: the first one labels the listbox, the next ones sit on their divider.
+  const firstGroup = recentStocks.length > 0 ? "search.recent" : popularStocks.length > 0 ? "search.mostTraded" : "search.quickAccess";
+  const groupTitleAt = (i: number): TranslationKey | null => {
+    if (hasQuery || i === 0) return null;
+    if (i === popularStart && recentStocks.length > 0 && popularStocks.length > 0) return "search.mostTraded";
+    if (i === quickAccessStart && unified && quickAccessStart > 0) return "search.quickAccess";
+    return null;
+  };
 
   return (
     <div ref={containerRef} className={cn("relative", className)} onBlur={overlay ? undefined : handleBlur}>
@@ -524,8 +552,8 @@ export function TickerSearch({
           {showRows ? (
             <>
               {!hasQuery && (
-                <div id={headingId} className="px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  {popularStocks.length > 0 ? t("search.mostTraded") : t("search.quickAccess")}
+                <div id={headingId} className="px-3 pb-1 pt-2.5 text-[11px] font-medium text-muted-foreground">
+                  {t(firstGroup)}
                 </div>
               )}
               <ul
@@ -536,11 +564,19 @@ export function TickerSearch({
                 className={cn("overflow-y-auto overflow-x-hidden overscroll-contain py-1", overlay ? "max-h-[55vh]" : "max-h-96")}
               >
                 {rows.map((item, i) => {
-                  const showQuickDivider = !hasQuery && unified && popularStocks.length > 0 && i === quickAccessStart;
+                  const groupTitle = groupTitleAt(i);
                   const isStock = item.kind === "stock";
                   return (
+                    <Fragment key={item.id}>
+                    {groupTitle ? (
+                      <li
+                        role="presentation"
+                        className="mt-1 border-t border-border px-3 pb-1 pt-2.5 text-[11px] font-medium text-muted-foreground"
+                      >
+                        {t(groupTitle)}
+                      </li>
+                    ) : null}
                     <li
-                      key={item.id}
                       id={nav.optionId(i)}
                       role="option"
                       aria-selected={i === nav.active}
@@ -549,7 +585,6 @@ export function TickerSearch({
                       onClick={() => choose(item)}
                       className={cn(
                         "cursor-pointer px-3 py-2.5 text-sm md:py-2 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center",
-                        showQuickDivider && "mt-1 border-t border-border pt-2.5",
                         i === nav.active && "bg-accent",
                       )}
                     >
@@ -579,6 +614,7 @@ export function TickerSearch({
                         )}
                       </div>
                     </li>
+                    </Fragment>
                   );
                 })}
               </ul>

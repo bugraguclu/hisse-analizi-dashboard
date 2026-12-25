@@ -19,8 +19,6 @@ import { SectionCard, SectionEmpty, SectionError, SectionSkeleton } from "./ui";
 
 const WEEK_MS = 7 * 86_400_000;
 
-/** Severity is a thin rule at the row's edge plus a word; routine (INFO) items stay unmarked. */
-const SEVERITY_RULE: Record<SeverityKey, string | null> = { HIGH: "bg-destructive", WATCH: "bg-warn", INFO: null };
 const SEVERITY_TEXT: Record<SeverityKey, string> = { HIGH: "text-destructive", WATCH: "text-warn", INFO: "text-muted-foreground" };
 
 function text(value: unknown): string | null {
@@ -158,7 +156,7 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
                 </div>
                 {summary && summary !== title ? (
                   <div className="rounded-md bg-surface p-4">
-                    <h4 className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("kap.summary")}</h4>
+                    <h4 className="mb-1.5 text-[11px] font-medium text-muted-foreground">{t("kap.summary")}</h4>
                     <p className="break-words text-sm leading-relaxed text-foreground">{summary}</p>
                   </div>
                 ) : null}
@@ -196,7 +194,6 @@ function KapRow({ item, now, onOpen }: { item: KapItem; now: number | null; onOp
   const { t } = useStockI18n();
   const title = item.title || t("kap.untitled");
   const severity = item.id ? toSeverity(item.severity) : "INFO";
-  const rule = SEVERITY_RULE[severity];
   const summary = item.summary && item.summary !== item.title ? item.summary : null;
   const meta = useMetaParts({
     severity,
@@ -208,7 +205,6 @@ function KapRow({ item, now, onOpen }: { item: KapItem; now: number | null; onOp
 
   const content = (
     <>
-      {rule ? <span aria-hidden className={cn("absolute inset-y-3 left-0 w-0.5", rule)} /> : null}
       <span className="min-w-0">
         <span className="line-clamp-2 text-[13px] leading-snug text-foreground" title={title}>
           {title}

@@ -9,8 +9,7 @@ import { cn } from "@/lib/utils";
  *
  * Visual language (site-wide): severity is a word only — "Yüksek" in the
  * destructive tone, "Orta" in the warn tone, routine ("Bilgi") items stay
- * unmarked — optionally paired with a 2px rule on the row's left edge
- * (SEVERITY_RULE_CLASS). Categories are plain muted text, never coloured badges.
+ * unmarked. Categories are plain muted text, never coloured badges.
  */
 
 export type SeverityKey = "HIGH" | "WATCH" | "INFO";
@@ -31,7 +30,7 @@ export const SEVERITY_TEXT_CLASS: Record<SeverityKey, string> = {
   INFO: "text-muted-foreground",
 };
 
-/** Background of the 2px row-edge rule; INFO rows get none. */
+/** Background of the small severity swatch in the filter menus; INFO has none. */
 export const SEVERITY_RULE_CLASS: Record<SeverityKey, string | null> = {
   HIGH: "bg-destructive",
   WATCH: "bg-warn",

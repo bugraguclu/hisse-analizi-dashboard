@@ -199,7 +199,7 @@ export function SiteHeader() {
             <DesktopNav />
 
             <div className="flex shrink-0 items-center justify-self-end gap-0.5 md:ml-auto md:gap-1.5 pointer-coarse:gap-1">
-              <div className="hidden w-52 md:block xl:w-48 2xl:w-60">
+              <div className="hidden w-52 md:block xl:w-60">
                 <TickerSearch ref={desktopSearchRef} shortcutHint />
               </div>
               <button

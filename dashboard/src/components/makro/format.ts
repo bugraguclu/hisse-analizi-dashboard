@@ -42,12 +42,16 @@ export function formatBpValue(bp: number | null | undefined, locale: Locale): st
 /** Compact money: 68.4e9 USD → "$68,4 Mr" (tr) / "$68.4B" (en) / "68,4 Md $" (fr). */
 export function formatMoneyCompact(value: number | null | undefined, currency: "USD" | "TRY", signed = false): string {
   if (!isNumber(value)) return EMPTY_VALUE;
+  // One decimal while the compact figure has one or two digits ("$1,0 Mr" beside "$2,7 Mr");
+  // three-digit figures stay whole ("$824 Mn").
+  const magnitude = Math.abs(value);
+  const mantissa = magnitude >= 1000 ? magnitude / 10 ** (3 * Math.floor(Math.log10(magnitude) / 3)) : magnitude;
   return numberFormat({
     style: "currency",
     currency,
     currencyDisplay: "narrowSymbol",
     notation: "compact",
-    minimumFractionDigits: 0,
+    minimumFractionDigits: magnitude >= 1000 && mantissa < 99.95 ? 1 : 0,
     maximumFractionDigits: Math.abs(value) >= 1e12 ? 2 : 1,
     signDisplay: signed ? "exceptZero" : "auto",
   }).format(value);

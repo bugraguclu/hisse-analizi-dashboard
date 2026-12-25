@@ -9,7 +9,7 @@ import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { useMakroI18n, type MakroKey } from "./i18n";
 import { useMarketHistory, useMarkets } from "./queries";
 import { formatBp, formatMarketValue } from "./format";
-import { AXIS_TICK, CURSOR_STYLE, GRID_STROKE, SERIES_COLOR, ChartTable, ChartTooltipBox, niceScale } from "./chart-kit";
+import { AXIS_TICK, CURSOR_STYLE, GRID_STROKE, SERIES_COLOR, ChartTable, ChartTooltipBox, edgeSafeTick, niceScale } from "./chart-kit";
 import { DataLabel, NeutralChange, Panel, PanelEmpty, PanelError, PriceChange, RangePicker, SourceLine, ViewToggle, Shimmer, type ChartView } from "./ui";
 import { YieldCurvePanel } from "./YieldCurvePanel";
 import { FxBulletinPanel } from "./FxBulletinPanel";
@@ -50,8 +50,8 @@ function QuoteRow({ quote, selected, onSelect }: { quote: MarketQuote; selected:
         aria-pressed={selected}
         aria-label={t("mk.select", { name })}
         className={cn(
-          "grid w-full grid-cols-[minmax(0,1fr)_auto_4.75rem] items-center gap-3 border-l-2 px-3 py-1.5 text-left transition-colors motion-press-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-          selected ? "border-primary bg-muted/70" : "border-transparent hover:bg-muted/40",
+          "grid w-full grid-cols-[minmax(0,1fr)_auto_4.75rem] items-center gap-3 px-3 py-1.5 text-left transition-colors motion-press-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
+          selected ? "bg-muted" : "hover:bg-muted/40",
         )}
       >
         <span className="min-w-0">
@@ -276,9 +276,8 @@ function MarketChartPanel({ selectedKey, className }: { selectedKey: string; cla
                 minTickGap={10}
                 axisLine={false}
                 tickLine={false}
-                tick={AXIS_TICK}
+                tick={edgeSafeTick((v) => formatMarketDate(String(v), tickStyleFor(period, ticks)))}
                 tickMargin={6}
-                tickFormatter={(v) => formatMarketDate(String(v), tickStyleFor(period, ticks))}
               />
               <YAxis
                 orientation="right"

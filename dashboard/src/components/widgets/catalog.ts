@@ -19,6 +19,7 @@ import {
   ListOrdered,
   Megaphone,
   Newspaper,
+  Rss,
   Percent,
   PieChart,
   Scale,
@@ -137,6 +138,7 @@ const KEYWORDS: Record<string, string> = {
   "market.watchlist": "Takip Listesi favoriler",
   "market.breadth": "Piyasa genişliği en çok yükselenler düşenler",
   "market.events": "Son Gelişmeler KAP bildirimleri",
+  "market.news": "Şirket haberleri haber akışı basın",
   "macro.kpis": "Temel göstergeler",
   "macro.inflationTiles": "TÜFE yıllık enflasyon",
   "macro.inflationTrend": "Yıllık enflasyon TÜFE ÜFE",
@@ -218,6 +220,7 @@ export const WIDGETS: readonly WidgetMeta[] = [
   { ...plain("market", "market.watchlist", ListOrdered, 4, 360), grow: 0 },
   plain("market", "market.breadth", BarChart3, 4, 420),
   plain("market", "market.events", Newspaper, 8, 480),
+  { ...plain("market", "market.news", Rss, 4, 480), minHeight: rows(6) },
 
   { ...plain("macro", "macro.kpis", Gauge, 12, 140), minWidth: FULL },
   plain("macro", "macro.corridor", Landmark, 4, 360),

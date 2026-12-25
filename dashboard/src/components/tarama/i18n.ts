@@ -114,29 +114,29 @@ const dict = {
     en: "Loss makers have no P/E, so this screen leaves them out.",
     fr: "Les sociétés déficitaires n'ont pas de PER : ce filtre les exclut.",
   },
-  "preset.pe_below_sector": { tr: "F/K sektör ortalamasının altında", en: "P/E below sector average", fr: "PER sous la moyenne du secteur" },
+  "preset.pe_below_sector": { tr: "F/K sektör medyanının altında", en: "P/E below sector median", fr: "PER sous la médiane du secteur" },
   "preset.pe_below_sector.rule": {
     tr: "F/K, kendi KAP sektörünün medyanından düşük",
     en: "P/E below the median of its KAP sector",
     fr: "PER inférieur à la médiane de son secteur KAP",
   },
   "preset.pe_below_sector.note": {
-    tr: "Sektör ortalaması: aynı KAP sektöründeki hisselerin medyan F/K'sı (en az 3 hisse; zarar edenler sayılmaz).",
-    en: "Sector average: the median P/E of the stocks in the same KAP sector (at least 3; loss makers don't count).",
-    fr: "Moyenne du secteur : PER médian des actions du même secteur KAP (au moins 3 ; les déficitaires ne comptent pas).",
+    tr: "Sektör medyanı: aynı KAP sektöründeki hisselerin medyan F/K'sı (en az 3 hisse; zarar edenler sayılmaz).",
+    en: "Sector median: the median P/E of the stocks in the same KAP sector (at least 3; loss makers don't count).",
+    fr: "Médiane du secteur : PER médian des actions du même secteur KAP (au moins 3 ; les déficitaires ne comptent pas).",
   },
   "preset.low_pb": { tr: "Düşük PD/DD", en: "Low P/B", fr: "C/VC faible" },
   "preset.low_pb.note": { tr: "Defter değerinin altında işlem gören hisseler", en: "Trading at or below book value", fr: "Cotées sous leur valeur comptable" },
-  "preset.pb_below_sector": { tr: "PD/DD sektör ortalamasının altında", en: "P/B below sector average", fr: "C/VC sous la moyenne du secteur" },
+  "preset.pb_below_sector": { tr: "PD/DD sektör medyanının altında", en: "P/B below sector median", fr: "C/VC sous la médiane du secteur" },
   "preset.pb_below_sector.rule": {
     tr: "PD/DD, kendi KAP sektörünün medyanından düşük",
     en: "P/B below the median of its KAP sector",
     fr: "C/VC inférieur à la médiane de son secteur KAP",
   },
   "preset.pb_below_sector.note": {
-    tr: "Sektör ortalaması: aynı KAP sektöründeki hisselerin medyan PD/DD'si (en az 3 hisse; negatif özkaynak sayılmaz).",
-    en: "Sector average: the median P/B of the stocks in the same KAP sector (at least 3; negative equity doesn't count).",
-    fr: "Moyenne du secteur : C/VC médian des actions du même secteur KAP (au moins 3 ; hors capitaux propres négatifs).",
+    tr: "Sektör medyanı: aynı KAP sektöründeki hisselerin medyan PD/DD'si (en az 3 hisse; negatif özkaynak sayılmaz).",
+    en: "Sector median: the median P/B of the stocks in the same KAP sector (at least 3; negative equity doesn't count).",
+    fr: "Médiane du secteur : C/VC médian des actions du même secteur KAP (au moins 3 ; hors capitaux propres négatifs).",
   },
   "preset.low_ev_ebitda": { tr: "Düşük FD/FAVÖK", en: "Low EV/EBITDA", fr: "VE/EBITDA faible" },
   "preset.low_ev_ebitda.note": {
@@ -154,16 +154,16 @@ const dict = {
   },
   "preset.high_roe": { tr: "Yüksek ROE", en: "High ROE", fr: "ROE élevé" },
   "preset.high_roe.note": { tr: "Net kâr / özkaynak (son 12 ay)", en: "Net income / equity (trailing 12 months)", fr: "Résultat net / capitaux propres (12 mois)" },
-  "preset.roe_above_sector": { tr: "ROE sektör ortalamasının üstünde", en: "ROE above sector average", fr: "ROE au-dessus de la moyenne du secteur" },
+  "preset.roe_above_sector": { tr: "ROE sektör medyanının üstünde", en: "ROE above sector median", fr: "ROE au-dessus de la médiane du secteur" },
   "preset.roe_above_sector.rule": {
     tr: "ROE, kendi KAP sektörünün medyanından yüksek",
     en: "ROE above the median of its KAP sector",
     fr: "ROE supérieur à la médiane de son secteur KAP",
   },
   "preset.roe_above_sector.note": {
-    tr: "Sektör ortalaması: aynı KAP sektöründeki hisselerin medyan ROE'si (en az 3 hisse).",
-    en: "Sector average: the median ROE of the stocks in the same KAP sector (at least 3).",
-    fr: "Moyenne du secteur : ROE médian des actions du même secteur KAP (au moins 3).",
+    tr: "Sektör medyanı: aynı KAP sektöründeki hisselerin medyan ROE'si (en az 3 hisse).",
+    en: "Sector median: the median ROE of the stocks in the same KAP sector (at least 3).",
+    fr: "Médiane du secteur : ROE médian des actions du même secteur KAP (au moins 3).",
   },
   "preset.high_net_margin": { tr: "Yüksek net marj", en: "High net margin", fr: "Marge nette élevée" },
   "preset.high_net_margin.note": { tr: "Net kâr / hasılat (son 12 ay)", en: "Net income / revenue (trailing 12 months)", fr: "Résultat net / chiffre d'affaires (12 mois)" },
@@ -349,8 +349,8 @@ const dict = {
   "results.caption": { tr: "Hisse tarama sonuçları", en: "Stock screener results", fr: "Résultats du filtrage d'actions" },
   "results.refreshing": { tr: "Güncelleniyor…", en: "Updating…", fr: "Mise à jour…" },
 
-  // Sector average row (pinned on top while a sector is picked)
-  "median.label": { tr: "Sektör ortalaması", en: "Sector average", fr: "Moyenne du secteur" },
+  // Sector median row (pinned on top while a sector is picked)
+  "median.label": { tr: "Sektör medyanı", en: "Sector median", fr: "Médiane du secteur" },
   "median.detail": { tr: "Medyan · {count} hisse", en: "Median · {count} stocks", fr: "Médiane · {count} actions" },
   "median.title": {
     tr: "{sector}: sektördeki {count} hissenin medyanı, her sütunda değeri olan en az 3 hisseyle. F/K, PD/DD ve FD/FAVÖK'te yalnızca pozitif değerler, temettüde yalnızca ödeyenler sayılır. Fiyat, hedef fiyat ve teknik görünümün ortalaması verilmez.",
@@ -374,9 +374,9 @@ const dict = {
     fr: "Les secteurs KAP sont indisponibles ; le filtre par secteur et les filtres sectoriels sont temporairement inactifs.",
   },
   "filters.sectorNote": {
-    tr: "KAP sektörleri. Bir sektör seçince tablonun en üstünde sektör ortalaması (medyan) görünür.",
-    en: "KAP sectors. Pick one and the table shows the sector average (median) on top.",
-    fr: "Secteurs KAP. Choisissez-en un : le tableau affiche la moyenne (médiane) du secteur en tête.",
+    tr: "KAP sektörleri. Bir sektör seçince tablonun en üstünde sektör medyanı görünür.",
+    en: "KAP sectors. Pick one and the table shows the sector median on top.",
+    fr: "Secteurs KAP. Choisissez-en un : le tableau affiche la médiane du secteur en tête.",
   },
   "warn.analyst": {
     tr: "İş Yatırım analist verileri şu an alınamıyor; öneri, hedef fiyat ve yabancı oranı eksik olabilir.",

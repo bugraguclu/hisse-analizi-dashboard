@@ -21,6 +21,7 @@ import {
   ChartLegend,
   ChartTable,
   ChartTooltipBox,
+  edgeSafeTick,
   monthTicks,
   signedAxis,
 } from "./chart-kit";
@@ -484,9 +485,8 @@ export function PolicyInflationPanel({ className }: { className?: string }) {
                   minTickGap={10}
                   axisLine={false}
                   tickLine={false}
-                  tick={AXIS_TICK}
+                  tick={edgeSafeTick((value) => formatMarketDate(String(value), tickStyle))}
                   tickMargin={6}
-                  tickFormatter={(value) => formatMarketDate(String(value), tickStyle)}
                 />
                 <YAxis
                   orientation="right"

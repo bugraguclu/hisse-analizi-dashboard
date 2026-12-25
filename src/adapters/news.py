@@ -4,8 +4,13 @@ Hisse bazlı haber toplama: Google News'un halka açık RSS arama beslemesinden
 başlık, kaynak URL, yayın tarihi ve kısa açıklama çeker (kullanım koşullarına
 uygun — tam içerik indirilmez, yalnızca RSS meta verisi).
 
-İlgililik: arama şirket adıyla yapılır (tek kelimelik, genel adlarda finans
-bağlamı eklenir) ve dönen her başlık yerel olarak süzülür. Kısa/genel kodlar
+Kapsam: arama şirketin görünen adı, basında kullanılan adları (``PRESS_NAMES``:
+"Erdemir", "THY", "Kontrolmatik"), ``companies.aliases`` ve hisse koduyla, ``when:Nd``
+tarih sınırıyla yapılır. Tarih sınırı olmadan Google alaka sırasına göre yıllar öncesinin
+sonuçlarını döndürür (ölçüm 2026-12-19: EREGL için 100 sonucun 98'i 30 günden eskiydi).
+
+İlgililik: dönen her başlık yerel olarak süzülür. Fiyat/grafik sayfaları, ansiklopedi
+maddeleri ve market katalogları (``_NOT_NEWS_RE``) haber sayılmaz. Kısa/genel kodlar
 ("AKSA" → "Mescid-i Aksa") ancak kod biçiminde geçtiğinde (büyük harf, ör.
 "(AKSA)", "AKSA'da") ya da şirket adı finans bağlamıyla birlikte geçtiğinde
 eşleşir. Adını içeren başka bir şirketin haberleri (``exclude_names``, ör.
@@ -41,6 +46,97 @@ _RSS_URL = "https://news.google.com/rss/search?q={query}&hl=tr&gl=TR&ceid=TR:tr"
 _TAG_RE = re.compile(r"<[^>]+>")
 _MAX_AGE_DAYS = 30
 _FINANCE_CONTEXT_QUERY = "(hisse OR borsa OR BIST OR KAP OR temettü OR bilanço)"
+_MAX_QUERY_NAMES = 5
+
+# Names the press uses for a company when they differ from its bulletin name
+# ("Ereğli Demir Çelik" is written "Erdemir"). Searched and matched next to the display
+# name and ``companies.aliases``. Multi-word names and the one-word names in
+# ``_DISTINCTIVE_NAMES`` match on their own; any other one-word name needs finance context.
+PRESS_NAMES: dict[str, tuple[str, ...]] = {
+    "AGHOL": ("AG Anadolu Grubu", "Anadolu Grubu Holding"),
+    "AHGAZ": ("Ahlatcı Doğal Gaz",),
+    "AKBNK": ("Akbank",),
+    "AKGRT": ("Aksigorta",),
+    "ALARK": ("Alarko Holding", "Alarko"),
+    "ALBRK": ("Albaraka Türk",),
+    "ARCLK": ("Arçelik",),
+    "ASELS": ("Aselsan",),
+    "ASTOR": ("Astor Enerji",),
+    "BIMAS": ("BİM Birleşik Mağazalar", "BİM Mağazaları"),
+    "BRSAN": ("Borusan Boru", "Borusan Mannesmann"),
+    "BRYAT": ("Borusan Yatırım",),
+    "BTCIM": ("Batıçim",),
+    "CCOLA": ("Coca-Cola İçecek",),
+    "CIMSA": ("Çimsa",),
+    "CWENE": ("CW Enerji",),
+    "DOAS": ("Doğuş Otomotiv",),
+    "DOHOL": ("Doğan Holding",),
+    "ECILC": ("Eczacıbaşı İlaç",),
+    "EKGYO": ("Emlak Konut",),
+    "ENJSA": ("Enerjisa",),
+    "ENKAI": ("Enka İnşaat", "ENKA"),
+    "EREGL": ("Erdemir",),
+    "EUPWR": ("Europower Enerji",),
+    "FROTO": ("Ford Otosan",),
+    "GARAN": ("Garanti BBVA", "Garanti Bankası"),
+    "GUBRF": ("Gübretaş",),
+    "HALKB": ("Halkbank",),
+    "HEKTS": ("Hektaş",),
+    "ISCTR": ("İş Bankası",),
+    "ISMEN": ("İş Yatırım Menkul",),
+    "KARSN": ("Karsan",),
+    "KCAER": ("Kocaer Çelik",),
+    "KCHOL": ("Koç Holding",),
+    "KLSER": ("Kaleseramik",),
+    "KONTR": ("Kontrolmatik",),
+    "KRDMD": ("Kardemir",),
+    "LOGO": ("Logo Yazılım",),
+    "MAVI": ("Mavi Giyim",),
+    "MGROS": ("Migros",),
+    "MIATK": ("Mia Teknoloji",),
+    "MPARK": ("MLP Sağlık", "Medical Park"),
+    "ODAS": ("Odaş Elektrik",),
+    "OTKAR": ("Otokar",),
+    "OYAKC": ("Oyak Çimento",),
+    "PETKM": ("Petkim",),
+    "PGSUS": ("Pegasus Hava Yolları", "Pegasus"),
+    "SAHOL": ("Sabancı Holding",),
+    "SISE": ("Şişecam",),
+    "SKBNK": ("Şekerbank",),
+    "SMRTG": ("Smart Güneş",),
+    "SOKM": ("ŞOK Marketler",),
+    "TABGD": ("TAB Gıda",),
+    "TAVHL": ("TAV Havalimanları",),
+    "TCELL": ("Turkcell",),
+    "THYAO": ("THY", "Türk Hava Yolları"),
+    "TKFEN": ("Tekfen Holding", "Tekfen"),
+    "TMSN": ("Tümosan",),
+    "TOASO": ("Tofaş",),
+    "TSKB": ("TSKB",),
+    "TTKOM": ("Türk Telekom",),
+    "TTRAK": ("Türk Traktör",),
+    "TUKAS": ("Tukaş",),
+    "TUPRS": ("Tüpraş",),
+    "TURSG": ("Türkiye Sigorta",),
+    "ULKER": ("Ülker Bisküvi",),
+    "VAKBN": ("VakıfBank",),
+    "VESBE": ("Vestel Beyaz Eşya",),
+    "VESTL": ("Vestel",),
+    "YEOTK": ("YEO Teknoloji",),
+    "YKBNK": ("Yapı Kredi",),
+    "ZOREN": ("Zorlu Enerji",),
+}
+# One-word names (folded) that are not everyday words, surnames or place names.
+_DISTINCTIVE_NAMES = frozenset({
+    "akbank", "aksigorta", "arcelik", "aselsan", "baticim", "cimsa", "enerjisa", "gubretas", "halkbank",
+    "hektas", "kaleseramik", "kardemir", "karsan", "kontrolmatik", "migros", "otokar", "petkim", "sekerbank",
+    "sisecam", "thy", "tofas", "tskb", "tukas", "tumosan", "tupras", "turkcell", "vakifbank", "vestel",
+})
+# Stock pages, encyclopaedia entries and store leaflets that Google News lists as articles.
+_NOT_NEWS_RE = re.compile(
+    r"hisse senedi (?:fiyati|canli)|canli grafik|hisse yorumlari|guncel yorumlar|ansiklopedi|aktuel|katalog"
+    r"|news by matriks|par matriks|hisse fiyati ve grafigi"
+)
 
 # Words that make a headline about "<Name>" plausibly about the listed company
 # (matched on the folded text; prefixes may carry Turkish suffixes).
@@ -49,7 +145,7 @@ _FINANCE_PREFIXES = (
     "hasilat", "ihracat", "yatirim", "sermaye", "bedelsiz", "bedelli", "halka arz", "hedef fiyat",
     "genel kurul", "yonetim kurulu", "genel mudur", "sirket", "holding", "fabrika", "uretim", "tesis",
     "kapasite", "ihale", "sozlesme", "anlasma", "siparis", "satin al", "birlesme", "devral", "kredi",
-    "tahvil", "endeks", "yatirimci", "lot ", "istirak",
+    "tahvil", "endeks", "yatirimci", "lot ", "istirak", "imza", "temerrut", "geri alim",
 )
 _FINANCE_WORDS = ("bist", "kap", "ceo", "pay", "kar", "kari", "karini")
 _FINANCE_RE = re.compile(
@@ -64,9 +160,10 @@ _FINANCE_RE = re.compile(
 _OTHER_ORGANISATIONS = ("Kıbrıs Türk Hava Yolları",)
 # Listed sports clubs: match and transfer news is their business news.
 SPORTS_CLUB_TICKERS = frozenset({"BJKAS", "FENER", "GSRAY", "TSPOR"})
-# Companies whose name is also a sports team's name ("Anadolu Efes" basketball): like a
+# Companies whose name is also a sports team's name ("Anadolu Efes" basketball, the
+# VakıfBank and Halkbank volleyball teams): like a
 # generic one-word name, a headline counts only with finance context.
-TEAM_NAME_TICKERS = frozenset({"AEFES"})
+TEAM_NAME_TICKERS = frozenset({"AEFES", "HALKB", "VAKBN"})
 # The name followed by one of these is another body carrying it ("Türkiye Sigorta Birliği",
 # "Türk Telekom Basketbol", "... Spor Kulübü"), not the listed company.
 _ORGANISATION_WORDS = (
@@ -83,9 +180,14 @@ _SPORTS_PREFIXES = (
     "basketbol", "futbol", "voleybol", "euroleague", "eurocup", "super lig", "super cup", "sampiyonlar ligi",
     "avrupa ligi", "avrupa kupa", "milli takim", "play-off", "playoff", "final four", "final-four", "derbi",
     "galibiyet", "maglubiyet", "deplasman", "fikstur", "skorer", "teknik direktor", "antrenor", "basantrenor",
-    "turnuva", "kupa", "basketball", "football", "volleyball",
+    "turnuva", "kupa", "basketball", "football", "volleyball", "sultanlar ligi", "efeler ligi", "maca dogru",
+    "galatasaray", "fenerbahce", "besiktas", "trabzonspor", "dunya sampiyon", "sampiyonluk", "kulupler", "set verme", "fivb", "smac", "parkede",
+    "filede", "yildizi", "transfer",
 )
-_SPORTS_WORDS = ("mac", "maci", "macina", "macinda", "maclari", "maclar", "lig", "ligi", "ligde", "ligin", "mvp", "cup")
+_SPORTS_WORDS = (
+    "mac", "maca", "macta", "maci", "macin", "macini", "macina", "macinda", "maclari", "maclar", "lig", "ligi",
+    "ligde", "ligin", "mvp", "cup", "yendi", "maglup",
+)
 _SPORTS_RE = re.compile(
     r"(?<![a-z0-9])(?:"
     + "|".join(re.escape(p) for p in _SPORTS_PREFIXES)
@@ -139,12 +241,38 @@ def company_short_name(company_name: str) -> str:
     return " ".join(name.split()[:4])
 
 
-def build_query(ticker: str, company_name: str) -> str:
-    """Google News arama sorgusu: şirket adı (genel tek kelimelik adlarda finans bağlamıyla) VEYA "KOD hisse"."""
-    name = company_short_name(company_name) or ticker
-    if len(name.split()) >= 2:
-        return f'"{name}" OR "{ticker} hisse"'
-    return f'"{name}" {_FINANCE_CONTEXT_QUERY} OR "{ticker} hisse"'
+def news_names(ticker: str, company_name: str, aliases: Iterable[str] = ()) -> list[str]:
+    """Names a headline may use for the company: display name, press names, stored aliases (unique, in that order)."""
+    names: list[str] = []
+    seen: set[str] = set()
+    for raw in (company_short_name(company_name), *PRESS_NAMES.get(ticker.upper(), ()), *aliases):
+        name = re.sub(r"\s+", " ", str(raw or "")).strip()
+        key = fold(name)
+        if len(key) < 3 or key in seen:
+            continue
+        seen.add(key)
+        names.append(name)
+    return names
+
+
+def _stands_alone(name: str) -> bool:
+    """A multi-word or distinctive name identifies the company without finance context."""
+    return len(name.split()) >= 2 or fold(name) in _DISTINCTIVE_NAMES
+
+
+def build_query(ticker: str, company_name: str, aliases: Iterable[str] = (), days: int | None = None) -> str:
+    """Google News arama sorgusu: şirketin adları VEYA hisse kodu, isteğe bağlı ``when:Nd`` tarih sınırıyla.
+
+    Yalnızca genel, tek kelimelik adı olan şirketlerde ("Aksa") ada finans bağlamı eklenir.
+    Dört harf ve kısa kodlar gündelik sözcük olabildiğinden ("MAVI", "LOGO") "KOD hisse" olarak aranır.
+    """
+    names = news_names(ticker, company_name, aliases)[:_MAX_QUERY_NAMES] or [ticker]
+    code = f'"{ticker}"' if len(ticker) >= 5 else f'"{ticker} hisse"'
+    if any(_stands_alone(n) for n in names):
+        query = " OR ".join([*(f'"{n}"' for n in names), code])
+    else:
+        query = f'"{names[0]}" {_FINANCE_CONTEXT_QUERY} OR "{ticker} hisse"'
+    return f"{query} when:{days}d" if days else query
 
 
 def canonical_url(url: str) -> str:
@@ -177,12 +305,18 @@ def _mask(text: str, folded: str, phrase: str) -> tuple[str, str]:
     return "".join(chars), "".join(fchars)
 
 
+def is_not_news(title: str) -> bool:
+    """A stock page, encyclopaedia entry or store leaflet rather than a news article."""
+    return bool(_NOT_NEWS_RE.search(fold(title)))
+
+
 def is_relevant(
     title: str,
     snippet: str,
     ticker: str,
     company_name: str,
     exclude_names: Iterable[str] = (),
+    aliases: Iterable[str] = (),
 ) -> bool:
     """Is the headline about this listed company? (see module docstring)."""
     text = f"{title} \n {snippet}"
@@ -194,22 +328,33 @@ def is_relevant(
     if re.search(rf"(?<![A-Za-zÇĞİÖŞÜçğıöşü0-9]){code}(?![A-Za-zÇĞİÖŞÜçğıöşü0-9])", text):
         return True
 
-    name = fold(company_short_name(company_name)).strip()
-    if not name:
-        return False
     club = ticker.upper() in SPORTS_CLUB_TICKERS
-    mentions = [
-        m
-        for m in re.finditer(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", folded)
-        if club or not _ORGANISATION_AFTER_RE.match(folded, m.end())
-    ]
-    if not mentions:
+    alone = False
+    mentioned = False
+    for candidate in news_names(ticker, company_name, aliases):
+        name = fold(candidate).strip()
+        hits = [
+            m
+            for m in re.finditer(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", folded)
+            # An abbreviation ("THY", "TSKB") is written in capitals: "Dan Thy" is somebody's name.
+            if (len(candidate) > 5 or not candidate.isupper() or text[m.start() : m.end()] == candidate)
+            and (club or not _ORGANISATION_AFTER_RE.match(folded, m.end()))
+        ]
+        if hits:
+            mentioned = True
+            alone = alone or _stands_alone(candidate)
+    if not mentioned:
         return False
     if not club and _SPORTS_RE.search(folded):
         return False
-    if len(name.split()) >= 2 and ticker.upper() not in TEAM_NAME_TICKERS:
+    if alone and ticker.upper() not in TEAM_NAME_TICKERS:
         return True
     return bool(_FINANCE_RE.search(f"{folded} "))
+
+
+def title_tokens(text: str) -> frozenset[str]:
+    """Folded words of a headline (punctuation and case ignored)."""
+    return frozenset(re.sub(r"[^a-z0-9]+", " ", fold(text or "")).split())
 
 
 def _published_at(text: str | None) -> datetime | None:
@@ -230,7 +375,8 @@ def parse_feed(
     company_name: str,
     *,
     exclude_names: Sequence[str] = (),
-    limit: int = 20,
+    aliases: Sequence[str] = (),
+    limit: int = 100,
     now: datetime | None = None,
     max_age_days: int = _MAX_AGE_DAYS,
 ) -> list[dict]:
@@ -259,8 +405,13 @@ def parse_feed(
         if published_at is None or published_at < oldest or published_at > now + timedelta(days=1):
             continue  # undated/implausible items are skipped, never stamped "now"
 
+        if is_not_news(title):
+            continue
         snippet = _clean(item.description.get_text() if item.description else None)
-        if not is_relevant(title, snippet, ticker, company_name, exclude_names):
+        # Google News repeats the headline (and outlet) as the description: that is not a summary.
+        if not snippet or title_tokens(title) >= title_tokens(snippet.removesuffix(source_name).strip()):
+            snippet = ""
+        if not is_relevant(title, snippet, ticker, company_name, exclude_names, aliases):
             continue
         candidates.append(
             {
@@ -330,15 +481,18 @@ async def _pace() -> None:
 async def fetch_news(
     ticker: str,
     company_name: str,
-    limit: int = 20,
+    limit: int = 100,
     exclude_names: Sequence[str] = (),
+    aliases: Sequence[str] = (),
+    days: int = _MAX_AGE_DAYS,
 ) -> list[dict]:
-    """Bir hisse için ilgili Google News RSS sonuçlarını döndürür (yeniden eskiye).
+    """Bir hisse için son ``days`` günün ilgili Google News RSS sonuçlarını döndürür (yeniden eskiye).
 
     Dönen kayıt: {title, url, snippet, source_name, published_at (UTC)}
     429 gelirse bir kez bekleyip yeniden dener; yine 429 ise ``NewsRateLimited`` fırlatır.
     """
-    url = _RSS_URL.format(query=quote(build_query(ticker, company_name)))
+    days = max(1, min(int(days), _MAX_AGE_DAYS))
+    url = _RSS_URL.format(query=quote(build_query(ticker, company_name, aliases, days)))
     for attempt in (1, 2):
         await _pace()
         try:
@@ -360,5 +514,7 @@ async def fetch_news(
         except Exception as e:
             logger.warning("news_rss_fetch_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
             return []
-        return parse_feed(resp.text, ticker, company_name, exclude_names=exclude_names, limit=limit)
+        return parse_feed(
+            resp.text, ticker, company_name, exclude_names=exclude_names, aliases=aliases, limit=limit, max_age_days=days
+        )
     return []

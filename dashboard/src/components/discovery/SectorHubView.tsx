@@ -1,91 +1,90 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
+import { ErrorState } from "@/components/shared/ErrorState";
 import { foldText, sectorStats } from "@/components/tarama/model";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { allCanonicalSectorKeys, FEATURED_SECTORS, sectorPageHref } from "@/lib/discovery";
+import { allCanonicalSectorKeys, sectorPageHref } from "@/lib/discovery";
 import { EMPTY_VALUE, formatCompact, formatNumber, formatPercent } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
 import { STALE_TIME } from "@/lib/queryClient";
 import { sectorLabel } from "@/lib/sectors";
+import { cn } from "@/lib/utils";
+import { HUB_CELL, HUB_HEAD, HUB_ROW_HEAD, HubLinks, HubRowLink } from "./hub-ui";
+import { nextSort, sortSectors, type SectorSort, type SectorSortKey } from "./sector-sort";
 
 const COPY: Record<
   Locale,
   {
-    eyebrow: string;
     title: string;
     lead: string;
     searchPlaceholder: string;
     searchLabel: string;
     clear: string;
-    featuredHeading: string;
-    allHeading: string;
-    stocks: (n: number) => string;
     pe: string;
     pb: string;
     roe: string;
     browseIndices: string;
-    openAtlas: string;
     empty: string;
+    sector: string;
+    companies: string;
+    marketCap: string;
+    medianNote: string;
   }
 > = {
   tr: {
-    eyebrow: "Kalıcı Keşif Sayfaları · 48 KAP Sektörü",
     title: "KAP Sektörleri",
-    lead: "Her KAP sektörünün sabit paylaşılabilir sayfası: şirket listeleri, en az 3 şirket kuralıyla hesaplanan medyan oranlar ve hazır tarama geçişleri.",
-    searchPlaceholder: "Sektör ara… (banka, ulaştırma, perakende)",
+    lead: "Borsadaki şirketler KAP sektörlerine göre. Sütun başlığına tıklayarak sıralayabilirsiniz.",
+    searchPlaceholder: "Sektör ara",
     searchLabel: "Sektör ara",
     clear: "Temizle",
-    featuredHeading: "Öne çıkan sektörler",
-    allHeading: "Tüm KAP sektörleri",
-    stocks: (n) => `${n} şirket`,
     pe: "F/K",
     pb: "PD/DD",
     roe: "ROE",
     browseIndices: "BIST Endeksleri",
-    openAtlas: "Kavram Atlası",
     empty: "Aramanızla eşleşen sektör bulunamadı.",
+    sector: "Sektör",
+    companies: "Şirket",
+    marketCap: "Piyasa değeri (TL)",
+    medianNote: "F/K, PD/DD ve ROE sektör medyanıdır; en az 3 şirketin verisi yoksa gösterilmez.",
   },
   en: {
-    eyebrow: "Canonical Discovery · 48 KAP Sectors",
     title: "KAP Sectors",
-    lead: "Permanent shareable discovery pages for every KAP sector: listed companies, 3-company-minimum median multiples and pre-filtered screener links.",
-    searchPlaceholder: "Search sectors… (banks, transport, retail)",
+    lead: "Listed companies grouped by KAP sector. Select a column heading to sort.",
+    searchPlaceholder: "Search sectors",
     searchLabel: "Search sectors",
     clear: "Clear",
-    featuredHeading: "Major sectors",
-    allHeading: "All KAP sectors",
-    stocks: (n) => `${n} stocks`,
     pe: "P/E",
     pb: "P/B",
     roe: "ROE",
     browseIndices: "BIST Indices",
-    openAtlas: "Concept Atlas",
     empty: "No sectors match your search.",
+    sector: "Sector",
+    companies: "Companies",
+    marketCap: "Market cap (TRY)",
+    medianNote: "P/E, P/B and ROE are sector medians; hidden when fewer than 3 companies have data.",
   },
   fr: {
-    eyebrow: "Découverte canonique · 48 secteurs KAP",
     title: "Secteurs KAP",
-    lead: "Pages permanentes pour chaque secteur KAP : sociétés cotées, médianes (seuil de 3 sociétés) et accès direct au filtre.",
-    searchPlaceholder: "Rechercher un secteur… (banques, transport)",
+    lead: "Les sociétés cotées par secteur KAP. Cliquez sur un en-tête pour trier.",
+    searchPlaceholder: "Rechercher un secteur",
     searchLabel: "Rechercher un secteur",
     clear: "Effacer",
-    featuredHeading: "Secteurs majeurs",
-    allHeading: "Tous les secteurs KAP",
-    stocks: (n) => `${n} actions`,
     pe: "PER",
     pb: "C/VC",
     roe: "ROE",
     browseIndices: "Indices BIST",
-    openAtlas: "Atlas des concepts",
     empty: "Aucun secteur ne correspond.",
+    sector: "Secteur",
+    companies: "Sociétés",
+    marketCap: "Capitalisation (TRY)",
+    medianNote: "PER, C/VC et ROE sont des médianes sectorielles, masquées sous 3 sociétés avec données.",
   },
 };
 
@@ -93,6 +92,7 @@ export function SectorHubView() {
   const { locale, t } = useLocale();
   const copy = COPY[locale];
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SectorSort>({ key: "cap", dir: "desc" });
 
   const universeQ = useQuery({
     queryKey: ["screenerUniverse"],
@@ -102,7 +102,7 @@ export function SectorHubView() {
 
   const rows = universeQ.data?.rows;
 
-  const statsMap = useMemo(() => (rows ? sectorStats(rows) : new Map()), [rows]);
+  const statsMap = useMemo(() => (rows ? sectorStats(rows) : null), [rows]);
 
   const capBySector = useMemo(() => {
     const sums = new Map<string, number>();
@@ -113,26 +113,42 @@ export function SectorHubView() {
     return sums;
   }, [rows]);
 
-  const allKeys = useMemo(() => {
-    const keys = allCanonicalSectorKeys();
+  const sectors = useMemo(() => {
     const needle = foldText(query.trim());
-    const matching = needle
-      ? keys.filter(
-          (key) =>
-            foldText(sectorLabel(key, locale)).includes(needle) ||
-            foldText(sectorLabel(key, "tr")).includes(needle) ||
-            key.includes(needle),
-        )
-      : keys;
-    return [...matching].sort((a, b) => {
-      const capDiff = (capBySector.get(b) ?? 0) - (capBySector.get(a) ?? 0);
-      if (capDiff !== 0) return capDiff;
-      return sectorLabel(a, locale).localeCompare(sectorLabel(b, locale), locale);
+    const matching = allCanonicalSectorKeys().filter(
+      (key) =>
+        !needle ||
+        foldText(sectorLabel(key, locale)).includes(needle) ||
+        foldText(sectorLabel(key, "tr")).includes(needle) ||
+        key.includes(needle),
+    );
+    const list = matching.map((key) => {
+      const stat = statsMap?.get(key);
+      return {
+        key,
+        label: sectorLabel(key, locale),
+        size: stat?.size ?? null,
+        cap: capBySector.get(key) ?? null,
+        pe: stat?.medians.pe ?? null,
+        pb: stat?.medians.pb ?? null,
+        roe: stat?.medians.roe ?? null,
+      };
     });
-  }, [capBySector, locale, query]);
+    return sortSectors(list, sort, locale);
+  }, [capBySector, locale, query, sort, statsMap]);
+
+  const columns: ReadonlyArray<{ key: SectorSortKey; label: string; className?: string }> = [
+    { key: "label", label: copy.sector },
+    { key: "size", label: copy.companies, className: "hidden sm:table-cell" },
+    { key: "cap", label: copy.marketCap, className: "hidden md:table-cell" },
+    { key: "pe", label: copy.pe },
+    { key: "pb", label: copy.pb },
+    { key: "roe", label: copy.roe, className: "pr-4" },
+  ];
+  const cell = (value: string) => (universeQ.isPending ? <Skeleton as="span" className="inline-block h-3 w-12" /> : value);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="mx-auto max-w-6xl space-y-6">
       <div className="space-y-4">
         <Breadcrumbs
           items={[
@@ -141,143 +157,91 @@ export function SectorHubView() {
           ]}
         />
         <PageHeader
-          eyebrow={copy.eyebrow}
           title={copy.title}
           description={copy.lead}
           className="[&_h1]:font-display [&_h1]:font-normal"
-          actions={
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href="/endeks"
-                className="motion-press-subtle inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-              >
-                {copy.browseIndices}
-              </Link>
-              <Link
-                href="/atlas/sektor-medyani"
-                className="motion-press-subtle inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-              >
-                {copy.openAtlas}
-              </Link>
-            </div>
-          }
+          actions={<HubLinks links={[{ href: "/endeks", label: copy.browseIndices }]} />}
         />
       </div>
 
-      {/* Featured sector quick pills */}
-      {!query.trim() && (
-        <section className="space-y-2.5" aria-labelledby="featured-sectors-heading">
-          <h2 id="featured-sectors-heading" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            {copy.featuredHeading}
-          </h2>
-          <ul className="flex flex-wrap gap-1.5">
-            {FEATURED_SECTORS.map((key) => (
-              <li key={key}>
-                <Link
-                  href={sectorPageHref(key)}
-                  className="motion-press-subtle inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 text-xs text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-                >
-                  {sectorLabel(key, locale)}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* Search + full sector grid */}
-      <section className="space-y-4" aria-labelledby="all-sectors-heading">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-          <h2 id="all-sectors-heading" className="text-base font-semibold text-foreground">
-            {copy.allHeading} ({allKeys.length})
-          </h2>
-          <div className="relative w-full sm:w-72">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={copy.searchPlaceholder}
-              aria-label={copy.searchLabel}
-              className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-8 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring sm:text-[13px] pointer-coarse:h-11 pointer-coarse:pr-11"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label={copy.clear}
-                className="motion-press-subtle absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:right-0 pointer-coarse:h-11 pointer-coarse:w-11"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {allKeys.length === 0 ? (
-          <div className="card-surface p-8 text-center text-sm text-muted-foreground">{copy.empty}</div>
-        ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {allKeys.map((key) => {
-              const stat = statsMap.get(key);
-              const cap = capBySector.get(key);
-              return (
-                <li key={key}>
-                  <Link
-                    href={sectorPageHref(key)}
-                    className="group card-surface flex h-full flex-col justify-between gap-3 p-4 transition-colors hover:border-foreground/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-[14px] font-semibold leading-snug text-foreground group-hover:text-primary">
-                          {sectorLabel(key, locale)}
-                        </h3>
-                        <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transform-none group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden="true" />
-                      </div>
-                      <p className="font-mono tabular-nums text-[11px] text-muted-foreground">
-                        {universeQ.isPending ? (
-                          <Skeleton as="span" className="inline-block h-3 w-24" />
-                        ) : stat ? (
-                          <>
-                            {copy.stocks(stat.size)}
-                            {cap ? ` · ${formatCompact(cap)} ₺` : ""}
-                          </>
-                        ) : (
-                          EMPTY_VALUE
-                        )}
-                      </p>
-                    </div>
-
-                    <dl className="grid grid-cols-3 gap-2 border-t border-border/70 pt-2.5 text-[11px]">
-                      <div>
-                        <dt className="text-muted-foreground">{copy.pe}</dt>
-                        <dd className="font-mono font-medium tabular-nums text-foreground">
-                          {formatNumber(stat?.medians.pe)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">{copy.pb}</dt>
-                        <dd className="font-mono font-medium tabular-nums text-foreground">
-                          {formatNumber(stat?.medians.pb)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">{copy.roe}</dt>
-                        <dd className="font-mono font-medium tabular-nums text-foreground">
-                          {formatPercent(stat?.medians.roe, 1)}
-                        </dd>
-                      </div>
-                    </dl>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+      <div className="relative w-full sm:w-72">
+        <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={copy.searchPlaceholder}
+          aria-label={copy.searchLabel}
+          className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-8 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring sm:text-[13px] pointer-coarse:h-11 pointer-coarse:pr-11 [&::-webkit-search-cancel-button]:hidden"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            aria-label={copy.clear}
+            className="motion-press-subtle absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:right-0 pointer-coarse:h-11 pointer-coarse:w-11"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         )}
-      </section>
+      </div>
+
+      {universeQ.isError && !rows ? <ErrorState compact message={universeQ.error.message} onRetry={() => void universeQ.refetch()} /> : null}
+
+      {sectors.length === 0 ? (
+        <div className="card-surface p-8 text-center text-sm text-muted-foreground">{copy.empty}</div>
+      ) : (
+        <div className="space-y-2">
+          <div className="card-surface overflow-x-auto overflow-y-hidden scrollbar-thin">
+            <table className="w-full text-xs">
+              <caption className="sr-only">{copy.title}</caption>
+              <thead>
+                <tr>
+                  {columns.map((column) => {
+                    const active = sort.key === column.key;
+                    const Arrow = sort.dir === "asc" ? ArrowUp : ArrowDown;
+                    return (
+                      <th
+                        key={column.key}
+                        scope="col"
+                        aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+                        className={cn(HUB_HEAD, column.key === "label" && "pl-4 text-left", column.className)}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSort((current) => nextSort(current, column.key))}
+                          className={cn(
+                            "motion-press-subtle inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
+                            active && "text-foreground",
+                          )}
+                        >
+                          {column.label}
+                          {active ? <Arrow aria-hidden="true" className="h-3 w-3" /> : null}
+                        </button>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {sectors.map((sector) => (
+                  <tr key={sector.key} className="group relative border-b border-border/60 transition-colors last:border-b-0 hover:bg-muted/40">
+                    <th scope="row" className={HUB_ROW_HEAD}>
+                      <HubRowLink href={sectorPageHref(sector.key)}>{sector.label}</HubRowLink>
+                    </th>
+                    <td className={cn(HUB_CELL, "hidden sm:table-cell")}>{cell(sector.size === null ? EMPTY_VALUE : String(sector.size))}</td>
+                    <td className={cn(HUB_CELL, "hidden md:table-cell")}>{cell(formatCompact(sector.cap))}</td>
+                    <td className={HUB_CELL}>{cell(formatNumber(sector.pe))}</td>
+                    <td className={HUB_CELL}>{cell(formatNumber(sector.pb))}</td>
+                    <td className={cn(HUB_CELL, "pr-4")}>{cell(formatPercent(sector.roe, 1))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] text-muted-foreground">{copy.medianNote}</p>
+        </div>
+      )}
     </div>
   );
 }

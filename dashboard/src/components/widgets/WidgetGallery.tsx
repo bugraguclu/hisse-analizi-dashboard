@@ -148,7 +148,7 @@ export function WidgetGallery({
                 <h3 id={`${headingId}-${sectionScope}`} className="text-[13px] font-semibold text-foreground">{t(`scope.${sectionScope}`)}</h3>
                 <p className="mb-3 mt-1 text-xs leading-relaxed text-muted-foreground">{t(`scope.${sectionScope}Hint`)}</p>
                 {sectionGroups.map((group) => <div key={group.category} className="mt-3">
-                  {sectionScope === "general" ? <h4 className="pb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  {sectionScope === "general" ? <h4 className="pb-2 text-[11px] font-medium text-muted-foreground">
                     {t(`category.${group.category}` as WidgetKey)}
                   </h4> : null}
                 <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">

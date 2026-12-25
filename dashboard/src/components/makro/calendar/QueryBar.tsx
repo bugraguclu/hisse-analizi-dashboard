@@ -375,7 +375,7 @@ export function QueryBar({
       {panel && (
         <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--shadow-popover)]">
           {!query && (
-            <div id={headingId} className="px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <div id={headingId} className="px-3 pb-1 pt-2.5 text-[11px] font-medium text-muted-foreground">
               {tt("groupPopular")}
             </div>
           )}

@@ -88,7 +88,7 @@ function ContentSection({ id, event, open }: { id: string; event: EventOut; open
 
   return (
     <section aria-labelledby={headingId} className="mt-6">
-      <h3 id={headingId} className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <h3 id={headingId} className="mb-3 text-[11px] font-semibold text-muted-foreground">
         {t("drawer.content")}
       </h3>
       {body}

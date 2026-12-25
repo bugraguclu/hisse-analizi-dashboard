@@ -24,6 +24,25 @@ export const AXIS_TICK = { fontSize: 10, fill: "var(--color-muted-foreground)" }
 export const GRID_STROKE = "var(--grid)";
 export const CURSOR_STYLE = { stroke: "var(--color-muted-foreground)", strokeOpacity: 0.45, strokeWidth: 1 } as const;
 
+/**
+ * X-axis tick renderer for the time charts (plot starts at the SVG's left edge, y-axis on
+ * the right): a centred label whose left half would fall outside the SVG is drawn from the
+ * edge instead, so the first date is never cut ("ca 2024").
+ */
+export function edgeSafeTick(format: (value: string) => string) {
+  return function EdgeSafeTick({ x = 0, y = 0, payload }: { x?: number | string; y?: number | string; payload?: { value?: unknown } }) {
+    const label = format(String(payload?.value ?? ""));
+    const center = Number(x);
+    // ~5.6 px per character at the 10 px axis font.
+    const clipped = center - label.length * 2.8 < 0;
+    return (
+      <text x={clipped ? 0 : center} y={Number(y)} dy="0.71em" textAnchor={clipped ? "start" : "middle"} fontSize={AXIS_TICK.fontSize} fill={AXIS_TICK.fill}>
+        {label}
+      </text>
+    );
+  };
+}
+
 export interface TooltipRow {
   key: string;
   label: string;
@@ -107,7 +126,7 @@ export function ChartTable({
                 key={column.key}
                 scope="col"
                 className={cn(
-                  "whitespace-nowrap py-1.5 pr-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground last:pr-0",
+                  "whitespace-nowrap py-1.5 pr-3 text-[11px] font-medium text-muted-foreground last:pr-0",
                   column.align === "right" ? "text-right" : "text-left",
                 )}
               >

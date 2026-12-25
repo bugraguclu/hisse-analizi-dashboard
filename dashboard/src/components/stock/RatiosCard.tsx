@@ -147,7 +147,7 @@ export function RatiosCard({ ticker }: { ticker: string }) {
           {withSector ? (
             <div
               aria-hidden
-              className="col-span-full -mx-1.5 grid grid-cols-subgrid px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+              className="col-span-full -mx-1.5 grid grid-cols-subgrid px-1.5 pb-1 text-[11px] font-semibold text-muted-foreground"
             >
               <span className="col-start-2 row-start-1 text-right @sm:col-start-3">{ticker}</span>
               <span className="col-start-3 row-start-1 text-right @sm:col-start-4" title={sectorName ?? undefined}>
@@ -171,7 +171,7 @@ export function RatiosCard({ ticker }: { ticker: string }) {
                 wide && groupIndex === 1 && "@3xl:mt-0",
               )}
             >
-              <h3 className="col-span-full mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t(group.title)}</h3>
+              <h3 className="col-span-full mb-2 text-[11px] font-semibold text-muted-foreground">{t(group.title)}</h3>
               <ul className="col-span-full grid grid-cols-subgrid gap-y-0.5 skeleton-rows">
                 {group.rows.map((row) => {
                   const value = ratios?.values[row.key] ?? null;

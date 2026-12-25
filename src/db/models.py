@@ -27,15 +27,18 @@ from typing import Any
 
 from sqlalchemy import (
     DDL,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Computed,
     Date,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     JSON,
+    LargeBinary,
     Numeric,
     SmallInteger,
     String,
@@ -1133,24 +1136,66 @@ class SitePageView(Base):
 # News, AI usage, audit — unchanged
 # ---------------------------------------------------------------------------
 
-class NewsItem(Base):
-    __tablename__ = "news_items"
-    __table_args__ = (
-        Index("ix_news_published", "company_id", "published_at"),
-    )
+class NewsSource(Base):
+    """A news outlet, stored once (``news_articles.source_id``)."""
 
-    id: Mapped[uuid.UUID] = _pk()
-    company_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False
-    )
+    __tablename__ = "news_sources"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+
+
+class NewsArticle(Base):
+    """One news article, stored once however many companies it concerns (``news_mentions``).
+
+    Uniqueness is on ``url_hash`` (the MD5 of ``url`` as a UUID): a 16-byte index key
+    instead of the ~250-character Google News link. No summary is kept: the feed's
+    description only repeats the headline.
+    """
+
+    __tablename__ = "news_articles"
+    __table_args__ = (Index("ix_news_articles_published", "published_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    url_hash: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), unique=True, nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(String(512), nullable=False)
-    url: Mapped[str] = mapped_column(String(1024), unique=True, nullable=False)
-    snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
-    source_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    source_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("news_sources.id"), nullable=True)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    created_at: Mapped[datetime] = _created_at()
+    created_at: Mapped[datetime] = _created_at()  # when the article was first seen
 
-    company: Mapped[Company] = relationship()
+
+class NewsMention(Base):
+    """An article is about a company. ``published_at`` repeats the article's, for the per-company index."""
+
+    __tablename__ = "news_mentions"
+    __table_args__ = (Index("ix_news_mentions_company_published", "company_id", "published_at"),)
+
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True
+    )
+    article_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("news_articles.id", ondelete="CASCADE"), primary_key=True
+    )
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DailyArchive(Base):
+    """Compressed daily copies of data the site otherwise overwrites (``src/services/archive.py``).
+
+    One row per dataset and day: ``payload`` is gzip-compressed column-oriented JSON.
+    A day whose content equals the previous stored day's (``content_hash``) is not stored.
+    """
+
+    __tablename__ = "daily_archive"
+
+    dataset: Mapped[str] = mapped_column(String(40), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    payload: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(32), nullable=False)
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    raw_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _created_at()
 
 
 class AuditLog(Base):

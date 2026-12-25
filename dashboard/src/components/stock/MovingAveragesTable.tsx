@@ -59,7 +59,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
           <div className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5">
             <table className="w-full min-w-[30rem] text-xs">
               <thead>
-                <tr className="border-b border-border/50 text-[10px] uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border/50 text-[11px] text-muted-foreground">
                   <th scope="col" className="sticky left-0 top-0 z-20 bg-card py-2 pl-4 pr-3 text-left font-semibold sm:pl-5">{t("ma.period")}</th>
                   <th scope="col" className="sticky top-0 z-10 bg-card px-3 py-2 text-right font-semibold">SMA</th>
                   <th scope="col" className="sticky top-0 z-10 bg-card px-3 py-2 text-right font-semibold">EMA</th>
@@ -126,7 +126,7 @@ function PivotLadder({ pivots, price }: { pivots: Pivots; price: number | null }
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("pivots.ladderLabel")}</span>
+        <span className="text-[11px] font-semibold text-muted-foreground">{t("pivots.ladderLabel")}</span>
         {price != null ? <span className="font-mono text-xs font-bold tabular-nums text-foreground">{formatPrice(price)}</span> : null}
       </div>
       <div className="relative mt-2.5 h-1.5 rounded-full bg-muted">
@@ -173,7 +173,7 @@ export function PivotsCard({ ticker }: { ticker: string }) {
   const levels = (keys: Array<"r1" | "r2" | "r3" | "s1" | "s2" | "s3">) =>
     keys.map((key) => (
       <div key={key} className="flex justify-between gap-2">
-        <dt className="uppercase text-muted-foreground">{key}</dt>
+        <dt className="text-muted-foreground">{key}</dt>
         <dd className="font-semibold tabular-nums text-foreground">{formatPrice(pivots?.[key])}</dd>
       </div>
     ));

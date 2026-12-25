@@ -45,7 +45,7 @@ export function ChartDataTable({
     >
       <table className="w-full border-collapse text-right font-mono text-[11px] tabular-nums">
         <caption className="sr-only">{t("table.caption", { symbol })}</caption>
-        <thead className="sticky top-0 z-[1] bg-card font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        <thead className="sticky top-0 z-[1] bg-card font-sans text-[11px] font-medium text-muted-foreground">
           <tr className="border-b border-border">
             <th scope="col" className="px-3 py-2 text-left font-medium">
               {t("table.date")}

@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BookOpen, Filter } from "lucide-react";
+import { ArrowRight, Filter } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -48,7 +48,7 @@ const COPY: Record<
   }
 > = {
   tr: {
-    openInScreener: "Hisse Taramada Aç",
+    openInScreener: "Hisse Tarama'da aç",
     otherIndices: "Diğer BIST endeksleri",
     summaryHeading: "Bileşen özeti ve medyan oranlar",
     companies: "Bileşen sayısı",
@@ -60,7 +60,7 @@ const COPY: Record<
     medianYield: "Medyan Temettü",
     quickScreens: "Bu endekste hazır taramalar",
     constituentsHeading: "Endeks bileşenleri",
-    methodologyHeading: "Metodoloji notu",
+    methodologyHeading: "Nasıl hesaplanıyor?",
     relatedAtlas: "İlgili kavramlar (Atlas)",
     noConstituents: "Bu endeks için bileşen listesi şu an alınamadı.",
   },
@@ -77,7 +77,7 @@ const COPY: Record<
     medianYield: "Median Yield",
     quickScreens: "Quick screens in this index",
     constituentsHeading: "Index constituents",
-    methodologyHeading: "Methodology note",
+    methodologyHeading: "How it is calculated",
     relatedAtlas: "Related concepts (Atlas)",
     noConstituents: "Constituent list is currently unavailable for this index.",
   },
@@ -94,7 +94,7 @@ const COPY: Record<
     medianYield: "Rendement médian",
     quickScreens: "Filtres rapides sur cet indice",
     constituentsHeading: "Valeurs composant l'indice",
-    methodologyHeading: "Note méthodologique",
+    methodologyHeading: "Méthode de calcul",
     relatedAtlas: "Concepts associés (Atlas)",
     noConstituents: "La liste des composants est temporairement indisponible.",
   },
@@ -185,9 +185,9 @@ export function IndexDetailView({ entry }: { entry: DiscoveryIndex }) {
           {copy.summaryHeading}
         </h2>
         {universeQ.isPending ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="card-surface grid grid-cols-2 gap-x-5 gap-y-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
             {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="card-surface p-4">
+              <div key={i}>
                 <Skeleton className="h-3 w-20" />
                 <Skeleton className="mt-2 h-6 w-16" />
               </div>
@@ -196,18 +196,18 @@ export function IndexDetailView({ entry }: { entry: DiscoveryIndex }) {
         ) : universeQ.isError ? (
           <ErrorState message={universeQ.error.message} onRetry={() => void universeQ.refetch()} />
         ) : (
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <div className="card-surface p-4">
+          <dl className="card-surface grid grid-cols-2 gap-x-5 gap-y-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="min-w-0">
               <dt className="text-[11px] text-muted-foreground">{copy.companies}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">{metrics.count}</dd>
             </div>
-            <div className="card-surface p-4">
+            <div className="min-w-0">
               <dt className="text-[11px] text-muted-foreground">{copy.totalCap}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {metrics.totalMarketCap ? `${formatCompact(metrics.totalMarketCap)} ₺` : EMPTY_VALUE}
               </dd>
             </div>
-            <div className="card-surface p-4">
+            <div className="min-w-0">
               <dt className="text-[11px] text-muted-foreground">{copy.breadth}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums">
                 <span className="text-up">{metrics.breadth.up}</span>
@@ -215,19 +215,19 @@ export function IndexDetailView({ entry }: { entry: DiscoveryIndex }) {
                 <span className="text-down">{metrics.breadth.down}</span>
               </dd>
             </div>
-            <div className="card-surface p-4">
+            <div className="min-w-0">
               <dt className="text-[11px] text-muted-foreground">{copy.medianPe}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {formatNumber(metrics.medians.pe)}
               </dd>
             </div>
-            <div className="card-surface p-4">
+            <div className="min-w-0">
               <dt className="text-[11px] text-muted-foreground">{copy.medianPb}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {formatNumber(metrics.medians.pb)}
               </dd>
             </div>
-            <div className="card-surface p-4">
+            <div className="min-w-0">
               <dt className="text-[11px] text-muted-foreground">{copy.medianRoe}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {formatPercent(metrics.medians.roe, 1)}
@@ -258,15 +258,9 @@ export function IndexDetailView({ entry }: { entry: DiscoveryIndex }) {
 
       {/* Constituent table */}
       <section className="space-y-3" aria-labelledby="index-constituents-heading">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="index-constituents-heading" className="text-base font-semibold text-foreground">
+        <h2 id="index-constituents-heading" className="text-base font-semibold text-foreground">
             {copy.constituentsHeading}
           </h2>
-          <Link href={screenerUrl} className="motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11">
-            {copy.openInScreener}
-            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-          </Link>
-        </div>
 
         {universeQ.isPending ? (
           <div className="card-surface space-y-2 p-5">
@@ -295,8 +289,7 @@ export function IndexDetailView({ entry }: { entry: DiscoveryIndex }) {
         </section>
 
         <section className="card-surface space-y-3 p-5 lg:col-span-2">
-          <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
-            <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-foreground">
             {copy.relatedAtlas}
           </h2>
           <div className="grid gap-2.5 sm:grid-cols-3">
@@ -306,8 +299,7 @@ export function IndexDetailView({ entry }: { entry: DiscoveryIndex }) {
                 href={atlasHref(concept.slug)}
                 className="group rounded-md border border-border bg-surface/40 p-3 transition-colors hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                <span className="font-mono text-[10px] font-semibold text-primary">{concept.badge}</span>
-                <p className="mt-1 text-xs font-semibold text-foreground group-hover:text-primary">
+                <p className="text-xs font-semibold text-foreground group-hover:text-primary">
                   {concept.title[locale]}
                 </p>
               </Link>

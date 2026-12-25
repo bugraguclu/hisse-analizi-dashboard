@@ -38,13 +38,12 @@ function useNotesServerSync() {
  * Private note on a stock (this device's key). Edits are saved locally at once and
  * sent through the offline outbox, so they work without a connection.
  */
-export function StockNote({ ticker }: { ticker: string }) {
+export function StockNote({ ticker, editing, setEditing }: { ticker: string; editing: boolean; setEditing: (editing: boolean) => void }) {
   const { t } = useLocale();
   const id = useId();
   const notes = useSyncExternalStore(subscribeNotes, getNotesSnapshot, () => EMPTY_NOTES);
   const note = notes[ticker] ?? null;
   const { entries } = useOutbox();
-  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   useNotesServerSync();
 
@@ -79,10 +78,16 @@ export function StockNote({ ticker }: { ticker: string }) {
     if (!window.confirm(t("notes.deleteConfirm", { ticker }))) return;
     try {
       await deleteNote(ticker);
+      setDraft("");
       setEditing(false);
     } catch {
       toast.error(t("notes.saveFailed"));
     }
+  };
+
+  const cancel = () => {
+    setDraft("");
+    setEditing(false);
   };
 
   if (editing) {
@@ -107,7 +112,7 @@ export function StockNote({ ticker }: { ticker: string }) {
           <Button type="button" size="sm" onClick={() => void save()}>
             {t("notes.save")}
           </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>
+          <Button type="button" size="sm" variant="outline" onClick={cancel}>
             {t("alerts.cancel")}
           </Button>
           {note ? (
@@ -120,15 +125,7 @@ export function StockNote({ ticker }: { ticker: string }) {
     );
   }
 
-  if (!note) {
-    return (
-      <div className="mt-3">
-        <Button type="button" size="sm" variant="ghost" onClick={start} className="-ml-2.5">
-          <NotebookPen aria-hidden="true" /> {t("notes.add")}
-        </Button>
-      </div>
-    );
-  }
+  if (!note) return null;
 
   return (
     <section aria-label={t("notes.label", { ticker })} className="mt-4 rounded-md border border-border bg-card px-3 py-2.5">
@@ -144,5 +141,17 @@ export function StockNote({ ticker }: { ticker: string }) {
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** "Add a note" among the header actions; the note itself (with its edit button) takes its place once there is one. */
+export function AddStockNoteButton({ ticker, onClick }: { ticker: string; onClick: () => void }) {
+  const { t } = useLocale();
+  const notes = useSyncExternalStore(subscribeNotes, getNotesSnapshot, () => EMPTY_NOTES);
+  if (notes[ticker]) return null;
+  return (
+    <Button type="button" size="sm" variant="outline" onClick={onClick} className="pointer-coarse:min-h-11">
+      <NotebookPen aria-hidden="true" /> {t("notes.add")}
+    </Button>
   );
 }

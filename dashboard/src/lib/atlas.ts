@@ -866,7 +866,7 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
         "Hisse Analizi'nde bir KAP sektöründe en az 3 geçerli şirket yoksa medyan üretilmez (küçük örneklem gürültüsünü önlemek için).",
         "F/K, PD/DD ve FD/FAVÖK medyanlarına yalnızca pozitif değerli şirketler girer; temettü verimi medyanı ise yalnızca temettü ödeyenleri sayar.",
         "ROE, net kâr marjı ve fiyat performans medyanlarına negatif değerler de dahil edilir.",
-        "Tarama ekranındaki 'sektör ortalamasının altında/üstünde' filtreleri her zaman tüm BIST evrenindeki sektör medyanını referans alır; başka filtre ekleseniz de kıstas kaymaz.",
+        "Tarama ekranındaki 'sektör medyanının altında/üstünde' filtreleri her zaman tüm BIST evrenindeki sektör medyanını referans alır; başka filtre ekleseniz de kıstas kaymaz.",
       ],
       en: [
         "Hisse Analizi requires at least 3 valid companies in a KAP sector before reporting a median.",

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { buttonVariants } from "@/components/ui/button";
 import { DeviceApiError } from "@/lib/device/device-api";
 import { emptyAlertForm, type AlertRuleInput } from "@/lib/alerts/model";
+import { cn } from "@/lib/utils";
 import { useLocale } from "@/lib/locale-context";
 import { AlertRuleForm } from "./AlertRuleForm";
 import { useAlertMutations } from "./use-alerts";
@@ -43,7 +44,7 @@ export function AlertQuickAction({ ticker, currentPrice }: { ticker: string; cur
 
   return (
     <>
-      <button type="button" onClick={show} aria-haspopup="dialog" className={buttonVariants({ variant: "outline", size: "sm" })}>
+      <button type="button" onClick={show} aria-haspopup="dialog" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:min-h-11")}>
         <BellPlus aria-hidden="true" /> {t("alerts.quickAction")}
       </button>
       <dialog

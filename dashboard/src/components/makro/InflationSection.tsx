@@ -8,7 +8,7 @@ import { useMakroI18n, type MakroKey } from "./i18n";
 import { useIndicators, useInflation } from "./queries";
 import { formatPeriod, formatPp } from "./format";
 import { inflationSeries, lastMonths, type MonthlyInflation } from "./series";
-import { AXIS_TICK, CURSOR_STYLE, GRID_STROKE, SERIES_COLOR, ChartLegend, ChartTable, ChartTooltipBox, monthTicks } from "./chart-kit";
+import { AXIS_TICK, CURSOR_STYLE, GRID_STROKE, SERIES_COLOR, ChartLegend, ChartTable, ChartTooltipBox, edgeSafeTick, monthTicks } from "./chart-kit";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { NeutralChange, Panel, PanelEmpty, PanelError, RangePicker, SourceLine, StatTile, TileGrid, ViewToggle, sourceLabel, type ChartView } from "./ui";
 import type { InflationLatest, InflationRow } from "./types";
@@ -226,9 +226,8 @@ export function InflationTrendPanel({ className }: { className?: string }) {
                   minTickGap={10}
                   axisLine={false}
                   tickLine={false}
-                  tick={AXIS_TICK}
+                  tick={edgeSafeTick((value) => formatMarketDate(String(value), tickStyle))}
                   tickMargin={6}
-                  tickFormatter={(value) => formatMarketDate(String(value), tickStyle)}
                 />
                 <YAxis
                   orientation="right"
@@ -359,9 +358,8 @@ export function MonthlyCpiPanel({ className }: { className?: string }) {
                 minTickGap={10}
                 axisLine={false}
                 tickLine={false}
-                tick={AXIS_TICK}
+                tick={edgeSafeTick((value) => formatMarketDate(String(value), "monthYear"))}
                 tickMargin={6}
-                tickFormatter={(value) => formatMarketDate(String(value), "monthYear")}
               />
               <YAxis
                 orientation="right"

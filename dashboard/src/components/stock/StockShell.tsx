@@ -1,16 +1,17 @@
 "use client";
 
 import { isFeatureEnabled } from "@/lib/demo";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { TickerSearch } from "@/components/shared/TickerSearch";
 import { buttonVariants } from "@/components/ui/button";
+import { recordRecentStock } from "@/hooks/recent-stocks";
 import { cn } from "@/lib/utils";
 import { useStockIdentity } from "./hooks";
 import { StockIdentityContext, useShellIdentity } from "./identity-context";
 import { useStockI18n, type StockKey } from "./i18n";
 import { StockHeader } from "./StockHeader";
-import { StockNote } from "./StockNote";
+import { AddStockNoteButton, StockNote } from "./StockNote";
 
 export type StockView = "overview" | "technical" | "fundamental" | "combined";
 
@@ -121,11 +122,24 @@ export function StockShell({
   children: ReactNode;
 }) {
   const identity = useStockIdentity(ticker);
+  // A known stock joins "recently viewed" in the search box (an unknown ticker does not).
+  const found = identity.status === "found";
+  useEffect(() => {
+    if (found) recordRecentStock(ticker);
+  }, [found, ticker]);
+  // Remembered per ticker, so the editor closes when another stock is opened.
+  const [noteTicker, setNoteTicker] = useState<string | null>(null);
+  const editingNote = noteTicker === ticker;
+  const notesEnabled = isFeatureEnabled("mutations");
   if (identity.status === "notFound") return <StockNotFound ticker={ticker} />;
   return (
     <div className="mx-auto max-w-7xl">
-      <StockHeader ticker={ticker} identity={identity} />
-      {isFeatureEnabled("mutations") ? <StockNote ticker={ticker} /> : null}
+      <StockHeader
+        ticker={ticker}
+        identity={identity}
+        actions={notesEnabled && !editingNote ? <AddStockNoteButton ticker={ticker} onClick={() => setNoteTicker(ticker)} /> : null}
+      />
+      {notesEnabled ? <StockNote key={ticker} ticker={ticker} editing={editingNote} setEditing={(editing) => setNoteTicker(editing ? ticker : null)} /> : null}
       <div className="mt-5 flex items-end gap-3 border-b border-border">
         <div className="min-w-0 grow">
           <StockTabs ticker={ticker} active={view} />

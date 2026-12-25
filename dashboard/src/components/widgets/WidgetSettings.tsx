@@ -16,7 +16,7 @@ export interface WidgetSettingsPatch {
   options: Record<string, OptionValue | null>;
 }
 
-const FIELD_LABEL = "text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
+const FIELD_LABEL = "text-[11px] font-medium text-muted-foreground";
 const INPUT =
   "w-full rounded-md border border-input bg-background px-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
 

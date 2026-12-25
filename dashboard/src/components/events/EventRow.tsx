@@ -2,7 +2,7 @@
 
 import { memo, type ReactNode } from "react";
 import { Paperclip } from "lucide-react";
-import { categoryKeys, SEVERITY_RULE_CLASS, SEVERITY_TEXT_CLASS, severityKeys } from "@/components/shared/SeverityBadge";
+import { categoryKeys, SEVERITY_TEXT_CLASS, severityKeys } from "@/components/shared/SeverityBadge";
 import { Badge } from "@/components/ui/badge";
 import { formatMarketDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -128,7 +128,6 @@ export const EventRow = memo(function EventRow({
   const companyName = eventCompanyName(event, companies);
   const publisher = eventForeignPublisher(event, companies);
   const attachments = typeof event.attachment_count === "number" && event.attachment_count > 0 ? event.attachment_count : 0;
-  const rule = SEVERITY_RULE_CLASS[severity];
   // "Diğer" on most rows is noise; the drawer still names it.
   const categoryLabel = category && category !== "OTHER" ? tShared(categoryKeys[category]) : null;
   const severityWord = severity === "INFO" ? null : tShared(severityKeys[severity]);
@@ -164,7 +163,6 @@ export const EventRow = memo(function EventRow({
         "has-[button:active]:bg-muted/70",
       )}
     >
-      {rule ? <span aria-hidden="true" className={cn("pointer-events-none absolute inset-y-0 left-0 w-0.5", rule)} /> : null}
       <div
         className={cn(
           "grid grid-cols-[minmax(0,1fr)] gap-y-1 pointer-coarse:gap-y-1.5 px-4 py-2.5 sm:gap-x-3 sm:px-5",

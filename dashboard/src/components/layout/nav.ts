@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Columns2, Globe, LayoutDashboard, LayoutGrid, Newspaper, Search, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, Globe, LayoutDashboard, LayoutGrid, Newspaper, Search, type LucideIcon } from "lucide-react";
 import type { TranslationKey } from "@/lib/i18n";
 
 /** Ticker used by stock-level nav items when the URL has none. */
@@ -43,16 +43,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     shortLabelKey: "nav.short.stock",
     icon: BarChart3,
     href: (ticker) => `/hisse/${ticker}`,
-    // Technical/fundamental detail pages belong to the stock analysis section.
-    isActive: (p) => /^\/(hisse|teknik|temel)(\/|$)/.test(p),
-  },
-  {
-    key: "combined",
-    labelKey: "nav.combinedAnalysis",
-    shortLabelKey: "nav.short.combined",
-    icon: Columns2,
-    href: (ticker) => `/analiz/${ticker}`,
-    isActive: (p) => p.startsWith("/analiz"),
+    // Technical, fundamental and combined pages are tabs of the stock page.
+    isActive: (p) => /^\/(hisse|teknik|temel|analiz)(\/|$)/.test(p),
   },
   { key: "macro", labelKey: "nav.macroEconomy", shortLabelKey: "nav.short.macro", icon: Globe, href: () => "/makro", isActive: (p) => p.startsWith("/makro") },
   { key: "screening", labelKey: "nav.screening", shortLabelKey: "nav.short.screening", icon: Search, href: () => "/tarama", isActive: (p) => p.startsWith("/tarama") },

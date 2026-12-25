@@ -23,7 +23,6 @@ import { CardBody, CardHeading, DashboardCard, RowSkeleton } from "./ui";
 const MAX_ITEMS = 6;
 
 /** Severity is shown as a thin rule at the row's edge plus a word; routine items stay unmarked. */
-const SEVERITY_RULE: Record<SeverityKey, string | null> = { HIGH: "bg-destructive", WATCH: "bg-warn", INFO: null };
 const SEVERITY_TEXT: Record<SeverityKey, string> = { HIGH: "text-destructive", WATCH: "text-warn", INFO: "" };
 
 /** Optional fields the KAP pass adds to EventOut (older backends omit them). */
@@ -84,14 +83,12 @@ export function LatestEventsCard({ className }: { className?: string }) {
             const time = eventTime(event);
             const severity = toSeverity(event.severity);
             const category = toCategoryKey(event.category);
-            const rule = SEVERITY_RULE[severity];
             return (
               <li key={event.id}>
                 <Link
                   href={event.ticker ? `/hisse/${encodeURIComponent(event.ticker)}` : "/events"}
                   className="relative grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-2.5 transition-colors motion-press-subtle hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring pointer-coarse:min-h-11"
                 >
-                  {rule && <span aria-hidden="true" className={cn("absolute inset-y-2.5 left-0 w-0.5", rule)} />}
                   <span className="font-mono text-xs font-semibold text-foreground">{event.ticker ?? event.tickers?.[0] ?? "KAP"}</span>
                   <span className="min-w-0">
                     <span className="block truncate text-[13px] text-foreground">
