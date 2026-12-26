@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
-import { BarChart3, ChartCandlestick, Coins, Copy, Ellipsis, Globe, LayoutDashboard, Pencil, Plus, Scale, SquarePlus, Trash2, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, ChartCandlestick, Coins, Copy, Ellipsis, Globe, LayoutDashboard, Pencil, Plus, Scale, SquarePlus, Trash2, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { MENU_ITEM_CLASS, POPUP_CLASS } from "@/components/charts/controls";
 import { DEFAULT_TICKER } from "@/components/layout/nav";
@@ -20,7 +20,7 @@ import { EditLayoutButton } from "./EditBar";
 import { useWidgetI18n } from "./i18n";
 import type { WidgetKey } from "./i18n-dict";
 import { widgetCount, type Layout } from "./model";
-import { MAX_PAGES, pageActions, useCustomPages, useHydrated, type CustomPage } from "./store";
+import { MAX_PAGES, pageActions, useCustomPages, useHydrated, useLayoutsUnsaved, type CustomPage } from "./store";
 import { TickerPicker } from "./TickerPicker";
 import { useLayoutEditor } from "./use-layout-editor";
 import { WidgetBoard } from "./WidgetBoard";
@@ -182,6 +182,8 @@ function PageScreen({ page, pages, onCreate, initialEditing }: { page: CustomPag
   const editor = useLayoutEditor({ layout, save, initialEditing });
   const [dialog, setDialog] = useState<"new" | "rename" | null>(null);
   const stockUsage = pageStockUsage(editor.layout, widgetMeta);
+  const position = pages.findIndex((p) => p.id === page.id);
+  const unsaved = useLayoutsUnsaved();
 
   const remove = () => {
     const index = pages.findIndex((p) => p.id === page.id);
@@ -252,6 +254,18 @@ function PageScreen({ page, pages, onCreate, initialEditing }: { page: CustomPag
                       <Copy aria-hidden className="size-4 text-muted-foreground" />
                       {t("pages.duplicate")}
                     </Menu.Item>
+                    {pages.length > 1 ? (
+                      <>
+                        <Menu.Item className={MENU_ITEM_CLASS} disabled={position === 0} onClick={() => pageActions.move(page.id, -1)} closeOnClick={false}>
+                          <ArrowLeft aria-hidden className="size-4 text-muted-foreground" />
+                          {t("pages.moveLeft")}
+                        </Menu.Item>
+                        <Menu.Item className={MENU_ITEM_CLASS} disabled={position === pages.length - 1} onClick={() => pageActions.move(page.id, 1)} closeOnClick={false}>
+                          <ArrowRight aria-hidden className="size-4 text-muted-foreground" />
+                          {t("pages.moveRight")}
+                        </Menu.Item>
+                      </>
+                    ) : null}
                     <Menu.Separator className="my-1 h-px bg-border" />
                     <Menu.Item className={cn(MENU_ITEM_CLASS, "text-destructive")} onClick={remove}>
                       <Trash2 aria-hidden className="size-4" />
@@ -276,7 +290,7 @@ function PageScreen({ page, pages, onCreate, initialEditing }: { page: CustomPag
       <div className="mt-6">
         <WidgetBoard editor={editor} context={{ ticker: page.ticker, tickerOverrides: true }} galleryCategories={["stock", "market", "macro", "general"]} scopeSections />
       </div>
-      <p className="mt-10 text-xs text-muted-foreground">{t("pages.storageNote")}</p>
+      <p className={cn("mt-10 text-xs", unsaved ? "font-medium text-destructive" : "text-muted-foreground")}>{t(unsaved ? "edit.unsaved" : "pages.storageNote")}</p>
 
       <PageDialog open={dialog === "new"} title={t("pages.new")} onClose={() => setDialog(null)} wide>
         <StartOptions

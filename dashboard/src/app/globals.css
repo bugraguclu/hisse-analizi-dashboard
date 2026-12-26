@@ -848,3 +848,14 @@ html[data-soft-keyboard] [data-fb-actions] {
     text-align: left;
   }
 }
+
+/* The layout edit bar sticks to the top of the window: what is scrolled into view stops below it. */
+html:has([data-editing]) {
+  scroll-padding-top: 5rem;
+}
+
+/* The site header would come back over that bar on every scroll up: while a layout is
+   edited it keeps its place at the top of the page (a search in use still pins it). */
+html:has([data-editing]) .motion-header:not([data-search], :has(input:focus)) {
+  position: static;
+}

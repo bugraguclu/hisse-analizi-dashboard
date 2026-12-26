@@ -3,6 +3,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Plus, Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { foldTr } from "@/components/shared/search/fold";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
@@ -14,7 +15,8 @@ import { isNeutral, widgetScope, type WidgetScope } from "./widget-scope";
 /**
  * The widget catalogue as a dialog: search, a category filter and a grid of
  * cards — one click adds the widget (where the visitor clicked "+", else at
- * the end of the page). Cards already on the page say so.
+ * the end of the page). Cards already on the page say so. It stays open for
+ * more; `added` counts what this visit put on the page.
  */
 export function WidgetGallery({
   open,
@@ -23,6 +25,7 @@ export function WidgetGallery({
   counts,
   categories = CATEGORIES,
   initialScope = "all",
+  added = 0,
 }: {
   open: boolean;
   onClose: () => void;
@@ -33,6 +36,7 @@ export function WidgetGallery({
   categories?: readonly WidgetCategory[];
   /** Blank-page shortcuts open directly on the selected kind of widget. */
   initialScope?: WidgetScope | "all";
+  added?: number;
 }) {
   const { t } = useWidgetI18n();
   const [query, setQuery] = useState("");
@@ -183,6 +187,14 @@ export function WidgetGallery({
                 </div>)}
               </section>;
             })}
+          </div>
+          <div role="status">
+            {added > 0 ? (
+              <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
+                <p className="text-[13px] text-foreground">{t("gallery.addedCount", { count: added })}</p>
+                <Button onClick={onClose} className="pointer-coarse:min-h-11">{t("gallery.back")}</Button>
+              </div>
+            ) : null}
           </div>
         </Dialog.Popup>
       </Dialog.Portal>

@@ -2,7 +2,7 @@
 
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Ellipsis, GripVertical, MoveVertical, Settings2, StretchHorizontal, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Copy, Ellipsis, GripVertical, MoveVertical, Settings2, StretchHorizontal, Trash2, X } from "lucide-react";
 import { MENU_ITEM_CLASS, POPUP_CLASS, RadioMark } from "@/components/charts/controls";
 import { MotionMenuPopup, ReleaseMenu } from "@/components/ui/motion-surface";
 import { cn } from "@/lib/utils";
@@ -50,9 +50,14 @@ function Submenu({ label, icon, children }: { label: string; icon: ReactNode; ch
 
 /**
  * Edit-mode chrome over one widget: the surface (drag it to move — mouse and
- * pen; touch drags from the grip so the page still scrolls), a toolbar with
- * the grip (arrow keys move the widget), its name, the options menu (width,
- * height, move, settings) and remove.
+ * pen; touch drags from the grip so the page still scrolls) and a toolbar with
+ * the grip (arrow keys move the widget), the options menu (width, height,
+ * move, settings, duplicate) and remove. The toolbar names the widget only
+ * when the card has no title of its own to read.
+ *
+ * On a stacked page (phones) cards can't be dragged or set side by side:
+ * two buttons move the card one step up or down instead, and the menu leaves
+ * out width and move.
  */
 export function WidgetFrame({
   widgetId,
@@ -66,13 +71,16 @@ export function WidgetFrame({
   dragging,
   highlighted,
   canMove,
+  canStep,
   hasSettings,
   onPointerDownSurface,
   onPointerDownGrip,
   onMove,
+  onStep,
   onWidth,
   onHeight,
   onSettings,
+  onDuplicate,
   onRemove,
 }: {
   widgetId: string;
@@ -89,13 +97,17 @@ export function WidgetFrame({
   dragging: boolean;
   highlighted: boolean;
   canMove: (direction: MoveDirection) => boolean;
+  /** Stacked pages: whether there is a card before/after this one to change places with. */
+  canStep: (step: -1 | 1) => boolean;
   hasSettings: boolean;
   onPointerDownSurface: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerDownGrip: (event: ReactPointerEvent<HTMLElement>) => void;
   onMove: (direction: MoveDirection) => void;
+  onStep: (step: -1 | 1) => void;
   onWidth: (width: number) => void;
   onHeight: (height: number | null) => void;
   onSettings: () => void;
+  onDuplicate: () => void;
   onRemove: () => void;
 }) {
   const { t } = useWidgetI18n();
@@ -103,6 +115,10 @@ export function WidgetFrame({
   const heights: number[] = HEIGHT_PRESETS.filter((px) => px >= minHeight);
   if (height !== undefined && !heights.includes(height)) heights.push(height);
   heights.sort((a, b) => a - b);
+  // A width dragged to between the presets is listed too, so the menu always shows the current one.
+  const widths: number[] = WIDTH_PRESETS.filter((width) => width >= minWidth);
+  if (!widths.includes(columnWidth)) widths.push(columnWidth);
+  widths.sort((a, b) => a - b);
 
   const onGripKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const direction = KEY_DIRECTIONS[event.key];
@@ -129,18 +145,41 @@ export function WidgetFrame({
         onPointerDown={(event) => event.stopPropagation()}
         className="absolute right-2 top-2 flex max-w-[calc(100%-1rem)] cursor-default items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 text-popover-foreground shadow-[var(--shadow-popover)] pointer-coarse:gap-1"
       >
-        <button
-          type="button"
-          data-grip={widgetId}
-          aria-label={t("widget.drag", { name })}
-          title={t("widget.drag", { name })}
-          onPointerDown={onPointerDownGrip}
-          onKeyDown={onGripKeyDown}
-          className={cn(TOOL_BUTTON, "touch-none", interactive ? "cursor-grab active:cursor-grabbing" : "cursor-default")}
-        >
-          <GripVertical aria-hidden />
-        </button>
-        <span className="flex min-w-0 items-center gap-1.5 px-1 text-[11px] font-medium text-foreground">
+        {interactive ? (
+          <button
+            type="button"
+            data-grip={widgetId}
+            aria-label={t("widget.drag", { name })}
+            title={t("widget.drag", { name })}
+            onPointerDown={onPointerDownGrip}
+            onKeyDown={onGripKeyDown}
+            className={cn(TOOL_BUTTON, "cursor-grab touch-none active:cursor-grabbing")}
+          >
+            <GripVertical aria-hidden />
+          </button>
+        ) : (
+          ([-1, 1] as const).map((step) => {
+            const label = t(step < 0 ? "widget.moveUp" : "widget.moveDown", { name });
+            const Icon = step < 0 ? ArrowUp : ArrowDown;
+            return (
+              // aria-disabled, not disabled: at the end of the page the button keeps the focus.
+              <button
+                key={step}
+                type="button"
+                data-grip={widgetId}
+                data-step={step}
+                aria-label={label}
+                title={label}
+                aria-disabled={!canStep(step)}
+                onClick={() => canStep(step) && onStep(step)}
+                className={cn(TOOL_BUTTON, "aria-disabled:opacity-35")}
+              >
+                <Icon aria-hidden />
+              </button>
+            );
+          })
+        )}
+        <span className="flex min-w-0 items-center gap-1.5 px-1 text-[11px] font-medium text-foreground group-has-[h2,h3]/card:hidden">
           <span aria-hidden className="text-muted-foreground [&_svg]:size-3.5">
             {icon}
           </span>
@@ -154,16 +193,16 @@ export function WidgetFrame({
           }
         >
           <MenuPopup>
-            <Submenu label={t("widget.width")} icon={<StretchHorizontal />}>
+            {interactive ? <Submenu label={t("widget.width")} icon={<StretchHorizontal />}>
               <Menu.RadioGroup value={String(columnWidth)} onValueChange={(value: string) => onWidth(Number(value))}>
-                {WIDTH_PRESETS.filter((width) => width >= minWidth).map((width) => (
+                {widths.map((width) => (
                   <Menu.RadioItem key={width} value={String(width)} className={MENU_ITEM_CLASS} closeOnClick>
                     <RadioMark checked={columnWidth === width} />
-                    <span className="grow">{t(`width.${width}` as WidgetKey)}</span>
+                    <span className="grow">{(WIDTH_PRESETS as readonly number[]).includes(width) ? t(`width.${width}` as WidgetKey) : t("width.value", { span: width })}</span>
                   </Menu.RadioItem>
                 ))}
               </Menu.RadioGroup>
-            </Submenu>
+            </Submenu> : null}
             <Submenu label={t("widget.height")} icon={<MoveVertical />}>
               <Menu.RadioGroup value={heightValue} onValueChange={(value: string) => onHeight(value === "auto" ? null : Number(value))}>
                 <Menu.RadioItem value="auto" className={MENU_ITEM_CLASS} closeOnClick>
@@ -178,14 +217,14 @@ export function WidgetFrame({
                 ))}
               </Menu.RadioGroup>
             </Submenu>
-            <Submenu label={t("widget.move")} icon={<GripVertical />}>
+            {interactive ? <Submenu label={t("widget.move")} icon={<GripVertical />}>
               {MOVES.map(({ direction, label, icon: Icon }) => (
                 <Menu.Item key={direction} className={MENU_ITEM_CLASS} disabled={!canMove(direction)} onClick={() => onMove(direction)} closeOnClick={false}>
                   <Icon aria-hidden className="size-3.5 text-muted-foreground" />
                   {t(label)}
                 </Menu.Item>
               ))}
-            </Submenu>
+            </Submenu> : null}
             <Menu.Separator className="my-1 h-px bg-border" />
             {hasSettings ? (
               <Menu.Item className={MENU_ITEM_CLASS} onClick={onSettings}>
@@ -193,6 +232,10 @@ export function WidgetFrame({
                 {t("widget.settings")}
               </Menu.Item>
             ) : null}
+            <Menu.Item className={MENU_ITEM_CLASS} onClick={onDuplicate}>
+              <Copy aria-hidden className="size-4 text-muted-foreground" />
+              {t("widget.duplicate")}
+            </Menu.Item>
             <Menu.Item className={cn(MENU_ITEM_CLASS, "text-destructive")} onClick={onRemove}>
               <Trash2 aria-hidden className="size-4" />
               {t("widget.remove")}

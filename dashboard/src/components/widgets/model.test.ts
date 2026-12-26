@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   addWidget,
   buildLayout,
+  duplicateWidget,
   findWidget,
   insertWidget,
   isNoopMove,
@@ -18,7 +19,9 @@ import {
   setWidgetHeight,
   setWidgetLimits,
   setWidgetWidth,
+  swapWidgets,
   updateWidget,
+  widgetsAsStacked,
   widgetsInOrder,
   withFreshIds,
 } from "./model.ts";
@@ -390,21 +393,24 @@ describe("A4: keyboard moves (a)-(f)", () => {
   });
 
   test("(e) reachability: every card can reach every other card's stack", () => {
-    const t0 = performance.now();
+    const started = process.cpuUsage();
     const directions = ["up", "down", "left", "right"] as const;
     /** Fewest moves after which W shares a stack with each other card (BFS over W's moves). */
     const reach = (start: Layout, w: string): Map<string, number> => {
       const found = new Map<string, number>();
-      const seen = new Set([JSON.stringify(shape(start))]);
+      const seen = new Set([shape(start).join("|")]);
+      const others = widgetsInOrder(start).length - 1;
       let frontier = [start];
-      for (let depth = 0; frontier.length > 0; depth++) {
+      // Breadth first, so the first depth a card is found at is the fewest moves: nothing to learn once all are found.
+      for (let depth = 0; frontier.length > 0 && found.size < others; depth++) {
         const next: Layout[] = [];
         for (const l of frontier) {
           for (const y of findWidget(l, w)!.column.widgets) if (y.id !== w && !found.has(y.id)) found.set(y.id, depth);
           for (const dir of directions) {
             const moved = moveWidgetStep(l, w, dir);
-            const key = JSON.stringify(shape(moved));
-            if (moved !== l && !seen.has(key)) {
+            if (moved === l) continue;
+            const key = shape(moved).join("|");
+            if (!seen.has(key)) {
               seen.add(key);
               next.push(moved);
             }
@@ -440,8 +446,10 @@ describe("A4: keyboard moves (a)-(f)", () => {
         assert.ok(found.has(y.id), `overview: ${w.type} can't reach ${y.type}`);
       }
     }
-    const elapsed = performance.now() - t0;
-    assert.ok(elapsed < 2000, `took ${Math.round(elapsed)} ms`);
+    // CPU time, not the clock: a busy machine must not fail the test.
+    const { user, system } = process.cpuUsage(started);
+    const spent = (user + system) / 1000;
+    assert.ok(spent < 2000, `took ${Math.round(spent)} ms of CPU`);
   });
 
   test("(f) invariants hold after every move step", () => {
@@ -528,6 +536,70 @@ describe("A6: full width preset on card with stack-mates", () => {
     const chartId = idOf(layout, "stock.chart");
     const next = setWidgetWidth(layout, chartId, 12);
     assert.deepEqual(shape(next), ["6:general.note 6:stock.news", "12:stock.chart"]);
+  });
+});
+
+describe("duplicateWidget", () => {
+  const copyOf = (layout: Layout, type: string) => {
+    const copy = duplicateWidget(layout, idOf(layout, type));
+    assert.ok(copy);
+    return copy;
+  };
+
+  test("a card alone in its row is copied to a row below", () => {
+    const l = buildLayout("t", [row([12, "x"]), row([12, "y"])]);
+    assert.deepEqual(shape(copyOf(l, "x").layout), ["12:x", "12:x", "12:y"]);
+  });
+
+  test("free room beside the card takes the copy", () => {
+    const l = buildLayout("t", [row([4, "x"], [4, "y"])]);
+    assert.deepEqual(shape(copyOf(l, "x").layout), ["4:x 4:x 4:y"]);
+  });
+
+  test("in a full row the copy goes under the card", () => {
+    const l = buildLayout("t", [row([6, "x", "z"], [6, "y"])]);
+    assert.deepEqual(shape(copyOf(l, "x").layout), ["6:x+x+z 6:y"]);
+  });
+
+  test("the copy keeps height, stock and settings, with an id of its own", () => {
+    const l = buildLayout("t", [row([6, { type: "x", height: 320, ticker: "GARAN", options: { compact: true } }], [6, "y"])]);
+    const { layout, id } = copyOf(l, "x");
+    const original = findWidget(layout, idOf(l, "x"))!.widget;
+    const copy = findWidget(layout, id)!.widget;
+    assert.notEqual(copy.id, original.id);
+    assert.deepEqual({ ...copy, id: "" }, { ...original, id: "" });
+    assert.notEqual(copy.options, original.options);
+  });
+
+  test("an unknown id copies nothing", () => {
+    assert.equal(duplicateWidget(buildLayout("t", [row([12, "x"])]), "nope"), null);
+  });
+});
+
+describe("stacked order (phones)", () => {
+  const types = (l: Layout) => widgetsAsStacked(l).map((w) => w.type);
+
+  test("a rail row shows its first card, the rail, then the rest", () => {
+    assert.deepEqual(types(DEFAULT_LAYOUTS.home), ["market.index", "market.watchlist", "market.breadth", "market.events"]);
+  });
+
+  test("changing places with a neighbour is one step on screen, for every card of every page", () => {
+    for (const [page, layout] of Object.entries(DEFAULT_LAYOUTS)) {
+      const order = widgetsAsStacked(layout);
+      for (let i = 0; i + 1 < order.length; i++) {
+        const expected = order.map((w) => w.id);
+        [expected[i], expected[i + 1]] = [expected[i + 1], expected[i]];
+        const next = swapWidgets(layout, order[i].id, order[i + 1].id);
+        assert.deepEqual(widgetsAsStacked(next).map((w) => w.id), expected, `${page}: ${order[i].type}`);
+        assert.deepEqual(next.rows.map((r) => r.columns.map((c) => c.width)), layout.rows.map((r) => r.columns.map((c) => c.width)));
+      }
+    }
+  });
+
+  test("swapping with itself or an unknown card changes nothing", () => {
+    const l = buildLayout("t", [row([12, "x"])]);
+    assert.equal(swapWidgets(l, idOf(l, "x"), idOf(l, "x")), l);
+    assert.equal(swapWidgets(l, idOf(l, "x"), "nope"), l);
   });
 });
 
