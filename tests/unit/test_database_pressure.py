@@ -11,7 +11,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from src.adapters.utils import MarketDataError
 from src.api.app import DATABASE_BUSY_DETAIL, database_busy_handler
-from src.services import macro_service, reference_service
+from src.services import macro_service, reference_service, snapshots
 from tests.unit.kap_event_fixtures import add_company
 
 
@@ -109,3 +109,18 @@ async def test_macro_reads_release_the_connection_while_a_provider_answers(pg_se
         pg_session, monkeypatch, macro_service.macro_adapter, provider, lambda: read(pg_session)
     )
     assert in_use == 0
+
+
+async def test_a_dead_connection_does_not_stop_the_live_macro_answer():
+    class DownSession:
+        new = dirty = deleted = ()
+
+        def in_transaction(self):
+            return True
+
+        async def commit(self):
+            raise ConnectionRefusedError("connection refused")
+
+        rollback = commit
+
+    await snapshots._release_read_tx(DownSession())  # must not raise

@@ -108,7 +108,7 @@ def _warn_shared_client_address(client: str) -> None:
         "client_address_is_a_proxy",
         client=client,
         hint="A proxy in front of Caddy hides the visitors' addresses, so they all share one rate limit. "
-        "Set FRONT_PROXY_CIDRS (docs/olcekleme.md).",
+        "The fix depends on that proxy: see docs/olcekleme.md.",
     )
 
 

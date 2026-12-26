@@ -36,27 +36,61 @@ istekler (hiç açılmamış bir hisse sayfası) ölçülmedi.
 - **Bildirimler**: push kuyruğu `PUSH_CONCURRENCY` (5) paralel şeritte boşaltılır; yanıt vermeyen
   bir adres yalnızca kendi şeridini bekletir.
 
-## Canlıya almadan önce: ziyaretçi adresi
+## Ziyaretçi adresi: önce bakın, gerekirse ayarlayın
 
-Caddy'nin önünde başka bir vekil ya da tünel varsa, Caddy ziyaretçileri o vekilin adresiyle görür ve
-**herkes tek hız sınırını paylaşır** (asistanın 60/gün sınırı dahil). Belirtisi, API günlüğündeki
-`client_address_is_a_proxy` uyarısıdır. Çözüm, `.env` içinde o vekilin Caddy'den görünen adresi:
+Hız sınırı ziyaretçinin adresine göre sayılır. Caddy'nin önünde başka bir vekil ya da tünel varsa ve
+gerçek adresi iletmiyorsa **herkes tek hız sınırını paylaşır** (asistanın günlük sınırı dahil).
+
+Önce günlüğe bakın:
+
+```bash
+docker compose logs --since 24h app | grep http_request
+```
+
+`client` alanında farklı internet adresleri görünüyorsa düzen doğrudur, **bir şey yapmayın**. Hep aynı
+iç adres (`172.…`, `10.…`, `127.…`) görünüyorsa ya da `client_address_is_a_proxy` uyarısı varsa çözüm
+öndeki vekilin türüne bağlıdır:
+
+| Öndeki vekil | Gerçek adresi nasıl iletir | Yapılacak |
+|---|---|---|
+| HTTPS'i kendisi çözer (yük dengeleyici, CDN) | `X-Forwarded-For` başlığı | `.env` içinde `FRONT_PROXY_CIDRS=<vekilin Caddy'den görünen adresi>/32` |
+| Bağlantıyı çözmeden aktarır (TCP aktarımı, SSH tüneli) | Yalnızca PROXY protokolü | Vekilde PROXY protokolünü açın, Caddyfile'a aşağıdaki bloğu ekleyin. `FRONT_PROXY_CIDRS` burada işe yaramaz |
 
 ```
-FRONT_PROXY_CIDRS=172.18.0.1/32
+servers {
+	listener_wrappers {
+		proxy_protocol {
+			timeout 5s
+			allow <vekilin Caddy'den görünen adresi>/32
+		}
+		tls
+	}
+}
 ```
 
-İki koşul sağlanmadan ayarlamayın:
+İki yöntemde de izin verilen adresten yalnızca o vekil gelebilmeli. Docker, dışarıdan doğrudan gelen
+bazı bağlantıları (özellikle IPv6) kendi ağ geçidi adresiyle gösterir; ağ geçidi adresine izin
+verdiyseniz ve 80/443 internete doğrudan açıksa isteyen sahte adres yazıp sınırı aşabilir.
 
-1. Öndeki vekil `X-Forwarded-For` başlığını gönderiyor olmalı; göndermiyorsa ayar işe yaramaz.
-2. Caddy'nin 80/443 portlarına internetten doğrudan ulaşılamamalı. Docker doğrudan gelenleri de aynı
-   ağ geçidi adresiyle gösterebilir; o durumda isteyen herkes sahte adres yazıp sınırı aşabilir.
+## Sunucu kendi Caddyfile'ını kullanıyorsa
+
+Fazladan bir compose dosyası `/etc/caddy/Caddyfile` yerine başka bir dosya bağlıyorsa, depodaki
+`deploy/Caddyfile` değişiklikleri canlıya **kendiliğinden geçmez**. Hangi dosyanın bağlı olduğunu görmek
+için:
+
+```bash
+docker inspect <caddy konteyneri> -f '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}'
+```
+
+O durumda gereken bölümü elle taşıyın; dosyanın tamamını değiştirmeyin, başka siteleri de barındırıyor
+olabilir. `dashboard`'u çoğaltmak için gereken bölüm `reverse_proxy` içindeki `dynamic a` bloğudur;
+onsuz Caddy yükü kopyalara düzgün dağıtmaz.
 
 ## Büyüdükçe sıradaki adım
 
 | Belirti | Yapılacak |
 |---|---|
-| `dashboard` CPU'su sürekli %80 üstünde | `docker compose … up -d --scale dashboard=2` (durum tutmaz, Caddy yeni kopyayı kendisi bulur) |
+| `dashboard` CPU'su sürekli %80 üstünde | `docker compose … up -d --scale dashboard=2` (durum tutmaz; Caddy yeni kopyayı `deploy/Caddyfile` ile kendisi bulur, özel Caddyfile için yukarıya bakın) |
 | `database_busy` uyarıları | Önce yavaş sorguyu bulun; sonra `DB_POOL_SIZE` (API + worker toplamı 100'ün altında) |
 | `app` CPU'su sürekli %80 üstünde | Redis'i açın, sonra ikinci API kopyası (aşağıda) |
 | Asistan sık sık "meşgul" | Sınır sağlayıcı kotasıdır; önce kota, sonra `ASSISTANT_MAX_CONCURRENT` |

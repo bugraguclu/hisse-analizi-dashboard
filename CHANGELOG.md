@@ -104,9 +104,9 @@ Karne önceden her alan için tek bir puan ve küçük bir rakam satırı göste
 - **KAP akışı** 50 eşzamanlı kullanıcıda saniyede 2 isteğe düşüyor, filtre sayaçları 500 veriyordu. Sorgular yeniden yazıldı (ilk sayfa 1.700 ms → 5 ms).
 - **Ortak yanıt önbelleği:** herkese açık okuma uçlarının yanıtı 10–60 sn paylaşılır; `ETag` ile değişmeyen veri yeniden indirilmez. Kişisel ve yönetici uçları önbelleğe girmez.
 - **Veritabanı:** dış sağlayıcı beklenirken bağlantı tutulmaz; aşırı yükte `503` + `Retry-After` döner.
-- **Hız sınırı:** önbellekten gelen yanıtların ayrı ve geniş bir sınırı var (`RATE_LIMIT_CACHED`). Caddy'nin önünde başka vekil varsa ziyaretçi adresi `FRONT_PROXY_CIDRS` ile çözülür.
+- **Hız sınırı:** önbellekten gelen yanıtların ayrı ve geniş bir sınırı var (`RATE_LIMIT_CACHED`). Caddy'nin önünde `X-Forwarded-For` gönderen bir vekil varsa ziyaretçi adresi `FRONT_PROXY_CIDRS` ile çözülür.
 - **Push** bildirimleri paralel gönderilir (`PUSH_CONCURRENCY`).
-- `dashboard` servisi `--scale` ile çoğaltılabilir. `scripts/load_test.mjs` ölçümü tekrarlar. Veritabanı göçü yok.
+- `dashboard` servisi, depodaki `deploy/Caddyfile` kullanılıyorsa `--scale` ile çoğaltılabilir. `scripts/load_test.mjs` ölçümü tekrarlar. Veritabanı göçü yok.
 
 ### KAP bildirimlerinin önemini yapay zekâ belirliyor (PDF ekleri ve taranmış belgeler dahil)
 

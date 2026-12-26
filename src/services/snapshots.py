@@ -248,7 +248,7 @@ async def _release_read_tx(session: AsyncSession) -> None:
         ):
             await session.commit()
     except Exception:
-        pass
+        await _safe_rollback(session)
 
 
 def _stored_usable(payload: Any, is_valid: Callable[[dict[str, Any]], bool] | None) -> bool:
