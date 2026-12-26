@@ -73,7 +73,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   /* Price-direction tokens (text-up, bg-down/10, stroke-up, ...).
-     Two pairs exist below: green/red and the visitor's blue/orange option. */
+     Flip the convention for the whole app by swapping --up/--down below. */
   --color-up: var(--up);
   --color-down: var(--down);
   /* Neutral/"caution" tone (NÖTR signals, medium severity) — never for price direction. */
@@ -192,23 +192,6 @@
   --warn: oklch(0.8 0.12 80);
   --surface: oklch(0.225 0.002 75);
   --grid: oklch(0.255 0.003 75);
-}
-
-/* The visitor's colour-blind-safe choice (lib/trend-colors.ts): UP = blue, DOWN = orange.
-   --chart-1 gives up its blue here, so a compared line never reads as "rising".
-   Contrast and colour-blind separation are checked in lib/trend-colors.test.ts. */
-html[data-trend-colors="blue-orange"] {
-  --up: oklch(0.48 0.17 258);
-  --down: oklch(0.505 0.135 46);
-  --chart-1: oklch(0.34 0.04 255);
-  /* The default ochre would sit on the down colour here. */
-  --warn: oklch(0.38 0.08 80);
-}
-html.dark[data-trend-colors="blue-orange"] {
-  --up: oklch(0.68 0.16 257);
-  --down: oklch(0.71 0.165 47);
-  --chart-1: oklch(0.87 0.045 240);
-  --warn: oklch(0.8 0.12 80);
 }
 
 @layer base {

@@ -7,7 +7,6 @@ import { SoftKeyboardTracker } from "@/components/ui/SoftKeyboardTracker";
 import { trackKeyboardNavigation } from "@/lib/focus-ring";
 import { getQueryClient } from "@/lib/queryClient";
 import { installSnugScroll } from "@/lib/snug-scroll";
-import { installTrendColors } from "@/lib/trend-colors";
 import { LocaleProvider } from "@/lib/locale-context";
 import type { Locale } from "@/lib/i18n";
 import { CustomLayoutsProvider } from "@/components/widgets/custom-layouts-context";
@@ -27,7 +26,6 @@ export function Providers({
   const queryClient = getQueryClient();
   useEffect(() => trackKeyboardNavigation(), []);
   useEffect(() => installSnugScroll(), []);
-  useEffect(() => installTrendColors(), []);
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>

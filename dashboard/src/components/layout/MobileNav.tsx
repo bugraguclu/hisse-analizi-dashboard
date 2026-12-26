@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { LocaleToggle } from "@/components/ui/locale-toggle";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { TrendColorsPicker } from "@/components/ui/trend-colors-picker";
 import { DataStatus } from "./DataStatus";
 import { DEFAULT_TICKER, NAV_ITEMS, tickerFromPath } from "./nav";
 import { shouldKeepScrollbar } from "./scroll-lock";
@@ -158,7 +157,6 @@ export function MobileNav() {
               <span className="text-xs text-muted-foreground">{t("shell.theme")}</span>
               <ThemeToggle />
             </div>
-            <TrendColorsPicker />
           </div>
           <DataStatus variant="panel" />
         </div>

@@ -5,8 +5,6 @@
  * follow every theme/token change without copying values.
  */
 
-import { TREND_COLORS_ATTRIBUTE } from "@/lib/trend-colors";
-
 export type Rgb = readonly [number, number, number];
 
 export interface ChartPalette {
@@ -103,12 +101,11 @@ export function readChartPalette(host: Element): ChartPalette {
 
 /**
  * Calls `onChange` whenever the theme can have changed: class/style/data-theme on
- * <html> (next-themes) or <body>, or the rise/fall colour choice (lib/trend-colors.ts).
- * Returns the unsubscribe function.
+ * <html> (next-themes) or <body>. Returns the unsubscribe function.
  */
 export function observeTheme(onChange: () => void): () => void {
   const observer = new MutationObserver(onChange);
-  const options: MutationObserverInit = { attributes: true, attributeFilter: ["class", "style", "data-theme", TREND_COLORS_ATTRIBUTE] };
+  const options: MutationObserverInit = { attributes: true, attributeFilter: ["class", "style", "data-theme"] };
   observer.observe(document.documentElement, options);
   observer.observe(document.body, options);
   return () => observer.disconnect();

@@ -10,6 +10,7 @@ import { TickerSearch, type TickerSearchHandle } from "@/components/shared/Ticke
 import { SearchOverlay } from "@/components/shared/search/SearchOverlay";
 import { useSearchHotkey } from "@/components/shared/search/use-search-hotkey";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { LocaleToggle } from "@/components/ui/locale-toggle";
 import { useLocale } from "@/lib/locale-context";
 import { getAtlasConcept } from "@/lib/atlas";
@@ -17,7 +18,6 @@ import { resolveIndexSlug, resolveSectorSlug } from "@/lib/discovery";
 import { sectorLabel } from "@/lib/sectors";
 import type { TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { AppearanceMenu } from "./AppearanceMenu";
 import { DEFAULT_TICKER, NAV_ITEMS, SECTION_LABELS, tickerFromPath } from "./nav";
 import { useShell } from "./shell-context";
 import { useScrollLinkedBar } from "./use-scroll-linked-bar";
@@ -134,7 +134,7 @@ function DesktopNav() {
 const BAR_ICON = "max-md:size-9";
 
 /**
- * Top navigation: wordmark, section links (xl+), stock search, language and appearance.
+ * Top navigation: wordmark, section links (xl+), stock search, language and theme.
  * Below xl the links move into the MobileNav drawer.
  */
 export function SiteHeader() {
@@ -278,7 +278,7 @@ export function SiteHeader() {
                 <Archive aria-hidden="true" strokeWidth={1.75} />
               </Button>
               <LocaleToggle className="ml-1 hidden md:inline-flex" />
-              <AppearanceMenu className="hidden md:inline-flex" />
+              <ThemeToggle className="hidden md:inline-flex" />
             </div>
           </div>
 

@@ -148,7 +148,7 @@ Kaynak sayfası: `/rehber` · Kimlik: `kac-parayla`
 - Günlük değişim yüzdesi neye göre hesaplanır?
 - Açılış fiyatı ve kapanış fiyatı nedir?
 
-> Son fiyat, hissenin en son el değiştirdiği fiyattır. Önceki kapanış, bir önceki işlem gününün bitiş fiyatıdır; günlük değişim yüzdesi son fiyatın buna göre ne kadar arttığını ya da azaldığını gösterir. Açılış günün ilk fiyatı, en yüksek ve en düşük ise gün içinde görülen uç fiyatlardır. Yeşil renk yükselişi, kırmızı düşüşü anlatır; internet sitesinde yükseliş ve düşüş renkleri mavi / turuncu seçildiyse mavi yükselişi, turuncu düşüşü gösterir.
+> Son fiyat, hissenin en son el değiştirdiği fiyattır. Önceki kapanış, bir önceki işlem gününün bitiş fiyatıdır; günlük değişim yüzdesi son fiyatın buna göre ne kadar arttığını ya da azaldığını gösterir. Açılış günün ilk fiyatı, en yüksek ve en düşük ise gün içinde görülen uç fiyatlardır. Yeşil renk yükselişi, kırmızı düşüşü anlatır.
 
 Kaynak sayfası: `/` · Kimlik: `ekran-okuma`
 
@@ -771,7 +771,7 @@ Kaynak sayfası: `/rehber` · Kimlik: `teknik-analiz`
 - Mum grafik nasıl okunur?
 - Yeşil mum ve kırmızı mum ne demek?
 
-> Her mum bir zaman dilimini (örneğin bir günü) anlatır ve dört bilgi taşır: açılış, kapanış, en yüksek ve en düşük fiyat. Kalın gövde açılışla kapanış arasını gösterir; yeşil mum fiyatın o dönemde yükseldiğini, kırmızı mum düştüğünü anlatır (internet sitesinde yükseliş ve düşüş renkleri mavi / turuncu seçildiyse yükselen mum mavi, düşen mum turuncudur). Gövdenin üstündeki ve altındaki ince çizgiler (fitiller) o dönemde görülen en yüksek ve en düşük fiyattır.
+> Her mum bir zaman dilimini (örneğin bir günü) anlatır ve dört bilgi taşır: açılış, kapanış, en yüksek ve en düşük fiyat. Kalın gövde açılışla kapanış arasını gösterir; yeşil mum fiyatın o dönemde yükseldiğini, kırmızı mum düştüğünü anlatır. Gövdenin üstündeki ve altındaki ince çizgiler (fitiller) o dönemde görülen en yüksek ve en düşük fiyattır.
 
 Kaynak sayfası: `/rehber` · Kimlik: `mum-grafik`
 

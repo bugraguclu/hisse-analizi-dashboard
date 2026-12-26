@@ -14,12 +14,11 @@ Yeni sayfa eklenmedi; düzenleme ekranındaki özen bütün sayfalara taşındı
 - **Hatalar kendini söyler:** bağlantı yoksa, sunucu yavaşsa ya da yenileme başarısızsa nedeni sayfanın dilinde yazar; eski veri gösteriliyorsa belirtilir. Tek bir veri kaynağının arızası bütün siteyi "Çevrimdışı" göstermez.
 - **Yedek penceresi:** iletiler pencerenin içinde çıkar; önceden arkasında kaldığı için "geri al" düğmesine basılamıyordu.
 - **Asistan:** yanıt kaynaklarıyla kopyalanır, yazılmakta olan metin silinmez, pencere yeniden açılınca sohbetin sonu görünür.
-- **Tema:** "Cihaz" seçeneği eklendi. Piyasanın açık ya da kapalı olduğu telefonda da görünür.
+- Piyasanın açık ya da kapalı olduğu telefonda da görünür.
 
-### Paylaşım, renk seçeneği, gizlilik sayfası ve hata kaydı
+### Paylaşım, gizlilik sayfası ve hata kaydı
 
 - **Paylaş düğmesi:** hisse sayfasında; telefonda sistemin paylaşım penceresini açar, bilgisayarda bağlantıyı kopyalar.
-- **Renk seçeneği:** yükseliş ve düşüş yeşil / kırmızı ya da renk körlüğüne uygun mavi / turuncu gösterilebilir. Seçim, tema ile birlikte üst çubuktaki yeni "Görünüm" düğmesinde ve mobil menüdedir; grafiklere hemen yansır, tarayıcıda saklanır ve çalışma alanı yedeğine girer. Asistanın renk açıklamaları da iki seçeneği anlatır.
 - Hisse sayfasındaki ana fiyat yenilenince arkasında kısa süreli, soluk bir yükseliş ya da düşüş rengi belirir; hareket azaltma açıksa gösterilmez.
 - **Gizlilik sayfası** (`/gizlilik`, TR/EN/FR): tarayıcıda, sunucuda ve iOS uygulamasında nelerin tutulduğu, asistana yazılanların nereye gittiği, IP kayıtları, yedekler ve verilerin nasıl silineceği. Bağlantısı alt bilgide.
 - **Arama motorları ve bağlantı önizlemeleri:** `robots.txt` eklendi; site haritası her hisse için bir sayfa içeriyor. Sayfaların kendi başlığı, açıklaması, asıl adresi ve paylaşım görseli var; hisse görselinde kod ve şirket adı yazar, fiyat yazmaz. "Sayfalarım" arama sonuçlarına kapatıldı.
@@ -33,7 +32,7 @@ Yeni sayfa eklenmedi; düzenleme ekranındaki özen bütün sayfalara taşındı
 
 - **Yazı boyutları:** 22 farklı boyut yerine 8 basamaklı tek ölçek; en küçük yazı 11 piksel. Ölçek dışı boyut eklenirse `check:content` hata verir (`dashboard/scripts/type-scale.mjs`, `--write` düzeltir).
 - **Düğmeler** ortak bileşene geçti (`components/ui/button.tsx`): aynı boyut, aynı odak çerçevesi, dokunmatik ekranda en az 44 piksellik alan. Silme düğmeleri kırmızı. Bilerek ayrı bırakılanlar ve başka dallarda düzenlendiği için bekleyen 20 dosya `button-usage.test.ts` içinde listelenir.
-- Tema ve renk seçiminde klavye odağı görünmüyordu; düzeltildi. Atlas, endeks ve sektör aramalarındaki çift temizleme işareti teke indi.
+- Tema ve dönem seçiminde klavye odağı görünmüyordu; düzeltildi. Atlas, endeks ve sektör aramalarındaki çift temizleme işareti teke indi.
 - **Fiyat grafiği:** birbirine çok yakın günlerin KAP, temettü ve bilanço işaretleri üst üste binmiyor; sığmayanlar "+3" gibi tek işarette toplanıyor.
 - **Görsel karşılaştırma testi:** 19 sayfa, masaüstü ve telefon, açık ve koyu temada iki sürüm arasında karşılaştırılır (`npm run test:visual:base`, `npm run test:visual`). Pull request'lerde fark uyarı ve rapor olarak görünür, birleştirmeyi engellemez.
 - Arama metni ve takip listesindeki kodlar, bir istek başarısız olduğunda da sunucu kaydına yazılmaz.
