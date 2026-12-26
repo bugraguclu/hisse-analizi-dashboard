@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BellPlus, X } from "lucide-react";
 import { toast } from "sonner";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DeviceApiError } from "@/lib/device/device-api";
 import { emptyAlertForm, type AlertRuleInput } from "@/lib/alerts/model";
 import { useLocale } from "@/lib/locale-context";
@@ -43,9 +43,9 @@ export function AlertQuickAction({ ticker, currentPrice }: { ticker: string; cur
 
   return (
     <>
-      <button type="button" onClick={show} aria-haspopup="dialog" className={buttonVariants({ variant: "outline", size: "sm" })}>
+      <Button variant="outline" size="sm" onClick={show} aria-haspopup="dialog">
         <BellPlus aria-hidden="true" /> {t("alerts.quickAction")}
-      </button>
+      </Button>
       <dialog
         ref={dialogRef}
         aria-labelledby={titleId}
@@ -57,17 +57,12 @@ export function AlertQuickAction({ ticker, currentPrice }: { ticker: string; cur
           <h2 id={titleId} className="text-base font-semibold">
             {t("alerts.quickTitle", { ticker })}
           </h2>
-          <button
-            type="button"
-            onClick={close}
-            aria-label={t("common.close")}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <Button variant="close" onClick={close} aria-label={t("common.close")}>
+            <X aria-hidden="true" />
+          </Button>
         </div>
         <div className="space-y-3 px-5 py-4">
-          <p className="text-[11px] text-muted-foreground">{t("alerts.delayNote")}</p>
+          <p className="text-2xs text-muted-foreground">{t("alerts.delayNote")}</p>
           {open ? (
             <AlertRuleForm
               key={formKey}
@@ -79,7 +74,7 @@ export function AlertQuickAction({ ticker, currentPrice }: { ticker: string; cur
               onCancel={close}
             />
           ) : null}
-          <Link href="/alarmlar" onClick={close} className="inline-block text-xs text-primary underline-offset-4 hover:underline">
+          <Link href="/alarmlar" onClick={close} className={buttonVariants({ variant: "link", className: "text-xs" })}>
             {t("alerts.manageAll")}
           </Link>
         </div>

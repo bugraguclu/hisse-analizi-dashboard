@@ -100,8 +100,11 @@ class FundamentalsRepository:
 
     # -- companies -----------------------------------------------------------------
 
-    async def company_by_ticker(self, ticker: str) -> Company | None:
-        result = await self.session.execute(select(Company).where(Company.ticker == ticker.strip().upper()))
+    async def company_by_ticker(self, ticker: str, *, populate_existing: bool = False) -> Company | None:
+        q = select(Company).where(Company.ticker == ticker.strip().upper())
+        if populate_existing:
+            q = q.execution_options(populate_existing=True)
+        result = await self.session.execute(q)
         return result.scalar_one_or_none()
 
     async def companies(
@@ -151,6 +154,7 @@ class FundamentalsRepository:
         *,
         sources: Sequence[str] | None = None,
         statement_type: str | None = None,
+        populate_existing: bool = False,
     ) -> list[FinancialStatement]:
         q = select(FinancialStatement).where(FinancialStatement.company_id == company_id)
         if sources:
@@ -158,6 +162,8 @@ class FundamentalsRepository:
         if statement_type:
             q = q.where(FinancialStatement.statement_type == statement_type)
         q = q.order_by(FinancialStatement.period.desc(), FinancialStatement.source, FinancialStatement.statement_type)
+        if populate_existing:
+            q = q.execution_options(populate_existing=True)
         return list((await self.session.execute(q)).scalars().all())
 
     async def upsert_statements(
@@ -323,19 +329,30 @@ class FundamentalsRepository:
 
     # -- ratios -----------------------------------------------------------------------
 
-    async def ratio_rows(self, company_id: uuid.UUID, basis: str | None = None) -> list[FinancialRatio]:
+    async def ratio_rows(
+        self,
+        company_id: uuid.UUID,
+        basis: str | None = None,
+        *,
+        populate_existing: bool = False,
+    ) -> list[FinancialRatio]:
         q = select(FinancialRatio).where(FinancialRatio.company_id == company_id)
         if basis:
             q = q.where(FinancialRatio.basis == basis)
         q = q.order_by(FinancialRatio.period.desc(), FinancialRatio.basis)
+        if populate_existing:
+            q = q.execution_options(populate_existing=True)
         return list((await self.session.execute(q)).scalars().all())
 
-    async def latest_ttm_earnings(self, tickers: Iterable[str] | None = None) -> dict[str, float]:
+    async def latest_ttm_earnings(
+        self, tickers: Iterable[str] | None = None, *, since_period: str | None = None
+    ) -> dict[str, float]:
         """Trailing-twelve-month parent net income (TL) of each company's newest TTM ratio row.
 
         The figure the stored ``pe_ratio`` divides by (``analysis_service.compute_financial_ratios``:
         ``net_income_parent``, else ``net_income``), so a live P/E = live market cap / this value
-        matches the ratios card. Companies whose newest TTM row has no flows are left out.
+        matches the ratios card. Companies whose newest TTM row has no flows are left out, and
+        with ``since_period`` ("YYYY/MM") those that stopped reporting before it.
         """
         flows = FinancialRatio.inputs_json["flows"]
         earnings = func.coalesce(flows["net_income_parent"].astext, flows["net_income"].astext)
@@ -348,6 +365,8 @@ class FundamentalsRepository:
         )
         if tickers is not None:
             q = q.where(Company.ticker.in_(list(tickers)))
+        if since_period is not None:
+            q = q.where(FinancialRatio.period >= since_period)
         result: dict[str, float] = {}
         for ticker, raw in (await self.session.execute(q)).all():
             try:
@@ -383,10 +402,17 @@ class FundamentalsRepository:
 
     # -- refresh manifest (data_snapshots) ----------------------------------------------
 
-    async def manifests(self, tickers: Iterable[str] | None = None) -> dict[str, DataSnapshot]:
+    async def manifests(
+        self,
+        tickers: Iterable[str] | None = None,
+        *,
+        populate_existing: bool = False,
+    ) -> dict[str, DataSnapshot]:
         q = select(DataSnapshot).where(DataSnapshot.kind == MANIFEST_KIND)
         if tickers is not None:
             q = q.where(DataSnapshot.key.in_([manifest_key(t) for t in tickers]))
+        if populate_existing:
+            q = q.execution_options(populate_existing=True)
         rows = (await self.session.execute(q)).scalars().all()
         return {row.key[len(MANIFEST_PREFIX):]: row for row in rows}
 

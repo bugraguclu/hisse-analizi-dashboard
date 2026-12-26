@@ -27,7 +27,7 @@ from src.adapters.economic_calendar import get_economic_calendar
 from src.adapters.fundamentals import get_fast_info, get_live_news
 from src.adapters.macro import get_inflation, get_policy_rate
 from src.adapters.macro_markets import get_market_snapshot
-from src.adapters.technical import get_ta_signals
+from src.adapters.technical import get_ta_signals, get_ta_signals_store_first
 from src.adapters.utils import InvalidInputError, normalize_symbol, upstream_failure
 from src.core.config import settings
 from src.db.models import Company
@@ -36,10 +36,11 @@ from src.db.session import async_session_factory
 from src.schemas.events import EventOut
 from src.adapters.index_adapter import list_indices
 from src.services import fundamentals_service, kap_search, macro_service, news_service, reference_service
+from src.services.analysis_service import FINANCIAL_TEMPLATES
 from src.services.assistant import knowledge, methodology
 from src.services.assistant.citations import CitationRegistry
 from src.services.assistant.guardrails import untrusted
-from src.services.assistant.scorecard import compute_scorecard
+from src.services.assistant.scorecard import compute_scorecard, inflation_for_period
 
 logger = structlog.get_logger(__name__)
 
@@ -260,8 +261,8 @@ async def get_financial_ratios(args: dict[str, Any], ctx: ToolContext) -> dict[s
 RATIO_NAMES = {
     "gross_margin": "Brüt kâr marjı (%)", "operating_margin": "Esas faaliyet kâr marjı (%)",
     "ebitda_margin": "FAVÖK marjı (%)", "net_margin": "Net kâr marjı (%)",
-    "roe": "Özsermaye kârlılığı ROE (%)", "roa": "Aktif kârlılığı ROA (%)",
-    "current_ratio": "Cari oran", "net_debt_ebitda": "Net borç / FAVÖK", "debt_to_equity": "Borç / Özkaynak",
+    "roe": "Özkaynak kârlılığı ROE (%)", "roa": "Aktif kârlılığı ROA (%)",
+    "current_ratio": "Cari oran", "net_debt_ebitda": "Net borç / FAVÖK", "debt_to_equity": "Yükümlülük / Özkaynak (borç/özkaynak)",
     "pe_ratio": "F/K = piyasa değeri / net kâr (TTM)", "pb_ratio": "PD/DD = piyasa değeri / defter değeri (özkaynak)",
     "ps_ratio": "F/S = piyasa değeri / satışlar", "ev_ebitda": "FD/FAVÖK",
     "revenue_growth_yoy": "Hasılat büyümesi, yıllık (%)", "net_income_growth_yoy": "Net kâr büyümesi, yıllık (%)",
@@ -358,17 +359,24 @@ async def get_scorecard(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
             pe, pb = info.get("pe_ratio"), info.get("pb_ratio")
     except Exception:  # noqa: BLE001 - optional input; the ratios fallback applies
         pass
-    signal = None
+    period = ratios_payload.get("as_of")
     try:
-        signals = await get_ta_signals(ticker)
-        if isinstance(signals, dict) and not upstream_failure(signals):
-            signal = ((signals.get("signals") or {}).get("summary") or {}).get("recommendation")
-    except Exception:  # noqa: BLE001
-        pass
-    card = compute_scorecard(ratios_payload.get("ratios") or {}, pe=pe, pb=pb, signal=signal)
+        cpi = await _store_first(
+            lambda s: macro_service.get_inflation_store_first(s, fetch=get_inflation), get_inflation, ctx
+        )
+    except Exception:  # noqa: BLE001 - optional input; growth then stays unscored, as on the page
+        cpi = {}
+    card = compute_scorecard(
+        ratios_payload.get("ratios") or {},
+        pe=pe,
+        pb=pb,
+        inflation=inflation_for_period(cpi, period),
+        net_debt=(ratios_payload.get("valuation") or {}).get("net_debt"),
+        financial=ratios_payload.get("template") in FINANCIAL_TEMPLATES,
+    )
     ref = ctx.registry.add(ctx.title("scorecard", ticker=ticker), f"/hisse/{ticker}", "page")
     method = _methodology_sources(ctx, ("karne",))
-    return {"source": ref, "methodology_source": method.get("karne"), "ticker": ticker, "period": ratios_payload.get("as_of"), **card}
+    return {"source": ref, "methodology_source": method.get("karne"), "ticker": ticker, "period": period, **card}
 
 
 #: Mechanical indicator summaries (TradingView-style codes) in words; not advice.
@@ -380,7 +388,12 @@ _SIGNAL_LABELS = {
 
 async def get_technical_summary(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     ticker = _ticker(args)
-    payload = _ok(await get_ta_signals(ticker), f"{ticker} teknik göstergeleri")
+    payload = _ok(
+        await get_ta_signals_store_first(
+            ticker, session_factory=ctx.session_factory, fetch=lambda: get_ta_signals(ticker)
+        ),
+        f"{ticker} teknik göstergeleri",
+    )
     signals = payload.get("signals") or {}
 
     def group(name: str) -> dict[str, Any]:
@@ -747,8 +760,7 @@ async def _store_first(fetch_store: Callable[[AsyncSession], Awaitable[dict[str,
     try:
         async with ctx.session_factory() as session:
             payload = await fetch_store(session)
-        if isinstance(payload, dict) and not upstream_failure(payload):
-            return payload
+        return payload if isinstance(payload, dict) and not upstream_failure(payload) else {}
     except Exception as e:  # noqa: BLE001
         logger.warning("assistant_macro_store_unavailable", error=type(e).__name__)
     payload = await fetch_live()
@@ -781,10 +793,16 @@ async def get_dividends(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
 
 
 async def get_macro_overview(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    policy = await _store_first(macro_service.get_policy_rate_store_first, get_policy_rate, ctx)
-    inflation = await _store_first(macro_service.get_inflation_store_first, get_inflation, ctx)
+    policy = await _store_first(
+        lambda s: macro_service.get_policy_rate_store_first(s, fetch=get_policy_rate), get_policy_rate, ctx
+    )
+    inflation = await _store_first(
+        lambda s: macro_service.get_inflation_store_first(s, fetch=get_inflation), get_inflation, ctx
+    )
     try:
-        markets = await get_market_snapshot()
+        markets = await macro_service.get_market_snapshot_store_first(
+            session_factory=ctx.session_factory, fetch=get_market_snapshot
+        )
     except Exception:  # noqa: BLE001
         markets = {}
     instruments = []
@@ -834,7 +852,18 @@ async def get_economic_calendar_tool(args: dict[str, Any], ctx: ToolContext) -> 
     importance = args.get("importance")
     importance = importance if importance in ("low", "mid", "high") else "mid,high"
     payload = _ok(
-        await get_economic_calendar(countries, start=start.isoformat(), end=end.isoformat(), importance=importance, tags=None, q=None),
+        await macro_service.get_economic_calendar_store_first(
+            countries,
+            start=start.isoformat(),
+            end=end.isoformat(),
+            importance=importance,
+            tags=None,
+            q=None,
+            session_factory=ctx.session_factory,
+            fetch=lambda: get_economic_calendar(
+                countries, start=start.isoformat(), end=end.isoformat(), importance=importance, tags=None, q=None
+            ),
+        ),
         "Ekonomik takvim",
     )
     rows = []
@@ -861,7 +890,7 @@ RANK_METRICS: dict[str, str] = {
     "change_pct": "günlük değişim (%)", "perf_1m": "1 aylık getiri (%)", "perf_ytd": "yılbaşından beri getiri (%)",
     "perf_1y": "1 yıllık getiri (%)", "foreign_ratio": "yabancı payı (%)", "net_margin": "net kâr marjı (%)",
     "ebitda_margin": "FAVÖK marjı (%)", "roe": "özkaynak kârlılığı ROE (%)", "roa": "aktif kârlılığı ROA (%)",
-    "debt_to_equity": "borç/özkaynak", "net_debt_ebitda": "net borç/FAVÖK", "ev_ebitda": "FD/FAVÖK",
+    "debt_to_equity": "yükümlülük/özkaynak (borç/özkaynak)", "net_debt_ebitda": "net borç/FAVÖK", "ev_ebitda": "FD/FAVÖK",
     "ps_ratio": "F/S", "revenue_growth_yoy": "yıllık hasılat büyümesi (%)", "net_income_growth_yoy": "yıllık net kâr büyümesi (%)",
 }
 #: Everyday names for sectors whose KAP name shares no word with them.
@@ -970,7 +999,7 @@ TOOL_SPECS: list[dict[str, Any]] = [
     }},
     {"type": "function", "function": {
         "name": "get_scorecard",
-        "description": "Hissenin 'Şirket analiz karnesi' puanları (kârlılık, büyüme, finansal sağlık, değerleme, teknik trend; 1-5) ve her puanın girdisi.",
+        "description": "Hissenin 'Şirket analiz karnesi' puanları (kârlılık, enflasyondan arındırılmış büyüme, finansal sağlık, değerleme; 1-5) ve her puanın girdisi.",
         "parameters": {"type": "object", "properties": {"ticker": _TICKER_PARAM}, "required": ["ticker"]},
     }},
     {"type": "function", "function": {

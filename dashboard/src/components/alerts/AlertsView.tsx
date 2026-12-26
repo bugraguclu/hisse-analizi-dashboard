@@ -79,29 +79,29 @@ export function AlertsView() {
           {t("alerts.listTitle")}
         </h2>
         {rules.isError && list.length === 0 ? (
-          <p role="alert" className="text-[13px] text-destructive">
+          <p role="alert" className="text-ui text-destructive">
             {t("alerts.loadError")}{" "}
-            <button type="button" className="underline underline-offset-4" onClick={() => void rules.refetch()}>
+            <Button variant="text" touch="area" onClick={() => void rules.refetch()}>
               {t("common.retry")}
-            </button>
+            </Button>
           </p>
         ) : rules.isLoading && list.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">{t("common.loading")}</p>
+          <p className="text-ui text-muted-foreground">{t("common.loading")}</p>
         ) : list.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">{t("alerts.empty")}</p>
+          <p className="text-ui text-muted-foreground">{t("alerts.empty")}</p>
         ) : (
           <ul className="divide-y divide-border border-y border-border">
             {list.map((rule) => (
               <li key={rule.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
                 <div className="min-w-0 space-y-0.5">
-                  <p className="text-[13px] text-foreground">
+                  <p className="text-ui text-foreground">
                     <Link href={`/hisse/${rule.ticker}`} className="font-mono font-semibold underline-offset-4 hover:underline">
                       {rule.ticker}
                     </Link>
                     <span className="text-muted-foreground"> · </span>
                     {describe(rule)}
                   </p>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-2xs text-muted-foreground">
                     <span className={cn(rule.state === "armed" || rule.state === "active" ? "text-foreground" : undefined)}>
                       {t(`alerts.state.${rule.state}`)}
                     </span>
@@ -112,10 +112,10 @@ export function AlertsView() {
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-1">
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(rule)} aria-label={`${t("alerts.edit")}: ${rule.ticker}`}>
+                  <Button size="sm" variant="ghost" onClick={() => setEditing(rule)} aria-label={`${t("alerts.edit")}: ${rule.ticker}`}>
                     {t("alerts.edit")}
                   </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => void del(rule)} aria-label={`${t("alerts.delete")}: ${rule.ticker}`}>
+                  <Button size="sm" variant="danger" onClick={() => void del(rule)} aria-label={`${t("alerts.delete")}: ${rule.ticker}`}>
                     {t("alerts.delete")}
                   </Button>
                 </div>
@@ -144,18 +144,18 @@ export function AlertsView() {
           {t("alerts.deliveriesTitle")}
         </h2>
         {(deliveries.data ?? []).length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">{t("alerts.deliveriesEmpty")}</p>
+          <p className="text-ui text-muted-foreground">{t("alerts.deliveriesEmpty")}</p>
         ) : (
           <ul className="divide-y divide-border border-y border-border">
             {(deliveries.data ?? []).map((delivery) => (
               <li key={delivery.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
                 <div className="min-w-0">
-                  <Link href={delivery.url} className="text-[13px] text-foreground underline-offset-4 hover:underline">
+                  <Link href={delivery.url} className="text-ui text-foreground underline-offset-4 hover:underline">
                     {delivery.title}
                   </Link>
-                  <p className="text-[11px] text-muted-foreground">{delivery.body}</p>
+                  <p className="text-2xs text-muted-foreground">{delivery.body}</p>
                 </div>
-                <p className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                <p className="shrink-0 font-mono text-2xs text-muted-foreground">
                   {t(`alerts.delivery.${delivery.status}`)} · {formatMarketDate(delivery.sent_at ?? delivery.created_at, "dayMonthTime")}
                 </p>
               </li>
@@ -164,7 +164,7 @@ export function AlertsView() {
         )}
       </section>
 
-      <p className="text-[11px] leading-relaxed text-muted-foreground">{t("alerts.keyNote")}</p>
+      <p className="text-2xs leading-relaxed text-muted-foreground">{t("alerts.keyNote")}</p>
     </div>
   );
 }

@@ -74,7 +74,7 @@ async def search_symbol(query: str) -> dict:
         return {"query": query, "results": [], **error_payload(e, "Sembol araması yapılamadı")}
 
 
-@cached(TTL_COMPANY_LIST, "search")
+@cached(TTL_COMPANY_LIST, "companies_list")
 async def list_companies() -> dict:
     """List the BIST equity universe, excluding non-traded KAP members."""
     try:

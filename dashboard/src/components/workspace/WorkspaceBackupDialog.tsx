@@ -402,14 +402,9 @@ export function WorkspaceBackupDialog() {
             {t("workspace.dialogTitle")}
           </h2>
         </div>
-        <button
-          type="button"
-          onClick={() => dialogRef.current?.close()}
-          aria-label={t("common.close")}
-          className="motion-press-subtle inline-flex h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <Button variant="close" onClick={() => dialogRef.current?.close()} aria-label={t("common.close")}>
+          <X aria-hidden="true" />
+        </Button>
       </div>
 
       {/* Tabs */}
@@ -417,23 +412,17 @@ export function WorkspaceBackupDialog() {
         {(["backup", "offline"] as const).map((tab) => {
           const selected = activeTab === tab;
           return (
-            <button
+            <Button
               key={tab}
               id={`${tabBaseId}-${tab}`}
+              variant="tab"
               role="tab"
-              type="button"
               aria-selected={selected}
               aria-controls={`${tabBaseId}-panel-${tab}`}
               onClick={() => setActiveTab(tab)}
-              className={cn(
-                "motion-press-subtle -mb-px border-b-2 px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-                selected
-                  ? "border-foreground text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
             >
               {tab === "backup" ? t("workspace.tabBackup") : t("workspace.tabOffline")}
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -447,12 +436,12 @@ export function WorkspaceBackupDialog() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h3 className="text-xs font-semibold text-foreground">{t("workspace.currentTitle")}</h3>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{t("workspace.currentHint")}</p>
+                  <p className="mt-0.5 text-2xs leading-relaxed text-muted-foreground">{t("workspace.currentHint")}</p>
                 </div>
               </div>
 
               {currentSummary && (
-                <dl className="mt-3 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-3">
+                <dl className="mt-3 grid grid-cols-2 gap-2 text-2xs sm:grid-cols-3">
                   <div className="rounded-md border border-border/80 bg-card px-2.5 py-1.5">
                     <dd className="font-mono tabular-nums font-medium text-foreground">
                       {t("workspace.statWatchlists", {
@@ -497,18 +486,18 @@ export function WorkspaceBackupDialog() {
                 </dl>
               )}
               {currentSummary && currentSummary.counts.notes > 0 ? (
-                <p className="mt-2 text-[11px] text-muted-foreground">{t("workspace.statNotes", { count: currentSummary.counts.notes })}</p>
+                <p className="mt-2 text-2xs text-muted-foreground">{t("workspace.statNotes", { count: currentSummary.counts.notes })}</p>
               ) : null}
               {currentSummary && currentSummary.counts.deviceKey > 0 ? (
-                <p className="mt-2 text-[11px] text-warn">{t("workspace.deviceKeyIncluded")}</p>
+                <p className="mt-2 text-2xs text-warn">{t("workspace.deviceKeyIncluded")}</p>
               ) : null}
 
               <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                <Button size="sm" onClick={handleExportDownload} disabled={busy} className="pointer-coarse:min-h-11">
+                <Button size="sm" onClick={handleExportDownload} disabled={busy}>
                   <Download aria-hidden="true" />
                   {t("workspace.exportJson")}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => void handleSaveRestorePoint()} disabled={busy} className="pointer-coarse:min-h-11">
+                <Button size="sm" variant="outline" onClick={() => void handleSaveRestorePoint()} disabled={busy}>
                   <History aria-hidden="true" />
                   {t("workspace.saveLocalPoint")}
                 </Button>
@@ -518,7 +507,7 @@ export function WorkspaceBackupDialog() {
             {/* Validated Import & Preview */}
             <section className="rounded-md border border-border p-4">
               <h3 className="text-xs font-semibold text-foreground">{t("workspace.importTitle")}</h3>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{t("workspace.importHint")}</p>
+              <p className="mt-0.5 text-2xs leading-relaxed text-muted-foreground">{t("workspace.importHint")}</p>
 
               <input
                 ref={fileInputRef}
@@ -534,7 +523,6 @@ export function WorkspaceBackupDialog() {
                   variant="outline"
                   disabled={busy}
                   onClick={() => fileInputRef.current?.click()}
-                  className="pointer-coarse:min-h-11"
                 >
                   <Upload aria-hidden="true" />
                   {t("workspace.chooseFile")}
@@ -558,20 +546,20 @@ export function WorkspaceBackupDialog() {
                       <CheckCircle2 className="h-3.5 w-3.5 text-up" aria-hidden="true" />
                       {t("workspace.previewTitle")}
                     </div>
-                    <span className="font-mono text-[11px] text-muted-foreground">
+                    <span className="font-mono text-2xs text-muted-foreground">
                       {pendingImport.fileName} · {t("workspace.previewVersion", { version: pendingImport.preview.version })}
                     </span>
                   </div>
 
                   {pendingImport.preview.exportedAt && (
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-2xs text-muted-foreground">
                       {t("workspace.previewExportedAt", {
                         time: formatMarketDate(pendingImport.preview.exportedAt, "dateTime"),
                       })}
                     </p>
                   )}
 
-                  <ul className="grid grid-cols-2 gap-1.5 text-[11px] text-foreground sm:grid-cols-3">
+                  <ul className="grid grid-cols-2 gap-1.5 text-2xs text-foreground sm:grid-cols-3">
                     <li>
                       {t("workspace.statWatchlists", {
                         count: pendingImport.preview.counts.watchlists,
@@ -594,7 +582,7 @@ export function WorkspaceBackupDialog() {
                   </ul>
 
                   {pendingImport.preview.watchlistNames.length > 0 && (
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-2xs text-muted-foreground">
                       {t("workspace.previewWatchlists", {
                         names: pendingImport.preview.watchlistNames
                           .map((name) => (name === DEFAULT_WATCHLIST_ID ? t("watchlist.favorites") : name))
@@ -604,13 +592,13 @@ export function WorkspaceBackupDialog() {
                   )}
 
                   {pendingImport.preview.layoutPages.length > 0 && (
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-2xs text-muted-foreground">
                       {t("workspace.previewLayouts", { pages: pendingImport.preview.layoutPages.join(", ") })}
                     </p>
                   )}
 
                   {pendingImport.preview.warnings.length > 0 && (
-                    <p className="text-[11px] text-warn">
+                    <p className="text-2xs text-warn">
                       {t("workspace.previewWarnings", { count: pendingImport.preview.warnings.length })}
                     </p>
                   )}
@@ -623,11 +611,10 @@ export function WorkspaceBackupDialog() {
                       autoFocus
                       disabled={busy}
                       onClick={() => setPendingImport(null)}
-                      className="pointer-coarse:min-h-11"
                     >
                       {t("workspace.cancelRestore")}
                     </Button>
-                    <Button size="sm" disabled={busy} onClick={() => void handleConfirmImport()} className="pointer-coarse:min-h-11">
+                    <Button size="sm" disabled={busy} onClick={() => void handleConfirmImport()}>
                       <RotateCcw aria-hidden="true" />
                       {t("workspace.confirmRestore")}
                     </Button>
@@ -651,7 +638,7 @@ export function WorkspaceBackupDialog() {
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
                             className={cn(
-                              "rounded-sm px-1.5 py-0.5 text-[10px] font-medium",
+                              "rounded-sm px-1.5 py-0.5 text-2xs font-medium",
                               point.kind === "prerestore"
                                 ? "bg-warn/15 text-warn"
                                 : "bg-muted text-muted-foreground",
@@ -662,9 +649,9 @@ export function WorkspaceBackupDialog() {
                           <span className="font-mono tabular-nums text-xs text-foreground">
                             {formatMarketDate(point.createdAt, "dateTime")}
                           </span>
-                          <span className="text-[11px] text-muted-foreground">· {formatBytes(point.size)}</span>
+                          <span className="text-2xs text-muted-foreground">· {formatBytes(point.size)}</span>
                         </div>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        <p className="mt-0.5 text-2xs text-muted-foreground">
                           {point.watchlistCount} {t("watchlist.lists").toLocaleLowerCase()} · {point.layoutCount}{" "}
                           {t("workspace.statLayouts", { count: point.layoutCount }).replace(/^\d+\s*/, "")} ·{" "}
                           {point.drawingCount} {t("workspace.statDrawings", { count: point.drawingCount, symbols: 0 }).replace(/^\d+\s*/, "").replace(/\s*\(.*\)$/, "")}
@@ -676,30 +663,27 @@ export function WorkspaceBackupDialog() {
                           variant="outline"
                           disabled={busy}
                           onClick={() => void handleRestoreFromHistory(point.id)}
-                          className="pointer-coarse:min-h-11"
                         >
                           <RotateCcw aria-hidden="true" />
                           {t("workspace.restoreAction")}
                         </Button>
                         <Button
-                          size="sm"
+                          size="icon-sm"
                           variant="ghost"
                           disabled={busy}
                           onClick={() => void handleDownloadHistory(point.id)}
                           aria-label={t("workspace.downloadAction")}
                           title={t("workspace.downloadAction")}
-                          className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                         >
                           <Download aria-hidden="true" />
                         </Button>
                         <Button
-                          size="sm"
-                          variant="ghost"
+                          size="icon-sm"
+                          variant="danger"
                           disabled={busy}
                           onClick={() => void handleDeleteHistory(point.id)}
                           aria-label={t("workspace.deleteAction")}
                           title={t("workspace.deleteAction")}
-                          className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                         >
                           <Trash2 aria-hidden="true" />
                         </Button>
@@ -729,7 +713,7 @@ export function WorkspaceBackupDialog() {
                     </span>
                   )}
                   {freshness?.savedAt && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 text-2xs text-muted-foreground">
                       <Clock className="h-3 w-3" aria-hidden="true" />
                       {t("offline.lastSaved", { time: formatMarketDate(freshness.savedAt, "dateTime") })}
                       {now !== null ? ` (${formatRelativeTime(freshness.savedAt, now)})` : ""}
@@ -739,13 +723,13 @@ export function WorkspaceBackupDialog() {
 
                 <div className="flex items-center gap-1.5 pointer-coarse:gap-2">
                   {online && (
-                    <Button size="sm" variant="outline" onClick={handleRefreshOnline} className="pointer-coarse:min-h-11">
+                    <Button size="sm" variant="outline" onClick={handleRefreshOnline}>
                       <RefreshCw aria-hidden="true" />
                       {t("offline.refreshNow")}
                     </Button>
                   )}
                   {hasCachedMarket && (
-                    <Button size="sm" variant="ghost" onClick={handleClearOfflineCache} className="pointer-coarse:min-h-11">
+                    <Button size="sm" variant="ghost" onClick={handleClearOfflineCache}>
                       <Trash2 aria-hidden="true" />
                       {t("offline.clearCache")}
                     </Button>
@@ -753,7 +737,7 @@ export function WorkspaceBackupDialog() {
                 </div>
               </div>
 
-              <p className="mt-2 text-[11px] text-muted-foreground">
+              <p className="mt-2 text-2xs text-muted-foreground">
                 {t("offline.delayNote")}{" "}
                 {freshness?.staleDuringSession
                   ? t("offline.sessionOpenStaleHint")
@@ -769,7 +753,7 @@ export function WorkspaceBackupDialog() {
                 <div className="flex items-baseline justify-between">
                   <h3 className="text-xs font-semibold text-foreground">{t("offline.cachedIndices")}</h3>
                   {freshness?.quoteAt && (
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-2xs text-muted-foreground">
                       {t("offline.quoteTime", { time: formatMarketDate(freshness.quoteAt, "dayMonthTime") })}
                     </span>
                   )}
@@ -780,7 +764,7 @@ export function WorkspaceBackupDialog() {
                     if (!quote) return null;
                     return (
                       <div key={symbol} className="rounded-md border border-border bg-card px-3 py-2">
-                        <p className="text-[11px] text-muted-foreground">{label}</p>
+                        <p className="text-2xs text-muted-foreground">{label}</p>
                         <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">
                           {formatNumber(quote.last)}
                         </p>
@@ -799,20 +783,14 @@ export function WorkspaceBackupDialog() {
               {lists.length > 1 && (
                 <div role="group" aria-label={t("watchlist.lists")} className="flex flex-wrap gap-1.5">
                   {lists.map((list) => (
-                    <button
+                    <Button
                       key={list.id}
-                      type="button"
+                      variant="chip"
                       onClick={() => setSelectedListId(list.id)}
                       aria-pressed={list.id === activeWatchlist.id}
-                      className={cn(
-                        "motion-press-subtle rounded-md border px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-                        list.id === activeWatchlist.id
-                          ? "border-foreground bg-foreground text-background"
-                          : "border-border bg-card text-muted-foreground hover:text-foreground",
-                      )}
                     >
                       {listLabel(list)} ({list.tickers.length})
-                    </button>
+                    </Button>
                   ))}
                 </div>
               )}
@@ -834,7 +812,7 @@ export function WorkspaceBackupDialog() {
                           className="min-w-0 flex-1 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
                         >
                           <span className="block font-mono text-xs font-semibold text-foreground">{ticker}</span>
-                          {name && <span className="block truncate text-[11px] text-muted-foreground">{name}</span>}
+                          {name && <span className="block truncate text-2xs text-muted-foreground">{name}</span>}
                         </Link>
                         {entry ? (
                           <div className="flex flex-col items-end text-right">
@@ -844,12 +822,12 @@ export function WorkspaceBackupDialog() {
                               </span>
                               <ChangePill value={entry.quote.change_percent} />
                             </span>
-                            <span className="text-[10px] tabular-nums text-muted-foreground">
+                            <span className="text-2xs tabular-nums text-muted-foreground">
                               {formatMarketDate(entry.savedAt, "dayMonthTime")}
                             </span>
                           </div>
                         ) : (
-                          <span className="text-[11px] text-muted-foreground">{t("offline.noQuoteSaved")}</span>
+                          <span className="text-2xs text-muted-foreground">{t("offline.noQuoteSaved")}</span>
                         )}
                       </li>
                     );
@@ -872,7 +850,7 @@ export function WorkspaceBackupDialog() {
                           {ev.summary || ev.title || ev.excerpt || t("events.untitled")}
                         </span>
                         {evTime && (
-                          <time dateTime={evTime.toISOString()} className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                          <time dateTime={evTime.toISOString()} className="shrink-0 text-2xs tabular-nums text-muted-foreground">
                             {formatMarketDate(evTime, "dayMonthTime")}
                           </time>
                         )}

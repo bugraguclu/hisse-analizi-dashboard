@@ -1,9 +1,13 @@
 import type { MetadataRoute } from "next";
-import { ATLAS_CONCEPTS, atlasHref } from "@/lib/atlas";
-import { allCanonicalSectorKeys, DISCOVERY_INDICES, indexPageHref, sectorPageHref } from "@/lib/discovery";
-import { absUrl, siteOrigin } from "@/lib/schema";
+import { ATLAS_CONCEPTS, atlasHref } from "../lib/atlas.ts";
+import { companyNames } from "../lib/company-directory.ts";
+import { allCanonicalSectorKeys, DISCOVERY_INDICES, indexPageHref, sectorPageHref } from "../lib/discovery.ts";
+import { absUrl, siteOrigin } from "../lib/schema.ts";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+/** Built per request: the company list comes from the API, which a build cannot reach. */
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const origin = siteOrigin();
 
   const coreRoutes: MetadataRoute.Sitemap = [
@@ -15,6 +19,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: absUrl(origin, "/rehber"), changeFrequency: "monthly", priority: 0.6 },
     { url: absUrl(origin, "/endeks"), changeFrequency: "daily", priority: 0.85 },
     { url: absUrl(origin, "/sektor"), changeFrequency: "daily", priority: 0.85 },
+    { url: absUrl(origin, "/gizlilik"), changeFrequency: "monthly", priority: 0.3 },
   ];
 
   const atlasRoutes: MetadataRoute.Sitemap = ATLAS_CONCEPTS.map((concept) => ({
@@ -35,5 +40,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.75,
   }));
 
-  return [...coreRoutes, ...atlasRoutes, ...indexRoutes, ...sectorRoutes];
+  // One address per stock. The overview links to /temel and /teknik; /analiz repeats
+  // their cards and points to the overview as canonical. Empty while the API is down.
+  const stockRoutes: MetadataRoute.Sitemap = [...(await companyNames(5000)).keys()].sort().map((ticker) => ({
+    url: absUrl(origin, `/hisse/${ticker}`),
+    changeFrequency: "daily",
+    priority: 0.7,
+  }));
+
+  return [...coreRoutes, ...atlasRoutes, ...indexRoutes, ...sectorRoutes, ...stockRoutes];
 }

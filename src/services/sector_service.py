@@ -1,4 +1,4 @@
-"""Sektör ortalamaları — KAP sektörüne göre medyanlar, hissenin sektördeki yeri ve emsalleri.
+"""Sektör medyanları — KAP sektörüne göre medyanlar, hissenin sektördeki yeri ve emsalleri.
 
 Sektör = şirketin KAP sektörü (``companies.sector``; universe.sync yazar, ör. "BANKALAR",
 "GAYRİMENKUL YATIRIM ORTAKLIKLARI"). TradingView'ın sektörü emsal karşılaştırması için fazla
@@ -6,9 +6,11 @@ geniştir: "Finance" bankaları, GYO'ları, holdingleri ve aracı kurumları bir
 
 Değerler, sitede aynı göstergenin gösterildiği kaynaktan gelir:
 
-* Piyasa çarpanları ve getiriler — tarama evreni (TradingView, 15 dk gecikmeli): piyasa değeri,
-  F/K, PD/DD, temettü verimi, günlük değişim, 1H…1Y getiri, yabancı payı. Hisse sayfasındaki F/K
-  ve PD/DD ile Hisse Tarama tablosu aynı değerleri gösterir.
+* Piyasa verileri — tarama evreni (TradingView, 15 dk gecikmeli): fiyat, temettü verimi, günlük
+  değişim, 1H…1Y getiri, yabancı payı.
+* Çarpanlar — :func:`apply_store_valuation`: tarama fiyatı × ödenmiş sermaye, kayıtlı son 12 ay
+  kârına (F/K) ve son bilançodaki özkaynağa (PD/DD) bölünür. Hisse sayfası, Hisse Tarama ve sektör
+  medyanı böylece aynı tanımı kullanır; kayıtlı tablosu olmayan şirkette TradingView değeri kalır.
 * Finansal oranlar — ``financial_ratios`` (KAP + İş Yatırım tablolarından son 12 ay; bankalarda
   son yıllık): marjlar, ROE/ROA, cari oran, borçluluk, büyüme, F/S, FD/FAVÖK ve dönemin net
   satışları (``inputs_json.flows.revenue``; banka ve sigortada yok). Finansal oranlar kartı aynı
@@ -16,9 +18,9 @@ Değerler, sitede aynı göstergenin gösterildiği kaynaktan gelir:
 * Alt sektör — TradingView'ın ``industry`` alanı ("Airlines" / "Havayolları"); benzer şirket
   seçimi (``peer_service``) bunu kullanır.
 
-"Ortalama" medyandır: F/K 400 ya da −%900 marj gibi uç değerler aritmetik ortalamayı anlamsız
+Ortalama yerine medyan verilir: F/K 400 ya da −%900 marj gibi uç değerler aritmetik ortalamayı anlamsız
 kılar. En az :data:`MIN_COMPANIES` şirketin değeri yoksa medyan verilmez. Çarpanlarda (F/K, PD/DD,
-F/S, FD/FAVÖK) ve cari oranda yalnızca pozitif değerler sayılır; borç/özkaynakta negatif
+F/S, FD/FAVÖK) ve cari oranda yalnızca pozitif değerler sayılır; yükümlülük/özkaynakta negatif
 özkaynaklı şirketler dışarıda kalır. Temettü veriminin medyanı temettü ödeyen şirketlerden
 alınır (çoğu sektörde şirketlerin yarısından azı öder, sıfırlarla medyan %0 çıkardı); kaç
 şirketin değeri olduğu ``reported``, kaçının sayıldığı ``count`` alanındadır.
@@ -31,18 +33,22 @@ import statistics
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 import structlog
 
 from src.adapters.screener_adapter import EXCLUDED_SYMBOLS
 from src.adapters.screener_universe import PRICE_DELAY_MINUTES, get_screener_universe
-from src.adapters.utils import MarketDataError, cached, finite_float, upstream_failure
-from src.core.meta import DataMeta, with_meta
-from src.core.time import utcnow
+from src.adapters.utils import TTL_MARKET, MarketDataError, cached, finite_float, upstream_failure
+from src.core.meta import DataMeta, ServedFrom, with_meta
+from src.core.time import period_months_ago, utcnow
+from src.db.repositories.fundamentals import FundamentalsRepository
+from src.db.repositories.market import paid_in_capitals
 from src.db.repositories.sectors import ListedStock, RatioRow, SectorRepository
 from src.db.session import async_session_factory
+from src.services import market_service, snapshots
+from src.services.analysis_service import MarketInputs, choose_shares
 
 logger = structlog.get_logger(__name__)
 
@@ -51,7 +57,7 @@ METHOD = "median"
 MIN_COMPANIES = 3
 #: Ratio rows older than this many months are too stale to compare (every listed company
 #: has filed a newer report by then; banks' store stops at the last fiscal year).
-RATIO_LOOKBACK_MONTHS = 15
+RATIO_LOOKBACK_MONTHS = market_service.EARNINGS_MAX_AGE_MONTHS
 #: DB inputs (sector map + latest ratios) change with the daily jobs.
 TTL_DB_INPUTS = 600
 
@@ -59,8 +65,9 @@ SOURCE = "kap+isyatirim+tradingview"
 SOURCE_URL = "https://www.kap.org.tr/tr/Sektorler"
 WARNING_SECTORS = "sectors"
 _MSG_UNAVAILABLE = "Sektör verileri şu anda alınamıyor"
-_NOTE_METHOD = "Sektör ortalaması: KAP sektöründeki şirketlerin medyanı"
+_NOTE_METHOD = "Sektör medyanı: KAP sektöründeki şirketler"
 _NOTE_MARKET_DOWN = "Piyasa verisi alınamadı; yalnızca finansal oranlar karşılaştırıldı"
+_NOTE_MARKET_STALE = "Piyasa sağlayıcısına ulaşılamadı; son kayıtlı tarama verisi kullanıldı"
 
 Source = Literal["market", "ratios"]
 
@@ -131,8 +138,7 @@ def sector_key(name: str) -> str:
 
 def since_period(today: date, months: int = RATIO_LOOKBACK_MONTHS) -> str:
     """Oldest ratio period ("YYYY/MM") still compared on ``today``."""
-    index = today.year * 12 + today.month - 1 - months
-    return f"{index // 12:04d}/{index % 12 + 1:02d}"
+    return period_months_ago(today, months)
 
 
 def _round(value: float, digits: int = 4) -> float:
@@ -225,6 +231,8 @@ class SectorSnapshot:
     industries: dict[str, str] = field(default_factory=dict)
     #: TradingView industry key → Turkish label ("Airlines" → "Havayolları").
     industry_labels: dict[str, str] = field(default_factory=dict)
+    #: How the market universe was obtained ("store" | "live" | "stale"); None infers from market_as_of.
+    market_served_from: ServedFrom | None = None
     built_at: datetime = field(default_factory=utcnow)
 
 
@@ -235,6 +243,8 @@ def build_snapshot(
     market_rows: Sequence[Mapping[str, Any]],
     market_as_of: str | None = None,
     industry_labels: Mapping[str, str] | None = None,
+    *,
+    market_served_from: ServedFrom | None = None,
 ) -> SectorSnapshot:
     """Every sector's members, medians and samples from the listed stocks, their ratios and the scan rows."""
     market = {str(row.get("symbol") or "").upper(): row for row in market_rows if row.get("symbol")}
@@ -309,6 +319,7 @@ def build_snapshot(
         industry_labels={
             key: label for key, label in (industry_labels or {}).items() if isinstance(key, str) and isinstance(label, str)
         },
+        market_served_from=market_served_from,
     )
 
 
@@ -409,6 +420,10 @@ class DbInputs:
     ratios: dict[str, dict[str, float]]
     ratio_periods: dict[str, str]
     loaded_at: datetime
+    #: Valuation inputs by ticker (TL): stored TTM parent earnings, latest parent equity, paid-in capital.
+    earnings: Mapping[str, float] = field(default_factory=dict)
+    equity: Mapping[str, float] = field(default_factory=dict)
+    capital: Mapping[str, float] = field(default_factory=dict)
 
     def sector_map(self) -> tuple[dict[str, str], dict[str, str]]:
         """``({ticker: key}, {key: KAP name})`` for the listed stocks with a sector."""
@@ -430,6 +445,10 @@ async def _db_inputs() -> DbInputs:
         repo = SectorRepository(session)
         stocks = await repo.listed_stocks()
         rows = await repo.ratio_rows([stock.id for stock in stocks], since_period=since)
+        # Read together with the ratios: a partial set would mix two definitions in one table.
+        equity = await repo.book_equity(since_period=since)
+        earnings = await FundamentalsRepository(session).latest_ttm_earnings(since_period=since)
+        capital = await paid_in_capitals(session)
     by_company: dict[Any, list[RatioRow]] = defaultdict(list)
     for row in rows:
         by_company[row.company_id].append(row)
@@ -445,10 +464,69 @@ async def _db_inputs() -> DbInputs:
             ratios[ticker] = values
         if period:
             periods[ticker] = period
-    return DbInputs(stocks=stocks, ratios=ratios, ratio_periods=periods, loaded_at=utcnow())
+    return DbInputs(
+        stocks=stocks,
+        ratios=ratios,
+        ratio_periods=periods,
+        loaded_at=utcnow(),
+        earnings=earnings,
+        equity=equity,
+        capital=capital,
+    )
 
 
-_memo: tuple[tuple[datetime, str | None], SectorSnapshot] | None = None
+#: Ratios the screener rows take from the store: (row field, only positive values mean something).
+_STORE_RATIOS: tuple[tuple[str, bool], ...] = (("roe", False), ("net_margin", False), ("ev_ebitda", True))
+
+
+def _implied_shares(row: Mapping[str, Any]) -> float | None:
+    """Share count behind the scan's market cap, which TradingView values at the previous close."""
+    cap, close, change = (finite_float(row.get(key)) for key in ("market_cap", "close", "change_pct"))
+    if not cap or not close or cap <= 0 or close <= 0 or (change is not None and change <= -100):
+        return None
+    return cap / (close / (1 + (change or 0.0) / 100))
+
+
+def apply_store_valuation(rows: Sequence[Any], db: DbInputs) -> list[Any]:
+    """Scan rows valued the way the stock page values the same company (new dicts).
+
+    Market cap = scan price × paid-in capital (:func:`analysis_service.choose_shares`, so a
+    bonus issue after the last balance sheet falls back to the market's share count);
+    P/E and P/B follow :func:`market_service.price_to_earnings` / ``price_to_book``, ROE, net
+    margin and EV/EBITDA are the ratios card's. A company without stored statements keeps
+    the provider's figures; one with statements but without a ratio (a bank's net margin) shows none.
+    """
+    valued: list[Any] = []
+    for row in rows:
+        ticker = str(row.get("symbol") or "").upper() if isinstance(row, Mapping) else ""
+        close = finite_float(row.get("close")) if ticker else None
+        shares = None
+        if close is not None and close > 0 and ticker in db.capital:
+            shares, _, _ = choose_shares(db.capital[ticker], MarketInputs(implied_shares=_implied_shares(row)))
+        updates: dict[str, Any] = {}
+        if close is not None and shares is not None:
+            cap = close * shares
+            updates["market_cap"] = round(cap)
+            if ticker in db.earnings:
+                updates["pe"], _ = market_service.price_to_earnings(cap, db.earnings[ticker], None)
+                updates["loss"] = True if db.earnings[ticker] < 0 else None
+            if db.equity.get(ticker):
+                pb, _ = market_service.price_to_book(cap, db.equity[ticker], None)
+                updates["pb"] = pb if pb is not None and pb > 0 else None
+        if ticker in db.ratio_periods:
+            stored = db.ratios.get(ticker, {})
+            for name, positive in _STORE_RATIOS:
+                value = stored.get(name)
+                updates[name] = round(value, 2) if value is not None and (value > 0 or not positive) else None
+        if not updates:
+            valued.append(row)
+            continue
+        # The payload leaves missing values out instead of sending nulls.
+        valued.append({key: value for key, value in {**row, **updates}.items() if value is not None})
+    return valued
+
+
+_memo: tuple[tuple[datetime, str | None, ServedFrom], SectorSnapshot] | None = None
 
 
 async def sector_snapshot() -> SectorSnapshot:
@@ -459,22 +537,43 @@ async def sector_snapshot() -> SectorSnapshot:
     except Exception as e:
         logger.warning("sectors_db_unavailable", error=f"{type(e).__name__}: {e}"[:300])
         raise MarketDataError(_MSG_UNAVAILABLE, status_code=503) from e
-    universe = await get_screener_universe()
+    universe = await snapshots.read_through(
+        "market.screener.universe",
+        lambda: get_screener_universe(),
+        kind="market.screener.universe",
+        source="isyatirim+tradingview",
+        max_age=timedelta(seconds=TTL_MARKET),
+        ttl=timedelta(days=7),
+        as_of=lambda p: p.get("as_of"),
+        delay_seconds=PRICE_DELAY_MINUTES * 60,
+        is_valid=lambda p: bool(p.get("rows")),
+    )
     failure = upstream_failure(universe)
     if failure is not None:
         logger.info("sectors_market_unavailable", error=failure[1])
         rows: list[Any] = []
         as_of: str | None = None
         industry_labels: dict[str, str] = {}
+        market_served_from: ServedFrom = "stale"
     else:
         rows = [row for row in universe.get("rows") or [] if isinstance(row, dict)]
         as_of = universe.get("as_of")
         labels = universe.get("industries")
         industry_labels = labels if isinstance(labels, dict) else {}
-    key = (db.loaded_at, as_of)
-    if _memo is not None and _memo[0] == key and as_of is not None:
+        raw_served = (universe.get("meta") or {}).get("served_from") if isinstance(universe.get("meta"), dict) else None
+        market_served_from = raw_served if raw_served in ("live", "store", "stale") else "live"
+    key = (db.loaded_at, as_of, market_served_from)
+    if _memo is not None and _memo[0] == key:
         return _memo[1]
-    snapshot = build_snapshot(db.stocks, db.ratios, db.ratio_periods, rows, as_of, industry_labels)
+    snapshot = build_snapshot(
+        db.stocks,
+        db.ratios,
+        db.ratio_periods,
+        apply_store_valuation(rows, db),
+        as_of,
+        industry_labels,
+        market_served_from=market_served_from,
+    )
     _memo = (key, snapshot)
     return snapshot
 
@@ -487,14 +586,21 @@ def snapshot_meta(snapshot: SectorSnapshot, method_note: str = _NOTE_METHOD) -> 
             fetched = datetime.fromisoformat(snapshot.market_as_of)
         except ValueError:
             pass
-    notes = [method_note] + ([] if snapshot.market_as_of else [_NOTE_MARKET_DOWN])
+    if snapshot.market_as_of is None:
+        served_from: ServedFrom = "stale"
+        stale = True
+        notes = [method_note, _NOTE_MARKET_DOWN]
+    else:
+        served_from = snapshot.market_served_from or "live"
+        stale = served_from == "stale"
+        notes = [method_note, _NOTE_MARKET_STALE] if stale else [method_note]
     return DataMeta(
         source=SOURCE,
         fetched_at=fetched,
         source_url=SOURCE_URL,
         as_of=fetched.date().isoformat(),
-        served_from="store",
-        stale=snapshot.market_as_of is None,
+        served_from=served_from,
+        stale=stale,
         delay_seconds=PRICE_DELAY_MINUTES * 60 if snapshot.market_as_of else None,
         notes=notes,
     )
@@ -521,7 +627,7 @@ async def annotate_universe(payload: dict[str, Any]) -> dict[str, Any]:
         warnings = list(payload.get("warnings") or [])
         return {**payload, "warnings": [*warnings, WARNING_SECTORS] if WARNING_SECTORS not in warnings else warnings}
     company_sector, names = db.sector_map()
-    return annotate_rows(payload, company_sector, names)
+    return annotate_rows({**payload, "rows": apply_store_valuation(payload["rows"], db)}, company_sector, names)
 
 
 __all__ = [
@@ -533,6 +639,7 @@ __all__ = [
     "SectorSnapshot",
     "annotate_rows",
     "annotate_universe",
+    "apply_store_valuation",
     "build_snapshot",
     "company_view",
     "get_company_sector_view",

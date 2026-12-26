@@ -49,7 +49,12 @@ jobs:
         run: python -m pip install ./vendor/tradingview-screener -e ".[dev,email]"
 
       - name: Lint
-        run: ruff check src tests
+        run: ruff check src tests scripts/watchdog.py
+
+      - name: Shell scripts
+        run: |
+          for script in scripts/*.sh scripts/lib/*.sh deploy/*.sh; do bash -n "$script"; done
+          shellcheck --severity=warning --external-sources scripts/*.sh scripts/lib/*.sh deploy/*.sh
 
       - name: Type check
         run: mypy src
@@ -67,12 +72,22 @@ jobs:
         env:
           DATABASE_URL_SYNC: postgresql://hisse:hisse@localhost:5432/hisse_analizi_test
 
+      - name: Backup and restore round trip
+        run: scripts/check-backup-roundtrip.sh hisse_analizi_test
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+
       - name: Validate Compose
         run: |
           cp .env.example .env
           docker compose -f docker-compose.yml config --quiet
           POSTGRES_PASSWORD=dummy ADMIN_API_KEY=dummy CORS_ORIGINS=http://localhost:3000 DOMAIN=example.com \
             docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+
+      - name: Validate Caddyfile
+        run: |
+          docker run --rm -e DOMAIN=example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
 
   frontend:
     name: Frontend · Node.js 24
@@ -118,6 +133,113 @@ jobs:
 
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
+
+  browser:
+    name: Browser tests · Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      # For the visual job: of this commit now, and of master as the base of later pull requests.
+      - name: Keep the build
+        uses: actions/cache/save@v6
+        with:
+          key: web-build-${{ github.sha }}
+          path: |
+            dashboard/.next/standalone
+            dashboard/.next/static
+            dashboard/public
+      - run: npx playwright install --with-deps chromium
+      - name: Pages, flows and accessibility
+        run: npm run test:e2e
+      - name: Keep the report of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-report
+          path: dashboard/playwright-report
+          retention-days: 7
+
+  # Pictures of every page before and after the pull request. A difference is a warning with a
+  # report to look at (often it is the point of the change); only a run that breaks is red.
+  visual:
+    name: Visual changes · before and after
+    if: github.event_name == 'pull_request'
+    needs: browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: dashboard
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      # The merge commit and its first parent, which is the master this pull request would land on.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Find the base commit
+        id: base
+        run: echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+      - name: Fetch the base build
+        id: base-build
+        uses: actions/cache/restore@v6
+        with:
+          key: web-build-${{ steps.base.outputs.sha }}
+          path: |
+            dashboard/.next/standalone
+            dashboard/.next/static
+            dashboard/public
+      - name: Build the base when no build was kept
+        if: steps.base-build.outputs.cache-hit != 'true'
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          (cd "$RUNNER_TEMP/base/dashboard" && npm ci && npm run build)
+          rm -rf .next public
+          mv "$RUNNER_TEMP/base/dashboard/.next" "$RUNNER_TEMP/base/dashboard/public" .
+      - name: Record the base
+        run: npm run test:visual:base
+      - run: rm -rf .next public
+      - name: Fetch the build of this pull request
+        uses: actions/cache/restore@v6
+        with:
+          key: web-build-${{ github.sha }}
+          fail-on-cache-miss: true
+          path: |
+            dashboard/.next/standalone
+            dashboard/.next/static
+            dashboard/public
+      - name: Compare
+        run: npm run test:visual
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-report
+          path: dashboard/visual/report
+          if-no-files-found: ignore
+          retention-days: 7
 
   mobile:
     name: Expo · TypeScript and iOS bundle

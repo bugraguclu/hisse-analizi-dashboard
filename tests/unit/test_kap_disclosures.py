@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 import httpx
 import pytest
 
-from src.adapters import kap
+from src.adapters import fundamentals_common, kap
 from src.db.models import PollingState
 from src.parsers.helpers import compute_content_hash
 
@@ -479,7 +479,17 @@ async def test_missing_or_oversized_files_are_settled_without_a_cooldown(monkeyp
 
     assert [a["status"] for a in content.attachments] == ["unreadable", "too_large"]
     assert content.attachments_settled
-    assert kap._failed_until == 0.0
+    assert fundamentals_common.kap_gate.blocked_for() == 0.0
+
+
+async def test_a_file_kap_cannot_serve_does_not_pause_other_kap_requests(monkeypatch):
+    client = FakeFileClient(_detail_with(("eeeeeeee01", "bozuk.pdf")), {"eeeeeeee01": 500})
+    monkeypatch.setattr(kap, "_get_client", lambda: client)
+
+    content = await kap.fetch_disclosure_content("1700907")
+
+    assert content.attachments[0]["status"] == "failed" and not content.attachments_settled
+    assert fundamentals_common.kap_gate.blocked_for() == 0.0
 
 
 async def test_a_kap_outage_during_a_download_is_retried_on_a_later_view(monkeypatch):
@@ -493,6 +503,6 @@ async def test_a_kap_outage_during_a_download_is_retried_on_a_later_view(monkeyp
 
     assert content.attachments[0]["status"] == "failed"
     assert not content.attachments_settled
-    assert kap._failed_until > 0  # same back-off as the disclosure requests
+    assert fundamentals_common.kap_gate.blocked_for() > 0  # same back-off as the disclosure requests
     # The disclosure detail cached for other viewers is not modified.
     assert "status" not in (await kap._fetch_disclosure_content("1700907")).attachments[0]

@@ -1,6 +1,9 @@
 """Teknik analiz API endpoint'leri (gunluk zaman dilimi)."""
 
-from fastapi import APIRouter, HTTPException, Query
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters.technical import (
     get_bollinger,
@@ -14,10 +17,14 @@ from src.adapters.technical import (
     get_supertrend,
     get_ta_signals,
     get_ta_signals_all_timeframes,
+    get_ta_signals_all_timeframes_store_first,
+    get_ta_signals_store_first,
 )
 from src.adapters.utils import MarketDataError, normalize_symbol, upstream_failure
+from src.db.session import get_db
 
 technical_router = APIRouter(prefix="/technical", tags=["technical"])
+DB = Annotated[AsyncSession, Depends(get_db)]
 
 
 def _ok(payload: dict) -> dict:
@@ -76,15 +83,21 @@ async def stochastic(ticker: str):
 
 
 @technical_router.get("/{ticker}/signals")
-async def signals(ticker: str):
-    """Gunluk TradingView teknik derecelendirmesi."""
-    return _ok(await get_ta_signals(_symbol(ticker)))
+async def signals(ticker: str, db: DB):
+    """Gunluk TradingView teknik derecelendirmesi (depo/snapshot oncelikli)."""
+    symbol = _symbol(ticker)
+    return _ok(await get_ta_signals_store_first(symbol, session=db, fetch=lambda: get_ta_signals(symbol)))
 
 
 @technical_router.get("/{ticker}/signals/all-timeframes")
-async def signals_all_timeframes(ticker: str):
-    """1m, 5m, 15m, 30m, 1h, 4h, 1d, 1W, 1M derecelendirmeleri."""
-    return _ok(await get_ta_signals_all_timeframes(_symbol(ticker)))
+async def signals_all_timeframes(ticker: str, db: DB):
+    """1m, 5m, 15m, 30m, 1h, 4h, 1d, 1W, 1M derecelendirmeleri (depo/snapshot oncelikli)."""
+    symbol = _symbol(ticker)
+    return _ok(
+        await get_ta_signals_all_timeframes_store_first(
+            symbol, session=db, fetch=lambda: get_ta_signals_all_timeframes(symbol)
+        )
+    )
 
 
 @technical_router.get("/{ticker}/moving-averages")

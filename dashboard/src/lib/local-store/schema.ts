@@ -29,6 +29,8 @@ export const CALENDAR_COUNTRIES_STORAGE_KEY = "hisse.calendar.countries";
 export const MARKET_STRIP_PAUSED_STORAGE_KEY = "hisse.marketStrip.paused";
 export const LOCALE_STORAGE_KEY = "locale";
 export const THEME_STORAGE_KEY = "theme";
+/** Rise/fall colour pair (lib/trend-colors.ts). */
+export const TREND_COLORS_STORAGE_KEY = "hisse.trendColors";
 /** Widget system: customised site pages ({ [page]: Layout }) and the visitor's own pages. */
 export const WIDGET_LAYOUTS_STORAGE_KEY = "hisse.layouts.v1";
 export const CUSTOM_PAGES_STORAGE_KEY = "hisse.pages.v1";
@@ -41,6 +43,7 @@ export const CHART_PREF_KEYS = [
 
 export type ChartPrefKey = (typeof CHART_PREF_KEYS)[number];
 export type ThemePreference = "light" | "dark" | "system";
+export type TrendColors = "green-red" | "blue-orange";
 
 export interface WatchlistRecord {
   id: string;
@@ -66,6 +69,7 @@ export interface WorkspacePreferences {
   marketStripPaused?: boolean;
   locale?: Locale;
   theme?: ThemePreference;
+  trendColors?: TrendColors;
 }
 
 /**
@@ -152,6 +156,7 @@ const INDICATOR_KINDS: ReadonlySet<IndicatorKind> = new Set([
 const DRAWING_KINDS: ReadonlySet<DrawingKind> = new Set(["trend", "ray", "hline", "vline", "rect", "fib"]);
 const LOCALES: ReadonlySet<Locale> = new Set(["tr", "en", "fr"]);
 const THEMES: ReadonlySet<ThemePreference> = new Set(["light", "dark", "system"]);
+const TREND_COLORS: ReadonlySet<TrendColors> = new Set(["green-red", "blue-orange"]);
 const CHART_PREF_KEY_SET: ReadonlySet<string> = new Set(CHART_PREF_KEYS);
 
 const LEGACY_OVERLAYS: Record<string, Omit<IndicatorConfig, "id">> = {
@@ -473,6 +478,10 @@ export function sanitizeThemeValue(raw: unknown): ThemePreference | undefined {
   return typeof raw === "string" && THEMES.has(raw as ThemePreference) ? (raw as ThemePreference) : undefined;
 }
 
+export function sanitizeTrendColorsValue(raw: unknown): TrendColors | undefined {
+  return typeof raw === "string" && TREND_COLORS.has(raw as TrendColors) ? (raw as TrendColors) : undefined;
+}
+
 export function isValidCost(raw: unknown): raw is number {
   return typeof raw === "number" && Number.isFinite(raw) && raw > 0 && raw < 1e9;
 }
@@ -556,6 +565,8 @@ export function readWorkspaceData(storage: StorageAdapter): WorkspaceData {
   if (locale) preferences.locale = locale;
   const theme = sanitizeThemeValue(storage.getItem(THEME_STORAGE_KEY));
   if (theme) preferences.theme = theme;
+  const trendColors = sanitizeTrendColorsValue(storage.getItem(TREND_COLORS_STORAGE_KEY));
+  if (trendColors) preferences.trendColors = trendColors;
 
   // 7. Widget system (customised site pages and the visitor's own pages)
   // Each key is checked on its own so one corrupt entry doesn't drop the other.

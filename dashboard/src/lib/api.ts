@@ -3,6 +3,7 @@ import type {
   EventOut,
   EventDetailOut,
   PriceOut,
+  PriceLatestOut,
   FinancialStatementOut,
   FinancialRatioOut,
   TechnicalSignals,
@@ -26,9 +27,12 @@ import type {
   EventContentOut,
   CompanySectorOut,
   CompanyPeersOut,
+  DataStatusOut,
+  QualityCheckOut,
+  QualityCheckStatus,
 } from "@/types";
-import { recordApiMeta } from "./api-meta";
-import { DEMO_BASE_PATH } from "./demo";
+import { recordApiMeta } from "./api-meta.ts";
+import { DEMO_BASE_PATH } from "./demo.ts";
 
 /**
  * Single source of truth for browser requests.
@@ -49,7 +53,7 @@ export const API_BASE = (configuredApiBase || "/api").replace(/\/$/, "");
  */
 async function apiFetch(path: string, init: RequestInit): Promise<Response> {
   if (process.env.NEXT_PUBLIC_DEMO === "1") {
-    const { demoFetch } = await import("./demo-fetch");
+    const { demoFetch } = await import("./demo-fetch.ts");
     return demoFetch(DEMO_BASE_PATH, path, init);
   }
   return fetch(`${API_BASE}${path}`, init);
@@ -105,14 +109,16 @@ export function isApiError(error: unknown): error is ApiError {
 type CacheStrategy = "no-store" | "default";
 
 /** Slightly above the proxy's 30 s upstream budget, so its JSON 504 arrives first. */
-const REQUEST_TIMEOUT_MS = 35_000;
+export const REQUEST_TIMEOUT_MS = 35_000;
 
-interface RequestOptions {
+interface RequestOptions<T = unknown, R = T> {
   cache?: CacheStrategy;
   /** Cancellation (React Query passes `signal` to queryFn for superseded requests). */
   signal?: AbortSignal;
   method?: "GET" | "POST";
   body?: unknown;
+  /** Optional mapper that can also inspect response headers (e.g. X-Total-Count). */
+  mapResponse?: (payload: T, res: Response) => R;
 }
 
 function describeDetail(detail: unknown): string | null {
@@ -140,7 +146,10 @@ async function toApiError(res: Response, path: string): Promise<ApiError> {
   return new ApiError(detail ?? `API ${res.status}: ${path}`, path, res.status, code);
 }
 
-async function request<T>(path: string, { cache = "default", signal, method = "GET", body }: RequestOptions = {}): Promise<T> {
+async function request<T, R = T>(
+  path: string,
+  { cache = "default", signal, method = "GET", body, mapResponse }: RequestOptions<T, R> = {},
+): Promise<R> {
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -185,8 +194,8 @@ async function request<T>(path: string, { cache = "default", signal, method = "G
         throw new ApiError(upstreamError, path, 502, "upstream_error");
       }
     }
-    if (method === "GET") recordApiMeta(path, payload);
-    return payload;
+    if (method === "GET") recordApiMeta(path, payload, res.headers);
+    return mapResponse ? mapResponse(payload, res) : (payload as unknown as R);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", forwardAbort);
@@ -202,14 +211,26 @@ function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> 
 }
 
 /** Encode a path parameter (ticker, symbol, id) for safe interpolation. */
-const seg = (value: string) => encodeURIComponent(value.trim());
+export const seg = (value: string) => encodeURIComponent(value.trim());
+
+/** Canonical API path for chart history requests (shared with ApiDataMeta lookups). */
+export function chartHistoryPath(
+  kind: "ticker" | "index",
+  symbol: string,
+  period: ChartPeriod,
+  warmup: number,
+  currency: "TRY" | "USD" = "TRY",
+): string {
+  const query = `period=${encodeURIComponent(period)}&warmup=${warmup}${currency === "USD" ? "&currency=USD" : ""}`;
+  return kind === "index" ? `/market/index/${seg(symbol)}?${query}` : `/market/ticker/${seg(symbol)}/history?${query}`;
+}
 
 export const api = {
   // Core
   health: () => get<HealthResponse>("/health"),
   stats: () => get<StatsOut>("/stats", "no-store"),
   companies: () => get<Company[]>("/companies"),
-  company: (ticker: string) => get<Company>(`/companies/${ticker}`),
+  company: (ticker: string) => get<Company>(`/companies/${seg(ticker)}`),
   sources: () => get<SourceOut[]>("/sources"),
 
   // Events (real-time, no cache)
@@ -232,7 +253,7 @@ export const api = {
     return get<EventOut[]>(`/events${qs ? `?${qs}` : ""}`, "no-store");
   },
   latestEvents: () => get<EventOut[]>("/events/latest", "no-store"),
-  eventDetail: (eventId: string, signal?: AbortSignal) => get<EventDetailOut>(`/events/${eventId}`, "no-store", signal),
+  eventDetail: (eventId: string, signal?: AbortSignal) => get<EventDetailOut>(`/events/${seg(eventId)}`, "no-store", signal),
   /**
    * GET /events with real pagination: reads the `X-Total-Count` header
    * (not carried by the plain `events()` above, which returns just the
@@ -240,37 +261,42 @@ export const api = {
    * of a client-side slice. Supports the full B3 filter set, including the
    * comma-separated `category`/`severity` lists and the free-text `search`.
    */
-  eventsPage: async (params?: {
-    source_code?: string;
-    event_type?: string;
-    ticker?: string;
-    category?: string;
-    severity?: string;
-    since?: string;
-    until?: string;
-    search?: string;
-    /** newest (default) | oldest | severity | ticker — see EventSort. */
-    sort?: string;
-    limit?: number;
-    offset?: number;
-  }, signal?: AbortSignal): Promise<{ items: EventOut[]; total: number }> => {
+  eventsPage: (
+    params?: {
+      source_code?: string;
+      event_type?: string;
+      ticker?: string;
+      category?: string;
+      severity?: string;
+      since?: string;
+      until?: string;
+      search?: string;
+      /** newest (default) | oldest | severity | ticker — see EventSort. */
+      sort?: string;
+      limit?: number;
+      offset?: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<{ items: EventOut[]; total: number }> => {
     const q = new URLSearchParams();
     for (const [key, value] of Object.entries(params ?? {})) {
       if (value !== undefined && value !== null && value !== "") q.set(key, String(value));
     }
     const qs = q.toString();
     const path = `/events${qs ? `?${qs}` : ""}`;
-    let res: Response;
-    try {
-      res = await apiFetch(path, { cache: "no-store", signal, headers: { Accept: "application/json" } });
-    } catch (err) {
-      if (signal?.aborted) throw err;
-      throw new ApiError(`API'ye ulaşılamıyor: ${path}`, path, null, "network");
-    }
-    if (!res.ok) throw await toApiError(res, path);
-    const items = (await res.json()) as EventOut[];
-    const totalHeader = Number(res.headers.get("X-Total-Count"));
-    return { items, total: Number.isFinite(totalHeader) ? totalHeader : items.length };
+    return request<EventOut[], { items: EventOut[]; total: number }>(path, {
+      cache: "no-store",
+      signal,
+      mapResponse: (payload, res) => {
+        const items = Array.isArray(payload) ? payload : [];
+        const rawTotal = res.headers.get("X-Total-Count");
+        const parsedTotal = rawTotal !== null && rawTotal.trim() !== "" ? Number(rawTotal) : Number.NaN;
+        return {
+          items,
+          total: Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : items.length,
+        };
+      },
+    });
   },
   /** GET /events/facets — filter-chip counts; same filter params as eventsPage (no sort/limit/offset). */
   eventFacets: (params?: {
@@ -295,62 +321,68 @@ export const api = {
     get<EventContentOut>(`/events/${seg(eventId)}/content`, "no-store", signal),
 
   // Prices (real-time, no cache)
-  prices: (ticker: string, limit = 90) =>
-    get<PriceOut[]>(`/prices?ticker=${ticker}&limit=${limit}`, "no-store"),
-  latestPrice: (ticker: string) =>
-    get<PriceOut>(`/prices/latest?ticker=${ticker}`, "no-store"),
+  prices: (ticker: string, limit = 90) => {
+    const q = new URLSearchParams({ ticker: ticker.trim(), limit: String(limit) });
+    return get<PriceOut[]>(`/prices?${q}`, "no-store");
+  },
+  latestPrice: (ticker: string) => {
+    const q = new URLSearchParams({ ticker: ticker.trim() });
+    return get<PriceLatestOut | null>(`/prices/latest?${q}`, "no-store");
+  },
 
   // Financials (DB, cacheable)
   financials: (ticker: string, statementType?: string) => {
-    const q = new URLSearchParams({ ticker });
+    const q = new URLSearchParams({ ticker: ticker.trim() });
     if (statementType) q.set("statement_type", statementType);
     return get<FinancialStatementOut[]>(`/financials?${q}`);
   },
-  financialRatios: (ticker: string) =>
-    get<FinancialRatioOut[]>(`/financials/ratios?ticker=${ticker}`),
+  financialRatios: (ticker: string) => {
+    const q = new URLSearchParams({ ticker: ticker.trim() });
+    return get<FinancialRatioOut[]>(`/financials/ratios?${q}`);
+  },
 
   // Technical (backend caches 60s, let fetch cache too)
   rsi: (ticker: string, period?: number) =>
-    get(`/technical/${ticker}/rsi${period ? `?period=${period}` : ""}`),
-  macd: (ticker: string) => get(`/technical/${ticker}/macd`),
-  bollinger: (ticker: string) => get(`/technical/${ticker}/bollinger`),
+    get(`/technical/${seg(ticker)}/rsi${period ? `?period=${encodeURIComponent(String(period))}` : ""}`),
+  macd: (ticker: string) => get(`/technical/${seg(ticker)}/macd`),
+  bollinger: (ticker: string) => get(`/technical/${seg(ticker)}/bollinger`),
   signals: (ticker: string) =>
-    get<TechnicalSignals>(`/technical/${ticker}/signals`),
+    get<TechnicalSignals>(`/technical/${seg(ticker)}/signals`),
   signalsAllTimeframes: (ticker: string) =>
-    get(`/technical/${ticker}/signals/all-timeframes`),
-  supertrend: (ticker: string) => get(`/technical/${ticker}/supertrend`),
-  stochastic: (ticker: string) => get(`/technical/${ticker}/stochastic`),
+    get(`/technical/${seg(ticker)}/signals/all-timeframes`),
+  supertrend: (ticker: string) => get(`/technical/${seg(ticker)}/supertrend`),
+  stochastic: (ticker: string) => get(`/technical/${seg(ticker)}/stochastic`),
   sma: (ticker: string, period?: number) =>
-    get(`/technical/${ticker}/sma${period ? `?period=${period}` : ""}`),
+    get(`/technical/${seg(ticker)}/sma${period ? `?period=${encodeURIComponent(String(period))}` : ""}`),
   ema: (ticker: string, period?: number) =>
-    get(`/technical/${ticker}/ema${period ? `?period=${period}` : ""}`),
+    get(`/technical/${seg(ticker)}/ema${period ? `?period=${encodeURIComponent(String(period))}` : ""}`),
   movingAverages: (ticker: string) =>
-    get<MovingAveragesOut>(`/technical/${ticker}/moving-averages`),
+    get<MovingAveragesOut>(`/technical/${seg(ticker)}/moving-averages`),
   pivots: (ticker: string) =>
-    get<PivotsOut>(`/technical/${ticker}/pivots`),
+    get<PivotsOut>(`/technical/${seg(ticker)}/pivots`),
 
   // Fundamentals (backend caches 300s)
   companyInfo: (ticker: string) =>
-    get<CompanyInfo>(`/fundamentals/${ticker}/info`),
-  fastInfo: (ticker: string) => get(`/fundamentals/${ticker}/fast-info`),
+    get<CompanyInfo>(`/fundamentals/${seg(ticker)}/info`),
+  fastInfo: (ticker: string) => get(`/fundamentals/${seg(ticker)}/fast-info`),
   balanceSheet: (ticker: string, quarterly = false) =>
-    get(`/fundamentals/${ticker}/balance-sheet?quarterly=${quarterly}`),
+    get(`/fundamentals/${seg(ticker)}/balance-sheet?quarterly=${quarterly}`),
   incomeStatement: (ticker: string, quarterly = false) =>
-    get(`/fundamentals/${ticker}/income-statement?quarterly=${quarterly}`),
+    get(`/fundamentals/${seg(ticker)}/income-statement?quarterly=${quarterly}`),
   cashflow: (ticker: string, quarterly = false) =>
-    get(`/fundamentals/${ticker}/cashflow?quarterly=${quarterly}`),
+    get(`/fundamentals/${seg(ticker)}/cashflow?quarterly=${quarterly}`),
   dividends: (ticker: string) =>
-    get(`/fundamentals/${ticker}/dividends`),
+    get(`/fundamentals/${seg(ticker)}/dividends`),
   holders: (ticker: string) =>
-    get(`/fundamentals/${ticker}/holders`),
+    get(`/fundamentals/${seg(ticker)}/holders`),
   recommendations: (ticker: string) =>
-    get(`/fundamentals/${ticker}/recommendations`),
+    get(`/fundamentals/${seg(ticker)}/recommendations`),
   priceTargets: (ticker: string) =>
-    get(`/fundamentals/${ticker}/price-targets`),
+    get(`/fundamentals/${seg(ticker)}/price-targets`),
   earningsDates: (ticker: string) =>
-    get(`/fundamentals/${ticker}/earnings-dates`),
+    get(`/fundamentals/${seg(ticker)}/earnings-dates`),
   liveRatios: (ticker: string) =>
-    get(`/fundamentals/${ticker}/live-ratios`),
+    get(`/fundamentals/${seg(ticker)}/live-ratios`),
   /** The stock's KAP sector: each metric's sector median next to the stock's value, and the sector's companies. */
   companySector: (ticker: string, signal?: AbortSignal) =>
     get<CompanySectorOut>(`/fundamentals/${seg(ticker)}/sector`, "default", signal),
@@ -358,15 +390,17 @@ export const api = {
   companyPeers: (ticker: string, signal?: AbortSignal) =>
     get<CompanyPeersOut>(`/fundamentals/${seg(ticker)}/peers`, "default", signal),
   liveNews: (ticker: string) =>
-    get(`/fundamentals/${ticker}/live-news`),
+    get(`/fundamentals/${seg(ticker)}/live-news`),
   tickerNews: (ticker: string, hours = 48) =>
-    get(`/news/${ticker}?hours=${hours}`),
+    get(`/news/${seg(ticker)}?hours=${encodeURIComponent(String(hours))}`),
+  latestNews: (hours = 24, limit = 60) =>
+    get(`/news/latest?hours=${hours}&limit=${limit}`),
 
   // Macro (backend caches 600s)
   tcmb: () => get("/macro/tcmb"),
   policyRate: () => get("/macro/policy-rate"),
   inflation: () => get("/macro/inflation"),
-  fx: (symbol: string) => get(`/macro/fx/${symbol}`),
+  fx: (symbol: string) => get(`/macro/fx/${seg(symbol)}`),
   calendar: () => get("/macro/calendar"),
   /**
    * Economic calendar (backend default TR,US, last month → next month); rows carry `tags` /
@@ -400,7 +434,7 @@ export const api = {
   screenerUniverse: (signal?: AbortSignal) =>
     get<ScreenerUniverseOut>("/market/screener/universe", "default", signal),
   scanner: (condition?: string) =>
-    get(`/market/scanner${condition ? `?condition=${condition}` : ""}`),
+    get(`/market/scanner${condition ? `?${new URLSearchParams({ condition })}` : ""}`),
   indices: (signal?: AbortSignal) => get<IndicesOut>("/market/indices", "default", signal),
   /** Canonical yfinance-style periods (1d, 5d, 1mo, 3mo, 6mo, ytd, 1y, 5y, max). */
   indexData: (symbol: string, period: ChartPeriod | (string & {}) = "1mo", signal?: AbortSignal) =>
@@ -410,9 +444,11 @@ export const api = {
   allCompanies: (signal?: AbortSignal) => get<AllCompaniesOut>("/market/companies/all", "default", signal),
   snapshot: (symbols: string[], signal?: AbortSignal) =>
     get<SnapshotOut>(`/market/snapshot?symbols=${symbols.map(seg).join(",")}`, "no-store", signal),
-  tickerHistory: (ticker: string, period = "1ay") =>
+  tickerHistory: (ticker: string, period = "1ay", signal?: AbortSignal) =>
     get<{ ticker: string; period: string; data: Array<Record<string, unknown>> }>(
-      `/market/ticker/${ticker}/history?period=${period}`,
+      `/market/ticker/${seg(ticker)}/history?period=${encodeURIComponent(period)}`,
+      "default",
+      signal,
     ),
   /**
    * Chart series for the interactive charts (components/charts): the period's
@@ -427,13 +463,20 @@ export const api = {
     warmup: number,
     currency: "TRY" | "USD",
     signal?: AbortSignal,
+  ) => get<ChartHistoryOut>(chartHistoryPath(kind, symbol, period, warmup, currency), "default", signal),
+
+  // Data platform status & quality
+  dataStatus: (signal?: AbortSignal) => get<DataStatusOut>("/data/status", "no-store", signal),
+  dataQuality: (
+    params?: { status?: QualityCheckStatus; check?: string; limit?: number },
+    signal?: AbortSignal,
   ) => {
-    const query = `period=${encodeURIComponent(period)}&warmup=${warmup}${currency === "USD" ? "&currency=USD" : ""}`;
-    return get<ChartHistoryOut>(
-      kind === "index" ? `/market/index/${seg(symbol)}?${query}` : `/market/ticker/${seg(symbol)}/history?${query}`,
-      "default",
-      signal,
-    );
+    const q = new URLSearchParams();
+    if (params?.status) q.set("status", params.status);
+    if (params?.check) q.set("check", params.check);
+    if (params?.limit !== undefined) q.set("limit", String(params.limit));
+    const qs = q.toString();
+    return get<QualityCheckOut[]>(`/data/quality${qs ? `?${qs}` : ""}`, "no-store", signal);
   },
 
   // Polling

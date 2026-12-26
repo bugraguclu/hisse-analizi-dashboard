@@ -5,7 +5,7 @@ The formulas mirror the code that produces the numbers (keep them in sync):
 * ratios: :func:`src.services.analysis_service.compute_financial_ratios` and
   :func:`~src.services.analysis_service.derive_financial_amounts`;
 * the stock scorecard ("Şirket analiz karnesi"):
-  ``dashboard/src/components/stock/FinancialHealthScorecard.tsx`` (re-implemented in
+  ``dashboard/src/components/stock/scorecard.ts`` (re-implemented in
   :mod:`src.services.assistant.scorecard`);
 * concept pages: ``dashboard/src/lib/atlas.ts`` (``/atlas/<slug>``) and the guide
   (``/rehber?konu=<id>``).
@@ -40,8 +40,8 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
         how=(
             "Piyasa değeri = son fiyat × pay adedi (ödenmiş sermaye; bedelsiz/bedelli sonrası piyasa pay adedi). "
             "Net kâr son 12 ay (TTM) ana ortaklık payıdır. Net kâr sıfır veya negatifse F/K hesaplanmaz (zarar). "
-            "Hisse sayfasındaki fiyat özeti F/K'yı TradingView'in konsolide TTM çarpanından alır; temel analiz "
-            "oranları KAP tablolarından hesaplanır, bu yüzden iki değer çeyrek açıklama dönemlerinde biraz farklı olabilir."
+            "Hisse sayfası, temel analiz oranları, Hisse Tarama ve sektör medyanı aynı tanımı kullanır: fiyat piyasadan, "
+            "kâr KAP tablolarından gelir. Kayıtlı tablosu olmayan şirkette TradingView'in F/K'sı gösterilir."
         ),
         url="/atlas/fk-orani",
         keywords=("f/k", "fk", "p/e", "pe", "fiyat kazanc", "carpan", "pe ratio"),
@@ -79,11 +79,11 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
     ),
     MethodologyEntry(
         id="borc-ozkaynak",
-        title="Borç / Özkaynak",
-        formula="Borç / Özkaynak = Toplam Yükümlülükler / Toplam Özkaynaklar",
-        how="Son bilanço kalemleriyle hesaplanır; özkaynak negatifse hesaplanmaz. Bankalarda gösterilmez.",
-        url="/atlas/net-borc-favok",
-        keywords=("borc ozkaynak", "debt to equity", "d/e", "kaldirac"),
+        title="Yükümlülük / Özkaynak (borç/özkaynak)",
+        formula="Yükümlülük / Özkaynak = Toplam Yükümlülükler / Toplam Özkaynaklar",
+        how="Yalnızca finansal borcu değil bütün yükümlülükleri sayar. Son bilanço kalemleriyle hesaplanır; özkaynak negatifse hesaplanmaz. Bankalarda gösterilmez.",
+        url="/atlas/borc-ozkaynak",
+        keywords=("borc ozkaynak", "yukumluluk ozkaynak", "debt to equity", "d/e", "kaldirac"),
     ),
     MethodologyEntry(
         id="roe",
@@ -101,7 +101,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
             "Brüt kâr, esas faaliyet kârı, FAVÖK ve net dönem kârı son 12 ay hasılatına bölünür. "
             "Banka ve sigorta şirketlerinde hasılat tanımı farklı olduğu için marjlar hesaplanmaz."
         ),
-        url="/atlas/banka-ve-sanayi-oranlari",
+        url="/atlas/kar-marjlari",
         keywords=("marj", "brut kar marji", "net kar marji", "faaliyet marji", "favok marji", "margin"),
     ),
     MethodologyEntry(
@@ -109,7 +109,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
         title="F/S (Fiyat / Satış)",
         formula="F/S = Piyasa Değeri / Hasılat (TTM)",
         how="Banka ve sigorta şirketlerinde hesaplanmaz.",
-        url="/atlas/fd-favok",
+        url="/atlas/fs-orani",
         keywords=("f/s", "fiyat satis", "p/s", "ps ratio"),
     ),
     MethodologyEntry(
@@ -120,7 +120,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
             "Nominal TL ile hesaplanır, enflasyondan arındırılmaz. Önceki dönem değeri sıfır veya negatifse "
             "(zarardan kâra geçiş) büyüme hesaplanmaz."
         ),
-        url="/atlas/ttm-son-12-ay",
+        url="/atlas/buyume-oranlari",
         keywords=("buyume", "growth", "hasilat buyumesi", "kar buyumesi", "yoy"),
     ),
     MethodologyEntry(
@@ -138,18 +138,20 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
     MethodologyEntry(
         id="karne",
         title="Şirket analiz karnesi (1-5 puan)",
-        formula="Kategori puanı = göstergelerin ortalaması · Genel puan = puanlanabilen kategorilerin ortalaması",
+        formula="Alan puanı = göstergelerin ortalaması · Genel puan = puanlanabilen alanların ortalaması (en az 3 alan)",
         how=(
-            "Her gösterge eşiklere göre 1-5 puan alır (verisi olmayan gösterge/kategori sayılmaz). "
+            "Dört alanda dokuz gösterge sabit bir ölçekle 1-5 puan alır (verisi olmayan gösterge sayılmaz). "
             "Kârlılık: ROE ≥30→5, ≥20→4, ≥10→3, ≥0→2, aksi 1; net marj ≥15→5, ≥8→4, ≥3→3, ≥0→2. "
-            "Büyüme: hasılat ve net kâr büyümesi ≥50→5, ≥30→4, ≥15→3, ≥0→2. "
-            "Finansal sağlık: cari oran ≥2→5, ≥1,5→4, ≥1→3, ≥0,8→2; borç/özkaynak ≤0,5→5, ≤1→4, ≤2→3, ≤3→2; "
+            "Büyüme: hasılat ve net kâr büyümesi, dönem sonu ayının yıllık TÜFE'si düşüldükten sonra ≥20→5, ≥10→4, ≥0→3, ≥-10→2; "
+            "yani 3 ve üzeri, enflasyonun üstünde büyüme demektir. "
+            "Finansal sağlık: cari oran ≥2→5, ≥1,5→4, ≥1→3, ≥0,8→2; yükümlülük/özkaynak ≤0,5→5, ≤1→4, ≤2→3, ≤3→2; "
             "net borç/FAVÖK ≤0→5, ≤1→4, ≤2,5→3, ≤4→2. "
             "Değerleme: F/K ≤8→5, ≤12→4, ≤18→3, ≤25→2 (zarar eden şirkette 1); PD/DD ≤1→5, ≤2→4, ≤3→3, ≤5→2 (negatifse 1). "
-            "Teknik trend: günlük teknik özet Güçlü al 5, Al 4, Nötr 3, Sat 2, Güçlü sat 1. "
-            "Eşikler nominal TL verileri için basit kurallardır, sektör farklarını yansıtmaz; karne yatırım tavsiyesi değildir."
+            "Banka ve finans şirketlerinde marj, hasılat büyümesi, cari oran ve borç oranları hesaplanmaz; finansal sağlık puanlanmaz. "
+            "Ölçek sektöre göre değişmez; kartta sektör medyanı ve geçen yılın değeri yanında gösterilir. "
+            "Teknik al/sat sinyali karneye girmez. Karne yatırım tavsiyesi değildir."
         ),
-        url="/rehber",
+        url="/atlas/analiz-karnesi",
         keywords=("karne", "analiz karnesi", "skor", "puan", "scorecard", "yildiz", "genel puan"),
     ),
     MethodologyEntry(
@@ -161,7 +163,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
             "ve 15 hareketli ortalama (EMA/SMA 10-200, Ichimoku, VWMA, HullMA) al/sat/nötr oyu verir; toplam puana göre "
             "Güçlü al … Güçlü sat etiketi oluşur. Bir öneri değil, göstergelerin mekanik özetidir."
         ),
-        url="/rehber?konu=rsi",
+        url="/atlas/teknik-ozet",
         keywords=("teknik ozet", "sinyal", "al sat", "teknik derecelendirme", "osilator", "hareketli ortalama"),
     ),
     MethodologyEntry(

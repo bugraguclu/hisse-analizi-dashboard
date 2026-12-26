@@ -279,6 +279,17 @@ async def _fetch_disclosures(ticker: str) -> list[dict[str, Any]]:
     return df_to_records(news_df) if hasattr(news_df, "iterrows") else []
 
 
+async def fetch_live_news_strict(ticker: str, limit: int = 10) -> dict:
+    """Son KAP bildirimleri; üst akış hatasını yutmaz (depo/snapshot yedeklemesi için)."""
+    base = {"ticker": ticker, "source": "KAP (borsapy)"}
+    try:
+        await _require_listed(ticker)
+        news = _disclosure_records(await _fetch_disclosures(ticker), limit)
+    except Exception as e:
+        return _failure(e, _MSG_REFERENCE, "live_news_error", ticker, news=[])
+    return {**base, "news": news, "available": bool(news)}
+
+
 async def get_live_news(ticker: str, limit: int = 10) -> dict:
     """Son KAP bildirimleri. Boş/erişilemez kaynak hata değil, ``available: false``."""
     base = {"ticker": ticker, "source": "KAP (borsapy)"}

@@ -118,6 +118,7 @@ export function FreshnessBanner({
           <TouchableOpacity
             style={[styles.inlineRetry, { borderColor: colors.warn }]}
             onPress={onRetry}
+            hitSlop={{ top: 8, bottom: 8 }}
             accessibilityRole="button"
           >
             <Text style={{ color: colors.warn, fontSize: FontSize.xs, fontWeight: "600" }}>

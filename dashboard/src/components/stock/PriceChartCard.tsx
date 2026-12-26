@@ -8,6 +8,7 @@ import type { CompareSuggestion } from "@/components/charts/ComparePicker";
 import { CostEditor, useCostPref } from "@/components/charts/cost";
 import {
   CHART_PERIODS,
+  CHART_WARMUP_BARS,
   quoteInSeriesCurrency,
   rangeStats,
   useChartHistory,
@@ -29,6 +30,7 @@ import { useUnitConversion } from "@/components/charts/use-unit";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { useMarketStatus } from "@/hooks/use-market-status";
 import { useNow } from "@/hooks/use-now";
+import { chartHistoryPath } from "@/lib/api";
 import { formatChangePercent, formatCompact, formatMarketDate, formatNumber, formatPrice, formatSigned, trendTone, TREND_TEXT_CLASS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useCompanySector, useDividends, useEarningsCalendar, usePriceTargets, useQuote, useStockIdentity } from "./hooks";
@@ -359,7 +361,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
       <div className="flex min-h-5 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs" aria-live="off">
         {card ? (
           <span className="whitespace-nowrap font-mono text-sm font-semibold tabular-nums text-foreground">
-            {format(bar.close)} <span className="text-[11px] font-medium text-muted-foreground">{tc(`unit.suffix.${shownUnit}`)}</span>
+            {format(bar.close)} <span className="text-2xs font-medium text-muted-foreground">{tc(`unit.suffix.${shownUnit}`)}</span>
           </span>
         ) : null}
         <span className={cn("whitespace-nowrap font-mono text-sm font-semibold tabular-nums", TREND_TEXT_CLASS[trendTone(change)])}>
@@ -367,14 +369,14 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
         </span>
         <span className="text-muted-foreground">{label}</span>
         {card && hovered && candles ? (
-          <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span className="whitespace-nowrap font-mono text-2xs tabular-nums text-muted-foreground">
             {tc("legend.open")} <span className="text-foreground">{format(bar.open ?? bar.close)}</span> {tc("legend.high")}{" "}
             <span className="text-foreground">{format(bar.high ?? bar.close)}</span> {tc("legend.low")}{" "}
             <span className="text-foreground">{format(bar.low ?? bar.close)}</span>
           </span>
         ) : null}
         {card && hovered && hovered.volume !== null && prefs.volume ? (
-          <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span className="whitespace-nowrap font-mono text-2xs tabular-nums text-muted-foreground">
             {tc("legend.volume")} <span className="text-foreground">{formatCompact(hovered.volume)}</span>
           </span>
         ) : null}
@@ -404,7 +406,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
   const headline = !lira ? (
     last ? (
       <span className="inline-flex items-baseline gap-2 font-mono tabular-nums">
-        <span className="text-[15px] font-semibold text-foreground">
+        <span className="text-base font-semibold text-foreground">
           {formatBarPrice(last.close)} <span className="text-xs font-medium text-muted-foreground">{suffix}</span>
         </span>
         {unit === "USD" && series?.fxRate ? <span className="text-xs text-muted-foreground">USD/TRY {formatNumber(series.fxRate, 4)}</span> : null}
@@ -413,7 +415,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
     ) : null
   ) : quote ? (
     <span className="inline-flex items-baseline gap-2 font-mono tabular-nums">
-      <span className="text-[15px] font-semibold text-foreground">{formatPrice(quote.last)}</span>
+      <span className="text-base font-semibold text-foreground">{formatPrice(quote.last)}</span>
       {quote.change !== null ? (
         <span className={cn("text-xs font-medium", TREND_TEXT_CLASS[quoteTone])}>
           {formatSigned(quote.change)} ({formatChangePercent(quote.changePct)})
@@ -436,7 +438,10 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
       footer={
         <>
           {t("chart.footer")} <ChartAttribution />
-          <ApiDataMeta path={`/market/ticker/${ticker}/history`} className="mt-1" />
+          <ApiDataMeta
+            path={chartHistoryPath("ticker", ticker, shownPeriod, CHART_WARMUP_BARS, historyQ.data?.currency ?? currency)}
+            className="mt-1"
+          />
         </>
       }
     >

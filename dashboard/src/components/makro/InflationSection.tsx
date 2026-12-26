@@ -8,7 +8,7 @@ import { useMakroI18n, type MakroKey } from "./i18n";
 import { useIndicators, useInflation } from "./queries";
 import { formatPeriod, formatPp } from "./format";
 import { inflationSeries, lastMonths, type MonthlyInflation } from "./series";
-import { AXIS_TICK, CURSOR_STYLE, GRID_STROKE, SERIES_COLOR, ChartLegend, ChartTable, ChartTooltipBox, monthTicks } from "./chart-kit";
+import { AXIS_TICK, CURSOR_STYLE, GRID_STROKE, SERIES_COLOR, ChartLegend, ChartTable, ChartTooltipBox, edgeSafeTick, monthTicks } from "./chart-kit";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { NeutralChange, Panel, PanelEmpty, PanelError, RangePicker, SourceLine, StatTile, TileGrid, ViewToggle, sourceLabel, type ChartView } from "./ui";
 import type { InflationLatest, InflationRow } from "./types";
@@ -40,8 +40,8 @@ function difference(current: number | null | undefined, previous: number | null)
   return typeof current === "number" && previous !== null ? Math.round((current - previous) * 100) / 100 : null;
 }
 
-/** Advance width of the 10 px mono label font (IBM Plex Mono is 0.6 em per glyph). */
-const LABEL_CHAR_WIDTH = 6;
+/** Advance width of the 11 px mono label font (IBM Plex Mono is 0.6 em per glyph). */
+const LABEL_CHAR_WIDTH = 6.6;
 
 /**
  * Baseline of the latest bar's value label. The label is right-aligned to the last bar,
@@ -226,9 +226,8 @@ export function InflationTrendPanel({ className }: { className?: string }) {
                   minTickGap={10}
                   axisLine={false}
                   tickLine={false}
-                  tick={AXIS_TICK}
+                  tick={edgeSafeTick((value) => formatMarketDate(String(value), tickStyle))}
                   tickMargin={6}
-                  tickFormatter={(value) => formatMarketDate(String(value), tickStyle)}
                 />
                 <YAxis
                   orientation="right"
@@ -359,9 +358,8 @@ export function MonthlyCpiPanel({ className }: { className?: string }) {
                 minTickGap={10}
                 axisLine={false}
                 tickLine={false}
-                tick={AXIS_TICK}
+                tick={edgeSafeTick((value) => formatMarketDate(String(value), "monthYear"))}
                 tickMargin={6}
-                tickFormatter={(value) => formatMarketDate(String(value), "monthYear")}
               />
               <YAxis
                 orientation="right"
@@ -410,7 +408,7 @@ export function MonthlyCpiPanel({ className }: { className?: string }) {
                         x={x + width}
                         y={lastBarLabelY(points, { x, y, width, height }, text.length)}
                         textAnchor="end"
-                        className="fill-foreground font-mono text-[10px] font-semibold tabular-nums"
+                        className="fill-foreground font-mono text-2xs font-semibold tabular-nums"
                       >
                         {text}
                       </text>

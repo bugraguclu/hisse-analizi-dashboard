@@ -16,11 +16,20 @@ older than its policy — ``stale`` is then ``true``).
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any, Literal
 
 ServedFrom = Literal["live", "store", "stale"]
+
+DATA_META_HEADER = "X-Data-Meta"
+
+
+def _aware_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -35,8 +44,8 @@ class DataMeta:
     notes: list[str] = field(default_factory=list)
 
     def age_seconds(self, now: datetime | None = None) -> int:
-        current = now or datetime.now(timezone.utc)
-        return max(0, int((current - self.fetched_at).total_seconds()))
+        current = _aware_utc(now) if now is not None else datetime.now(timezone.utc)
+        return max(0, int((current - _aware_utc(self.fetched_at)).total_seconds()))
 
     def to_dict(self, now: datetime | None = None) -> dict[str, Any]:
         data = asdict(self)
@@ -52,9 +61,34 @@ def as_of_label(value: date | datetime | str | None) -> str | None:
         return value.date().isoformat()
     if isinstance(value, date):
         return value.isoformat()
-    return str(value)
+    text = str(value).strip()
+    if not text:
+        return None
+    if len(text) >= 10 and text[4:5] == "-" and text[7:8] == "-":
+        return text[:10]
+    return text
 
 
 def with_meta(payload: dict[str, Any], meta: DataMeta, now: datetime | None = None) -> dict[str, Any]:
     """Return ``payload`` with the ``meta`` block merged in (existing keys untouched)."""
     return {**payload, "meta": meta.to_dict(now)}
+
+
+def meta_header(meta: DataMeta, now: datetime | None = None) -> str:
+    """ASCII-safe JSON for the ``X-Data-Meta`` response header (used by list endpoints)."""
+    return json.dumps(meta.to_dict(now), ensure_ascii=True, separators=(",", ":"), default=str)
+
+
+def apply_meta_headers(response: Any, meta: DataMeta | None, now: datetime | None = None) -> None:
+    """Attach ``X-Data-Meta`` and ``X-Data-*`` provenance headers to a FastAPI/Starlette response."""
+    if meta is None:
+        return
+    headers = response.headers
+    headers[DATA_META_HEADER] = meta_header(meta, now)
+    headers["X-Data-Source"] = meta.source
+    headers["X-Data-Served-From"] = meta.served_from
+    headers["X-Data-Stale"] = "true" if meta.stale else "false"
+    if meta.as_of:
+        headers["X-Data-As-Of"] = meta.as_of
+    if meta.delay_seconds is not None:
+        headers["X-Data-Delay-Seconds"] = str(meta.delay_seconds)

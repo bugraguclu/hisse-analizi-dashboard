@@ -439,7 +439,7 @@ export function ChartWorkspace({
             type="button"
             onClick={() => chartRef.current?.reset()}
             title={t("action.reset")}
-            className="absolute right-0 top-0 z-[5] inline-flex items-center gap-1 rounded-md border border-border bg-card/95 px-2 py-0.5 text-[11px] font-medium text-muted-foreground outline-none motion-press-subtle hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-3"
+            className="absolute right-0 top-0 z-[5] inline-flex items-center gap-1 rounded-md border border-border bg-card/95 px-2 py-0.5 text-2xs font-medium text-muted-foreground outline-none motion-press-subtle hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-3"
           >
             <RotateCcw aria-hidden className="h-3 w-3" />
             {t("action.resetShort")}
@@ -448,7 +448,7 @@ export function ChartWorkspace({
         {busy ? (
           <span
             role="status"
-            className="pointer-events-none absolute right-0 top-0 inline-flex items-center gap-1 rounded-sm bg-card/90 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+            className="pointer-events-none absolute right-0 top-0 inline-flex items-center gap-1 rounded-sm bg-card/90 px-1.5 py-0.5 text-2xs text-muted-foreground"
           >
             <Hourglass aria-hidden className="h-3 w-3 skeleton-pulse" />
             {t("chart.updating")}
@@ -599,7 +599,7 @@ export function ChartWorkspace({
             >
               <header className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 sm:px-4", short ? "py-1" : "py-2")}>
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                  <h2 className="font-mono text-[15px] font-semibold tracking-tight text-foreground">{symbol}</h2>
+                  <h2 className="font-mono text-base font-semibold tracking-tight text-foreground">{symbol}</h2>
                   {name ? <span className="hidden max-w-[16rem] truncate text-xs text-muted-foreground md:inline">{name}</span> : null}
                   {headline}
                 </div>
@@ -616,7 +616,7 @@ export function ChartWorkspace({
                 </ToolButton>
               </header>
               <div className={cn("flex min-h-0 flex-1 flex-col px-3 sm:px-4", short ? "gap-2 pb-1 pt-2" : "gap-3 pb-2 pt-3")}>{renderBody("fullscreen")}</div>
-              <footer className="flex items-center justify-between gap-3 whitespace-nowrap border-t border-border px-3 py-1.5 text-[10px] text-muted-foreground sm:px-4">
+              <footer className="flex items-center justify-between gap-3 whitespace-nowrap border-t border-border px-3 py-1.5 text-2xs text-muted-foreground sm:px-4">
                 <a
                   href="https://www.tradingview.com/"
                   target="_blank"

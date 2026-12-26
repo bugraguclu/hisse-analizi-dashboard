@@ -1,20 +1,17 @@
 "use client";
 
 import { AlertCircle, Inbox, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
 
 function RetryButton({ onRetry }: { onRetry: () => void }) {
   const { t } = useLocale();
   return (
-    <button
-      type="button"
-      onClick={onRetry}
-      className="mt-1 inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      <RefreshCw className="h-3 w-3" aria-hidden="true" />
+    <Button variant="outline" size="sm" onClick={onRetry} className="mt-1">
+      <RefreshCw className="size-3" aria-hidden="true" />
       {t("common.retry")}
-    </button>
+    </Button>
   );
 }
 
@@ -39,7 +36,7 @@ export function ErrorState({
       data-transient=""
       className={cn("flex flex-col items-center justify-center gap-2 px-4 text-center", compact ? "py-6" : "py-10", className)}
     >
-      <span className="inline-flex items-center gap-1.5 text-[13px] text-foreground">
+      <span className="inline-flex items-center gap-1.5 text-ui text-foreground">
         <AlertCircle className="h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
         {message ?? t("common.dataLoadError")}
       </span>
@@ -69,7 +66,7 @@ export function EmptyState({
         className,
       )}
     >
-      <span className="inline-flex items-center gap-1.5 text-[13px]">
+      <span className="inline-flex items-center gap-1.5 text-ui">
         <Inbox className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
         {message ?? t("common.noData")}
       </span>

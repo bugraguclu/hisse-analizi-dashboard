@@ -67,6 +67,76 @@ function verifyContractShape(contract, failures) {
     DATA_PROTECTION_LEVELS.includes(contract?.minimumDataProtection),
     "Contract must set minimumDataProtection to a file protection class (never NSFileProtectionNone)",
   );
+  requireVal(contract?.requireAppIcon === true, "Contract must require the app icon");
+  requireVal(
+    Array.isArray(contract?.requiredEasProfiles) && contract.requiredEasProfiles.includes("production"),
+    "Contract requiredEasProfiles must include production",
+  );
+}
+
+const ICON_SIZE = 1024;
+const PNG_SIGNATURE = "89504e470d0a1a0a";
+
+/** Size and transparency of a PNG, read from its chunk headers; null when the file is not a PNG. */
+function readPngInfo(filePath) {
+  const png = fs.readFileSync(filePath);
+  if (png.length < 33 || png.toString("hex", 0, 8) !== PNG_SIGNATURE) return null;
+  const colorType = png[25];
+  let hasAlpha = colorType === 4 || colorType === 6;
+  for (let at = 8; at + 8 <= png.length; at += png.readUInt32BE(at) + 12) {
+    if (png.toString("latin1", at + 4, at + 8) === "tRNS") hasAlpha = true;
+  }
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20), hasAlpha };
+}
+
+function verifyAppArtwork(app, mobileDir, requireVal) {
+  // Expo uses ios.icon instead of the top-level icon, and falls back to the dark image when light is missing.
+  const iosIcon = app?.ios?.icon;
+  const icons =
+    iosIcon && typeof iosIcon === "object" ? iosIcon : { light: typeof iosIcon === "string" ? iosIcon : app?.icon };
+  requireVal(typeof icons.light === "string", "Missing app icon (icon or ios.icon.light)");
+
+  for (const [variant, file] of Object.entries(icons)) {
+    if (typeof file !== "string") continue;
+    const iconPath = path.resolve(mobileDir, file);
+    const info = fs.existsSync(iconPath) ? readPngInfo(iconPath) : null;
+    requireVal(Boolean(info), `App icon (${variant}) is not a readable PNG: ${file}`);
+    if (!info) continue;
+    requireVal(
+      info.width === ICON_SIZE && info.height === ICON_SIZE,
+      `App icon (${variant}) must be ${ICON_SIZE}x${ICON_SIZE}, found ${info.width}x${info.height}`,
+    );
+    // Only the dark variant may be transparent: iOS draws its own dark background behind it.
+    requireVal(variant === "dark" || !info.hasAlpha, `App icon (${variant}) must not have an alpha channel`);
+  }
+
+  const splash = (app?.plugins ?? []).find((p) => Array.isArray(p) && p[0] === "expo-splash-screen")?.[1];
+  for (const file of [splash?.image, splash?.dark?.image]) {
+    if (file) requireVal(fs.existsSync(path.resolve(mobileDir, file)), `Splash image not found: ${file}`);
+  }
+}
+
+function verifyEasConfig(mobileDir, contract, failures) {
+  const requireVal = (cond, msg) => {
+    if (!cond) failures.push(`[eas.json] ${msg}`);
+  };
+  const easPath = path.join(mobileDir, "eas.json");
+  requireVal(fs.existsSync(easPath), "Missing eas.json next to app.json");
+  if (!fs.existsSync(easPath)) return;
+
+  const eas = JSON.parse(fs.readFileSync(easPath, "utf8"));
+  for (const profile of contract.requiredEasProfiles) {
+    requireVal(Boolean(eas?.build?.[profile]), `Missing build profile "${profile}"`);
+  }
+  const production = eas?.build?.production;
+  requireVal(
+    production?.distribution !== "internal" && production?.ios?.simulator !== true,
+    "production must be a store build (not internal, not simulator)",
+  );
+  requireVal(
+    Boolean(production?.autoIncrement ?? production?.ios?.autoIncrement),
+    "production must set autoIncrement: App Store Connect rejects a repeated build number",
+  );
 }
 
 function verifyExpoConfig(configPath, contract, failures) {
@@ -130,6 +200,10 @@ function verifyExpoConfig(configPath, contract, failures) {
       typeof app?.ios?.entitlements?.["aps-environment"] === "string";
     requireVal(hasNotificationSetting, "Missing notification configuration (expo-notifications plugin or aps-environment entitlement)");
   }
+
+  const mobileDir = path.dirname(configPath);
+  if (contract.requireAppIcon) verifyAppArtwork(app, mobileDir, requireVal);
+  if (contract.requiredEasProfiles) verifyEasConfig(mobileDir, contract, failures);
 }
 
 const APP_INFO_PLIST_NAMES = ["Info.plist", "App-Info.plist"];

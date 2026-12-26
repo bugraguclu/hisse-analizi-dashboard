@@ -62,7 +62,7 @@ export function SectionCard({
   const note = footer ? (
     <footer
       className={cn(
-        "shrink-0 border-t border-border px-4 py-2.5 text-[11px] leading-relaxed text-muted-foreground",
+        "shrink-0 border-t border-border px-4 py-2.5 text-2xs leading-relaxed text-muted-foreground",
         scrolls && "mt-auto",
         // A short chart card gives the small print's room to the plot.
         fill && stretch && "slot-short:hidden",
@@ -74,7 +74,7 @@ export function SectionCard({
   return (
     <section aria-labelledby={headingId} className={cn("card-surface flex min-w-0 flex-col overflow-hidden", fill && "min-h-0", className)}>
       <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
-        <Heading id={headingId} className="min-w-0 text-[13px] font-semibold leading-5 text-foreground">
+        <Heading id={headingId} className="min-w-0 text-ui font-semibold leading-5 text-foreground">
           {title}
         </Heading>
         {actions ? <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">{actions}</div> : null}
@@ -185,7 +185,7 @@ export function SectionError({
   const detail = showDetail && isApiError(error) && error.status !== null ? error.detail : null;
   return (
     <div {...TRANSIENT} role="alert" className={cn("flex flex-col items-center justify-center gap-2 px-4 text-center", compact ? "py-4" : "py-8")}>
-      <p className="flex items-start gap-1.5 text-[13px] leading-5 text-foreground">
+      <p className="flex items-start gap-1.5 text-ui leading-5 text-foreground">
         <AlertCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
         <span>{message ?? t(errorKey(error))}</span>
       </p>
@@ -203,7 +203,7 @@ export function SectionError({
 export function SectionEmpty({ message, hint, compact = false }: { message: string; hint?: ReactNode; compact?: boolean }) {
   return (
     <div className={cn("flex flex-col items-center justify-center gap-1.5 px-4 text-center", compact ? "py-4" : "py-8")}>
-      <p className="flex items-start gap-1.5 text-[13px] leading-5 text-muted-foreground">
+      <p className="flex items-start gap-1.5 text-ui leading-5 text-muted-foreground">
         <Inbox aria-hidden className="mt-0.5 h-4 w-4 shrink-0 opacity-70" />
         <span>{message}</span>
       </p>
@@ -284,8 +284,8 @@ export function SignalBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center whitespace-nowrap rounded-sm font-semibold uppercase leading-none tracking-wide",
-        size === "sm" ? "h-[18px] px-1.5 text-[10px]" : "h-6 px-2 text-[11px]",
+        "inline-flex shrink-0 items-center whitespace-nowrap rounded-sm font-semibold leading-none",
+        size === "sm" ? "h-[18px] px-1.5 text-2xs" : "h-6 px-2 text-2xs",
         level === null ? TREND_PILL_CLASS.flat : tone === "flat" ? "bg-warn/10 text-warn" : TREND_PILL_CLASS[tone],
         className,
       )}
@@ -325,7 +325,7 @@ export function VoteBar({
         height={6}
         className="min-w-12 flex-1"
       />
-      <span aria-hidden className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+      <span aria-hidden className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
         <span className="text-up">{b}</span>
         {" · "}
         <span className="text-warn">{n}</span>
@@ -364,7 +364,7 @@ export function Stat({
       <dt
         title={typeof label === "string" ? label : undefined}
         className={cn(
-          "text-[11px] font-medium uppercase leading-4 tracking-wide text-muted-foreground",
+          "text-2xs font-medium leading-4 text-muted-foreground",
           wrapLabel ? "line-clamp-2" : "truncate",
         )}
       >
@@ -373,7 +373,7 @@ export function Stat({
       <dd className={cn("truncate pt-1 font-mono text-sm font-medium leading-5 tabular-nums text-foreground", wrapLabel && "mt-auto", valueClassName)}>
         {pending ? <Skeleton className="my-1 h-3 w-16" /> : value}
       </dd>
-      {sub ? <dd className="mt-0.5 truncate text-[11px] text-muted-foreground">{sub}</dd> : null}
+      {sub ? <dd className="mt-0.5 truncate text-2xs text-muted-foreground">{sub}</dd> : null}
     </div>
   );
 }

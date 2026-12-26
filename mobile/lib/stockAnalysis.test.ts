@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createSnapshotCache, type KeyValueStore } from "./cache.ts";
-import { formatCompactMoney, formatPercent, formatSignedPercent } from "./format.ts";
-import { buildScorecard, LOSS_MAKING_PE, scoreMetric } from "./scorecard.ts";
+import { formatCompactCount, formatCompactMoney, formatCompactTry, formatPercent, formatSignedPercent } from "./format.ts";
 import {
   extractMovingAverageRows,
   parseChartHistory,
@@ -77,39 +76,6 @@ describe("stock parsers against live response shapes", () => {
   });
 });
 
-describe("scorecard (web FinancialHealthScorecard rules)", () => {
-  test("thresholds score 1–5 in both directions", () => {
-    const higher = { direction: "higher" as const, thresholds: [30, 20, 10, 0] as const };
-    assert.deepEqual([35, 25, 15, 5, -1].map((v) => scoreMetric(v, higher)), [5, 4, 3, 2, 1]);
-    const lower = { direction: "lower" as const, thresholds: [8, 12, 18, 25] as const, nonPositiveScore: 1 };
-    assert.deepEqual([5, 10, 15, 20, 30, -3].map((v) => scoreMetric(v, lower)), [5, 4, 3, 2, 1, 1]);
-  });
-
-  test("market P/E wins over computed; a loss maker scores 1 on P/E", () => {
-    const card = buildScorecard({
-      ratios: { roe: 11.87, net_margin: 9.42, pe_ratio: 3.81, pb_ratio: 0.39, current_ratio: 0.97 },
-      marketPe: 3.97,
-      marketPb: 0.39,
-      technicalLevel: "buy",
-    });
-    const valuation = card.categories.find((c) => c.id === "valuation")!;
-    assert.equal(valuation.metrics[0].value, 3.97);
-    assert.equal(valuation.score, 5);
-    assert.equal(card.technicalScore, 4);
-    // Growth has no inputs: skipped, not counted as zero.
-    assert.equal(card.categories.find((c) => c.id === "growth")!.score, null);
-
-    const loss = buildScorecard({ ratios: { net_margin: -4 } });
-    const pe = loss.categories.find((c) => c.id === "valuation")!.metrics[0];
-    assert.equal(pe.value, LOSS_MAKING_PE);
-    assert.equal(pe.score, 1);
-  });
-
-  test("no inputs, no grade", () => {
-    assert.equal(buildScorecard({ ratios: null }).overall, null);
-  });
-});
-
 describe("formatting", () => {
   test("missing values are a dash, never zero", () => {
     for (const value of [null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -121,6 +87,13 @@ describe("formatting", () => {
     // Turkish puts the sign before "%"; a value that rounds to zero carries no sign.
     assert.equal(formatPercent(-1.88, 1), "−%1,9");
     assert.equal(formatPercent(-0.001, 2), "%0,00");
+  });
+
+  test("thousands are written out, so they are not read as billions", () => {
+    assert.equal(formatCompactCount(850_000), "850,0 bin");
+    assert.equal(formatCompactTry(-850_000), "−850,0 bin ₺");
+    assert.equal(formatCompactMoney(850_000, "USD"), "$850,0 bin");
+    assert.equal(formatCompactCount(8_500_000), "8,50 Mn");
   });
 });
 

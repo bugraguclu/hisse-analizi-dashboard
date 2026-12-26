@@ -86,7 +86,7 @@ export function parseChartHistory(payload: ChartHistoryOut, symbol: string, peri
   };
 }
 
-interface RawChartHistory {
+export interface RawChartHistory {
   symbol: string;
   period: ChartPeriod;
   payload: ChartHistoryOut;
@@ -94,9 +94,13 @@ interface RawChartHistory {
 
 export type ChartKind = "ticker" | "index";
 
-function chartHistoryOptions(kind: ChartKind, symbol: string, period: ChartPeriod, currency: ChartCurrency) {
+export function chartHistoryKey(kind: ChartKind, symbol: string, period: ChartPeriod, currency: ChartCurrency = "TRY") {
+  return ["chartHistory", kind, symbol, period, CHART_WARMUP_BARS, currency] as const;
+}
+
+export function chartHistoryOptions(kind: ChartKind, symbol: string, period: ChartPeriod, currency: ChartCurrency = "TRY") {
   return queryOptions({
-    queryKey: ["chartHistory", kind, symbol, period, CHART_WARMUP_BARS, currency],
+    queryKey: chartHistoryKey(kind, symbol, period, currency),
     queryFn: async ({ signal }): Promise<RawChartHistory> => ({
       symbol,
       period,

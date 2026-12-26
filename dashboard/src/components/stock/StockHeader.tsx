@@ -1,6 +1,7 @@
 "use client";
 
 import { isFeatureEnabled } from "@/lib/demo";
+import type { ReactNode } from "react";
 import { Info, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,8 +21,11 @@ import { sessionQuoteTime } from "@/lib/market-hours";
 import { cn } from "@/lib/utils";
 import { useCompanySector, useQuote, useSignals, type IdentityState } from "./hooks";
 import { useStockI18n } from "./i18n";
+import { PriceChangeCue } from "./PriceChangeCue";
 import { SectorLink } from "./sector-ui";
+import { ShareButton } from "./ShareButton";
 import { InfoPopover, SignalBadge, VoteBar } from "./ui";
+import { WatchlistToggle } from "./WatchlistToggle";
 
 const TREND_ICON = { up: TrendingUp, down: TrendingDown, flat: Minus } as const;
 
@@ -48,7 +52,7 @@ function TechnicalSignal({ ticker }: { ticker: string }) {
         </>
       }
     >
-      <p className="mb-1.5 text-[13px] font-semibold text-foreground">{t("header.signalInfoTitle")}</p>
+      <p className="mb-1.5 text-ui font-semibold text-foreground">{t("header.signalInfoTitle")}</p>
       <p className="mb-3 text-muted-foreground">{t("header.signalInfoBody")}</p>
       <VoteBar buy={summary.buy} neutral={summary.neutral} sell={summary.sell} />
     </InfoPopover>
@@ -61,7 +65,7 @@ function TechnicalSignal({ ticker }: { ticker: string }) {
  * Phones stack identity → quote → technical signal; from md the quote sits on
  * the right, spanning both rows.
  */
-export function StockHeader({ ticker, identity }: { ticker: string; identity: IdentityState }) {
+export function StockHeader({ ticker, identity, actions }: { ticker: string; identity: IdentityState; actions?: ReactNode }) {
   const { t } = useStockI18n();
   const { quote, isPending, isError, updatedAt, refetch } = useQuote(ticker);
   const sector = useCompanySector(ticker).data ?? null;
@@ -90,7 +94,7 @@ export function StockHeader({ ticker, identity }: { ticker: string; identity: Id
             </>
           ) : null}
         </p>
-        <h1 className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-display text-[28px] font-normal leading-tight text-foreground md:text-[32px]">
+        <h1 className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-display text-title font-normal leading-tight text-foreground">
           <span>{ticker}</span>
           {name ? (
             <span className="min-w-0 font-sans text-base font-normal leading-snug text-muted-foreground md:text-lg" title={legalName ?? undefined}>
@@ -113,7 +117,8 @@ export function StockHeader({ ticker, identity }: { ticker: string; identity: Id
         ) : quote ? (
           <>
             <p className="flex items-baseline gap-1.5 md:justify-end">
-              <span className="font-mono text-[28px] font-semibold leading-none tabular-nums text-foreground md:text-[32px]">
+              <span className="relative isolate font-mono text-title font-semibold leading-none tabular-nums text-foreground">
+                <PriceChangeCue key={ticker} price={quote.last} />
                 {formatPrice(quote.last)}
               </span>
               <span className="text-sm text-muted-foreground">TL</span>
@@ -166,7 +171,10 @@ export function StockHeader({ ticker, identity }: { ticker: string; identity: Id
 
       <div className="flex min-h-7 flex-wrap items-center gap-2 md:col-start-1 md:row-start-2">
         <TechnicalSignal ticker={ticker} />
+        <WatchlistToggle ticker={ticker} />
         {isFeatureEnabled("pushNotifications") ? <AlertQuickAction ticker={ticker} currentPrice={quote?.last ?? null} /> : null}
+        <ShareButton ticker={ticker} />
+        {actions}
       </div>
     </header>
   );

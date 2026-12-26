@@ -193,3 +193,10 @@ async def test_sleep_or_stop_wakes_up_on_stop():
     loop.call_later(0.05, stop.set)
     await pw.sleep_or_stop(stop, 5)
     assert loop.time() - started < 1
+
+
+def test_polling_worker_source_lock_delegates_to_ingestion():
+    from src.services import ingestion
+
+    assert pw.source_lock is ingestion.source_lock
+    assert pw.source_lock_key is ingestion.source_lock_key

@@ -12,9 +12,8 @@ import { EventRow } from "./EventRow";
 import { useEventsI18n } from "./i18n";
 import type { EventsKey } from "./i18n-dict";
 import { eventDate, formatDayKey, groupByDay, MAX_OFFSET, pageWindow, shiftDay, type PageSize } from "./model";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FOCUS_RING } from "./ui";
 
 /** Items published within this window get the "Yeni" marker. */
 const NEW_WINDOW_MS = 15 * 60_000;
@@ -66,13 +65,13 @@ function PageLink({
   current?: boolean;
 }) {
   const className = cn(
-    "inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 font-mono text-xs transition-colors motion-press-subtle pointer-coarse:min-h-11 pointer-coarse:min-w-11",
-    current ? "border-foreground bg-muted font-semibold text-foreground" : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
-    FOCUS_RING,
+    buttonVariants({ variant: "ghost" }),
+    "min-w-8 border px-2 font-mono text-xs",
+    current ? "border-foreground bg-muted font-semibold text-foreground" : "border-transparent font-normal",
   );
   if (disabled) {
     return (
-      <span aria-disabled="true" aria-label={label} className={cn(className, "pointer-events-none opacity-35")}>
+      <span role="link" aria-disabled="true" aria-label={label} className={cn(className, "pointer-events-none opacity-35")}>
         {children}
       </span>
     );
@@ -225,7 +224,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
         <FeedMessage
           title={t("feed.emptyPage")}
           action={
-            <Link href={pageHref(1)} scroll={false} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:min-h-11")}>
+            <Link href={pageHref(1)} scroll={false} className={buttonVariants({ variant: "outline", size: "sm" })}>
               {t("feed.firstPage")}
             </Link>
           }
@@ -235,9 +234,9 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
           title={t("feed.emptyFiltered")}
           hint={t("feed.emptyFilteredHint")}
           action={
-            <button type="button" onClick={onClearFilters} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:min-h-11")}>
+            <Button variant="outline" size="sm" onClick={onClearFilters}>
               {t("active.clearAll")}
-            </button>
+            </Button>
           }
         />
       ) : (
@@ -261,7 +260,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
             <h2 id={headingId} className="text-xs font-semibold text-foreground first-letter:uppercase">
               {label}
             </h2>
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-mono text-2xs text-muted-foreground">
               <span aria-hidden="true">{formatNumber(group.events.length, 0)}</span>
               <span className="sr-only">{tp("feed.count", group.events.length, { count: group.events.length })}</span>
             </span>
@@ -280,7 +279,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
   return (
     <section ref={ref} aria-label={t("feed.label")} className="card-surface scroll-mt-20">
       <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-2.5 sm:px-5">
-        <p aria-live="polite" aria-atomic="true" className="text-[13px] font-medium text-foreground">
+        <p aria-live="polite" aria-atomic="true" className="text-ui font-medium text-foreground">
           {countParts && total !== null ? (
             <>
               {countParts[0]}

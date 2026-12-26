@@ -3,7 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from src.db.models import Company, PriceBar, Quote
 from src.db.repository import PriceDataRepository
@@ -35,3 +35,15 @@ async def test_quote_and_price_bar_round_trip(pg_session):
     assert (await pg_session.execute(select(PriceBar))).scalars().one().interval == "1d"
     quote = await pg_session.get(Quote, "THYAO")
     assert quote is not None and quote.company_id == company.id
+
+
+async def test_hot_path_indexes_exist_in_postgres_schema(pg_session):
+    rows = (
+        await pg_session.execute(
+            text("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
+        )
+    ).scalars().all()
+    index_names = set(rows)
+    assert "ix_price_bars_interval_date" in index_names
+    assert "ix_data_quality_checks_name_subject_time" in index_names
+    assert "ix_financial_statements_fetched_at" in index_names

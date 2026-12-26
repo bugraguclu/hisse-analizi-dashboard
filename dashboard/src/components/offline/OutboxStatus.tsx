@@ -3,15 +3,13 @@
 import { useState } from "react";
 import { CloudUpload, TriangleAlert } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/use-network-status";
 import { useOutbox } from "@/hooks/use-outbox";
 import { useLocale } from "@/lib/locale-context";
 import { adoptServerNote } from "@/lib/notes/notes-store";
 import type { OutboxEntry, Resolution } from "@/lib/offline-outbox/core";
 import { flushOutbox, resolveOutboxEntry } from "@/lib/offline-outbox/runtime";
-
-const LINK_BUTTON =
-  "rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50";
 
 /**
  * "2 değişiklik gönderilmeyi bekliyor" while queued changes wait for the
@@ -57,9 +55,9 @@ export function OutboxStatus() {
               {!online ? <span className="text-muted-foreground">· {t("outbox.whenOnline")}</span> : null}
             </p>
             {online ? (
-              <button type="button" className={LINK_BUTTON} onClick={() => void flushOutbox()}>
+              <Button variant="link" onClick={() => void flushOutbox()}>
                 {t("outbox.sendNow")}
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}
@@ -74,17 +72,17 @@ export function OutboxStatus() {
                 <div className="flex shrink-0 gap-3">
                   {entry.status === "conflict" ? (
                     <>
-                      <button type="button" disabled={busy} className={LINK_BUTTON} onClick={() => void resolve(entry, "keep-mine")}>
+                      <Button variant="link" disabled={busy} onClick={() => void resolve(entry, "keep-mine")}>
                         {t("outbox.keepMine")}
-                      </button>
-                      <button type="button" disabled={busy} className={LINK_BUTTON} onClick={() => void resolve(entry, "use-server")}>
+                      </Button>
+                      <Button variant="link" disabled={busy} onClick={() => void resolve(entry, "use-server")}>
                         {t("outbox.useServer")}
-                      </button>
+                      </Button>
                     </>
                   ) : (
-                    <button type="button" disabled={busy} className={LINK_BUTTON} onClick={() => void resolve(entry, "discard")}>
+                    <Button variant="link" disabled={busy} onClick={() => void resolve(entry, "discard")}>
                       {t("outbox.discard")}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </li>

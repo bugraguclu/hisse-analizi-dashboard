@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateWorkspace } from "./content-validator.mjs";
+import { checkTypeScale } from "./type-scale.mjs";
 
 const DASHBOARD_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -18,6 +19,9 @@ const exportIdx = args.indexOf("--export-preview");
 const previewOut = exportIdx !== -1 ? args[exportIdx + 1] : null;
 
 const { problems, stats, manifest } = validateWorkspace({ dashboardRoot: DASHBOARD_ROOT });
+for (const { file, line, found, detail } of checkTypeScale()) {
+  problems.push({ title: "Yazı boyutu ölçek dışında (node scripts/type-scale.mjs --write)", file: `src/${file}:${line}`, detail: `${found} — ${detail}` });
+}
 
 if (problems.length > 0) {
   console.error(`\n[check-content] ${problems.length} sözleşme hatası bulundu — derleme durduruldu:\n`);

@@ -1,7 +1,8 @@
 "use client";
 
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { chartHistoryKey } from "@/components/charts/data";
 import { api, isApiError } from "@/lib/api";
 import { STALE_TIME } from "@/lib/queryClient";
 import { useLiveRefetchInterval } from "@/hooks/use-market-status";
@@ -28,6 +29,7 @@ import {
   parseStatement,
   parseTargets,
   parseTimeframes,
+  isQuoteFallbackPending,
   quoteFromFastInfo,
 } from "./parsers";
 import { parseCompanyPeers } from "./peers";
@@ -41,7 +43,8 @@ export const stockKeys = {
   search: (t: string) => ["stock", t, "search"] as const,
   snapshot: (t: string) => ["stock", t, "snapshot"] as const,
   fastInfo: (t: string) => ["stock", t, "fastInfo"] as const,
-  history: (t: string, period: ChartPeriod) => ["stock", t, "history", period] as const,
+  history: (t: string, period: ChartPeriod) => chartHistoryKey("ticker", t, period, "TRY"),
+  quoteHistory: (t: string) => ["stock", t, "quoteHistory", "1mo"] as const,
   signals: (t: string) => ["stock", t, "signals"] as const,
   timeframes: (t: string) => ["stock", t, "timeframes"] as const,
   indicator: (t: string, name: string) => ["stock", t, "indicator", name] as const,
@@ -131,18 +134,8 @@ export function useCompanyProfile(ticker: string) {
 // Quote, fast info, price history
 // ---------------------------------------------------------------------------
 
-function historyOptions(ticker: string, period: ChartPeriod) {
-  return queryOptions({
-    queryKey: stockKeys.history(ticker, period),
-    // Keep the period next to the payload so placeholder data (previous period)
-    // is always sliced with the period it was fetched for.
-    queryFn: async () => ({ period, payload: await api.tickerHistory(ticker, period) }),
-    staleTime: period === "1d" || period === "5d" ? STALE_TIME.market : STALE_TIME.analysis,
-  });
-}
-
-function selectHistory(data: { period: ChartPeriod; payload: unknown }): PriceHistory & { period: ChartPeriod } {
-  return { period: data.period, ...parseHistory(data.payload) };
+function selectQuoteHistory(data: unknown): PriceHistory {
+  return parseHistory(data);
 }
 
 export function useFastInfo(ticker: string, enabled = true) {
@@ -158,7 +151,10 @@ export function useFastInfo(ticker: string, enabled = true) {
 /**
  * Daily quote. Primary source is the (fast) snapshot endpoint, whose change is
  * vs previous close. Some symbols are missing from the scanner snapshot; then
- * the quote is rebuilt from fast_info + daily bars.
+ * the quote is rebuilt from fast_info + a light ~1-month daily history (only
+ * used for the last close / previous close when fast_info lacks them). The heavy
+ * chart history (3mo + warmup) is deliberately not reused: it is much slower and
+ * would hold the quote skeleton back.
  */
 export function useQuote(ticker: string) {
   const refetchInterval = useLiveRefetchInterval();
@@ -172,19 +168,27 @@ export function useQuote(ticker: string) {
   });
   const needFallback = snapshotQ.isError || (snapshotQ.isSuccess && snapshotQ.data === null);
   const fastQ = useFastInfo(ticker, needFallback);
-  const dailyQ = useQuery({ ...historyOptions(ticker, "1mo"), select: selectHistory, enabled: needFallback });
+  const dailyQ = useQuery({
+    queryKey: stockKeys.quoteHistory(ticker),
+    queryFn: ({ signal }) => api.tickerHistory(ticker, "1mo", signal),
+    select: selectQuoteHistory,
+    staleTime: STALE_TIME.market,
+    enabled: needFallback,
+  });
 
   // Reference "today" for the fallback = when the snapshot attempt settled (keeps render pure).
   const settledAt = snapshotQ.dataUpdatedAt || snapshotQ.errorUpdatedAt;
   const quote =
     snapshotQ.data ??
     (needFallback ? quoteFromFastInfo(fastQ.data ?? null, dailyQ.data?.bars ?? [], settledAt) : null);
-  const fallbackPending = needFallback && fastQ.isPending && dailyQ.isPending;
+  const fallbackPending =
+    needFallback &&
+    isQuoteFallbackPending({ fastPending: fastQ.isPending, fastLast: fastQ.data?.last, historyPending: dailyQ.isPending });
   return {
     quote,
     isPending: !quote && (snapshotQ.isPending || fallbackPending),
     isError: !quote && needFallback && fastQ.isError && dailyQ.isError,
-    updatedAt: snapshotQ.data ? snapshotQ.dataUpdatedAt : fastQ.dataUpdatedAt,
+    updatedAt: snapshotQ.data ? snapshotQ.dataUpdatedAt : (fastQ.dataUpdatedAt || dailyQ.dataUpdatedAt),
     refetch: () => {
       void snapshotQ.refetch();
       if (needFallback) {
@@ -272,10 +276,12 @@ export function useRatios(ticker: string) {
     queryFn: () => api.financialRatios(ticker),
     staleTime: STALE_TIME.analysis,
   });
+  const data = mergeRatios(liveQ.data, dbQ.data);
   return {
-    data: mergeRatios(liveQ.data, dbQ.data),
-    isPending: liveQ.isPending || dbQ.isPending,
-    isError: liveQ.isError && dbQ.isError,
+    data,
+    // Render as soon as either source produces ratios; stay pending only while no ratios have arrived yet.
+    isPending: data === null && (liveQ.isPending || dbQ.isPending),
+    isError: data === null && liveQ.isError && dbQ.isError,
     error: liveQ.error ?? dbQ.error,
     refetch: () => {
       void liveQ.refetch();
@@ -391,10 +397,12 @@ export function useKapItems(ticker: string, limit = 10) {
     select: parseLiveKap,
     staleTime: STALE_TIME.events,
   });
+  const items = mergeKapItems(dbQ.data ?? [], liveQ.data ?? [], limit);
   return {
-    items: mergeKapItems(dbQ.data ?? [], liveQ.data ?? [], limit),
-    isPending: dbQ.isPending || liveQ.isPending,
-    isError: dbQ.isError && liveQ.isError,
+    items,
+    // Render as soon as either source produces items; stay pending only while list is still empty.
+    isPending: items.length === 0 && (dbQ.isPending || liveQ.isPending),
+    isError: items.length === 0 && dbQ.isError && liveQ.isError,
     partialError: dbQ.isError !== liveQ.isError,
     error: dbQ.error ?? liveQ.error,
     refetch: () => {

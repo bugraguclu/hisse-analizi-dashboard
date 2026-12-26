@@ -33,7 +33,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
       title={t("ma.title")}
       actions={
         golden != null ? (
-          <span className={cn("rounded-md px-2 py-1 text-[11px] font-semibold", TREND_PILL_CLASS[golden ? "up" : "down"])}>
+          <span className={cn("rounded-md px-2 py-1 text-2xs font-semibold", TREND_PILL_CLASS[golden ? "up" : "down"])}>
             {golden ? t("ma.goldenBadge") : t("ma.deathBadge")}
           </span>
         ) : null
@@ -49,17 +49,17 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
       ) : (
         <>
           {golden != null ? (
-            <p className="mb-3 text-[11px] text-muted-foreground">
+            <p className="mb-3 text-2xs text-muted-foreground">
               {golden ? t("ma.golden") : t("ma.death")}
               {lastCross?.date ? (
                 <> · {t(lastCross.type === "golden" ? "ma.lastGolden" : "ma.lastDeath", { date: formatDay(lastCross.date) })}</>
               ) : null}
             </p>
           ) : null}
-          <div className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5">
+          <div role="region" aria-label={t("ma.title")} tabIndex={0} className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             <table className="w-full min-w-[30rem] text-xs">
               <thead>
-                <tr className="border-b border-border/50 text-[10px] uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border/50 text-2xs text-muted-foreground">
                   <th scope="col" className="sticky left-0 top-0 z-20 bg-card py-2 pl-4 pr-3 text-left font-semibold sm:pl-5">{t("ma.period")}</th>
                   <th scope="col" className="sticky top-0 z-10 bg-card px-3 py-2 text-right font-semibold">SMA</th>
                   <th scope="col" className="sticky top-0 z-10 bg-card px-3 py-2 text-right font-semibold">EMA</th>
@@ -82,7 +82,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
                       </td>
                       <td className="py-2 pl-3 pr-4 text-right sm:pr-5">
                         {row.smaVote && row.emaVote && row.smaVote !== row.emaVote ? (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 text-2xs font-semibold text-muted-foreground">
                             SMA <SignalBadge level={row.smaVote} /> EMA <SignalBadge level={row.emaVote} />
                           </span>
                         ) : row.smaVote || row.emaVote ? (
@@ -126,7 +126,7 @@ function PivotLadder({ pivots, price }: { pivots: Pivots; price: number | null }
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("pivots.ladderLabel")}</span>
+        <span className="text-2xs font-semibold text-muted-foreground">{t("pivots.ladderLabel")}</span>
         {price != null ? <span className="font-mono text-xs font-bold tabular-nums text-foreground">{formatPrice(price)}</span> : null}
       </div>
       <div className="relative mt-2.5 h-1.5 rounded-full bg-muted">
@@ -150,7 +150,7 @@ function PivotLadder({ pivots, price }: { pivots: Pivots; price: number | null }
           />
         ) : null}
       </div>
-      <div className="mt-1.5 flex justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
+      <div className="mt-1.5 flex justify-between font-mono text-2xs tabular-nums text-muted-foreground">
         <span>
           S3 <span className="text-foreground">{formatPrice(min)}</span>
         </span>
@@ -173,7 +173,7 @@ export function PivotsCard({ ticker }: { ticker: string }) {
   const levels = (keys: Array<"r1" | "r2" | "r3" | "s1" | "s2" | "s3">) =>
     keys.map((key) => (
       <div key={key} className="flex justify-between gap-2">
-        <dt className="uppercase text-muted-foreground">{key}</dt>
+        <dt className="text-muted-foreground">{key}</dt>
         <dd className="font-semibold tabular-nums text-foreground">{formatPrice(pivots?.[key])}</dd>
       </div>
     ));

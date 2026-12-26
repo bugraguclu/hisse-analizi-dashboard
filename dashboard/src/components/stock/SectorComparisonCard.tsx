@@ -96,7 +96,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
     const number = peer.values[column.metric];
     if (number != null) return column.format(number);
     if (column.metric === "pe" && peer.loss) {
-      return <span className="font-sans text-[11px] text-muted-foreground">{t("score.lossMaking")}</span>;
+      return <span className="font-sans text-2xs text-muted-foreground">{t("score.lossMaking")}</span>;
     }
     return <span className="text-muted-foreground/70">{EMPTY_VALUE}</span>;
   };
@@ -108,26 +108,26 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         className={cn(
           STICKY,
           "font-normal transition-colors",
-          isSelf ? "border-l-2 border-l-foreground bg-card" : "bg-card group-hover:bg-surface",
+          isSelf ? "bg-muted" : "bg-card group-hover:bg-surface",
         )}
       >
         {isSelf ? (
           <span className="block min-w-0">
-            <span className="block font-mono text-[13px] font-semibold text-foreground">
+            <span className="block font-mono text-ui font-semibold text-foreground">
               {peer.symbol}
               <span className="sr-only"> {t("peers.thisStock")}</span>
             </span>
-            {peer.name ? <span className="block max-w-[11rem] truncate text-[11px] font-normal text-muted-foreground sm:max-w-[16rem]">{peer.name}</span> : null}
+            {peer.name ? <span className="block max-w-[11rem] truncate text-2xs font-normal text-muted-foreground sm:max-w-[16rem]">{peer.name}</span> : null}
           </span>
         ) : (
           <Link href={`/hisse/${encodeURIComponent(peer.symbol)}`} className="block min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
-            <span className="block font-mono text-[13px] font-semibold text-foreground group-hover:text-primary">{peer.symbol}</span>
-            {peer.name ? <span className="block max-w-[11rem] truncate text-[11px] text-muted-foreground sm:max-w-[16rem]">{peer.name}</span> : null}
+            <span className="block font-mono text-ui font-semibold text-foreground group-hover:text-primary">{peer.symbol}</span>
+            {peer.name ? <span className="block max-w-[11rem] truncate text-2xs text-muted-foreground sm:max-w-[16rem]">{peer.name}</span> : null}
           </Link>
         )}
       </th>
       {columns.map((column) => (
-        <td key={column.metric} className={cn(CELL, "text-foreground transition-colors", !isSelf && "group-hover:bg-surface")}>
+        <td key={column.metric} className={cn(CELL, "text-foreground transition-colors", isSelf ? "bg-muted" : "group-hover:bg-surface")}>
           {value(peer, column)}
         </td>
       ))}
@@ -140,7 +140,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
       actions={
         <Link
           href={sectorHref(sector.key, "fundamentals")}
-          className="inline-flex items-center gap-1 rounded-sm text-[11px] font-semibold text-primary underline-offset-4 motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+          className="inline-flex items-center gap-1 rounded-sm text-2xs font-semibold text-primary underline-offset-4 motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
         >
           {t("peers.openScreener")}
           <ArrowRight aria-hidden className="h-3 w-3" />
@@ -168,7 +168,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         <table className="w-full border-separate border-spacing-0 text-xs">
           <caption className="sr-only">{t("peers.caption", { ticker, sector: sectorName })}</caption>
           <thead>
-            <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            <tr className="text-2xs text-muted-foreground">
               {/* A set width: with few figure columns (a bank's) the spare room goes between the figures. */}
               <th scope="col" className={cn(STICKY, "bg-card font-semibold", short ? "sm:w-52" : "sm:w-64")}>
                 {t("peers.stock")}
@@ -185,8 +185,8 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
             {hasMedian ? (
               <tr>
                 <th scope="row" className={cn(STICKY, "bg-surface font-normal")}>
-                  <span className="block text-[12px] font-semibold text-foreground">{t("peers.average")}</span>
-                  <span className="block text-[11px] text-muted-foreground">{t("peers.averageDetail", { count: sector.size })}</span>
+                  <span className="block text-xs font-semibold text-foreground">{t("peers.average")}</span>
+                  <span className="block text-2xs text-muted-foreground">{t("peers.averageDetail", { count: sector.size })}</span>
                 </th>
                 {columns.map((column) => {
                   const median = sector.metrics[column.metric]?.median;
@@ -207,7 +207,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
-          className="mt-3 inline-flex items-center rounded-sm text-[11px] font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+          className="mt-3 inline-flex items-center rounded-sm text-2xs font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
         >
           {expanded ? t("common.showLess") : t("common.showAllCount", { count: sector.peers.length })}
         </button>

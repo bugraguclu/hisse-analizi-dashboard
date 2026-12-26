@@ -78,10 +78,10 @@ export function DividendHistory({ ticker }: { ticker: string }) {
           ) : sectorLine ? (
             <p className="mb-4 text-xs text-muted-foreground">{sectorLine}</p>
           ) : null}
-          <div className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5">
+          <div role="region" aria-label={t("div.title")} tabIndex={0} className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             <table className={cn("w-full text-xs", slotted ? "@md:min-w-[30rem]" : "min-w-[30rem]")}>
               <thead>
-                <tr className="border-b border-border/50 text-[10px] uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border/50 text-2xs text-muted-foreground">
                   <th scope="col" className="py-2 pl-4 pr-3 text-left font-semibold sm:pl-5">{t("div.date")}</th>
                   <th scope="col" className="px-3 py-2 text-right font-semibold">{t("div.gross")}</th>
                   <th scope="col" className={cn("px-3 py-2 text-right font-semibold", narrowHidden)}>{t("div.net")}</th>
@@ -95,7 +95,7 @@ export function DividendHistory({ ticker }: { ticker: string }) {
                     <th scope="row" className="whitespace-nowrap py-2 pl-4 pr-3 text-left font-mono font-normal text-muted-foreground sm:pl-5">
                       {formatDay(d.date)}
                       {now !== null && d.time > now ? (
-                        <span className="ml-1.5 rounded bg-warn/10 px-1.5 py-0.5 font-sans text-[9px] font-semibold text-warn">{t("div.upcoming")}</span>
+                        <span className="ml-1.5 rounded bg-warn/10 px-1.5 py-0.5 font-sans text-2xs font-semibold text-warn">{t("div.upcoming")}</span>
                       ) : null}
                     </th>
                     <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-foreground">{perShare(d.grossPerShare)}</td>
@@ -112,7 +112,7 @@ export function DividendHistory({ ticker }: { ticker: string }) {
               type="button"
               aria-expanded={expanded}
               onClick={() => setExpanded((v) => !v)}
-              className="mt-3 inline-flex items-center rounded-sm text-[11px] font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+              className="mt-3 inline-flex items-center rounded-sm text-2xs font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
             >
               {expanded ? t("common.showLess") : t("common.showAllCount", { count: dividends.length })}
             </button>

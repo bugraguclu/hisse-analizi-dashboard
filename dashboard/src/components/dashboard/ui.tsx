@@ -91,17 +91,17 @@ export function CardHeading({
   return (
     <div className={cn("flex shrink-0 items-baseline justify-between gap-3 border-b border-border px-4 py-3", className)}>
       <div className="min-w-0">
-        <Heading id={id} className="text-[13px] font-semibold text-foreground">
+        <Heading id={id} className="text-ui font-semibold text-foreground">
           {title}
         </Heading>
-        {subtitle && <p className="mt-0.5 text-[11px] text-muted-foreground">{subtitle}</p>}
+        {subtitle && <p className="mt-0.5 text-2xs text-muted-foreground">{subtitle}</p>}
       </div>
       {action && <div className="shrink-0 text-xs">{action}</div>}
     </div>
   );
 }
 
-const GROUP_LABEL_CLASS = "px-4 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
+const GROUP_LABEL_CLASS = "px-4 pb-1 pt-3 text-2xs font-medium text-muted-foreground";
 
 /**
  * Small-caps label above a group of rows inside a panel ("EN ÇOK YÜKSELENLER").
@@ -184,8 +184,8 @@ export function ChangeLine({
 export function StatItem({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="truncate text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="truncate font-mono text-[13px] font-medium tabular-nums text-foreground">{value}</dd>
+      <dt className="truncate text-2xs text-muted-foreground">{label}</dt>
+      <dd className="truncate font-mono text-ui font-medium tabular-nums text-foreground">{value}</dd>
     </div>
   );
 }

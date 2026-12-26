@@ -11,6 +11,7 @@ import {
   sectorRelatedAtlasSlugs,
 } from "@/lib/discovery";
 import { t } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/page-metadata";
 import { requestLocale } from "@/lib/request-locale";
 import { breadcrumbList, collectionPage, siteOrigin } from "@/lib/schema";
 import { sectorHref, sectorLabel } from "@/lib/sectors";
@@ -31,12 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const canonical = sectorPageHref(key);
   const title = sectorLabel(key, locale);
   const description = sectorEditorialLead(key, locale);
-  return {
-    title,
-    description,
-    alternates: { canonical },
-    openGraph: { title, description, url: canonical },
-  };
+  return pageMetadata({ locale, title, description, path: canonical });
 }
 
 export default async function SektorDetailPage({ params }: Props) {

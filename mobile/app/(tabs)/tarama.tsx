@@ -40,9 +40,9 @@ import {
   PRESET_BY_ID,
   RANGE_BY_KEY,
   RANGE_GROUPS,
-  resolvePresetId,
   ROW_SIGNAL_LABELS,
   rowSignals,
+  screenerStateFromLink,
   SCREENER_PRESETS,
   sortLabel,
   sortOptionsForView,
@@ -57,11 +57,12 @@ import {
   type RangeKey,
   type RecFilter,
   type ScreenerFilterState,
+  type ScreenerLinkParams,
   type ScreenerStockRow,
   type SortKey,
 } from "../../lib/screener";
 import { BorderRadius, FontSize, Spacing, useThemeColors } from "../../lib/theme";
-import { useResource } from "../../lib/useResource";
+import { isFetching, useResource } from "../../lib/useResource";
 import { useStockActions } from "../../lib/useStockActions";
 
 type FilterSheetTab = "presets" | "universe" | "advanced";
@@ -125,42 +126,23 @@ function formatScreenerField(row: ScreenerStockRow, field: NumericField): string
 }
 
 export default function TaramaScreen() {
-  const params = useLocalSearchParams<{ preset?: string; sector?: string; index?: string; q?: string }>();
+  const { preset, sector, index, q, view, sort, dir, at } = useLocalSearchParams<
+    Partial<Record<keyof ScreenerLinkParams | "at", string>>
+  >();
   const router = useRouter();
   const stockActions = useStockActions();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
 
-  const [filters, setFilters] = useState<ScreenerFilterState>(() => {
-    const base: ScreenerFilterState = {
-      ...DEFAULT_SCREENER_STATE,
-      q: params.q?.trim() ?? "",
-      sector: params.sector?.trim() ?? "",
-      index: params.index?.trim().toUpperCase() ?? "",
-    };
-    const presetId = resolvePresetId(params.preset);
-    return presetId ? toggleScreenerPreset(base, presetId) : base;
-  });
+  const [filters, setFilters] = useState<ScreenerFilterState>(
+    () => screenerStateFromLink({ preset, sector, index, q, view, sort, dir }) ?? DEFAULT_SCREENER_STATE,
+  );
 
-  // Sync deep-link param changes in place while tab is already mounted.
+  // The tab stays mounted: apply later links in place. `at` changes when the same link is opened again.
   useEffect(() => {
-    if (params.preset === undefined && params.sector === undefined && params.index === undefined && params.q === undefined) {
-      return;
-    }
-    setFilters((prev) => {
-      let next: ScreenerFilterState = {
-        ...prev,
-        q: params.q !== undefined ? params.q.trim() : prev.q,
-        sector: params.sector !== undefined ? params.sector.trim() : prev.sector,
-        index: params.index !== undefined ? params.index.trim().toUpperCase() : prev.index,
-      };
-      const presetId = resolvePresetId(params.preset);
-      if (presetId && !next.presets.includes(presetId)) {
-        next = toggleScreenerPreset({ ...next, presets: [] }, presetId);
-      }
-      return next;
-    });
-  }, [params.index, params.preset, params.q, params.sector]);
+    const linked = screenerStateFromLink({ preset, sector, index, q, view, sort, dir });
+    if (linked) setFilters(linked);
+  }, [at, dir, index, preset, q, sector, sort, view]);
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterTab, setFilterTab] = useState<FilterSheetTab>("presets");
@@ -174,7 +156,7 @@ export default function TaramaScreen() {
     isEmpty: (data) => !data.rows || data.rows.length === 0,
   });
 
-  const pull = usePullToRefresh(universe.reload, universe.refreshing);
+  const pull = usePullToRefresh(universe.reload, isFetching(universe));
 
   const sectorLabelMap = useMemo(() => {
     const map = new Map<string, string>();

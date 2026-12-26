@@ -4,7 +4,9 @@ import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ChartPeriod } from "../../../dashboard/src/types/index.ts";
 import BottomSheetModal from "../../components/BottomSheetModal";
+import { CandleChart } from "../../components/CandleChart";
 import { MacdSubChart, MultiLineChart, type ChartSeriesInput } from "../../components/NativeChart";
+import { PeersPanel } from "../../components/PeersPanel";
 import {
   AnalystPanel,
   DividendsPanel,
@@ -18,6 +20,7 @@ import {
   SectorComparisonPanel,
   TechnicalSummaryPanel,
 } from "../../components/StockAnalysisPanels";
+import { StockNoteCard } from "../../components/StockNoteCard";
 import {
   EmptyCard,
   ErrorCard,
@@ -39,6 +42,7 @@ import {
 } from "../../components/ui";
 import { useAppContext } from "../../contexts/AppContext";
 import { mobileApi, STOCK_EXTRAS_PART_LABELS, type StatementKind, type StockExtrasPart } from "../../lib/api";
+import { getAssistantStatus } from "../../lib/assistantClient";
 import { normalizeTicker, type StockSection } from "../../lib/externalLinking";
 import {
   EMPTY_VALUE,
@@ -79,6 +83,13 @@ const PERIODS: readonly { id: ChartPeriod; label: string }[] = [
   { id: "max", label: "Tümü" },
 ];
 
+type ChartMode = "line" | "candle";
+
+const CHART_MODES: readonly { id: ChartMode; label: string }[] = [
+  { id: "line", label: "Çizgi" },
+  { id: "candle", label: "Mum" },
+];
+
 const OVERLAY_COLORS = {
   sma20: "#e2a93b",
   ema50: "#a855f7",
@@ -103,6 +114,7 @@ export default function StockDetailScreen() {
 
   const [section, setSection] = useState<StockSection>(initialSection);
   const [period, setPeriod] = useState<ChartPeriod>("1y");
+  const [chartMode, setChartMode] = useState<ChartMode>("line");
   const [indicatorSheetOpen, setIndicatorSheetOpen] = useState(false);
   const [activeIndicators, setActiveIndicators] = useState<MobileIndicatorId[]>(["SMA 20", "RSI 14"]);
   const [statementKind, setStatementKind] = useState<StatementKind>("income");
@@ -154,7 +166,8 @@ export default function StockDetailScreen() {
 
   const extras = useResource({
     key: `stock:extras:${ticker}`,
-    cacheKey: `stock_extras_${ticker}`,
+    // v2: news items carry their tickers and the other outlets' copies.
+    cacheKey: `stock_extras_v2_${ticker}`,
     enabled: section === "hisse" || section === "temel" || section === "analiz",
     fetcher: (signal) => mobileApi.stockOverviewExtras(ticker, signal),
   });
@@ -171,6 +184,13 @@ export default function StockDetailScreen() {
     enabled: section === "temel",
     fetcher: (signal) => mobileApi.stockStatement(ticker, statementKind, statementQuarterly, signal),
     isEmpty: (data) => !data || (!data.unavailable && data.rows.length === 0),
+  });
+
+  // Hidden while the status is loading or unavailable, as on the home screen.
+  const assistant = useResource({
+    key: "assistant:status",
+    foregroundStaleMs: 10 * 60_000,
+    fetcher: (signal) => getAssistantStatus(signal),
   });
 
   const extrasFailed = new Set<StockExtrasPart>(extras.data?.failed ?? []);
@@ -309,7 +329,11 @@ export default function StockDetailScreen() {
                 Göstergeler ({activeIndicators.length})
               </Text>
             </TouchableOpacity>
-          ) : null
+          ) : (
+            <View style={styles.chartMode}>
+              <SegmentedControl options={CHART_MODES} value={chartMode} onChange={setChartMode} size="sm" />
+            </View>
+          )
         }
       >
         {/* Period pills */}
@@ -354,27 +378,32 @@ export default function StockDetailScreen() {
                 onRetry={chart.reload}
               />
             ) : null}
-            <MultiLineChart
-              labels={chartView.labels}
-              series={buildPriceSeries(withOverlays)}
-              band={
-                withOverlays && chartView.indicators.bollinger
-                  ? {
-                      upper: chartView.indicators.bollinger.upper,
-                      lower: chartView.indicators.bollinger.lower,
-                      color: OVERLAY_COLORS.bbBand,
-                    }
-                  : null
-              }
-              referenceLines={
-                chartView.referenceClose !== null
-                  ? [{ value: chartView.referenceClose, label: "Ref" }]
-                  : undefined
-              }
-              height={190}
-              formatValue={(v) => formatPrice(v)}
-              formatAxis={(v) => formatNumber(v, v >= 1000 ? 0 : 2)}
-            />
+            {/* Indicator overlays are drawn on the line chart only. */}
+            {!withOverlays && chartMode === "candle" ? (
+              <CandleChart bars={chartView.bars} height={230} />
+            ) : (
+              <MultiLineChart
+                labels={chartView.labels}
+                series={buildPriceSeries(withOverlays)}
+                band={
+                  withOverlays && chartView.indicators.bollinger
+                    ? {
+                        upper: chartView.indicators.bollinger.upper,
+                        lower: chartView.indicators.bollinger.lower,
+                        color: OVERLAY_COLORS.bbBand,
+                      }
+                    : null
+                }
+                referenceLines={
+                  chartView.referenceClose !== null
+                    ? [{ value: chartView.referenceClose, label: "Ref" }]
+                    : undefined
+                }
+                height={190}
+                formatValue={(v) => formatPrice(v)}
+                formatAxis={(v) => formatNumber(v, v >= 1000 ? 0 : 2)}
+              />
+            )}
             {withOverlays && activeOverlays.length === 0 ? (
               <Text style={{ color: colors.textMuted, fontSize: 11 }}>
                 Fiyat grafiği üzerinde SMA 20, EMA 50 veya Bollinger bantlarını açmak için yukarıdan seçin.
@@ -482,6 +511,18 @@ export default function StockDetailScreen() {
               label="Başka hisse ara"
               onPress={() => router.push("/search" as never)}
             />
+            {assistant.data?.enabled ? (
+              <IconButton
+                icon="bubble.left.and.text.bubble.right"
+                label={`${ticker} hakkında asistana sor`}
+                onPress={() => router.push({ pathname: "/asistan", params: { ticker, section } } as never)}
+              />
+            ) : null}
+            <IconButton
+              icon="bell"
+              label={`${ticker} için alarm kur`}
+              onPress={() => router.push({ pathname: "/alarmlar", params: { ticker } } as never)}
+            />
             <IconButton
               icon={isWatched ? "star.fill" : "star"}
               label={isWatched ? `${ticker} takipten çıkar` : `${ticker} takip listesine ekle`}
@@ -577,6 +618,7 @@ export default function StockDetailScreen() {
               fastInfo={overview.data?.fastInfo ?? null}
               ratios={overview.data?.ratios ?? null}
             />
+            <StockNoteCard ticker={ticker} />
             {gate(extras, "KAP, haber, temettü ve analist verileri yükleniyor…", "Ek veriler alınamadı", () => (
               <>
                 {partialFailure(
@@ -590,10 +632,15 @@ export default function StockDetailScreen() {
                   <DividendsPanel dividends={extras.data?.dividends ?? []} currentPrice={quote?.last ?? null} />
                 ) : null}
                 {!(extrasFailed.has("kap") && extrasFailed.has("news")) ? (
-                  <KapAndNewsPanel kap={extras.data?.kap ?? []} news={extras.data?.news ?? []} />
+                  <KapAndNewsPanel
+                    ticker={ticker}
+                    kap={extrasFailed.has("kap") ? null : (extras.data?.kap ?? [])}
+                    news={extrasFailed.has("news") ? null : (extras.data?.news ?? [])}
+                  />
                 ) : null}
               </>
             ))}
+            <PeersPanel ticker={ticker} />
           </>
         ) : null}
 
@@ -740,10 +787,14 @@ export default function StockDetailScreen() {
                 />
                 <MetricTile
                   label="F/K · PD/DD"
-                  // Market-data multiples first (same source as the quote and the scorecard, as on the web).
+                  // The multiples at the latest price first, the ones the scorecard uses.
                   value={`${formatNumber(overview.data?.fastInfo?.pe ?? overview.data?.ratios?.values.pe_ratio, 1)} · ${formatNumber(overview.data?.fastInfo?.pb ?? overview.data?.ratios?.values.pb_ratio, 2)}`}
                   subValue={
-                    overview.data?.fastInfo?.pe != null ? "Piyasa verisi · son 12 ay" : overview.data?.ratios?.mainPeriod?.label ?? null
+                    overview.data?.fastInfo?.pe != null
+                      ? overview.data.fastInfo.peSource === "provider"
+                        ? "F/K veri sağlayıcısından"
+                        : "Fiyat piyasadan, kâr KAP tablolarından"
+                      : overview.data?.ratios?.mainPeriod?.label ?? null
                   }
                 />
               </View>
@@ -752,8 +803,8 @@ export default function StockDetailScreen() {
             <ScorecardPanel
               ratios={overview.data?.ratios ?? null}
               fastInfo={overview.data?.fastInfo ?? null}
-              technicalLevel={technical.data?.signals?.summary?.level ?? null}
-              loading={overview.status === "loading" || technical.status === "loading"}
+              inflation={overview.data?.inflation ?? null}
+              loading={overview.status === "loading"}
             />
             {renderPriceChartCard(true)}
             <RatiosPanel ratios={overview.data?.ratios ?? null} compact />
@@ -858,6 +909,7 @@ const styles = StyleSheet.create({
   heroPriceRow: { gap: 2, marginTop: 4 },
   heroPrice: { fontSize: 36, fontWeight: "700", letterSpacing: -0.5, fontVariant: ["tabular-nums"] },
   heroChange: { fontSize: FontSize.md, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  chartMode: { width: 120 },
   periodRow: { gap: Spacing.sm, paddingVertical: 2 },
   combinedTiles: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
   sheetList: { paddingHorizontal: Spacing.lg, gap: Spacing.sm },

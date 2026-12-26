@@ -20,7 +20,7 @@ function PageNotFound() {
     <section className="mx-auto max-w-7xl py-10 md:py-16" aria-labelledby="not-found-title">
       <div className="max-w-lg">
         <p className="font-mono text-xs text-muted-foreground">404</p>
-        <h1 id="not-found-title" className="mt-2 text-[32px] font-semibold leading-tight text-foreground">
+        <h1 id="not-found-title" className="mt-2 text-title font-semibold leading-tight text-foreground">
           {t("notFound.title")}
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t("notFound.description")}</p>

@@ -95,7 +95,7 @@ export function composeSnapshot(chart: IChartApi, palette: ChartPalette, header:
   context.lineTo(canvas.width - pad, canvas.height - footerHeight + 0.5);
   context.stroke();
   context.fillStyle = rgba(palette.muted);
-  context.font = `${px(10)} ${palette.fontFamily}`;
+  context.font = `${px(11)} ${palette.fontFamily}`;
   context.fillText(header.footer, pad, canvas.height - Math.round(10 * ratio));
 
   return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), "image/png"));

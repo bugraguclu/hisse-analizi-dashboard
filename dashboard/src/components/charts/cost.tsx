@@ -56,7 +56,7 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
   const [invalid, setInvalid] = useState(false);
   return (
     <form
-      className="-mt-1 flex flex-wrap items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-[11px]"
+      className="-mt-1 flex flex-wrap items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-2xs"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -90,7 +90,7 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
           setText(event.target.value);
           setInvalid(false);
         }}
-        className="h-6 w-24 rounded-sm border border-border bg-transparent px-1.5 font-mono text-[12px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-[invalid=true]:border-down"
+        className="h-6 w-24 rounded-sm border border-border bg-transparent px-1.5 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-[invalid=true]:border-down"
       />
       <button
         type="submit"
@@ -111,11 +111,11 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
         </button>
       ) : null}
       {invalid ? (
-        <span id={`${inputId}-error`} role="alert" className="text-[10px] text-down">
+        <span id={`${inputId}-error`} role="alert" className="text-2xs text-down">
           {t("cost.invalid")}
         </span>
       ) : (
-        <span className="text-[10px] text-muted-foreground">{t("cost.note")}</span>
+        <span className="text-2xs text-muted-foreground">{t("cost.note")}</span>
       )}
       <button
         type="button"

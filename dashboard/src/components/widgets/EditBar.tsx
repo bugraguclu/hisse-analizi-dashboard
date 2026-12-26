@@ -43,7 +43,7 @@ export function EditLayoutButton({ editor, compact = false, className }: { edito
 }
 
 const BAR_BUTTON =
-  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors motion-press-subtle focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:min-w-11 [&_svg]:size-4";
+  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-ui font-medium transition-colors motion-press-subtle focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:min-w-11 [&_svg]:size-4";
 
 /**
  * The editing toolbar: add, undo/redo, reset, done. It starts above the board
@@ -77,10 +77,10 @@ export function EditBar({ editor, widgets, onAdd, onReset, hint }: { editor: Lay
       className="sticky top-2 z-[35] mb-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-foreground shadow-[var(--shadow-popover)] outline-none max-sm:px-2"
     >
       <div className="flex min-w-0 flex-col leading-tight max-sm:sr-only">
-        <span className="text-[12px] font-semibold text-foreground">
+        <span className="text-xs font-semibold text-foreground">
           {t("edit.mode")} <span className="font-normal text-muted-foreground">· {t("edit.count", { count: widgets })}</span>
         </span>
-        <span role={unsaved ? "alert" : undefined} className="text-[11px] leading-snug text-muted-foreground max-sm:hidden">{unsaved ? warning : hint}</span>
+        <span role={unsaved ? "alert" : undefined} className="text-2xs leading-snug text-muted-foreground max-sm:hidden">{unsaved ? warning : hint}</span>
       </div>
       <div className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-between">
         <button type="button" onClick={onAdd} className={cn(BAR_BUTTON, "bg-muted text-foreground hover:bg-muted/70")}>

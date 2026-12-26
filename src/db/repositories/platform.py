@@ -15,29 +15,42 @@ Callers commit; this module never does (matches the other data-infra repositorie
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, delete, func, select
+from sqlalchemy import CursorResult, and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from src.adapters.utils import finite_float
+from src.core.time import utcnow
 from src.db.models import (
+    AnalystTarget,
+    CapitalIncrease,
     Company,
     DataQualityCheck,
     DataSnapshot,
+    Dividend,
+    ExpectedDisclosure,
+    FinancialFact,
     FinancialRatio,
     FinancialStatement,
     FxBulletin,
     IndexMembership,
     MacroObservation,
     MarketIndex,
+    NewsArticle,
     PriceBar,
     Quote,
+    Shareholder,
 )
+
+
+#: Snapshot kinds keyed by free-form user input (search text, custom screener filters).
+ADHOC_SNAPSHOT_KINDS: tuple[str, ...] = ("market.search", "market.screener.filtered")
 
 
 class SnapshotRepository:
@@ -57,7 +70,9 @@ class SnapshotRepository:
         fetched_at: datetime,
         expires_at: datetime | None,
     ) -> DataSnapshot:
-        stmt = pg_insert(DataSnapshot).values(
+        bind = self.session.get_bind()
+        insert_fn = sqlite_insert if bind is not None and bind.dialect.name == "sqlite" else pg_insert
+        stmt = insert_fn(DataSnapshot).values(
             key=key, kind=kind, payload=payload, source=source, fetched_at=fetched_at, expires_at=expires_at,
         )
         stmt = stmt.on_conflict_do_update(
@@ -76,13 +91,44 @@ class SnapshotRepository:
         assert row is not None  # just written in this same transaction
         return row
 
-    async def purge_expired(self, *, before: datetime) -> int:
-        """Delete snapshots whose ``expires_at`` is older than ``before`` (a grace cutoff,
-        not "now" — a copy is still stale-served well past ``expires_at``; see
-        ``src.services.snapshots``)."""
-        result = await self.session.execute(
-            delete(DataSnapshot).where(DataSnapshot.expires_at.is_not(None), DataSnapshot.expires_at < before)
+    async def purge_expired(
+        self,
+        *,
+        before: datetime | None = None,
+        now: datetime | None = None,
+        grace_days: int | None = None,
+        batch_size: int | None = None,
+    ) -> int:
+        """Delete transient snapshots whose ``expires_at`` is older than ``before`` (or
+        ``now - timedelta(days=grace_days)``). Persistent manifests (``expires_at IS NULL``,
+        ``fundamentals.statements:*``, ``kind == "fundamentals.refresh"``,
+        ``reference.company:*``, ``kind == "reference.company"``) are always exempt."""
+        if before is None:
+            if grace_days is None:
+                raise ValueError("either 'before' or 'grace_days' must be provided")
+            before = (now or utcnow()) - timedelta(days=grace_days)
+        current = now or utcnow()
+        conditions = (
+            DataSnapshot.expires_at.is_not(None),
+            or_(
+                DataSnapshot.expires_at < before,
+                # One row per distinct user query/filter set: dropped as soon as it expires
+                # (no grace) so arbitrary searches cannot grow the table for weeks.
+                and_(DataSnapshot.kind.in_(ADHOC_SNAPSHOT_KINDS), DataSnapshot.expires_at < current),
+            ),
+            ~DataSnapshot.key.startswith("fundamentals.statements:"),
+            DataSnapshot.kind != "fundamentals.refresh",
+            ~DataSnapshot.key.startswith("reference.company:"),
+            DataSnapshot.kind != "reference.company",
         )
+        if batch_size is not None:
+            if batch_size <= 0:
+                return 0
+            victims = select(DataSnapshot.key).where(*conditions).limit(batch_size)
+            stmt = delete(DataSnapshot).where(DataSnapshot.key.in_(victims))
+        else:
+            stmt = delete(DataSnapshot).where(*conditions)
+        result = await self.session.execute(stmt)
         return cast(CursorResult, result).rowcount or 0
 
 
@@ -151,8 +197,16 @@ class QualityCheckRepository:
         q = q.order_by(DataQualityCheck.checked_at.desc()).limit(limit)
         return list((await self.session.execute(q)).scalars().all())
 
-    async def purge_older_than(self, *, before: datetime) -> int:
-        result = await self.session.execute(delete(DataQualityCheck).where(DataQualityCheck.checked_at < before))
+    async def purge_older_than(self, *, before: datetime, batch_size: int | None = None) -> int:
+        condition = DataQualityCheck.checked_at < before
+        if batch_size is not None:
+            if batch_size <= 0:
+                return 0
+            victims = select(DataQualityCheck.id).where(condition).limit(batch_size)
+            stmt = delete(DataQualityCheck).where(DataQualityCheck.id.in_(victims))
+        else:
+            stmt = delete(DataQualityCheck).where(condition)
+        result = await self.session.execute(stmt)
         return cast(CursorResult, result).rowcount or 0
 
 
@@ -176,9 +230,22 @@ async def platform_counts(session: AsyncSession) -> dict[str, Any]:
         count(Company, Company.is_active.is_(True)).label("companies_active"),
         count(Company, Company.is_active.is_(True), Company.tracking_tier == "core").label("companies_core"),
         maximum(Company.reference_updated_at).label("companies_reference_latest"),
+        maximum(Company.last_seen_at).label("companies_last_seen_latest"),
         count(MarketIndex).label("market_indices_total"),
         count(IndexMembership).label("index_memberships_total"),
         maximum(IndexMembership.fetched_at).label("index_memberships_latest"),
+        count(Dividend).label("dividends_total"),
+        maximum(Dividend.fetched_at).label("dividends_latest"),
+        count(CapitalIncrease).label("capital_increases_total"),
+        maximum(CapitalIncrease.fetched_at).label("capital_increases_latest"),
+        count(Shareholder).label("shareholders_total"),
+        maximum(Shareholder.fetched_at).label("shareholders_latest"),
+        count(AnalystTarget).label("analyst_targets_total"),
+        maximum(AnalystTarget.fetched_at).label("analyst_targets_latest"),
+        count(ExpectedDisclosure).label("expected_disclosures_total"),
+        maximum(ExpectedDisclosure.fetched_at).label("expected_disclosures_latest"),
+        count(NewsArticle).label("news_items_total"),
+        maximum(NewsArticle.published_at).label("news_items_latest"),
         count(Quote).label("quotes_total"),
         maximum(Quote.fetched_at).label("quotes_latest_fetched_at"),
         count(PriceBar).label("price_bars_total"),
@@ -186,7 +253,10 @@ async def platform_counts(session: AsyncSession) -> dict[str, Any]:
         count(FinancialStatement).label("financial_statements_total"),
         maximum(FinancialStatement.period).label("financial_statements_latest_period"),
         maximum(FinancialStatement.fetched_at).label("financial_statements_latest_fetched_at"),
+        count(FinancialFact).label("financial_facts_total"),
+        maximum(FinancialFact.computed_at).label("financial_facts_latest_computed_at"),
         count(FinancialRatio).label("financial_ratios_total"),
+        maximum(FinancialRatio.calculated_at).label("financial_ratios_latest_calculated_at"),
         count(MacroObservation).label("macro_observations_total"),
         maximum(MacroObservation.observation_date).label("macro_observations_latest_date"),
         count(FxBulletin).label("fx_bulletins_total"),
@@ -194,6 +264,7 @@ async def platform_counts(session: AsyncSession) -> dict[str, Any]:
         count(DataQualityCheck).label("quality_checks_total"),
         maximum(DataQualityCheck.checked_at).label("quality_checks_latest"),
         count(DataSnapshot).label("data_snapshots_total"),
+        maximum(DataSnapshot.fetched_at).label("data_snapshots_latest"),
     )
     row = (await session.execute(stmt)).one()
     return dict(row._mapping)

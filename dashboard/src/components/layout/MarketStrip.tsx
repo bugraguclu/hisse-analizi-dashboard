@@ -14,6 +14,7 @@ import { formatBp, formatMarketValue } from "@/components/makro/format";
 import { marketHref } from "@/components/makro/links";
 import { useMarkets } from "@/components/makro/queries";
 import type { MarketQuote } from "@/components/makro/types";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { indexPageHref } from "@/lib/discovery";
@@ -257,19 +258,17 @@ export function MarketStrip() {
           </div>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          touch="area"
           onClick={togglePaused}
           aria-label={paused ? t("shell.tapePlay") : t("shell.tapePause")}
           title={paused ? t("shell.tapePlay") : t("shell.tapePause")}
-          className="relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground motion-press-subtle after:absolute after:-inset-1.5 after:content-[''] pointer-coarse:after:-inset-2 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="z-10"
         >
-          {paused ? (
-            <Play className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </button>
+          {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+        </Button>
 
         {status && (
           <p className="hidden shrink-0 items-center gap-2 text-muted-foreground sm:flex" title={t("dashboard.sessionHours")}>

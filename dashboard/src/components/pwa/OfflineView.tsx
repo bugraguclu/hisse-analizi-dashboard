@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { RefreshCw, WifiOff } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { useShell } from "@/components/layout/shell-context";
 import { useOnlineStatus } from "@/hooks/use-network-status";
 import { useLocale } from "@/lib/locale-context";
@@ -60,7 +60,7 @@ export function OfflineView() {
           {/* Served by the worker = the server was unreachable, even if the OS reports a network. */}
           {online && !requested ? t("offline.statusOnline") : t("offline.statusOffline")}
         </p>
-        <h1 id="offline-title" className="mt-2 text-[32px] font-semibold leading-tight text-foreground">
+        <h1 id="offline-title" className="mt-2 text-title font-semibold leading-tight text-foreground">
           {t("pwa.offlineTitle")}
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
@@ -71,16 +71,12 @@ export function OfflineView() {
         ) : null}
 
         <div className="mt-6 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => window.location.assign(requested ?? "/")}
-            className={buttonVariants({ variant: "default" })}
-          >
+          <Button onClick={() => window.location.assign(requested ?? "/")}>
             <RefreshCw aria-hidden="true" /> {t("pwa.offlineRetry")}
-          </button>
-          <button type="button" onClick={() => openWorkspaceManager("offline")} className={buttonVariants({ variant: "outline" })}>
+          </Button>
+          <Button variant="outline" onClick={() => openWorkspaceManager("offline")}>
             {t("offline.openSummary")}
-          </button>
+          </Button>
         </div>
 
         <h2 className="mt-10 text-sm font-semibold text-foreground">{t("pwa.offlineSaved")}</h2>
@@ -97,7 +93,7 @@ export function OfflineView() {
                 {/* A full navigation, so the service worker answers from its page cache. */}
                 <a
                   href={path}
-                  className="block break-all py-2 font-mono text-[13px] text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  className="block break-all py-2 font-mono text-ui text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   {path}
                 </a>

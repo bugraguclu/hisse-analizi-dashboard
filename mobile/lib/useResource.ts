@@ -151,3 +151,8 @@ export function useResource<T>(options: UseResourceOptions<T>): UseResourceResul
   }
   return { ...state, reload };
 }
+
+/** Loading in any form: a retry after a failed first load reports "loading", not `refreshing`. */
+export function isFetching(resource: Pick<UseResourceResult<unknown>, "refreshing" | "status">): boolean {
+  return resource.refreshing || resource.status === "loading";
+}

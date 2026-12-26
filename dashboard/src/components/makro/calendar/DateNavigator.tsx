@@ -2,6 +2,7 @@
 
 import { useId, useMemo } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FilterChoiceList, FilterMenu, FilterPanelSection, type FilterOption } from "@/components/ui/filter-bar";
 import { useLocale } from "@/lib/locale-context";
@@ -32,9 +33,6 @@ const PRESETS: RangePreset[] = [
   "custom",
 ];
 const STATUSES: StatusFilter[] = ["all", "upcoming", "released"];
-
-const shiftButton =
-  "flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-35 pointer-coarse:h-11 pointer-coarse:w-11";
 
 // 16 px below md: iOS zooms the page into any smaller field it focuses (as the query bar).
 const dateInput =
@@ -150,9 +148,9 @@ export function DateMenu({
       />
       <FilterPanelSection label={tt("dateRange")} labelId={rangeId}>
         <div className="mb-2.5 flex items-center justify-between gap-2">
-          <button type="button" onClick={() => shift(-1)} disabled={!canShift(-1)} aria-label={tt("prevRange")} title={tt("prevRange")} className={shiftButton}>
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          <Button variant="outline" size="icon-sm" onClick={() => shift(-1)} disabled={!canShift(-1)} aria-label={tt("prevRange")} title={tt("prevRange")}>
+            <ChevronLeft aria-hidden="true" />
+          </Button>
           <div className="inline-grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] place-items-center text-center text-xs font-medium tabular-nums text-foreground">
             {periodSizers.map((sample) => (
               <span
@@ -167,9 +165,9 @@ export function DateMenu({
               {rangeText}
             </span>
           </div>
-          <button type="button" onClick={() => shift(1)} disabled={!canShift(1)} aria-label={tt("nextRange")} title={tt("nextRange")} className={shiftButton}>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          <Button variant="outline" size="icon-sm" onClick={() => shift(1)} disabled={!canShift(1)} aria-label={tt("nextRange")} title={tt("nextRange")}>
+            <ChevronRight aria-hidden="true" />
+          </Button>
         </div>
         <div role="group" aria-labelledby={rangeId}>
           <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2">

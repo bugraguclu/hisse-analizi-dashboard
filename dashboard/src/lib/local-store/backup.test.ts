@@ -23,6 +23,7 @@ import {
   MARKET_STRIP_PAUSED_STORAGE_KEY,
   MAX_BACKUP_BYTES,
   THEME_STORAGE_KEY,
+  TREND_COLORS_STORAGE_KEY,
   WATCHLISTS_STORAGE_KEY,
   WIDGET_LAYOUTS_STORAGE_KEY,
   WORKSPACE_BACKUP_FORMAT,
@@ -224,6 +225,25 @@ describe("export / import / rollback", () => {
     assert.equal(storage.getItem(LOCALE_STORAGE_KEY), "tr");
     assert.equal(storage.getItem(THEME_STORAGE_KEY), "dark");
     assert.equal(storage.getItem(LOCAL_STORE_META_KEY), "original-meta");
+  });
+  test("carries the rise/fall colours and leaves them alone when the backup has none", async () => {
+    const source = populatedStorage();
+    source.setItem(TREND_COLORS_STORAGE_KEY, "blue-orange");
+    const withColors = exportWorkspaceBackup(source);
+    assert.equal(withColors.preview.counts.preferences, 5);
+
+    const target = populatedStorage();
+    const archive = createMemoryArchiveStore();
+    assert.equal((await importWorkspaceBackup(withColors.json, { storage: target, archive })).ok, true);
+    assert.equal(target.getItem(TREND_COLORS_STORAGE_KEY), "blue-orange");
+
+    const older = exportWorkspaceBackup(populatedStorage()).json;
+    assert.equal((await importWorkspaceBackup(older, { storage: target, archive })).ok, true);
+    assert.equal(target.getItem(TREND_COLORS_STORAGE_KEY), "blue-orange");
+
+    const broken = JSON.parse(withColors.json);
+    broken.data.preferences.trendColors = "purple";
+    assert.deepEqual(validateWorkspaceBackup(JSON.stringify(broken)), { valid: false, reason: "invalid-preferences" });
   });
   test("restores a full workspace into a clean browser and preserves unrelated keys", async () => {
     const source = populatedStorage();

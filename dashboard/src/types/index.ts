@@ -1,9 +1,24 @@
 /**
  * Frontend types aligned with backend Pydantic schemas.
  *
- * Source of truth: src/schemas/events.py
+ * Source of truth: src/schemas/events.py, src/schemas/data.py, src/core/meta.py
  * Keep in sync when backend schemas change.
  */
+
+export type ServedFrom = "live" | "store" | "stale";
+
+/** Additive provenance/freshness block attached to store-first API responses (`src/core/meta.py`). */
+export type DataMetaOut = {
+  source: string;
+  source_url?: string | null;
+  as_of?: string | null;
+  fetched_at: string;
+  age_seconds?: number | null;
+  served_from: ServedFrom;
+  stale: boolean;
+  delay_seconds?: number | null;
+  notes?: string[];
+};
 
 export interface Company {
   id: string;
@@ -13,6 +28,19 @@ export interface Company {
   isin?: string | null;
   exchange?: string | null;
   is_active: boolean;
+  // Data-platform reference fields (additive, optional for older payloads).
+  tracking_tier?: "core" | "universe" | (string & {}) | null;
+  listing_status?: "listed" | "suspended" | "delisted" | (string & {}) | null;
+  security_type?: string | null;
+  sector?: string | null;
+  industry?: string | null;
+  market_segment?: string | null;
+  website?: string | null;
+  kap_member_oid?: string | null;
+  free_float_pct?: number | null;
+  foreign_ratio_pct?: number | null;
+  last_seen_at?: string | null;
+  reference_updated_at?: string | null;
 }
 
 export interface EventOut {
@@ -124,6 +152,15 @@ export interface PriceOut {
   trading_date: string;
   interval: "1d" | "1h" | "15m";
   fetched_at: string;
+  // Market store additive fields (src/schemas/events.py).
+  turnover?: string | number | null;
+  vwap?: string | number | null;
+  adjusted?: boolean | null;
+  is_final?: boolean | null;
+}
+
+export interface PriceLatestOut extends PriceOut {
+  meta?: DataMetaOut | null;
 }
 
 export interface FinancialStatementOut {
@@ -134,11 +171,28 @@ export interface FinancialStatementOut {
   currency: string;
   data_json: Record<string, number | string | null>;
   fetched_at: string;
+  // Fundamentals store additive fields (src/schemas/events.py).
+  source?: string | null;
+  months?: number | null;
+  template?: string | null;
+  restated?: boolean | null;
+  restatement_factor?: number | null;
+  fiscal_year_end_month?: number | null;
+  consolidation?: string | null;
+  presentation_unit?: string | null;
+  published_at?: string | null;
+  source_url?: string | null;
 }
 
 export interface FinancialRatioOut {
   id: string;
   period: string;
+  basis?: "ttm" | "annual" | (string & {}) | null;
+  operating_margin?: number | null;
+  ev_ebitda?: number | null;
+  revenue_growth_yoy?: number | null;
+  net_income_growth_yoy?: number | null;
+  market_cap?: number | null;
   roe?: number | null;
   roa?: number | null;
   net_margin?: number | null;
@@ -151,6 +205,10 @@ export interface FinancialRatioOut {
   current_ratio?: number | null;
   net_debt_ebitda?: number | null;
   calculated_at: string;
+  price?: number | null;
+  shares_outstanding?: number | null;
+  shares_source?: string | null;
+  ttm_quarters?: string[] | null;
 }
 
 export interface TechnicalSignals {
@@ -165,6 +223,7 @@ export interface TechnicalSignals {
   rsi?: number;
   macd?: { macd: number; signal: number; histogram: number };
   bollinger?: { upper: number; middle: number; lower: number };
+  meta?: DataMetaOut | null;
 }
 
 export interface MovingAveragesOut {
@@ -172,10 +231,13 @@ export interface MovingAveragesOut {
   sma: Record<string, number | null>;
   ema: Record<string, number | null>;
   golden_cross?: boolean | null;
+  last_cross?: { type: string; date?: string | null; bars_ago?: number | null } | null;
+  meta?: DataMetaOut | null;
 }
 
 export interface PivotsOut {
   ticker: string;
+  session_date?: string | null;
   pivots?: {
     pivot: number;
     r1: number;
@@ -185,11 +247,14 @@ export interface PivotsOut {
     s2: number;
     s3: number;
   } | null;
+  meta?: DataMetaOut | null;
 }
 
 export interface CompanyInfo {
   ticker?: string;
+  source?: string;
   info?: Record<string, unknown>;
+  meta?: DataMetaOut | null;
 }
 
 export interface StatsOut {
@@ -202,11 +267,11 @@ export interface StatsOut {
 }
 
 export interface HealthResponse {
-  status: string;
+  status: "ok" | "degraded" | (string & {});
   version: string;
   environment: string;
   /** Database connectivity check ("ok" when reachable). */
-  database?: string;
+  database?: "ok" | "unavailable" | (string & {});
 }
 
 export interface SourceOut {
@@ -267,6 +332,7 @@ export type IndicesOut = {
   source?: string;
   indices: string[];
   quotes: IndexQuote[];
+  meta?: DataMetaOut | null;
 };
 
 /** One OHLCV bar from borsapy history (pandas column names). */
@@ -294,6 +360,7 @@ export type IndexHistoryOut = {
   reference_close?: number | null;
   /** Istanbul date (YYYY-MM-DD) of `reference_close`. */
   reference_date?: string | null;
+  meta?: DataMetaOut | null;
 };
 
 /** Canonical chart periods accepted by /market/index and /market/ticker/.../history. */
@@ -304,15 +371,22 @@ export type SnapshotQuote = {
   currency?: string | null;
   exchange?: string | null;
   timezone?: string | null;
+  name?: string | null;
   last_price: number | null;
   open: number | null;
   day_high: number | null;
   day_low: number | null;
   previous_close: number | null;
+  change?: number | null;
   /** Percent units. */
   change_percent: number | null;
   volume: number | null;
+  turnover?: number | null;
   market_cap: number | null;
+  updated_at?: string | null;
+  session_state?: string | null;
+  volume_source?: string | null;
+  error?: string;
 };
 
 /** GET /market/snapshot?symbols=A,B */
@@ -320,6 +394,7 @@ export type SnapshotOut = {
   symbols: string[];
   snapshot: Record<string, SnapshotQuote | undefined>;
   source?: string;
+  meta?: DataMetaOut | null;
 };
 
 /** Row of GET /market/screener (extra criteria_* columns vary by filter). */
@@ -340,6 +415,7 @@ export type ScreenerOut = {
   filters?: Record<string, unknown>;
   source?: string;
   results: ScreenerRow[];
+  meta?: DataMetaOut | null;
 };
 
 /**
@@ -413,6 +489,7 @@ export type ScreenerUniverseOut = {
   rows: ScreenerUniverseRow[];
   /** KAP sectors of the rows (KAP's name in capitals); absent with the "sectors" warning. */
   kap_sectors?: Array<{ key: string; name: string; count: number }>;
+  meta?: DataMetaOut | null;
 };
 
 /** Metrics compared within a KAP sector (GET /fundamentals/{ticker}/sector). */
@@ -461,6 +538,7 @@ export type CompanySectorOut = {
   metrics: Partial<Record<SectorMetricKey, SectorMetricOut>>;
   /** Every company of the sector, largest market cap first (the stock included). */
   peers: SectorPeerOut[];
+  meta?: DataMetaOut | null;
 };
 
 /** Components of the similarity score (GET /fundamentals/{ticker}/peers `weights`). */
@@ -519,6 +597,7 @@ export type CompanyPeersOut = {
   unavailable: PeerComponentKey[];
   candidates: number;
   peers: PeerOut[];
+  meta?: DataMetaOut | null;
 };
 
 /** Result of GET /market/search */
@@ -540,14 +619,22 @@ export type SymbolSearchOut = {
   query: string;
   source?: string;
   results: SymbolSearchResult[];
+  meta?: DataMetaOut | null;
 };
 
-/** GET /market/companies/all — the BIST equity universe (İş Yatırım screener). */
+/** GET /market/companies/all — the BIST equity universe (store-first snapshot / DB fallback). */
 export type AllCompaniesOut = {
   count: number;
   source?: string;
-  /** `criteria_8` is İş Yatırım's market value column, million TL. */
-  companies: Array<{ symbol: string; name?: string | null; criteria_8?: number | null }>;
+  /** `criteria_8` is İş Yatırım's market value column, million TL (omitted on DB fallback). */
+  companies: Array<{
+    symbol: string;
+    name?: string | null;
+    criteria_8?: number | null;
+    sector?: string | null;
+    market?: string | null;
+  }>;
+  meta?: DataMetaOut | null;
   error?: string;
 };
 
@@ -569,5 +656,61 @@ export type ChartHistoryOut = {
   currency?: "TRY" | "USD";
   /** USD only: the newest USD/TRY close (what the latest bar is divided by). */
   fx?: { pair: string; source: string; rate: number | null; bar_time: string };
+  meta?: DataMetaOut | null;
   error?: string;
+};
+
+// ---------------------------------------------------------------------------
+// Data platform status & quality endpoints (src/schemas/data.py)
+// ---------------------------------------------------------------------------
+
+export type DomainStatus = "ok" | "degraded" | "down";
+export type DomainFreshness = "fresh" | "stale" | "empty";
+export type QualityCheckStatus = "pass" | "warn" | "fail";
+
+export type JobRunOut = {
+  job: string;
+  scope?: string | null;
+  status: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  items_total: number;
+  items_ok: number;
+  items_failed: number;
+  error?: string | null;
+};
+
+export type TableStatOut = {
+  table: string;
+  row_count: number;
+  latest?: string | null;
+};
+
+export type DomainStatusOut = {
+  domain: string;
+  status: DomainStatus;
+  freshness: DomainFreshness;
+  jobs: JobRunOut[];
+  tables: TableStatOut[];
+};
+
+/** GET /data/status */
+export type DataStatusOut = {
+  generated_at: string;
+  status: DomainStatus;
+  domains: DomainStatusOut[];
+  polling_state: PollingStateOut[];
+};
+
+/** GET /data/quality and GET /data/quality/history */
+export type QualityCheckOut = {
+  id: string;
+  check_name: string;
+  subject?: string | null;
+  status: QualityCheckStatus;
+  expected?: string | number | null;
+  actual?: string | number | null;
+  deviation?: string | number | null;
+  details_json?: Record<string, unknown> | null;
+  checked_at: string;
 };

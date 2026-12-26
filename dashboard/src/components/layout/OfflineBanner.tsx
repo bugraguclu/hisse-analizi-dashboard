@@ -8,6 +8,7 @@ import { useNow } from "@/hooks/use-now";
 import { formatMarketDate } from "@/lib/format";
 import { evaluateOfflineFreshness } from "@/lib/local-store/offline-cache";
 import { useLocale } from "@/lib/locale-context";
+import { Button } from "@/components/ui/button";
 import { useShell } from "./shell-context";
 
 /**
@@ -39,7 +40,7 @@ export function OfflineBanner() {
             <p className="min-w-0 text-pretty">
               <span className="font-medium text-warn">{t("offline.bannerTitle")}</span>
               {" · "}
-              <span className="font-mono text-[11px] tabular-nums">
+              <span className="font-mono text-2xs tabular-nums">
                 {t("offline.lastSaved", { time: formatMarketDate(freshness.savedAt, "dayMonthTime") })}
               </span>
               <span className="hidden text-muted-foreground sm:inline">
@@ -53,21 +54,13 @@ export function OfflineBanner() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => openWorkspaceManager("offline")}
-            className="rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-          >
+          <Button variant="link" touch="area" onClick={() => openWorkspaceManager("offline")}>
             {t("offline.openSummary")}
-          </button>
-          <button
-            type="button"
-            onClick={() => void queryClient.invalidateQueries({ refetchType: "active" })}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground motion-press-subtle hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+          </Button>
+          <Button variant="outline" size="xs" touch="area" onClick={() => void queryClient.invalidateQueries({ refetchType: "active" })}>
+            <RefreshCw aria-hidden="true" />
             {t("common.retry")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

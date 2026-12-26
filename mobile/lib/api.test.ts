@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { mobileApi, MobileApiError } from "./api.ts";
+import { mobileApi, MobileApiError, requestJson } from "./api.ts";
 
 const originalFetch = globalThis.fetch;
 const originalBase = process.env.EXPO_PUBLIC_API_URL;
@@ -76,6 +76,20 @@ test("failed extras parts are reported, while a 404 (nothing for this symbol) is
   assert.deepEqual(extras.failed, ["dividends", "analyst"]);
 });
 
+test("stock news keeps the tickers and the other outlets' copies, newest first", async () => {
+  globalThis.fetch = async (input) => {
+    if (!new URL(String(input)).pathname.startsWith("/api/news/")) return Response.json([]);
+    const story = (title: string, day: string) => ({ title, published_at: `2026-12-${day}T09:00:00Z`, tickers: ["THYAO", "PGSUS"] });
+    return Response.json({
+      news: [story("Eski", "20"), { ...story("Yeni", "24"), also: [{ title: "Kopya", source: "B" }] }],
+    });
+  };
+  const { news } = await mobileApi.stockOverviewExtras("THYAO");
+  assert.deepEqual(news.map((item) => item.title), ["Yeni", "Eski"]);
+  assert.deepEqual(news[0].tickers, ["THYAO", "PGSUS"]);
+  assert.deepEqual(news[0].also.map((copy) => copy.source), ["B"]);
+});
+
 test("pull-to-refresh refetches the screener universe instead of reusing a finished response", async () => {
   responses["/api/market/screener/universe"] = { rows: [] };
   await mobileApi.screenerUniverse(undefined, { force: true });
@@ -83,4 +97,68 @@ test("pull-to-refresh refetches the screener universe instead of reusing a finis
   assert.equal(requests.length, 1, "a normal call within 45 s reuses the response");
   await mobileApi.screenerUniverse(undefined, { force: true });
   assert.equal(requests.length, 2, "a forced call goes to the server again");
+});
+
+test("requestJson sends method, JSON body and headers, and resolves 204 to null", async () => {
+  let sent: RequestInit | undefined;
+  globalThis.fetch = async (_input, init) => {
+    sent = init;
+    return new Response(null, { status: 204 });
+  };
+  const result = await requestJson<null>("/me/notes/THYAO", {
+    method: "PUT",
+    body: { text: "not", base_version: 2 },
+    headers: { "X-Device-Key": "k" },
+  });
+  assert.equal(result, null);
+  assert.equal(sent?.method, "PUT");
+  assert.equal(sent?.body, '{"text":"not","base_version":2}');
+  assert.deepEqual(sent?.headers, {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    "X-Device-Key": "k",
+  });
+});
+
+test("plain reads stay GET requests without a body or content type", async () => {
+  let sent: RequestInit | undefined;
+  globalThis.fetch = async (_input, init) => {
+    sent = init;
+    return Response.json({ ok: true });
+  };
+  assert.deepEqual(await requestJson("/health"), { ok: true });
+  assert.equal(sent?.method, "GET");
+  assert.equal(sent?.body, undefined);
+  assert.deepEqual(sent?.headers, { Accept: "application/json" });
+});
+
+test("a conflict exposes the backend code and the current record, including a deleted one", async () => {
+  let current: unknown = { version: 3 };
+  globalThis.fetch = async () =>
+    Response.json({ detail: "Kayıt değişti.", code: "version_conflict", current }, { status: 409 });
+  const conflict = async () => {
+    try {
+      await requestJson("/me/alerts/1", { method: "PUT", body: {} });
+    } catch (error) {
+      assert.ok(error instanceof MobileApiError);
+      return error;
+    }
+    return assert.fail("expected a conflict");
+  };
+  const changed = await conflict();
+  assert.deepEqual(
+    [changed.status, changed.message, changed.code, changed.apiCode, changed.current],
+    [409, "Kayıt değişti.", "http", "version_conflict", { version: 3 }],
+  );
+  current = null;
+  assert.equal((await conflict()).current, null);
+});
+
+test("a rate limit exposes Retry-After; a non-JSON error has no backend code", async () => {
+  globalThis.fetch = async () => new Response("<html>", { status: 429, headers: { "Retry-After": "12" } });
+  await assert.rejects(requestJson("/assistant/status"), (error: unknown) => {
+    assert.ok(error instanceof MobileApiError);
+    assert.deepEqual([error.message, error.retryAfter, error.apiCode, error.current], ["HTTP 429", 12, null, undefined]);
+    return true;
+  });
 });

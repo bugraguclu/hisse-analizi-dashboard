@@ -3,6 +3,7 @@ import { SectorHubView } from "@/components/discovery/SectorHubView";
 import { JsonLd } from "@/components/shared/JsonLd";
 import { allCanonicalSectorKeys, sectorPageHref } from "@/lib/discovery";
 import { t, type Locale } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/page-metadata";
 import { requestLocale } from "@/lib/request-locale";
 import { breadcrumbList, collectionPage, siteOrigin } from "@/lib/schema";
 import { sectorLabel } from "@/lib/sectors";
@@ -14,19 +15,14 @@ const TITLES: Record<Locale, string> = {
 };
 
 const DESCRIPTIONS: Record<Locale, string> = {
-  tr: "Borsa İstanbul'daki 48 KAP sektörü için kalıcı keşif sayfaları, sektör medyan çarpanları ve emsal şirket listeleri.",
-  en: "Canonical discovery pages, sector median multiples and listed peer tables across all 48 KAP sectors on Borsa Istanbul.",
-  fr: "Pages de découverte canoniques, médianes sectorielles et listes de sociétés pour les 48 secteurs KAP de Borsa Istanbul.",
+  tr: "Borsa İstanbul'daki 48 KAP sektörünün şirketleri, piyasa değeri ve medyan F/K, PD/DD ve ROE oranları.",
+  en: "Companies, market value and median P/E, P/B and ROE of the 48 KAP sectors on Borsa Istanbul.",
+  fr: "Sociétés, capitalisation et médianes PER, C/VC et ROE des 48 secteurs KAP de Borsa Istanbul.",
 };
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await requestLocale();
-  return {
-    title: TITLES[locale],
-    description: DESCRIPTIONS[locale],
-    alternates: { canonical: "/sektor" },
-    openGraph: { title: TITLES[locale], description: DESCRIPTIONS[locale], url: "/sektor" },
-  };
+  return pageMetadata({ locale, title: TITLES[locale], description: DESCRIPTIONS[locale], path: "/sektor" });
 }
 
 export default async function SektorHubPage() {

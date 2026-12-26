@@ -2,6 +2,7 @@
 
 import { useId, useMemo, type RefObject } from "react";
 import { Star } from "lucide-react";
+import { Button, FOCUS_RING } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   FilterBar,
@@ -42,7 +43,7 @@ import {
   type RangeKey,
 } from "./model";
 import type { FacetCounts } from "./queries";
-import { FOCUS_RING, SELECTED_CLASS, SeverityMarker, UNSELECTED_CLASS } from "./ui";
+import { SeverityMarker } from "./ui";
 import type { FilterPatch, NavMode } from "./use-events-url";
 
 type OnChange = (patch: FilterPatch, mode?: NavMode) => void;
@@ -133,7 +134,7 @@ function CustomRangeFields({ state, today, onChange }: { state: EventsUrlState; 
           onChange={(value) => setDay("until", value)}
         />
       </div>
-      <p className="mt-2 text-[11px] leading-snug text-muted-foreground">{t("date.timezone")}</p>
+      <p className="mt-2 text-2xs leading-snug text-muted-foreground">{t("date.timezone")}</p>
     </FilterPanelSection>
   );
 }
@@ -161,20 +162,17 @@ function WatchlistToggle({ watchlist, tickers, onChange }: { watchlist: Watchlis
   const listTickers = watchlist.tickers.slice(0, MAX_TICKERS);
   const active = sameMembers(tickers, listTickers);
   return (
-    <button
-      type="button"
+    <Button
+      variant="toggle"
+      size="lg"
       aria-pressed={active}
       onClick={() => onChange({ tickers: active ? [] : listTickers }, active ? CLEAR : PICK)}
       title={t("watchlist.hint", { count: listTickers.length })}
-      className={cn(
-        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors motion-press-subtle pointer-coarse:h-11 pointer-coarse:min-w-11",
-        active ? SELECTED_CLASS : UNSELECTED_CLASS,
-        FOCUS_RING,
-      )}
+      className="px-2.5 text-xs"
     >
-      <Star aria-hidden="true" className={cn("h-3.5 w-3.5", active && "fill-current")} />
+      <Star aria-hidden="true" className={cn("size-3.5", active && "fill-current")} />
       <span className="sr-only sm:not-sr-only">{t("watchlist.toggle")}</span>
-    </button>
+    </Button>
   );
 }
 

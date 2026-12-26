@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ChartAttribution, ChartWorkspace } from "@/components/charts/ChartWorkspace";
 import {
   CHART_PERIODS,
+  CHART_WARMUP_BARS,
   quoteInSeriesCurrency,
   rangeStats,
   useChartHistory,
@@ -24,6 +25,7 @@ import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMarketStatus } from "@/hooks/use-market-status";
+import { chartHistoryPath } from "@/lib/api";
 import { formatChangePercent, formatMarketDate, formatNumber, formatSigned } from "@/lib/format";
 import type { TranslationKey } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
@@ -189,7 +191,7 @@ export function DiscoveryIndexChart({ symbol, title }: { symbol: string; title: 
               </div>
             ) : (
               <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 motion-data-in">
-                <span className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-foreground">
+                <span className="font-mono text-title font-semibold tracking-tight tabular-nums text-foreground">
                   {level === null ? formatNumber(null) : formatLevel(level)}
                 </span>
                 {unitTag}
@@ -199,7 +201,7 @@ export function DiscoveryIndexChart({ symbol, title }: { symbol: string; title: 
               </div>
             )}
             {updatedAt !== null && (
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
+              <p className="mt-0.5 text-2xs text-muted-foreground">
                 {t("dashboard.updatedAt", { time: formatMarketDate(updatedAt, "dayMonthTime") })}
               </p>
             )}
@@ -252,7 +254,7 @@ export function DiscoveryIndexChart({ symbol, title }: { symbol: string; title: 
           headline={
             level !== null ? (
               <span className="inline-flex items-baseline gap-2 font-mono tabular-nums">
-                <span className="text-[15px] font-semibold text-foreground">{formatLevel(level)}</span>
+                <span className="text-base font-semibold text-foreground">{formatLevel(level)}</span>
                 {unitTag}
                 <ChangeLine change={headerChange} percent={headerPercent} formatChange={formatChange} />
               </span>
@@ -281,10 +283,13 @@ export function DiscoveryIndexChart({ symbol, title }: { symbol: string; title: 
           />
         )}
       </dl>
-      <p className="border-t border-border px-4 py-2 text-[10px] text-muted-foreground">
+      <div className="border-t border-border px-4 py-2 text-2xs text-muted-foreground">
         <ChartAttribution />
-        <ApiDataMeta path={`/market/index/${symbol}`} className="mt-1" />
-      </p>
+        <ApiDataMeta
+          path={chartHistoryPath("index", symbol, shownPeriod, CHART_WARMUP_BARS, history?.currency ?? currency)}
+          className="mt-1"
+        />
+      </div>
     </section>
   );
 }

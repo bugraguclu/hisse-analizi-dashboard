@@ -28,8 +28,8 @@ export function AnalystRecommendations({ ticker }: { ticker: string }) {
   const targets = targetsQ.data ?? null;
   const price = quote?.last ?? targets?.current ?? null;
 
-  const pending = recQ.isPending || targetsQ.isPending;
-  const failed = recQ.isError && targetsQ.isError;
+  const pending = !rec && !targets && (recQ.isPending || targetsQ.isPending);
+  const failed = !rec && !targets && recQ.isError && targetsQ.isError;
   const recUpside = upsidePct(rec?.target, price);
   const consensusTarget = targets?.mean ?? targets?.median ?? null;
   const consensusUpside = upsidePct(consensusTarget, price);
@@ -40,7 +40,7 @@ export function AnalystRecommendations({ ticker }: { ticker: string }) {
         <SectionSkeleton rows={5} />
       ) : failed ? (
         <SectionError
-          error={recQ.error}
+          error={recQ.error ?? targetsQ.error}
           onRetry={() => {
             void recQ.refetch();
             void targetsQ.refetch();
@@ -53,20 +53,20 @@ export function AnalystRecommendations({ ticker }: { ticker: string }) {
           {rec ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-muted/40 p-3">
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("analyst.brokerRating")}</div>
+                <div className="text-2xs font-semibold text-muted-foreground">{t("analyst.brokerRating")}</div>
                 <div className="mt-1">
                   <SignalBadge level={rec.level} raw={rec.raw} size="md" />
                 </div>
               </div>
               {rec.target != null ? (
                 <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("analyst.target")}</div>
+                  <div className="text-2xs font-semibold text-muted-foreground">{t("analyst.target")}</div>
                   <div className="mt-1 font-mono text-sm font-bold tabular-nums text-foreground">{formatPrice(rec.target)} TL</div>
                 </div>
               ) : null}
               {recUpside != null ? (
                 <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("analyst.upside")}</div>
+                  <div className="text-2xs font-semibold text-muted-foreground">{t("analyst.upside")}</div>
                   <div className={cn("mt-1 font-mono text-sm font-bold tabular-nums", TREND_TEXT_CLASS[trendTone(recUpside)])}>
                     {formatChangePercent(recUpside)}
                   </div>
@@ -114,7 +114,7 @@ export function AnalystRecommendations({ ticker }: { ticker: string }) {
                   { key: "high", label: t("analyst.high"), value: targets.high },
                 ].map((item) => (
                   <div key={item.key}>
-                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{item.label}</dt>
+                    <dt className="text-2xs font-semibold text-muted-foreground">{item.label}</dt>
                     <dd className="mt-0.5 font-mono text-xs font-bold tabular-nums text-foreground">{formatPrice(item.value)}</dd>
                   </div>
                 ))}

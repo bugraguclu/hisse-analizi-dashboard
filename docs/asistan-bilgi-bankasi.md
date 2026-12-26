@@ -148,7 +148,7 @@ Kaynak sayfası: `/rehber` · Kimlik: `kac-parayla`
 - Günlük değişim yüzdesi neye göre hesaplanır?
 - Açılış fiyatı ve kapanış fiyatı nedir?
 
-> Son fiyat, hissenin en son el değiştirdiği fiyattır. Önceki kapanış, bir önceki işlem gününün bitiş fiyatıdır; günlük değişim yüzdesi son fiyatın buna göre ne kadar arttığını ya da azaldığını gösterir. Açılış günün ilk fiyatı, en yüksek ve en düşük ise gün içinde görülen uç fiyatlardır. Yeşil renk yükselişi, kırmızı düşüşü anlatır.
+> Son fiyat, hissenin en son el değiştirdiği fiyattır. Önceki kapanış, bir önceki işlem gününün bitiş fiyatıdır; günlük değişim yüzdesi son fiyatın buna göre ne kadar arttığını ya da azaldığını gösterir. Açılış günün ilk fiyatı, en yüksek ve en düşük ise gün içinde görülen uç fiyatlardır. Yeşil renk yükselişi, kırmızı düşüşü anlatır; Görünüm menüsünde mavi / turuncu seçiliyse mavi yükselişi, turuncu düşüşü gösterir.
 
 Kaynak sayfası: `/` · Kimlik: `ekran-okuma`
 
@@ -771,7 +771,7 @@ Kaynak sayfası: `/rehber` · Kimlik: `teknik-analiz`
 - Mum grafik nasıl okunur?
 - Yeşil mum ve kırmızı mum ne demek?
 
-> Her mum bir zaman dilimini (örneğin bir günü) anlatır ve dört bilgi taşır: açılış, kapanış, en yüksek ve en düşük fiyat. Kalın gövde açılışla kapanış arasını gösterir; yeşil mum fiyatın o dönemde yükseldiğini, kırmızı mum düştüğünü anlatır. Gövdenin üstündeki ve altındaki ince çizgiler (fitiller) o dönemde görülen en yüksek ve en düşük fiyattır.
+> Her mum bir zaman dilimini (örneğin bir günü) anlatır ve dört bilgi taşır: açılış, kapanış, en yüksek ve en düşük fiyat. Kalın gövde açılışla kapanış arasını gösterir; yeşil mum fiyatın o dönemde yükseldiğini, kırmızı mum düştüğünü anlatır (Görünüm menüsünde mavi / turuncu seçiliyse yükselen mum mavi, düşen mum turuncudur). Gövdenin üstündeki ve altındaki ince çizgiler (fitiller) o dönemde görülen en yüksek ve en düşük fiyattır.
 
 Kaynak sayfası: `/rehber` · Kimlik: `mum-grafik`
 
@@ -1238,7 +1238,7 @@ Kaynak sayfası: `/tarama` · Kimlik: `tarama`
 - Analiz karnesi nedir?
 - Karne puanı ne anlatır?
 
-> Analiz karnesi, bir şirketin değerleme, kârlılık, büyüme ve borçluluk göstergelerini sabit eşiklere göre puanlayıp tek bakışta özetler. Puanlar mekanik kurallarla hesaplanır: aynı sayılar her zaman aynı puanı verir. Karne al ya da sat önerisi değildir; şirketin hangi alanda güçlü ya da zayıf göründüğünü hızlıca görmeni sağlar.
+> Analiz karnesi, bir şirketin kârlılık, büyüme, finansal sağlık ve değerleme göstergelerini sabit bir ölçekle 1-5 arası puanlar. Her göstergenin yanında geçen yılki değeri, sektör medyanı ve düz cümleyle anlamı yazar. Büyüme, enflasyon düşüldükten sonra puanlanır. Aynı sayılar her zaman aynı puanı verir; teknik al/sat sinyali karneye girmez. Karne al ya da sat önerisi değildir; şirketin hangi alanda güçlü ya da zayıf göründüğünü hızlıca görmeni sağlar.
 
 Kaynak sayfası: `/rehber` · Kimlik: `karne`
 

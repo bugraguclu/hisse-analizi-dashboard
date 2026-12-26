@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { Fragment, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Hourglass, Search, X } from "lucide-react";
@@ -11,9 +11,11 @@ import { searchDiscovery } from "@/lib/discovery";
 import { useLocale } from "@/lib/locale-context";
 import type { TranslationKey } from "@/lib/i18n";
 import { STALE_TIME } from "@/lib/queryClient";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DEFAULT_TICKER, tickerFromPath, tickerHref } from "@/components/layout/nav";
 import { useOptionalShell } from "@/components/layout/shell-context";
+import { getRecentStocksServerSnapshot, getRecentStocksSnapshot, subscribeRecentStocks } from "@/hooks/recent-stocks";
 import { useAssistantStatus } from "@/components/assistant/client";
 import {
   getQuickAccessItems,
@@ -141,10 +143,24 @@ export function TickerSearch({
     staleTime: STALE_TIME.market,
     enabled: panelOpen && !hasQuery,
   });
-  const popularStocks = useMemo(
-    () => mostTraded(popularQ.data?.results, unified ? 4 : 5).map((item) => stockToUnifiedItem(item, pathname)),
-    [popularQ.data, pathname, unified],
-  );
+  const recentTickers = useSyncExternalStore(subscribeRecentStocks, getRecentStocksSnapshot, getRecentStocksServerSnapshot);
+  const recentStocks = useMemo(() => {
+    // Not in pickers that hand back a ticker (WatchlistCard): there the list is for adding new ones.
+    if (onSelect || recentTickers.length === 0) return [];
+    const names = new Map((index ?? []).map((option) => [option.ticker, option.name]));
+    return recentTickers
+      // The stock already on screen is not a shortcut.
+      .filter((ticker) => ticker !== tickerFromPath(pathname))
+      .slice(0, unified ? 3 : 4)
+      .map((ticker) => stockToUnifiedItem({ ticker, name: names.get(ticker) ?? "" }, pathname));
+  }, [recentTickers, index, pathname, unified, onSelect]);
+  const popularStocks = useMemo(() => {
+    const seen = new Set(recentStocks.map((item) => item.code));
+    return mostTraded(popularQ.data?.results, (unified ? 4 : 5) + seen.size)
+      .filter((item) => !seen.has(item.ticker))
+      .slice(0, unified ? 4 : 5)
+      .map((item) => stockToUnifiedItem(item, pathname));
+  }, [popularQ.data, pathname, unified, recentStocks]);
   const quickAccess = useMemo(
     () => (unified ? getQuickAccessItems(locale, activeTicker) : []),
     [unified, locale, activeTicker],
@@ -270,7 +286,11 @@ export function TickerSearch({
           href: "",
         }
       : null;
-  const rows: SearchRow[] = hasQuery ? (assistantRow ? [...results, assistantRow] : results) : [...popularStocks, ...quickAccess];
+  const rows: SearchRow[] = hasQuery
+    ? assistantRow
+      ? [...results, assistantRow]
+      : results
+    : [...recentStocks, ...popularStocks, ...quickAccess];
   const hasMixedKinds = unified && rows.some((row) => row.kind !== "stock");
   const showRows = panelOpen && rows.length > 0;
   const showStatus = panelOpen && hasQuery && rows.length === 0;
@@ -423,7 +443,16 @@ export function TickerSearch({
   const inputLabel = unified ? t("search.allLabel") : t("search.label");
   const inputPlaceholder = unified ? t("search.allPlaceholder") : t("search.placeholder");
   const listLabelProps = hasQuery ? { "aria-label": inputLabel } : { "aria-labelledby": headingId };
-  const quickAccessStart = popularStocks.length;
+  const popularStart = recentStocks.length;
+  const quickAccessStart = recentStocks.length + popularStocks.length;
+  // Group titles of the empty list: the first one labels the listbox, the next ones sit on their divider.
+  const firstGroup = recentStocks.length > 0 ? "search.recent" : popularStocks.length > 0 ? "search.mostTraded" : "search.quickAccess";
+  const groupTitleAt = (i: number): TranslationKey | null => {
+    if (hasQuery || i === 0) return null;
+    if (i === popularStart && recentStocks.length > 0 && popularStocks.length > 0) return "search.mostTraded";
+    if (i === quickAccessStart && unified && quickAccessStart > 0) return "search.quickAccess";
+    return null;
+  };
 
   return (
     <div ref={containerRef} className={cn("relative", className)} onBlur={overlay ? undefined : handleBlur}>
@@ -472,36 +501,26 @@ export function TickerSearch({
             // One focus signal for pointer and keyboard alike: the border takes the focus
             // colour. No ring — a text field matches :focus-visible on a click too.
             "focus:border-ring",
-            overlay ? "h-11 pl-10 pr-12" : cn("h-8 pointer-coarse:h-11 pl-8 pr-8 md:text-[13px]", shortcutHint && "lg:pr-14"),
+            overlay ? "h-11 pl-10 pr-12" : cn("h-8 pointer-coarse:h-11 pl-8 pr-8 md:text-ui", shortcutHint && "lg:pr-14"),
           )}
         />
         {overlay ? (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("shell.closeSearch")}
-            className="motion-press-subtle absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <Button variant="close" onClick={onClose} aria-label={t("shell.closeSearch")} className="absolute right-0 top-0 size-11">
+            <X className="size-5" aria-hidden="true" />
+          </Button>
         ) : pending ? (
           <Hourglass
             aria-hidden="true"
             className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground skeleton-pulse"
           />
         ) : query ? (
-          <button
-            type="button"
-            onClick={clear}
-            aria-label={t("search.clear")}
-            className="motion-press-subtle absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground after:absolute after:-inset-2.5 after:content-[''] hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          <Button variant="ghost" size="icon-xs" touch="area" onClick={clear} aria-label={t("search.clear")} className="absolute right-1 top-1/2 -translate-y-1/2">
+            <X aria-hidden="true" />
+          </Button>
         ) : shortcutHint && shortcut ? (
           <kbd
             aria-hidden="true"
-            className="pointer-events-none absolute right-2 top-1/2 hidden h-[18px] -translate-y-1/2 items-center rounded-sm border border-border px-1.5 font-mono text-[10px] text-muted-foreground lg:flex"
+            className="pointer-events-none absolute right-2 top-1/2 hidden h-[18px] -translate-y-1/2 items-center rounded-sm border border-border px-1.5 font-mono text-2xs text-muted-foreground lg:flex"
           >
             {shortcut}
           </kbd>
@@ -524,8 +543,8 @@ export function TickerSearch({
           {showRows ? (
             <>
               {!hasQuery && (
-                <div id={headingId} className="px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  {popularStocks.length > 0 ? t("search.mostTraded") : t("search.quickAccess")}
+                <div id={headingId} className="px-3 pb-1 pt-2.5 text-2xs font-medium text-muted-foreground">
+                  {t(firstGroup)}
                 </div>
               )}
               <ul
@@ -536,11 +555,19 @@ export function TickerSearch({
                 className={cn("overflow-y-auto overflow-x-hidden overscroll-contain py-1", overlay ? "max-h-[55vh]" : "max-h-96")}
               >
                 {rows.map((item, i) => {
-                  const showQuickDivider = !hasQuery && unified && popularStocks.length > 0 && i === quickAccessStart;
+                  const groupTitle = groupTitleAt(i);
                   const isStock = item.kind === "stock";
                   return (
+                    <Fragment key={item.id}>
+                    {groupTitle ? (
+                      <li
+                        role="presentation"
+                        className="mt-1 border-t border-border px-3 pb-1 pt-2.5 text-2xs font-medium text-muted-foreground"
+                      >
+                        {t(groupTitle)}
+                      </li>
+                    ) : null}
                     <li
-                      key={item.id}
                       id={nav.optionId(i)}
                       role="option"
                       aria-selected={i === nav.active}
@@ -549,14 +576,13 @@ export function TickerSearch({
                       onClick={() => choose(item)}
                       className={cn(
                         "cursor-pointer px-3 py-2.5 text-sm md:py-2 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center",
-                        showQuickDivider && "mt-1 border-t border-border pt-2.5",
                         i === nav.active && "bg-accent",
                       )}
                     >
                       <div className="flex w-full items-center gap-2.5">
                         <span
                           className={cn(
-                            "w-16 shrink-0 truncate font-mono text-[11px] font-semibold",
+                            "w-16 shrink-0 truncate font-mono text-2xs font-semibold",
                             isStock ? "text-foreground" : "text-primary",
                           )}
                         >
@@ -568,17 +594,18 @@ export function TickerSearch({
                           ) : (
                             <>
                               <span className="block truncate text-xs font-medium text-foreground">{item.title}</span>
-                              <span className="block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>
+                              <span className="block truncate text-2xs text-muted-foreground">{item.subtitle}</span>
                             </>
                           )}
                         </span>
                         {hasMixedKinds && (
-                          <span className="shrink-0 rounded-sm border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                          <span className="shrink-0 rounded-sm border border-border bg-muted/60 px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
                             {t(KIND_LABEL[item.kind])}
                           </span>
                         )}
                       </div>
                     </li>
+                    </Fragment>
                   );
                 })}
               </ul>

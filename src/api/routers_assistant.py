@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import uuid
 from collections.abc import AsyncIterator
 from typing import Literal
 
@@ -22,6 +23,7 @@ from starlette.background import BackgroundTask
 
 from src.api.limiter import limiter
 from src.core.config import settings
+from src.core.shared_store import KEY_PREFIX, SharedStore, StoreUnavailable, shared_store
 from src.services.assistant import engine, guardrails
 from src.services.assistant.llm import configured_model
 
@@ -33,27 +35,73 @@ HEARTBEAT_SECONDS = 10.0
 BUSY_RETRY_AFTER_SECONDS = 15
 
 
-class _Slots:
-    """Answers being produced; a slot is taken in the handler (atomic: no await in between)."""
+_SLOTS_KEY = KEY_PREFIX + "assistant:slots"
+# A slot whose replica died frees itself this long after the answer must have ended.
+_SLOT_LEASE_MARGIN_SECONDS = 30.0
+# Slots of all replicas: one sorted-set member per answer, scored with its lease end (ms).
+_TAKE_SLOT = """
+local time = redis.call('TIME')
+local now = time[1] * 1000 + math.floor(time[2] / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) then return 0 end
+redis.call('ZADD', KEYS[1], now + ARGV[2], ARGV[3])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1
+"""
 
-    def __init__(self) -> None:
+
+class _Slots:
+    """Answers being produced, in this process and (with REDIS_URL) on all API replicas.
+
+    Fails open: without Redis each replica allows ASSISTANT_MAX_CONCURRENT answers of its
+    own. The worst case is the provider's own 429, which the assistant already handles.
+    """
+
+    def __init__(self, store: SharedStore = shared_store) -> None:
         self.used = 0
+        self.store = store
 
     def take(self) -> "_Slot | None":
+        """A slot of this process (atomic: no await in between)."""
         if self.used >= settings.assistant_max_concurrent:
             return None
         self.used += 1
         return _Slot(self)
 
+    async def acquire(self) -> "_Slot | None":
+        slot = self.take()
+        if slot is None or not self.store.enabled:
+            return slot
+        slot.token = uuid.uuid4().hex
+        lease_ms = int((settings.assistant_total_timeout_seconds + _SLOT_LEASE_MARGIN_SECONDS) * 1000)
+        args = (settings.assistant_max_concurrent, lease_ms, slot.token)
+        granted: object = 0
+        try:
+            granted = await self.store.run(lambda redis: redis.eval(_TAKE_SLOT, 1, _SLOTS_KEY, *args))
+        except StoreUnavailable:
+            granted = 1
+        finally:
+            if not granted:  # all taken, or the client left while we asked
+                slot.release()
+        return slot if granted else None
+
 
 class _Slot:
     def __init__(self, owner: _Slots) -> None:
         self._owner: _Slots | None = owner
+        self.token: str | None = None  # member of the shared set
 
     def release(self) -> None:  # idempotent: stream end and response background both call it
-        if self._owner is not None:
-            self._owner.used -= 1
-            self._owner = None
+        owner, self._owner = self._owner, None
+        if owner is None:
+            return
+        owner.used -= 1
+        if self.token is not None:
+            token = self.token
+            owner.store.background(owner.store.run(lambda redis: redis.zrem(_SLOTS_KEY, token)))
+
+    async def aclose(self) -> None:  # on the event loop; Starlette runs plain functions in a thread
+        self.release()
 
 
 _slots = _Slots()
@@ -147,7 +195,7 @@ async def assistant_ask(request: Request, body: AskIn):
     req = to_request(body)
     if req is None:
         return JSONResponse({"detail": "Soru boş olamaz.", "code": "invalid_question"}, status_code=422)
-    slot = _slots.take()
+    slot = await _slots.acquire()
     if slot is None:
         return JSONResponse(
             {"detail": engine.error_detail("llm_busy", req.locale), "code": "assistant_busy"},
@@ -162,5 +210,5 @@ async def assistant_ask(request: Request, body: AskIn):
             "Cache-Control": "no-cache, no-transform",
             "X-Accel-Buffering": "no",
         },
-        background=BackgroundTask(slot.release),  # also frees the slot if the body never ran
+        background=BackgroundTask(slot.aclose),  # also frees the slot if the body never ran
     )

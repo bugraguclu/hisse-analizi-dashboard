@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   FilterBar,
   FilterChoiceList,
@@ -47,7 +48,7 @@ const SEARCH_DEBOUNCE_MS = 250;
 const RANGE_DEBOUNCE_MS = 500;
 
 const selectClass =
-  "h-8 w-full min-w-0 rounded-md border border-input bg-card px-2 text-[13px] text-foreground outline-none transition-colors focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50";
+  "h-8 w-full min-w-0 rounded-md border border-input bg-card px-2 text-ui text-foreground outline-none transition-colors focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Filter updates are functions of the latest state, so debounced edits never overwrite newer ones. */
 export type StateUpdate = (update: (prev: ScreenerState) => ScreenerState) => void;
@@ -214,7 +215,7 @@ export function ScreenerFilters({
           />
           {indicesDown ? (
             <FilterPanelSection>
-              <p className="text-[11px] leading-snug text-muted-foreground">{t("warn.indices")}</p>
+              <p className="text-2xs leading-snug text-muted-foreground">{t("warn.indices")}</p>
             </FilterPanelSection>
           ) : null}
         </FilterMenu>
@@ -233,7 +234,7 @@ export function ScreenerFilters({
             onChange={(sector) => onChange((prev) => withFilters(prev, { sector }))}
           />
           <FilterPanelSection>
-            <p className="text-[11px] leading-snug text-muted-foreground">{t(sectorsDown ? "warn.sectors" : "filters.sectorNote")}</p>
+            <p className="text-2xs leading-snug text-muted-foreground">{t(sectorsDown ? "warn.sectors" : "filters.sectorNote")}</p>
           </FilterPanelSection>
         </FilterMenu>
 
@@ -346,14 +347,16 @@ function SearchField({ value, onCommit }: { value: string; onCommit: (q: string)
         className="h-9 pl-9 pr-9 pointer-coarse:h-11 pointer-coarse:pr-11 [&::-webkit-search-cancel-button]:hidden"
       />
       {draft && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          touch="area"
           onClick={clear}
           aria-label={t("filters.clearSearch")}
-          className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-md p-1 text-muted-foreground transition-colors motion-press-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:right-0 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:p-0"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2"
         >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+          <X aria-hidden="true" />
+        </Button>
       )}
     </div>
   );
@@ -378,10 +381,10 @@ function ChoiceField<T extends string>({
   const id = useId();
   return (
     <div data-keyboard-field="" className="grid grid-cols-[minmax(0,1fr)_minmax(0,11rem)] items-center gap-2">
-      <label htmlFor={id} className="text-pretty text-[12px] leading-snug text-foreground">
+      <label htmlFor={id} className="text-pretty text-xs leading-snug text-foreground">
         {label}
       </label>
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value as T)} className={cn(selectClass, "h-9 text-base pointer-coarse:h-11 pointer-fine:sm:h-7 sm:text-[12px]")}>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value as T)} className={cn(selectClass, "h-9 text-base pointer-coarse:h-11 pointer-fine:sm:h-7 sm:text-xs")}>
         <option value="">{t("filters.any")}</option>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -462,7 +465,7 @@ function RangeField({ rangeKey, bounds, onCommit }: { rangeKey: RangeKey; bounds
 
   return (
     <div data-keyboard-field="" className="grid grid-cols-[minmax(0,1fr)_minmax(0,11rem)] items-center gap-x-2 gap-y-1">
-      <label htmlFor={`${baseId}-min`} className="text-pretty text-[12px] leading-snug text-foreground">
+      <label htmlFor={`${baseId}-min`} className="text-pretty text-xs leading-snug text-foreground">
         {label}
       </label>
       <div className="flex items-center gap-1" data-unit={def?.unit}>
@@ -485,12 +488,12 @@ function RangeField({ rangeKey, bounds, onCommit }: { rangeKey: RangeKey; bounds
             onKeyDown={(event) => {
               if (event.key === "Enter") flush();
             }}
-            className="h-9 px-2 text-right font-mono text-base tabular-nums pointer-coarse:h-11 pointer-fine:sm:h-7 sm:text-[12px]"
+            className="h-9 px-2 text-right font-mono text-base tabular-nums pointer-coarse:h-11 pointer-fine:sm:h-7 sm:text-xs"
           />
         ))}
       </div>
       {error && (
-        <p id={errorId} role="alert" className="col-span-2 text-right text-[11px] text-down">
+        <p id={errorId} role="alert" className="col-span-2 text-right text-2xs text-down">
           {error}
         </p>
       )}

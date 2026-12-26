@@ -88,3 +88,51 @@ async def test_server_error_does_not_block(gate, monkeypatch):
     assert (await fc.kap_get("https://kap/a")).status_code == 500
     assert gate.blocked_for() == 0
     assert (await fc.kap_get("https://kap/b")).status_code == 200
+
+
+async def test_kap_and_fundamentals_share_waf_gate_and_http_client(gate, monkeypatch):
+    from datetime import date
+
+    from src.adapters import kap, utils
+
+    # Production _get_client delegates to the shared utils.get_http_client()
+    assert kap._get_client() is utils.get_http_client()
+    monkeypatch.setattr(kap, "_MIN_REQUEST_INTERVAL_SECONDS", 0.0)
+
+    # 1) A 429 hit via kap.py blocks fundamentals_common.kap_get too.
+    client = _client(monkeypatch, [429])
+    with pytest.raises(kap.KapUnavailableError):
+        await kap.fetch_disclosure_list(date(2026, 9, 22), date(2026, 9, 22))
+    assert gate.blocked_for() > 0
+
+    with pytest.raises(MarketDataError) as excinfo:
+        await fc.kap_get("https://kap/bist-sirketler")
+    assert excinfo.value.status_code == 503
+    assert len(client.calls) == 1
+
+    # 2) Resetting via kap.reset_state() clears the shared gate, and a block
+    #    from fundamentals_common.kap_get blocks kap.py as well.
+    kap.reset_state()
+    assert gate.blocked_for() == 0.0
+
+    client2 = _client(monkeypatch, [403])
+    resp = await fc.kap_get("https://kap/sirket")
+    assert resp.status_code == 403
+    assert gate.blocked_for() > 0
+
+    with pytest.raises(kap.KapUnavailableError):
+        await kap.fetch_disclosure_content("1666845")
+    assert len(client2.calls) == 1
+
+
+def test_kap_gate_blocked_for_is_loop_safe():
+    fresh = fc._KapGate()
+
+    async def _block_in_loop() -> None:
+        fresh.block("test")
+        assert fresh.blocked_for() > 0
+
+    asyncio.run(_block_in_loop())
+    # Outside any loop or in a brand-new loop, stale loop timestamps never bleed over.
+    assert fresh.blocked_for() == 0.0
+    assert asyncio.run(asyncio.sleep(0, result=fresh.blocked_for())) == 0.0

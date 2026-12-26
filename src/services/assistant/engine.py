@@ -214,6 +214,13 @@ def _context_note(req: AskRequest, now: datetime) -> str:
     ]
     if req.page_path:
         lines.append(f"Kullanıcının açık sayfası: {req.page_path}" + (f" (hisse: {req.page_ticker})" if req.page_ticker else ""))
+        topic = knowledge.page_topic(req.page_path)
+        if topic:
+            # Kavram Atlası page: "bu", "bu oran" in the question mean this concept.
+            lines.append(
+                f"Bu sayfa Kavram Atlası'nda şu kavramı anlatıyor: {topic}. Kullanıcı \"bu\", \"bu oran\", \"bu kavram\" "
+                "derse bunu kastediyor; açıklaması hazır değilse explain_methodology aracıyla bu konuyu ara."
+            )
     if req.watchlist:
         lines.append("Kullanıcının takip listesi (\"takip listem\" derse bunlar): " + ", ".join(req.watchlist))
     else:
@@ -268,7 +275,7 @@ async def answer(
 
     # Ready-made explanations that match the question go into the first prompt, so a
     # "what is…" question needs no tool round.
-    knowledge_block, knowledge_records = knowledge.context(req.question, registry, req.locale)
+    knowledge_block, knowledge_records = knowledge.context(req.question, registry, req.locale, req.page_path)
     preloaded = len(registry)
     messages = build_messages(req, datetime.now(IST), knowledge_block or knowledge.NO_MATCH_NOTE)
     tools_used: list[str] = []

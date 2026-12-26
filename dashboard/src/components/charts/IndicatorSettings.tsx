@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Eye, EyeOff, Minus, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { formatNumber } from "@/lib/format";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SERIES_CSS_VAR } from "./colors";
 import { POPUP_CLASS, ToolButton } from "./controls";
@@ -97,8 +98,8 @@ export function IndicatorSettingsPanel({
   return (
     <div className="w-64 space-y-3 p-3">
       <div>
-        <p className="text-[13px] font-semibold text-foreground">{localize(def.name, locale)}</p>
-        <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">{localize(def.description, locale)}</p>
+        <p className="text-ui font-semibold text-foreground">{localize(def.name, locale)}</p>
+        <p className="mt-0.5 text-2xs leading-4 text-muted-foreground">{localize(def.description, locale)}</p>
       </div>
       {def.params.length > 0 ? (
         <div className="space-y-2">
@@ -143,14 +144,10 @@ export function IndicatorSettingsPanel({
         >
           <RotateCcw />
         </ToolButton>
-        <button
-          type="button"
-          onClick={onRemove}
-          className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-down outline-none motion-press-subtle hover:bg-down/10 focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
+        <Button variant="danger" size="sm" onClick={onRemove} className="ml-auto">
+          <Trash2 />
           {t("ind.remove")}
-        </button>
+        </Button>
       </div>
     </div>
   );

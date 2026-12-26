@@ -1,9 +1,33 @@
 # Hisse Analizi iOS uygulaması
 
-Expo Router / React Native uygulaması Piyasa, Takip, Tarama ve Takvim sekmelerini içerir.
-Yerel başlangıç, bağlantı yönlendirmesi, kurtarma ekranı ve ortak alt panel bu sürümdedir.
-Tarama, Makro ve hisse analizi ekranları canlı API verisini kullanır; mum/hacim grafiği, çizim
-araçları ve CSV dışa aktarma yalnızca web sürümündedir.
+Expo Router / React Native uygulaması. Canlı API verisini kullanır.
+
+## Ekranlar
+
+- **Sekmeler:** Piyasa, Takip, Tarama ve Takvim. Piyasa ekranındaki Keşfet bölümü diğer ekranları açar.
+- **Hisse sayfası:** Genel, Teknik, Temel ve Analiz sekmeleri; çizgi veya mum grafiği ve işlem hacmi,
+  analiz karnesi, benzer şirketler, KAP bildirimleri, haberler ve hisse notu.
+- **Endeksler ve sektörler:** liste ve ayrıntı sayfaları, medyan oranlar, bileşen hisseler ve hazır taramalar.
+- **Haberler:** son 24 saat, 3 gün veya 7 gün; aynı haberi veren diğer kaynaklar tek satırda toplanır.
+- **Kavram Atlası:** kavram açıklamaları, formüller ve ilgili ekranlara bağlantılar.
+- **Veri asistanı:** yanıtlar kaynaklarıyla gelir. Sunucuda model tanımlı değilse girişi görünmez.
+- **Makro** ekranı ve hisse, şirket veya endeks araması.
+- **Alarmlar:** fiyat, günlük değişim ve KAP alarmları. Alarmları sunucu denetler; çalanlar uygulamadaki
+  Tetiklenenler listesinde görünür.
+
+## Bilinen sınırlar
+
+- **Uygulama kapalıyken bildirim gelmez.** Sunucu yalnızca tarayıcılara bildirim gönderir.
+- Gizlilik metni sitededir (`/gizlilik`); Ayarlar'daki "Gizlilik" satırı onu tarayıcıda açar. Yeni bir veri saklanır veya
+  gönderilirse o sayfayı, `app.json` içindeki `privacyManifests` bölümünü ve `docs/ios-yayin.md` dosyasını birlikte güncelleyin.
+- Alarmlar ve notlar bu telefona özel bir anahtarla saklanır; internet sitesindeki alarm ve notlardan ayrıdır.
+  Notlar önce telefona yazılır, bağlantı gelince sunucuya gönderilir.
+- Çizim araçları, grafik karşılaştırması, dolar bazlı grafik ve CSV dışa aktarma yalnızca web sürümündedir.
+
+## Web ile ortak kod
+
+`metro.config.js`, `../dashboard/src` klasörünü Metro'ya açar. Uygulama oradaki saf modülleri `.ts` uzantısıyla
+içe aktarır. Yalnızca `@/` içe aktarmaları tür (`import type`) olan modüller kullanılabilir.
 
 ## Geliştirme ve doğrulama
 

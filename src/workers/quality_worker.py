@@ -15,27 +15,31 @@ and the scheduled loop never race, wraps the checks in ``run_job("quality.daily"
 and then runs housekeeping (best-effort, does not fail the run): purge expired
 ``data_snapshots``, old ``data_quality_checks`` (``QUALITY_RETENTION_DAYS``, default
 90) and old ``ingestion_runs`` (``QUALITY_INGESTION_RETENTION_DAYS``, default 30).
+Last, the day's copy of the overwritten datasets goes to ``daily_archive``
+(``src/services/archive.py``; ``ARCHIVE_DAILY_ENABLED``), also best-effort.
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from datetime import time as dtime
-from typing import Any, cast
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import structlog
-from sqlalchemy import CursorResult, delete
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
-from src.core.time import utcnow
-from src.db.models import IngestionRun
+from src.core.time import to_utc, utcnow
+from src.db.repositories.idempotency import IdempotencyRepository
 from src.db.repositories.platform import QualityCheckRepository, SnapshotRepository
+from src.db.repositories.retention import RetentionRepository
 from src.db.session import async_session_factory
-from src.services import quality_service
-from src.services.ingestion import latest_runs, run_job
-from src.workers.polling_worker import sleep_or_stop, source_lock
+from src.services import archive, quality_service
+from src.services.ingestion import latest_runs, run_job, source_lock
+from src.workers.polling_worker import sleep_or_stop
 
 logger = structlog.get_logger(__name__)
 
@@ -67,25 +71,115 @@ async def _run_checks(names: list[str] | None) -> dict[str, Any]:
     return {"results": results, "summary": summary}
 
 
-async def _purge_old_ingestion_runs(before: datetime) -> int:
+async def _purge_old_ingestion_runs(before: datetime, batch_size: int = 1000) -> int:
     async with async_session_factory() as session:
-        result = await session.execute(delete(IngestionRun).where(IngestionRun.started_at < before))
+        deleted = await RetentionRepository(session).purge_ingestion_runs(before=before, batch_size=batch_size)
         await session.commit()
-        return cast(CursorResult, result).rowcount or 0
+        return deleted
+
+
+async def _run_bounded_purge(
+    purge_fn: Callable[[AsyncSession, int], Awaitable[int]],
+    *,
+    batch_size: int,
+    max_batches: int,
+) -> int:
+    total = 0
+    limit = max(1, batch_size)
+    batches = max(1, max_batches)
+    for _ in range(batches):
+        async with async_session_factory() as session:
+            deleted = await purge_fn(session, limit)
+            await session.commit()
+        total += deleted
+        if deleted < limit:
+            break
+    return total
 
 
 async def _housekeeping() -> dict[str, Any]:
     now = utcnow()
+    batch_size = max(1, settings.quality_housekeeping_batch_size)
+    max_batches = max(1, settings.quality_housekeeping_max_batches)
+
+    tasks: tuple[tuple[str, Callable[[AsyncSession, int], Awaitable[int]]], ...] = (
+        (
+            "snapshots",
+            lambda s, b: SnapshotRepository(s).purge_expired(
+                now=now, grace_days=settings.quality_snapshot_purge_grace_days, batch_size=b
+            ),
+        ),
+        (
+            "quality_checks",
+            lambda s, b: QualityCheckRepository(s).purge_older_than(
+                before=now - timedelta(days=settings.quality_retention_days), batch_size=b
+            ),
+        ),
+        (
+            "ingestion_runs",
+            lambda s, b: RetentionRepository(s).purge_ingestion_runs(
+                before=now - timedelta(days=settings.quality_ingestion_retention_days), batch_size=b
+            ),
+        ),
+        (
+            "idempotency_receipts",
+            lambda s, b: IdempotencyRepository(s).purge_expired(
+                before=now - timedelta(days=settings.quality_idempotency_grace_days), batch_size=b
+            ),
+        ),
+        (
+            "audit_log",
+            lambda s, b: RetentionRepository(s).purge_audit_logs(
+                before=now - timedelta(days=settings.quality_audit_retention_days), batch_size=b
+            ),
+        ),
+        (
+            "client_errors",
+            lambda s, b: RetentionRepository(s).purge_client_errors(
+                before=now - timedelta(days=settings.client_error_retention_days), batch_size=b
+            ),
+        ),
+    )
+    if settings.quality_news_retention_days > 0:
+        # Opt-in only: the news store is compact and kept for later analysis (docs/data-platform.md §7.6).
+        news_cutoff = now - timedelta(days=settings.quality_news_retention_days)
+        tasks = (
+            *tasks,
+            (
+                "news_items",
+                lambda s, b: RetentionRepository(s).purge_news_items(before=news_cutoff, batch_size=b),
+            ),
+        )
+    if settings.quality_events_retention_days > 0:
+        # Opt-in only: deleted KAP disclosures cannot be fetched back (catch-up is bounded).
+        events_cutoff = now - timedelta(days=settings.quality_events_retention_days)
+        tasks = (
+            *tasks,
+            (
+                "normalized_events",
+                lambda s, b: RetentionRepository(s).purge_normalized_events(before=events_cutoff, batch_size=b),
+            ),
+            (
+                "raw_events",
+                lambda s, b: RetentionRepository(s).purge_raw_events(before=events_cutoff, batch_size=b),
+            ),
+        )
+    else:
+        logger.debug("quality_housekeeping_events_kept", reason="QUALITY_EVENTS_RETENTION_DAYS=0")
+
+    results: dict[str, Any] = {}
+    for table, fn in tasks:
+        try:
+            results[table] = await _run_bounded_purge(fn, batch_size=batch_size, max_batches=max_batches)
+        except Exception as e:
+            logger.warning("quality_housekeeping_table_failed", table=table, error=f"{type(e).__name__}: {e}")
+            results[table] = {"error": f"{type(e).__name__}: {e}"}
+    return results
+
+
+async def _archive() -> dict[str, str]:
     async with async_session_factory() as session:
-        purged_snapshots = await SnapshotRepository(session).purge_expired(
-            before=now - timedelta(days=settings.quality_snapshot_purge_grace_days)
-        )
-        purged_checks = await QualityCheckRepository(session).purge_older_than(
-            before=now - timedelta(days=settings.quality_retention_days)
-        )
-        await session.commit()
-    purged_runs = await _purge_old_ingestion_runs(now - timedelta(days=settings.quality_ingestion_retention_days))
-    return {"snapshots": purged_snapshots, "quality_checks": purged_checks, "ingestion_runs": purged_runs}
+        return await archive.run_daily(session, datetime.now(ISTANBUL_TZ).date())
 
 
 async def run_quality_once(names: list[str] | None = None) -> dict[str, Any]:
@@ -106,6 +200,12 @@ async def run_quality_once(names: list[str] | None = None) -> dict[str, Any]:
         except Exception as e:
             logger.warning("quality_housekeeping_failed", error=f"{type(e).__name__}: {e}")
             outcome["housekeeping"] = {"error": str(e)}
+        if settings.archive_daily_enabled:
+            try:
+                outcome["archive"] = await _archive()
+            except Exception as e:
+                logger.warning("archive_daily_failed", error=f"{type(e).__name__}: {e}")
+                outcome["archive"] = {"error": str(e)}
         return outcome
 
 
@@ -114,7 +214,7 @@ async def _last_successful_run_at() -> datetime | None:
         runs = await latest_runs(session, jobs=[JOB_NAME], per_job=5)
     for run in runs:
         if run.status in ("ok", "partial") and run.finished_at is not None:
-            return run.finished_at
+            return to_utc(run.finished_at)
     return None
 
 

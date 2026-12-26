@@ -137,7 +137,7 @@ function shallowEqual(a: Record<string, OptionValue> | undefined, b: Record<stri
 function UnknownWidget() {
   const { t } = useWidgetI18n();
   return (
-    <div className="card-surface flex min-h-24 items-center justify-center gap-2 p-4 text-[13px] text-muted-foreground">
+    <div className="card-surface flex min-h-24 items-center justify-center gap-2 p-4 text-ui text-muted-foreground">
       <Inbox aria-hidden className="size-4" />
       {t("widget.unknown")}
     </div>
@@ -1022,7 +1022,7 @@ export function WidgetBoard({
           <span className="h-12 w-1 rounded-full bg-primary/35 transition-colors group-hover/handle:h-20 group-hover/handle:bg-primary group-focus-visible/handle:h-20 group-focus-visible/handle:bg-primary" />
         </div>
         {resize?.kind === "width" && resize.columnId === column.id ? (
-          <span className="pointer-events-none absolute right-3 top-1/2 z-30 -translate-y-1/2 rounded-md bg-foreground px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-background">
+          <span className="pointer-events-none absolute right-3 top-1/2 z-30 -translate-y-1/2 rounded-md bg-foreground px-2 py-0.5 font-mono text-2xs font-medium tabular-nums text-background">
             {t("width.value", { span: resize.width })}
           </span>
         ) : null}
@@ -1062,7 +1062,7 @@ export function WidgetBoard({
         )}
       >
         {meta?.stock && (context.ticker == null || ticker !== context.ticker) ? (
-          <span className="pointer-events-none absolute left-3 top-0 z-[1] -translate-y-1/2 bg-background px-1 font-mono text-[10px] font-semibold tracking-wide text-muted-foreground">
+          <span className="pointer-events-none absolute left-3 top-0 z-[1] -translate-y-1/2 bg-background px-1 font-mono text-2xs font-semibold tracking-wide text-muted-foreground">
             {t("board.stockFor", { ticker })}
           </span>
         ) : null}
@@ -1128,7 +1128,7 @@ export function WidgetBoard({
           >
             <span className="h-1 w-12 rounded-full bg-primary/35 transition-colors group-hover/handle:w-20 group-hover/handle:bg-primary group-focus-visible/handle:w-20 group-focus-visible/handle:bg-primary" />
             {resize?.kind === "height" && resize.widgetId === widget.id ? (
-              <span className="absolute -top-8 rounded-md bg-foreground px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-background">
+              <span className="absolute -top-8 rounded-md bg-foreground px-2 py-0.5 font-mono text-2xs font-medium tabular-nums text-background">
                 {t("height.px", { px: resize.height })}
               </span>
             ) : null}
@@ -1198,7 +1198,7 @@ export function WidgetBoard({
               style={{ ...spanStyle(free), "--start": main.width + rail.width + 1 } as CSSProperties}
               onClick={() => openGallery({ kind: "column", rowId: row.id, beforeColumnId: null }, free, scopes?.[rowIndex] ?? "all")}
               className={cn(
-                "flex min-h-24 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-[12px] font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+                "flex min-h-24 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
                 RAIL_FREE_CLASS[stackBelow],
               )}
             >
@@ -1248,7 +1248,7 @@ export function WidgetBoard({
             style={spanStyle(free)}
             onClick={() => openGallery({ kind: "column", rowId: row.id, beforeColumnId: null }, free, scopes?.[rowIndex] ?? "all")}
             className={cn(
-              "flex min-h-24 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-[12px] font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+              "flex min-h-24 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
               SPAN_CLASS[stackBelow],
             )}
           >
@@ -1271,7 +1271,7 @@ export function WidgetBoard({
               const rows = shown.rows.filter((_, index) => scopes?.[index] === scope);
               return (
                 <Fragment key={scope}>
-                  <h2 data-scope-heading={scope} className="border-b border-border pb-2 pt-3 text-[15px] font-semibold tracking-tight text-foreground">
+                  <h2 data-scope-heading={scope} className="border-b border-border pb-2 pt-3 text-base font-semibold tracking-tight text-foreground">
                     {t(`scope.${scope}`)}
                   </h2>
                   {renderRows(rows)}
@@ -1282,7 +1282,7 @@ export function WidgetBoard({
                         editor.setEditing(true);
                         openGallery(null, null, scope);
                       }}
-                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-7 text-[13px] font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-7 text-ui font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                     >
                       <Plus aria-hidden className="size-4" />
                       {t(`scope.${scope}Add`)}
@@ -1297,8 +1297,8 @@ export function WidgetBoard({
         {!scopeSections && shown.rows.length === 0 && !editing ? (
           <div className="card-surface flex flex-col items-center gap-1.5 px-6 py-12 text-center">
             <Inbox aria-hidden className="size-5 text-muted-foreground" />
-            <p className="text-[14px] font-medium text-foreground">{t("board.empty")}</p>
-            <p className="max-w-sm text-[13px] text-muted-foreground">{t("board.emptyHint")}</p>
+            <p className="text-sm font-medium text-foreground">{t("board.empty")}</p>
+            <p className="max-w-sm text-ui text-muted-foreground">{t("board.emptyHint")}</p>
           </div>
         ) : null}
 
@@ -1310,7 +1310,7 @@ export function WidgetBoard({
           <button
             type="button"
             onClick={() => openGallery()}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-7 text-[13px] font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-7 text-ui font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             <Plus aria-hidden className="size-4" />
             {shown.rows.length === 0 ? t("board.emptyHint") : t("edit.add")}
@@ -1357,7 +1357,7 @@ function DropIndicator({ hit, origin, label }: { hit: DropHit; origin: { left: n
   return (
     <div aria-hidden className="pointer-events-none absolute z-30 rounded-full bg-primary" style={style}>
       {hit.target.kind === "row" ? (
-        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md bg-primary px-2 py-0.5 text-2xs font-semibold text-primary-foreground">
           {label}
         </span>
       ) : null}

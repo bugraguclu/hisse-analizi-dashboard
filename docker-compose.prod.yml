@@ -32,6 +32,12 @@ x-resources-worker: &resources-worker
     cpus: "1"
     memory: 1G
 
+# Redis keeps at most 128 MB of data (docker-compose.yml); the rest is its own overhead.
+x-resources-redis: &resources-redis
+  limits:
+    cpus: "0.5"
+    memory: 192M
+
 services:
   db:
     environment:
@@ -62,10 +68,13 @@ services:
       APP_ENV: production
       ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY must be set in production}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be set in production}
+      APP_REPLICAS: ${APP_REPLICAS:-1}
     ports: !reset []
     restart: always
     logging: *default-logging
     deploy:
+      # More than one only together with REDIS_URL (docs/olcekleme.md).
+      replicas: ${APP_REPLICAS:-1}
       resources: *resources-standard
 
   worker:
@@ -78,10 +87,17 @@ services:
     deploy:
       resources: *resources-worker
 
+  redis:
+    restart: always
+    logging: *default-logging
+    deploy:
+      resources: *resources-redis
+
   dashboard:
     environment:
-      # Caddy replaces X-Forwarded-For from untrusted clients with the real
-      # client IP, so exactly one hop (Caddy itself) is trustworthy.
+      # Caddy sends the client address as a single X-Forwarded-For entry (also when
+      # another proxy sits in front of it, see FRONT_PROXY_CIDRS), so exactly one hop
+      # (Caddy itself) is trustworthy.
       TRUSTED_PROXY_HOPS: "1"
     ports: !reset []
     restart: always
@@ -93,6 +109,9 @@ services:
     image: caddy:2-alpine
     environment:
       DOMAIN: ${DOMAIN:?DOMAIN must be set in production (e.g. hisse.example.com)}
+      # Address(es) of a proxy in FRONT of Caddy that sends X-Forwarded-For, space separated
+      # (none by default). Not for TCP/SSH tunnels — see docs/olcekleme.md.
+      FRONT_PROXY_CIDRS: ${FRONT_PROXY_CIDRS:-127.0.0.1/32}
     ports:
       - "80:80"
       - "443:443"

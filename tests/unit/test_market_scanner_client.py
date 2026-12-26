@@ -74,3 +74,35 @@ def test_upstream_failure_helper():
     assert upstream_failure({"error": "x", "error_status": True}) == (502, "x")
     assert upstream_failure({"error": "x"}) == (502, "x")
     assert upstream_failure({"error": "  "}) is None
+
+
+async def test_tradingview_scan_retries_transient_503_and_connect_error_but_not_400(monkeypatch):
+    monkeypatch.setattr(utils, "_HTTP_RETRY_BASE_DELAY", 0.0)
+    attempts = 0
+
+    def flaky_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise httpx.ConnectError("transient drop")
+        if attempts == 2:
+            return httpx.Response(503, text="overloaded")
+        return httpx.Response(200, json={"data": [{"s": "BIST:THYAO", "d": [300.0]}]})
+
+    monkeypatch.setattr(utils, "get_http_client", lambda: _client(flaky_handler))
+    rows = await tradingview_scan(["THYAO"], ["close"])
+    assert rows == {"THYAO": {"close": 300.0}}
+    assert attempts == 3
+
+    bad_attempts = 0
+
+    def bad_request_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal bad_attempts
+        bad_attempts += 1
+        return httpx.Response(400, json={"error": "bad"})
+
+    monkeypatch.setattr(utils, "get_http_client", lambda: _client(bad_request_handler))
+    with pytest.raises(MarketDataError) as exc_info:
+        await tradingview_scan(["THYAO"], ["close"])
+    assert exc_info.value.status_code == 502
+    assert bad_attempts == 1

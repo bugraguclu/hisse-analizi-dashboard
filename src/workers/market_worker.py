@@ -74,6 +74,7 @@ from src.adapters.index_adapter import MAIN_INDICES
 from src.adapters.isyatirim_prices import IsyDailyRow, fetch_daily_history, fetch_isyatirim_quotes, fetch_quote
 from src.adapters.utils import MarketDataError, finite_float, tradingview_scan
 from src.core.config import settings
+from src.core.time import to_utc
 from src.db.models import DataQualityCheck
 from src.db.repositories.market import (
     HistoryMarker,
@@ -634,7 +635,7 @@ def plan_backfill(
 async def _backfill_symbol(item: BackfillItem, now: datetime) -> dict[str, Any]:
     target = item.target
     frame = await price._load_bars(
-        target.symbol, None, "1d", start=datetime.combine(item.start, datetime.min.time())
+        target.symbol, None, "1d", start=datetime.combine(item.start, datetime.min.time(), tzinfo=price.ISTANBUL_TZ)
     )
     rows = ms.frame_to_bar_rows(target.symbol, frame, now)
     marker = HistoryMarker(
@@ -1004,8 +1005,9 @@ async def run_reconcile(
             max_dev = 0.0
             async with async_session_factory() as session:
                 repo = MarketBarRepository(session)
+                stored_by_symbol = await repo.series_many(list(fetched), since=start)
                 for symbol, rows in fetched.items():
-                    stored = {bar.bar_date: bar for bar in await repo.series(symbol, since=start)}
+                    stored = {bar.bar_date: bar for bar in stored_by_symbol.get(symbol, ())}
                     outcome = reconcile_symbol(symbol, rows, stored, current)
                     candidate = official_volume_candidate(symbol, rows, stored, current)
                     if candidate is not None:
@@ -1483,10 +1485,8 @@ async def run_accuracy_checks(
         async with async_session_factory() as session:
             capitals = await paid_in_capitals(session, wanted)
             repo = MarketBarRepository(session)
-            bars = {}
-            for symbol in wanted:
-                series = await repo.series(symbol, since=current.date() - timedelta(days=10))
-                bars[symbol] = series[-1] if series else None
+            stored_by_symbol = await repo.series_many(wanted, since=current.date() - timedelta(days=10))
+            bars = {symbol: (series[-1] if series else None) for symbol in wanted for series in (stored_by_symbol.get(symbol, []),)}
         checks: list[DataQualityCheck] = []
         results: list[dict[str, Any]] = []
         for symbol in wanted:
@@ -1641,8 +1641,17 @@ async def evaluate_price_alerts(now: datetime) -> dict[str, int] | None:
 
 async def _last_success(job: str) -> datetime | None:
     async with async_session_factory() as session:
-        runs = await latest_runs(session, [job], per_job=5)
-    finished = [r.started_at for r in runs if r.status in ("ok", "partial")]
+        runs = await latest_runs(session, [job], per_job=20)
+    # Only full-universe runs satisfy the scheduled daily job: a manual or catch-up run for
+    # a few symbols (scope "THYAO,…") must not make today's universe run skip. The finish
+    # time is used so a scheduled run that ends just after the slot is not repeated.
+    finished = [
+        to_utc(moment)
+        for r in runs
+        if r.status in ("ok", "partial")
+        and r.scope in (None, "universe")
+        and (moment := (r.finished_at or r.started_at)) is not None
+    ]
     return max(finished) if finished else None
 
 
@@ -1653,7 +1662,9 @@ def daily_job_due(now: datetime, last_success: datetime | None, after: str, defa
     if not ms.is_weekday(day) or now < scheduled:
         day = ms.previous_weekday(day)
         scheduled = _at(day, after, default)
-    return last_success is None or last_success < scheduled
+    if last_success is None:
+        return True
+    return to_utc(last_success) < to_utc(scheduled)
 
 
 async def _scheduled_loop(stop: asyncio.Event, job: str, after: str, default: str) -> None:

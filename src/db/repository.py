@@ -1,10 +1,11 @@
 import uuid
-from collections.abc import AsyncIterator, Iterable, Sequence
+from collections.abc import AsyncIterator, Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, Protocol
 
 from sqlalchemy import (
+    BigInteger,
     ColumnElement,
     Row,
     Select,
@@ -16,9 +17,13 @@ from sqlalchemy import (
     distinct,
     exists,
     func,
+    literal,
     literal_column,
+    null,
     or_,
     select,
+    true,
+    union_all,
     update,
 )
 from sqlalchemy.dialects.postgresql import aggregate_order_by, array_agg
@@ -41,7 +46,6 @@ from src.db.models import (
     AuditLog,
     Company,
     EventOutbox,
-    FinancialRatio,
     FinancialStatement,
     NormalizedEvent,
     Notification,
@@ -235,22 +239,22 @@ class EventFilters:
     until: datetime | None = None
     search: str | None = None
 
-    def clauses(self, *, ignore: EventFacet | None = None) -> list[ColumnElement[bool]]:
-        """WHERE clauses; ``ignore`` drops one facet's own filter (faceted counts)."""
+    def clauses(self, *, ignore: Collection[EventFacet] = ()) -> list[ColumnElement[bool]]:
+        """WHERE clauses; ``ignore`` drops those facets' own filters (faceted counts)."""
         clauses: list[ColumnElement[bool]] = []
         if self.source_code:
             clauses.append(NormalizedEvent.source_code == self.source_code)
         if self.event_type is not None:
             clauses.append(NormalizedEvent.event_type == self.event_type)
-        if self.ticker and ignore != "ticker":
+        if self.ticker and "ticker" not in ignore:
             clauses.append(Company.ticker == self.ticker.strip().upper())
         tickers = sorted({t.strip().upper() for t in self.tickers if t and t.strip()})
-        if tickers and ignore != "ticker":
+        if tickers and "ticker" not in ignore:
             clauses.append(Company.ticker.in_(tickers))
-        if self.categories and ignore != "category":
-            clauses.append(NormalizedEvent.category.in_(list(self.categories)))
-        if self.severities and ignore != "severity":
-            clauses.append(NormalizedEvent.severity.in_(list(self.severities)))
+        if self.categories and "category" not in ignore:
+            clauses.append(self.category_clause())
+        if self.severities and "severity" not in ignore:
+            clauses.append(self.severity_clause())
         if self.since is not None:
             clauses.append(NormalizedEvent.published_at >= self.since)
         if self.until is not None:
@@ -267,6 +271,12 @@ class EventFilters:
                 )
             )
         return clauses
+
+    def category_clause(self) -> ColumnElement[bool]:
+        return NormalizedEvent.category.in_(list(self.categories)) if self.categories else true()
+
+    def severity_clause(self) -> ColumnElement[bool]:
+        return NormalizedEvent.severity.in_(list(self.severities)) if self.severities else true()
 
 
 # Search ignores case and Turkish diacritics ("temettu" finds "Temettü", "is bankasi"
@@ -291,16 +301,84 @@ def disclosure_key() -> ColumnElement[str]:
     return func.coalesce(NormalizedEvent.event_url, cast(NormalizedEvent.id, String))
 
 
+def disclosure_hash() -> ColumnElement[int]:
+    """64-bit hash of :func:`disclosure_key`, for grouping and counting. Sorting the URLs
+    themselves uses the database collation and spills to disk: on 120k rows a page took
+    ~1.7 s instead of ~0.1 s. (Two of a million disclosures colliding: odds ~1 in 10^7.)"""
+    return func.hashtextextended(disclosure_key(), 0, type_=BigInteger)
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
+    return True
+
+
 def severity_rank() -> ColumnElement[int]:
     return case(*((NormalizedEvent.severity == sev, rank) for sev, rank in SEVERITY_RANK.items()), else_=0)
 
 
+#: First index window read for a "newest" page: rows per wanted disclosure, and at least this many.
+WINDOW_ROWS_PER_DISCLOSURE = 4
+WINDOW_MIN_ROWS = 200
+WINDOW_GROWTH = 8
+
+
+def build_event_window_query(filters: EventFilters | None, *, rows: int) -> Select[tuple[str, datetime]]:
+    """The newest ``rows`` matching company rows — an index range scan, not a table scan."""
+    return (
+        select(disclosure_key(), NormalizedEvent.published_at)
+        .select_from(NormalizedEvent)
+        .join(NormalizedEvent.company)
+        .where(*(filters or EventFilters()).clauses())
+        .order_by(NormalizedEvent.published_at.desc())
+        .limit(rows)
+    )
+
+
+def newest_page_keys(window: Sequence[tuple[str, datetime]], wanted: int, *, complete: bool) -> list[str] | None:
+    """Disclosure keys that must contain the ``wanted`` newest disclosures of a window.
+
+    ``window`` runs newest first. Unless it is ``complete`` (every matching row), its LIMIT
+    may have cut off rows sharing the last timestamp, so only strictly newer rows count and
+    ``None`` means they hold fewer than ``wanted`` disclosures: read a larger window. Ties
+    with the last wanted disclosure are included; the page query orders them.
+    """
+    newest: dict[str, datetime] = {}
+    for key, published_at in window:
+        if not complete and published_at <= window[-1][1]:
+            break
+        newest.setdefault(key, published_at)  # first occurrence = the disclosure's latest row
+    if len(newest) < wanted:
+        return list(newest) if complete else None
+    cutoff = list(newest.values())[wanted - 1]
+    return [key for key, published_at in newest.items() if published_at >= cutoff]
+
+
 def build_event_page_query(
-    filters: EventFilters | None = None, *, sort: EventSort = "newest", limit: int = 50, offset: int = 0
+    filters: EventFilters | None = None,
+    *,
+    sort: EventSort = "newest",
+    limit: int = 50,
+    offset: int = 0,
+    keys: Sequence[str] | None = None,
 ) -> Select[tuple[uuid.UUID]]:
     """Ids of one page of disclosures (the per-company rows of a disclosure collapsed into
     one group; its representative is the row of the alphabetically first matching ticker).
-    ``id`` is the final tie-breaker so offset pagination never skips or repeats rows."""
+    ``id`` is the final tie-breaker so offset pagination never skips or repeats rows.
+    ``keys`` restricts the page to known disclosures (:func:`newest_page_keys`)."""
+    restrict: list[ColumnElement[bool]] = []
+    if keys is not None:
+        # Spelled per column so both sides use an index (a key is a URL, or the row id without one).
+        ids = [uuid.UUID(key) for key in keys if _is_uuid(key)]
+        restrict.append(
+            or_(
+                NormalizedEvent.event_url.in_([key for key in keys if not _is_uuid(key)]),
+                and_(NormalizedEvent.event_url.is_(None), NormalizedEvent.id.in_(ids)),
+            )
+        )
     groups = (
         select(
             array_agg(aggregate_order_by(NormalizedEvent.id, Company.ticker, NormalizedEvent.id))[1].label("rep_id"),
@@ -310,8 +388,8 @@ def build_event_page_query(
         )
         .select_from(NormalizedEvent)
         .join(NormalizedEvent.company)
-        .where(*(filters or EventFilters()).clauses())
-        .group_by(disclosure_key())
+        .where(*(filters or EventFilters()).clauses(), *restrict)
+        .group_by(disclosure_hash())
         .subquery("disclosures")
     )
     newest = (groups.c.published_at.desc(), groups.c.rep_id.desc())
@@ -327,33 +405,64 @@ def build_event_page_query(
 def build_event_count_query(filters: EventFilters | None = None) -> Select[tuple[int]]:
     """Number of matching disclosures (not company rows)."""
     return (
-        select(func.count(distinct(disclosure_key())))
+        select(func.count(distinct(disclosure_hash())))
         .select_from(NormalizedEvent)
         .join(NormalizedEvent.company)
         .where(*(filters or EventFilters()).clauses())
     )
 
 
-def build_event_facet_query(
-    filters: EventFilters | None, facet: EventFacet, *, tickers: Sequence[str] = ()
-) -> Select[tuple[Any, int]]:
-    """Disclosure counts per category/severity/ticker, ignoring that facet's own filter.
-    The ticker facet counts only ``tickers`` (the choices a filter panel lists)."""
-    columns: dict[EventFacet, Any] = {
-        "category": NormalizedEvent.category,
-        "severity": NormalizedEvent.severity,
-        "ticker": Company.ticker,
-    }
-    column = columns[facet]
-    stmt = (
-        select(column, func.count(distinct(disclosure_key())))
+def build_event_facets_query(filters: EventFilters | None = None) -> Select[tuple[str, str | None, int]]:
+    """``(facet, value, disclosures)`` rows for "category", "severity" and "total".
+
+    Each facet ignores its own filter; the total applies all of them. One pass over the
+    matching rows: a separate query per facet would repeat the scan (and a text search)."""
+    filters = filters or EventFilters()
+    rows = (
+        select(
+            NormalizedEvent.category.label("category"),
+            NormalizedEvent.severity.label("severity"),
+            disclosure_hash().label("disclosure"),
+            filters.category_clause().label("category_ok"),
+            filters.severity_clause().label("severity_ok"),
+        )
         .select_from(NormalizedEvent)
         .join(NormalizedEvent.company)
-        .where(*(filters or EventFilters()).clauses(ignore=facet))
+        .where(
+            *filters.clauses(ignore=("category", "severity")),
+            or_(filters.category_clause(), filters.severity_clause()),
+        )
+        .cte("matching")
+        .prefix_with("MATERIALIZED")
     )
-    if facet == "ticker":
-        stmt = stmt.where(Company.ticker.in_(sorted({t.strip().upper() for t in tickers if t and t.strip()})))
-    return stmt.group_by(column)
+    disclosures = func.count(distinct(rows.c.disclosure))
+    counts = union_all(
+        select(literal("category").label("facet"), cast(rows.c.category, String).label("value"), disclosures.label("n"))
+        .where(rows.c.severity_ok)
+        .group_by(rows.c.category),
+        select(literal("severity"), cast(rows.c.severity, String), disclosures)
+        .where(rows.c.category_ok)
+        .group_by(rows.c.severity),
+        select(literal("total"), null(), disclosures).where(rows.c.category_ok, rows.c.severity_ok),
+    ).subquery("counts")
+    return select(counts.c.facet, counts.c.value, counts.c.n)
+
+
+_TICKER_FACET: tuple[EventFacet, ...] = ("ticker",)
+
+
+def build_ticker_facet_query(filters: EventFilters | None, tickers: Sequence[str]) -> Select[tuple[str, int]]:
+    """Disclosure counts of ``tickers`` (the choices a filter panel lists), ignoring the ticker filter."""
+    return (
+        select(Company.ticker, func.count(distinct(disclosure_hash())))
+        .select_from(NormalizedEvent)
+        .join(NormalizedEvent.company)
+        .where(
+            *(filters or EventFilters()).clauses(ignore=_TICKER_FACET),
+            Company.ticker.in_(sorted({t.strip().upper() for t in tickers if t and t.strip()})),
+        )
+        .group_by(Company.ticker)
+    )
 
 
 @dataclass(frozen=True)
@@ -436,7 +545,11 @@ class NormalizedEventRepository:
         offset: int = 0,
     ) -> list[NormalizedEvent]:
         """One page of disclosures (company + every related ticker attached), in page order."""
-        ids = list((await self.session.execute(build_event_page_query(filters, sort=sort, limit=limit, offset=offset))).scalars())
+        keys = await self._newest_keys(filters, limit + offset) if sort == "newest" else None
+        if keys is not None and len(keys) <= offset:
+            return []
+        query = build_event_page_query(filters, sort=sort, limit=limit, offset=offset, keys=keys)
+        ids = list((await self.session.execute(query)).scalars())
         if not ids:
             return []
         result = await self.session.execute(
@@ -449,6 +562,17 @@ class NormalizedEventRepository:
         events = [by_id[event_id] for event_id in ids if event_id in by_id]
         await self.attach_related_tickers(events)
         return events
+
+    async def _newest_keys(self, filters: EventFilters | None, wanted: int) -> list[str]:
+        """Disclosures the ``wanted`` newest matching ones are among."""
+        rows = max(WINDOW_MIN_ROWS, wanted * WINDOW_ROWS_PER_DISCLOSURE)
+        while True:
+            result = await self.session.execute(build_event_window_query(filters, rows=rows))
+            window = [(key, published_at) for key, published_at in result.all()]
+            keys = newest_page_keys(window, wanted, complete=len(window) < rows)
+            if keys is not None:
+                return keys
+            rows *= WINDOW_GROWTH
 
     async def attach_related_tickers(self, events: Sequence[NormalizedEvent]) -> None:
         """Set ``tickers`` on each event: every tracked company of the same disclosure."""
@@ -469,21 +593,23 @@ class NormalizedEventRepository:
         return int((await self.session.execute(build_event_count_query(filters))).scalar_one())
 
     async def facets(self, filters: EventFilters | None = None, *, tickers: Sequence[str] = ()) -> EventFacets:
-        categories = {category.name: 0 for category in EventCategory}
-        for category, count in (await self.session.execute(build_event_facet_query(filters, "category"))).all():
-            if category is not None:
-                categories[category.name] = int(count)
-        severities = {severity.name: 0 for severity in Severity}
-        for severity, count in (await self.session.execute(build_event_facet_query(filters, "severity"))).all():
-            severities[severity.name] = int(count)
+        counts: dict[str, dict[str, int]] = {
+            "category": {category.name: 0 for category in EventCategory},
+            "severity": {severity.name: 0 for severity in Severity},
+        }
+        total = 0
+        for facet, value, count in (await self.session.execute(build_event_facets_query(filters))).all():
+            if facet == "total":
+                total = int(count)
+            elif value is not None:
+                counts[facet][value] = int(count)
         ticker_counts: dict[str, int] = {}
         if tickers:
             ticker_counts = {ticker.strip().upper(): 0 for ticker in tickers if ticker and ticker.strip()}
-            query = build_event_facet_query(filters, "ticker", tickers=tickers)
-            for ticker, count in (await self.session.execute(query)).all():
+            for ticker, count in (await self.session.execute(build_ticker_facet_query(filters, tickers))).all():
                 ticker_counts[ticker] = int(count)
         return EventFacets(
-            total=await self.count(filters), categories=categories, severities=severities, tickers=ticker_counts
+            total=total, categories=counts["category"], severities=counts["severity"], tickers=ticker_counts
         )
 
     async def get_by_id(self, event_id: uuid.UUID) -> NormalizedEvent | None:
@@ -1163,21 +1289,35 @@ class OutboxRepository:
         )
         return len(requeued.all()), dead_count
 
-    async def purge_processed(self, older_than_days: int) -> int:
+    async def purge_processed(self, older_than_days: int, *, batch_size: int = 1000) -> int:
         """Delete DONE entries older than the retention window that have no
-        notification rows referencing them. Returns the number of deleted rows."""
+        notification rows referencing them. Returns the number of deleted rows.
+
+        Deletes in ``batch_size`` chunks so each statement stays well inside the
+        connection's ``statement_timeout`` however large the backlog is."""
         referenced = exists().where(Notification.outbox_id == EventOutbox.id)
-        result = await self.session.execute(
-            delete(EventOutbox)
-            .where(
-                EventOutbox.status == OutboxStatus.DONE,
-                EventOutbox.processed_at < func.now() - timedelta(days=older_than_days),
-                ~referenced,
+        total = 0
+        size = max(1, batch_size)
+        while True:
+            victims = (
+                select(EventOutbox.id)
+                .where(
+                    EventOutbox.status == OutboxStatus.DONE,
+                    EventOutbox.processed_at < func.now() - timedelta(days=older_than_days),
+                    ~referenced,
+                )
+                .limit(size)
             )
-            .returning(EventOutbox.id)
-            .execution_options(synchronize_session=False)
-        )
-        return len(result.all())
+            result = await self.session.execute(
+                delete(EventOutbox)
+                .where(EventOutbox.id.in_(victims))
+                .returning(EventOutbox.id)
+                .execution_options(synchronize_session=False)
+            )
+            deleted = len(result.all())
+            total += deleted
+            if deleted < size:
+                return total
 
     async def get_all(self, limit: int = 50) -> Sequence[EventOutbox]:
         result = await self.session.execute(
@@ -1373,32 +1513,6 @@ class FinancialStatementRepository:
             q = q.where(FinancialStatement.source == source)
         q = q.order_by(FinancialStatement.period.desc(), FinancialStatement.source, FinancialStatement.statement_type)
         result = await self.session.execute(q)
-        return result.scalars().all()
-
-
-class FinancialRatioRepository:
-    def __init__(self, session: AsyncSession):
-        self.session = session
-
-    async def upsert(self, **kwargs: Any) -> FinancialRatio:
-        """Atomic upsert using ON CONFLICT on (company_id, period, basis); ``basis`` defaults to annual."""
-        values = {"basis": "annual", **kwargs}
-        set_fields = {k: v for k, v in values.items() if k not in ("company_id", "period", "basis")}
-        set_fields["calculated_at"] = func.now()
-        stmt = (
-            pg_insert(FinancialRatio)
-            .values(**values)
-            .on_conflict_do_update(constraint="uq_financial_ratios_period_basis", set_=set_fields)
-            .returning(FinancialRatio)
-        )
-        result = await self.session.execute(stmt)
-        return result.scalar_one()
-
-    async def get_for_company(self, company_id: uuid.UUID, basis: str | None = None) -> Sequence[FinancialRatio]:
-        q = select(FinancialRatio).where(FinancialRatio.company_id == company_id)
-        if basis:
-            q = q.where(FinancialRatio.basis == basis)
-        result = await self.session.execute(q.order_by(FinancialRatio.period.desc(), FinancialRatio.basis))
         return result.scalars().all()
 
 

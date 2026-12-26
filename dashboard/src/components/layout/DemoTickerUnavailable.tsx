@@ -49,7 +49,7 @@ export function DemoTickerUnavailable({ fallback }: { fallback: React.ReactNode 
     <section className="mx-auto max-w-7xl py-10 md:py-16" aria-labelledby="demo-missing-title">
       <div className="max-w-lg">
         <p className="font-mono text-xs text-muted-foreground">{t("demo.label")}</p>
-        <h1 id="demo-missing-title" className="mt-2 break-words text-[32px] font-semibold leading-tight text-foreground">
+        <h1 id="demo-missing-title" className="mt-2 break-words text-title font-semibold leading-tight text-foreground">
           {t("demo.unavailableTitle", { ticker })}
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t("demo.unavailableBody")}</p>

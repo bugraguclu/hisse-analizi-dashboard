@@ -19,6 +19,12 @@ x-push-vars: &push-vars
   VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
   VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
 
+# Store shared by several API replicas and the worker (src/core/shared_store.py). Empty =
+# off. To turn it on, set both in .env: COMPOSE_PROFILES=redis and
+# REDIS_URL=redis://redis:6379/0 (docs/olcekleme.md).
+x-shared-store-vars: &shared-store-vars
+  REDIS_URL: ${REDIS_URL:-}
+
 services:
   db:
     image: postgres:16-alpine
@@ -49,16 +55,23 @@ services:
 
   app:
     build: .
-    command: uvicorn src.api.app:app --host 0.0.0.0 --port 8000
+    # One process per container. More than one container needs REDIS_URL, otherwise rate
+    # limits, the assistant quota and the KAP gate multiply (docs/olcekleme.md).
+    # The app logs every request itself, so uvicorn's access log is off.
+    command: uvicorn src.api.app:app --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 30 --no-access-log
     ports:
       - "8000:8000"
     env_file: .env
     environment:
-      <<: [*backend-db-urls, *push-vars]
+      <<: [*backend-db-urls, *push-vars, *shared-store-vars]
       # AI assistant (optional; an empty key disables it — see .env.example).
       LLM_API_KEY: ${LLM_API_KEY:-${NVIDIA_API_KEY:-}}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://integrate.api.nvidia.com/v1}
       LLM_MODEL: ${LLM_MODEL:-nvidia/nemotron-3-ultra-550b-a55b}
+      # Under overload answer 503 quickly instead of queueing (API only; the worker's bulk
+      # jobs keep the unlimited defaults).
+      DB_POOL_TIMEOUT_SECONDS: ${API_DB_POOL_TIMEOUT_SECONDS:-5}
+      DB_STATEMENT_TIMEOUT_MS: ${API_DB_STATEMENT_TIMEOUT_MS:-15000}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -73,24 +86,42 @@ services:
     restart: unless-stopped
 
   # Worker process — separate from API.
-  # IMPORTANT: always run exactly 1 replica. Source polling (advisory locks) and
-  # the outbox (FOR UPDATE SKIP LOCKED) are replica-safe, but the news loop is
-  # not — see src/workers/run_workers.py. WORKER_SINGLE_REPLICA is
-  # informational only (logged, not enforced); it does not make extra replicas safe.
+  # Always run exactly 1 replica: the news and data loops are not replica-safe. With
+  # WORKER_SINGLE_REPLICA a second worker on the same database does not start its loops;
+  # it waits for the first one's advisory lock (src/workers/run_workers.py).
   worker:
     build: .
     command: python -m src.workers.run_workers
     env_file: .env
     environment:
-      <<: [*backend-db-urls, *push-vars]
+      <<: [*backend-db-urls, *push-vars, *shared-store-vars]
       WORKER_SINGLE_REPLICA: "true"
     depends_on:
       migrate:
         condition: service_completed_successfully
-    # The image's HEALTHCHECK probes the API on :8000, which the worker does not
-    # serve — it would always report "unhealthy".
+    # Replaces the image's HEALTHCHECK, which probes the API on :8000. Same rule as
+    # run_workers.check_heartbeat (file rewritten every WORKER_HEARTBEAT_INTERVAL_SECONDS),
+    # but standard library only: importing the app every minute would be expensive.
+    # An empty WORKER_HEARTBEAT_PATH means no heartbeat is written, so there is nothing to check.
     healthcheck:
-      disable: true
+      test:
+        - CMD
+        - python
+        - -ISc
+        - |
+          import json, os, sys, time
+          path = os.environ.get("WORKER_HEARTBEAT_PATH", "/tmp/hisse-worker-heartbeat").strip()
+          if not path:
+              sys.exit(0)
+          with open(path, encoding="utf-8") as f:
+              beat = json.load(f)
+          limit = max(90.0, 3 * float(os.environ.get("WORKER_HEARTBEAT_INTERVAL_SECONDS") or 30))
+          fresh = -5 <= time.time() - beat["epoch"] <= limit
+          sys.exit(0 if fresh and "crashed" not in beat["loops"].values() else 1)
+      interval: 60s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
     restart: unless-stopped
     deploy:
       replicas: 1
@@ -107,6 +138,22 @@ services:
       app:
         condition: service_healthy
     restart: unless-stopped
+
+  # Only started with the "redis" profile. Nothing depends on it: without it, or while it
+  # is down, every process falls back to its own memory. Not published to the host.
+  # noeviction: evicting a rate limit or the KAP cool-down would be worse than refusing a
+  # write, and the app itself leaves a quarter of the memory free of cached responses.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    profiles:
+      - redis
 
   mailhog:
     image: mailhog/mailhog:latest

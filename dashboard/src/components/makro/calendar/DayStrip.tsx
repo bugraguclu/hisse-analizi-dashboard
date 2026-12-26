@@ -2,6 +2,7 @@
 
 import { motionScrollBehavior } from "@/hooks/use-motion-allowed";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { FOCUS_RING } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/lib/locale-context";
 import { useCalendarText } from "./i18n";
@@ -116,22 +117,23 @@ export function DayStrip({
                   }
                 }}
                 className={cn(
-                  "relative flex w-12 shrink-0 flex-col items-center rounded-md border px-1 pb-1.5 pt-1 transition-colors motion-press-subtle pointer-coarse:min-h-11",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  "relative flex w-12 shrink-0 flex-col items-center rounded-md border px-1 pb-1.5 pt-1 motion-press-subtle pointer-coarse:min-h-11",
+                  // The strip scrolls sideways and would clip a ring outside the cell.
+                  FOCUS_RING,
+                  "focus-visible:-outline-offset-2",
                   selected
                     ? "border-border bg-muted text-foreground"
                     : cn(
                         "text-muted-foreground hover:border-border hover:text-foreground",
                         isToday ? "border-dashed border-foreground/40" : "border-transparent",
-                        weekend && "opacity-60",
                       ),
                 )}
               >
                 {high > 0 && <span className="absolute inset-x-2.5 top-0 h-0.5 rounded-full bg-destructive" aria-hidden="true" />}
-                <span className={cn("text-[9px] font-medium uppercase tracking-wide", monthStart && !isToday && "text-foreground")}>
+                <span className={cn("text-2xs font-medium", monthStart && !isToday && "text-foreground")}>
                   {isToday ? tt("today") : formatDay(day, locale, monthStart ? { month: "short" } : { weekday: "short" })}
                 </span>
-                <span className={cn("font-mono text-sm font-semibold tabular-nums", (selected || isToday) && "text-foreground")}>
+                <span className={cn("font-mono text-sm tabular-nums", weekend && !selected && !isToday ? "font-normal" : "font-semibold", (selected || isToday) && "text-foreground")}>
                   {formatDay(day, locale, { day: "numeric" })}
                 </span>
                 <span className="mt-1 h-1 w-8 overflow-hidden rounded-full bg-muted" aria-hidden="true">
@@ -140,7 +142,7 @@ export function DayStrip({
                     style={{ width: count > 0 ? `${Math.max(12, (count / maxCount) * 100)}%` : "0%" }}
                   />
                 </span>
-                <span className="mt-0.5 font-mono text-[9px] tabular-nums" aria-hidden="true">
+                <span className="mt-0.5 font-mono text-2xs tabular-nums" aria-hidden="true">
                   {count > 0 ? count : "·"}
                 </span>
               </button>

@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Eye, EyeOff, Magnet, MousePointer2, Ruler, Trash2, Undo2 } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ToolbarDivider, ToolButton } from "../controls";
 import { isApplePlatform } from "../use-coarse-pointer";
@@ -214,24 +214,25 @@ export function DrawingToolbar({
               onKeyDown={(event) => {
                 if (event.key === "Escape") event.preventDefault();
               }}
-              className="w-max max-w-[16rem] rounded-md border border-border bg-popover p-2.5 text-[11px] leading-4 text-popover-foreground shadow-md outline-none"
+              className="w-max max-w-[16rem] rounded-md border border-border bg-popover p-2.5 text-2xs leading-4 text-popover-foreground shadow-md outline-none"
             >
               <Popover.Title className="text-xs font-medium text-foreground">{t("clearAll.confirm")}</Popover.Title>
               <Popover.Description className="mt-0.5 text-muted-foreground">{t("clearAll.count", { n: count })}</Popover.Description>
               <div className="mt-2 flex justify-end gap-1.5 pointer-coarse:gap-2">
-                <Popover.Close ref={cancelRef} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:min-h-11")}>
+                <Popover.Close ref={cancelRef} className={buttonVariants({ variant: "outline", size: "sm" })}>
                   {t("clearAll.no")}
                 </Popover.Close>
-                <button
-                  type="button"
-                  className={cn(buttonVariants({ variant: "outline", size: "sm" }), "text-destructive hover:bg-destructive/10 hover:text-destructive pointer-coarse:min-h-11")}
+                <Button
+                  variant="danger"
+                  size="sm"
+                  className="border border-border bg-card"
                   onClick={() => {
                     setConfirmOpen(false);
                     onClearAll();
                   }}
                 >
                   {t("clearAll.yes")}
-                </button>
+                </Button>
               </div>
             </Popover.Popup>
           </Popover.Positioner>

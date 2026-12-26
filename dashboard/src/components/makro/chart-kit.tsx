@@ -20,9 +20,28 @@ export const SERIES_COLOR = {
   neutral: "var(--chart-5)",
 } as const;
 
-export const AXIS_TICK = { fontSize: 10, fill: "var(--color-muted-foreground)" } as const;
+export const AXIS_TICK = { fontSize: 11, fill: "var(--color-muted-foreground)" } as const;
 export const GRID_STROKE = "var(--grid)";
 export const CURSOR_STYLE = { stroke: "var(--color-muted-foreground)", strokeOpacity: 0.45, strokeWidth: 1 } as const;
+
+/**
+ * X-axis tick renderer for the time charts (plot starts at the SVG's left edge, y-axis on
+ * the right): a centred label whose left half would fall outside the SVG is drawn from the
+ * edge instead, so the first date is never cut ("ca 2024").
+ */
+export function edgeSafeTick(format: (value: string) => string) {
+  return function EdgeSafeTick({ x = 0, y = 0, payload }: { x?: number | string; y?: number | string; payload?: { value?: unknown } }) {
+    const label = format(String(payload?.value ?? ""));
+    const center = Number(x);
+    // ~6.2 px per character at the 11 px axis font.
+    const clipped = center - label.length * 3.1 < 0;
+    return (
+      <text x={clipped ? 0 : center} y={Number(y)} dy="0.71em" textAnchor={clipped ? "start" : "middle"} fontSize={AXIS_TICK.fontSize} fill={AXIS_TICK.fill}>
+        {label}
+      </text>
+    );
+  };
+}
 
 export interface TooltipRow {
   key: string;
@@ -36,7 +55,7 @@ export interface TooltipRow {
 export function ChartTooltipBox({ title, rows }: { title: string; rows: TooltipRow[] }) {
   return (
     <div className="min-w-36 rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-[var(--shadow-popover)]">
-      <p className="mb-1 text-[11px] text-muted-foreground">{title}</p>
+      <p className="mb-1 text-2xs text-muted-foreground">{title}</p>
       <ul className="space-y-0.5">
         {rows.map((row) => (
           <li key={row.key} className="flex items-center gap-2">
@@ -63,7 +82,7 @@ export function ChartLegend({
   className?: string;
 }) {
   return (
-    <ul className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground", className)}>
+    <ul className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-muted-foreground", className)}>
       {items.map((item) => (
         <li key={item.key} className="inline-flex items-center gap-1.5">
           {item.shape === "bar" ? (
@@ -107,7 +126,7 @@ export function ChartTable({
                 key={column.key}
                 scope="col"
                 className={cn(
-                  "whitespace-nowrap py-1.5 pr-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground last:pr-0",
+                  "whitespace-nowrap py-1.5 pr-3 text-2xs font-medium text-muted-foreground last:pr-0",
                   column.align === "right" ? "text-right" : "text-left",
                 )}
               >

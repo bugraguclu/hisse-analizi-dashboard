@@ -4,8 +4,9 @@ Deliveries are written with ``INSERT ... ON CONFLICT (device_id, dedup_key) DO
 NOTHING``; the dedup key names the triggering fact, so re-running an evaluation
 (worker restart, retried outbox entry) never creates a second notification:
 
-* price crossing — ``price:<rule>:<n>`` (n = the rule's n-th crossing)
-* daily change   — ``change:<rule>:<session date>`` (at most once per session)
+* price crossing — ``price:<rule>:<version>:<n>`` (n = the n-th crossing since it was saved)
+* daily change   — ``change:<rule>:<version>:<session date>`` (at most once per session
+  for the same condition; changing the condition starts over)
 * KAP disclosure — ``kap:<rule>:<normalized event id>``
 
 Price rules fire on a *crossing*: a new rule first records which side of the
@@ -20,7 +21,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -185,12 +186,17 @@ async def enqueue_delivery(
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
+def _istanbul(moment: datetime) -> datetime:
+    from src.adapters.price import ISTANBUL_TZ
+
+    aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
+    return aware.astimezone(ISTANBUL_TZ)
+
+
 def _time_label(moment: datetime | None) -> str:
     if moment is None:
         return "—"
-    from src.adapters.price import ISTANBUL_TZ
-
-    return moment.astimezone(ISTANBUL_TZ).strftime("%H:%M")
+    return _istanbul(moment).strftime("%H:%M")
 
 
 async def evaluate_quote_rules(session: AsyncSession, now: datetime) -> dict[str, int]:
@@ -200,10 +206,11 @@ async def evaluate_quote_rules(session: AsyncSession, now: datetime) -> dict[str
         return stats
     from src.services import market_service as ms
 
-    if not ms.in_session(now):
+    now_istanbul = _istanbul(now)
+    if not ms.in_session(now_istanbul):
         return stats
-    today = now.date()
-    fresh_after = now - timedelta(seconds=settings.alerts_quote_max_age_seconds)
+    today = now_istanbul.date()
+    fresh_after = now_istanbul - timedelta(seconds=settings.alerts_quote_max_age_seconds)
     rows = (
         await session.execute(
             select(AlertRule, Company.ticker, Device.locale, Quote.last, Quote.change_pct, Quote.quote_time, Quote.fetched_at)
@@ -240,21 +247,22 @@ async def evaluate_quote_rules(session: AsyncSession, now: datetime) -> dict[str
             values["armed"] = decision.armed
             if decision.fire:
                 fire = True
-                dedup = f"price:{rule.id}:{rule.trigger_count + 1}"
+                # Saving a rule again resets trigger_count, so the version keeps the key unique.
+                dedup = f"price:{rule.id}:{rule.version}:{rule.trigger_count + 1}"
                 title = text(locale, rule.kind, ticker=ticker, threshold=format_number(rule.threshold, locale))
         elif rule.kind == "change_pct" and rule.threshold is not None and change_pct is not None:
             change = Decimal(change_pct)
-            already_today = rule.last_triggered_at is not None and rule.last_triggered_at.astimezone(now.tzinfo).date() == today
+            already_today = rule.last_triggered_at is not None and _istanbul(rule.last_triggered_at).date() == today
             if not already_today and change_triggered(rule.direction, Decimal(rule.threshold), change):
                 fire = True
-                dedup = f"change:{rule.id}:{today.isoformat()}"
+                dedup = f"change:{rule.id}:{rule.version}:{today.isoformat()}"
                 key = "change_up" if change >= 0 else "change_down"
                 title = text(locale, key, ticker=ticker, change=format_number(abs(change), locale))
 
         if not fire and values["armed"] == rule.armed:
             continue
         if fire:
-            values.update(trigger_count=AlertRule.trigger_count + 1, last_triggered_at=now)
+            values.update(trigger_count=AlertRule.trigger_count + 1, last_triggered_at=now_istanbul)
         # Guard on version: a concurrent user edit wins and is evaluated next minute.
         updated = await session.execute(
             update(AlertRule)

@@ -6,8 +6,8 @@
  *   - prices and prices-like fields must be > 0 to count as present,
  *   - nothing here touches React, so it is safe in server components.
  */
-import { toFiniteNumber } from "@/lib/format";
-import { safeExternalUrl } from "@/lib/url";
+import { toFiniteNumber } from "../../lib/format.ts";
+import { safeExternalUrl } from "../../lib/url.ts";
 import type {
   AnalystRecommendation,
   CompanyProfile,
@@ -19,7 +19,6 @@ import type {
   Holder,
   Indicators,
   KapItem,
-  NewsItem,
   Pivots,
   PriceBar,
   PriceHistory,
@@ -389,6 +388,21 @@ export function parseFastInfo(resp: unknown): FastInfo | null {
  * live fast_info; when its previous_close is missing, the previous session
  * close is taken from daily bars.
  */
+/**
+ * Whether the fallback quote (snapshot missed) should still show a skeleton. Fast-info is
+ * awaited first; once it answered with a usable price the quote renders right away and
+ * the history request (only used to fill a missing previous close) is never awaited.
+ * History is only awaited when fast-info failed or returned no price.
+ */
+export function isQuoteFallbackPending(state: {
+  fastPending: boolean;
+  fastLast: number | null | undefined;
+  historyPending: boolean;
+}): boolean {
+  if (state.fastPending) return true;
+  return state.fastLast == null && state.historyPending;
+}
+
 export function quoteFromFastInfo(fi: FastInfo | null, dailyBars: PriceBar[], now = Date.now()): Quote | null {
   const lastBar = dailyBars.length > 0 ? dailyBars[dailyBars.length - 1] : null;
   const last = fi?.last ?? lastBar?.close ?? null;
@@ -497,6 +511,22 @@ export function fiscalPeriodLabel(raw: string | null): string | null {
   return `${m[1]}/${m[2].padStart(2, "0")}`;
 }
 
+/** Fiscal period one year earlier: "2026/09" → "2025/09". */
+function yearEarlier(period: string | null): string | null {
+  const m = period?.match(/^(\d{4})[/-](\d{1,2})$/);
+  return m ? `${Number(m[1]) - 1}/${m[2].padStart(2, "0")}` : null;
+}
+
+const FINANCIAL_TEMPLATES: ReadonlySet<string> = new Set(["bank", "insurance", "financial"]);
+
+function isTtmRow(row: Obj | null | undefined): boolean {
+  if (!row) return false;
+  const basis = asStr(row.basis)?.toLowerCase();
+  if (basis === "ttm") return true;
+  if (basis === "annual") return false;
+  return Array.isArray(row.ttm_quarters) && row.ttm_quarters.length > 0;
+}
+
 /**
  * Live ratios (KAP statements + live valuation, `as_of` = fiscal period) are
  * preferred per field; DB ratios fill the gaps (e.g. net debt/EBITDA).
@@ -505,15 +535,28 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
   const liveRoot = asObj(liveResp);
   const live = asObj(liveRoot?.ratios);
   const liveLabel = fiscalPeriodLabel(asStr(liveRoot?.as_of));
+  const liveBasis = asStr(liveRoot?.basis)?.toLowerCase() ?? null;
   // `basis: "ttm"` = trailing twelve months ending at `as_of` (flows summed over 4 quarters).
-  const livePeriod: RatioPeriod | null = liveLabel ? { label: liveLabel, ttm: asStr(liveRoot?.basis) === "ttm" } : null;
-  const dbRows = records(dbResp, "data").sort((a, b) =>
-    String(b.period ?? "").localeCompare(String(a.period ?? "")),
-  );
-  const db = dbRows[0] ?? null;
+  const livePeriod: RatioPeriod | null = liveLabel ? { label: liveLabel, ttm: isTtmRow(liveRoot) } : null;
+  const dbRows = records(dbResp, "data").toSorted((a, b) => {
+    const periodA = parseStatementPeriod(asStr(a.period) ?? "");
+    const periodB = parseStatementPeriod(asStr(b.period) ?? "");
+    if (periodB.rank !== periodA.rank) return periodB.rank - periodA.rank;
+    const basisA = asStr(a.basis)?.toLowerCase() ?? (isTtmRow(a) ? "ttm" : null);
+    const basisB = asStr(b.basis)?.toLowerCase() ?? (isTtmRow(b) ? "ttm" : null);
+    if (liveBasis) {
+      const matchDiff = Number(basisB === liveBasis) - Number(basisA === liveBasis);
+      if (matchDiff !== 0) return matchDiff;
+    }
+    const preferred = periodA.month === 12 ? "annual" : "ttm";
+    const prefDiff = Number(basisB === preferred) - Number(basisA === preferred);
+    if (prefDiff !== 0) return prefDiff;
+    return String(b.period ?? "").localeCompare(String(a.period ?? ""));
+  });
+  const db = dbRows.find((row) => RATIO_KEYS.some((key) => toNum(row[key]) != null)) ?? dbRows[0] ?? null;
   const dbLabel = fiscalPeriodLabel(asStr(db?.period));
   // Stored rows carry `basis` ("ttm" | "annual") once the data-platform store serves them.
-  const dbPeriod: RatioPeriod | null = dbLabel ? { label: dbLabel, ttm: asStr(db?.basis) === "ttm" } : null;
+  const dbPeriod: RatioPeriod | null = dbLabel ? { label: dbLabel, ttm: isTtmRow(db) } : null;
 
   const values: RatioSet["values"] = {};
   const periods: RatioSet["periods"] = {};
@@ -535,7 +578,19 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
   // Header period = the live (primary) source whenever it contributed; DB periods are shown per row.
   const usedLive = RATIO_KEYS.some((key) => toNum(live?.[key]) != null);
   const mainPeriod = (usedLive ? livePeriod : dbPeriod) ?? livePeriod ?? dbPeriod;
-  return { values, periods, mainPeriod };
+  // Last year's row on the same basis: a trailing year compares with a trailing year.
+  const mainRaw = usedLive || !db ? asStr(liveRoot?.as_of) : asStr(db.period);
+  const wanted = yearEarlier(mainRaw);
+  const earlier = dbRows.filter((row) => wanted !== null && asStr(row.period) === wanted);
+  const previousRow = earlier.find((row) => asStr(row.basis) === "ttm") ?? earlier[0] ?? null;
+  const previous: RatioSet["values"] = {};
+  for (const key of RATIO_KEYS) {
+    const value = toNum(previousRow?.[key]);
+    if (value != null) previous[key] = value;
+  }
+  const financial = FINANCIAL_TEMPLATES.has(asStr(liveRoot?.template) ?? "");
+  const netDebt = toNum(asObj(liveRoot?.valuation)?.net_debt);
+  return { values, periods, mainPeriod, previous, financial, netDebt };
 }
 
 // ---------------------------------------------------------------------------
@@ -810,18 +865,4 @@ export function mergeKapItems(dbItems: KapItem[], liveItems: KapItem[], limit = 
   return merged.sort((a, b) => b.time - a.time).slice(0, limit);
 }
 
-/** `GET /news/{t}?hours=N` → { news: [{ title, url, source, published_at }] }. */
-export function parseNews(resp: unknown): NewsItem[] {
-  const out: NewsItem[] = [];
-  for (const row of records(resp, "news")) {
-    const title = asStr(row.title);
-    if (!title) continue;
-    out.push({
-      title,
-      url: safeExternalUrl(row.url),
-      source: asStr(row.source),
-      publishedAt: asStr(row.published_at),
-    });
-  }
-  return out.sort((a, b) => (parseTimestamp(b.publishedAt) ?? 0) - (parseTimestamp(a.publishedAt) ?? 0));
-}
+export { parseNews } from "../news/model.ts";

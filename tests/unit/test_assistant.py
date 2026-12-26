@@ -108,6 +108,10 @@ def market_data(monkeypatch: pytest.MonkeyPatch):
     async def ta_signals(ticker):
         return SIGNALS
 
+    async def inflation():
+        return {"tufe_history": [{"YearMonth": "09-2026", "YearlyInflation": 29.73}]}
+
+    monkeypatch.setattr(tools, "get_inflation", inflation)
     monkeypatch.setattr(tools, "get_fast_info", fast_info)
     monkeypatch.setattr(tools.fundamentals_service, "get_live_ratios_view", live_ratios)
     monkeypatch.setattr(tools, "get_ta_signals", ta_signals)
@@ -150,44 +154,85 @@ def test_methodology_links_exist_in_dashboard() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Scorecard (port of FinancialHealthScorecard.tsx)
+# Scorecard (port of dashboard/src/components/stock/scorecard.ts)
 # ---------------------------------------------------------------------------
 
 
-def test_scorecard_thresholds_match_web_card() -> None:
-    source = (ROOT / "dashboard/src/components/stock/FinancialHealthScorecard.tsx").read_text(encoding="utf-8")
+def _by_category(card: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {c["category"]: c for c in card["categories"]}
+
+
+def test_scorecard_scales_match_web_card() -> None:
+    source = (ROOT / "dashboard/src/components/stock/scorecard.ts").read_text(encoding="utf-8")
     web = {
-        match.group(1): [float(x) for x in match.group(3).split(",")]
-        for match in re.finditer(r'\{ id: "(\w+)", source: "(\w+)".*?thresholds: \[([^\]]+)\]', source)
+        m[1]: (m[2], m[3], [float(x) for x in m[4].split(",")], m[5])
+        for m in re.finditer(
+            r'\{ id: "(\w+)", source: "(\w+)", direction: "(\w+)", thresholds: \[([^\]]+)\], basis: "(\w+)" \}', source
+        )
     }
-    ported = {m.id: list(m.thresholds) for c in scorecard.CATEGORIES for m in c.metrics}
+    ported = {m.id: (m.source, m.direction, list(m.thresholds), m.basis) for c in scorecard.CATEGORIES for m in c.metrics}
+    assert len(web) == 9
     assert web == ported
-    assert '"strongBuy": 5' not in source  # sanity: the TS map uses bare keys
-    assert re.search(r"strongBuy: 5, buy: 4, neutral: 3, sell: 2, strongSell: 1", source)
+    assert f"MIN_AREAS = {scorecard.MIN_CATEGORIES};" in source
+    skipped = re.search(r"NOT_FOR_FINANCIALS[^(]*\(\[([^\]]+)\]", source)
+    assert skipped and set(re.findall(r'"(\w+)"', skipped[1])) == scorecard.NOT_FOR_FINANCIALS
 
 
 def test_scorecard_scores_like_the_card() -> None:
-    card = scorecard.compute_scorecard(RATIOS["ratios"], pe=3.97, pb=0.39, signal="BUY")
-    by_name = {c["category"]: c for c in card["categories"]}
+    card = scorecard.compute_scorecard(RATIOS["ratios"], pe=3.97, pb=0.39, inflation=29.73)
+    by_name = _by_category(card)
     assert [m["points"] for m in by_name["Kârlılık"]["metrics"]] == [3, 4]  # ROE 11.87, net margin 9.42
-    assert by_name["Kârlılık"]["score"] == 3.5
-    assert [m["points"] for m in by_name["Büyüme"]["metrics"]] == [4, 2]  # 40.86 %, 11.27 %
+    growth = by_name["Büyüme"]["metrics"]
+    assert [m["points"] for m in growth] == [3, 1]  # 40.86 % and 11.27 % nominal, inflation 29.73 %
+    assert [m["real_growth_pct"] for m in growth] == [8.58, -14.23]
     assert [m["points"] for m in by_name["Finansal sağlık"]["metrics"]] == [2, 3, 2]  # 0.97, 1.28, 3.85
     assert by_name["Değerleme"]["score"] == 5.0
-    assert by_name["Teknik trend"]["score"] == 4
-    assert card["overall"] == pytest.approx((3.5 + 3.0 + 7 / 3 + 5 + 4) / 5, abs=0.01)
+    assert "Teknik trend" not in by_name
+    assert card["overall"] == pytest.approx((3.5 + 2.0 + 7 / 3 + 5) / 4, abs=0.01)
 
 
-def test_scorecard_loss_maker_pe_scores_one() -> None:
-    card = scorecard.compute_scorecard({"net_margin": -4.0, "pb_ratio": 0.8})
-    valuation = next(c for c in card["categories"] if c["category"] == "Değerleme")
+def test_scorecard_growth_needs_inflation() -> None:
+    card = scorecard.compute_scorecard({"revenue_growth_yoy": 40.0})
+    metric = _by_category(card)["Büyüme"]["metrics"][0]
+    assert (metric["value"], metric["points"]) == (40.0, None)
+    assert "enflasyon" in metric["note"]
+    history = {"tufe_history": [{"YearMonth": "09-2026", "YearlyInflation": 29.73}, {"YearMonth": "12-2025", "YearlyInflation": 30.89}]}
+    assert scorecard.inflation_for_period(history, "2026/09") == 29.73
+    assert scorecard.inflation_for_period(history, "2025") == 30.89
+    assert scorecard.inflation_for_period(history, "2024/12") is None
+    assert scorecard.inflation_for_period({}, None) is None
+
+
+def test_scorecard_counts_weak_figures_the_ratios_leave_out() -> None:
+    card = scorecard.compute_scorecard({"net_margin": -4.0, "pb_ratio": 0.8, "pe_ratio": 3.8})
+    valuation = _by_category(card)["Değerleme"]
     assert [m["points"] for m in valuation["metrics"]] == [1, 5]
     assert valuation["metrics"][0]["value"] == "zarar"
 
+    def health(**kwargs: Any) -> list[int | None]:
+        result = scorecard.compute_scorecard({"ebitda_margin": -2.0}, **kwargs)
+        return [m["points"] for m in _by_category(result)["Finansal sağlık"]["metrics"]]
 
-def test_scorecard_without_data() -> None:
-    card = scorecard.compute_scorecard({})
-    assert card["overall"] is None
+    assert health(net_debt=10.0, pb=-0.5) == [None, 1, 1]
+    assert health(net_debt=-10.0) == [None, None, 5]
+    assert health() == [None, None, None]
+
+
+def test_scorecard_for_a_bank() -> None:
+    card = scorecard.compute_scorecard(
+        {"roe": 28.23, "net_income_growth_yoy": 20.36}, pe=4.97, pb=1.18, inflation=30.89, financial=True
+    )
+    by_name = _by_category(card)
+    assert by_name["Finansal sağlık"]["metrics"] == [] and by_name["Finansal sağlık"]["note"]
+    assert [by_name[name]["score"] for name in ("Kârlılık", "Büyüme", "Değerleme")] == [4, 2, 4.5]
+    assert card["scored_categories"] == 3
+    assert card["overall"] == 3.5
+
+
+def test_scorecard_without_enough_data() -> None:
+    assert scorecard.compute_scorecard({})["overall"] is None
+    card = scorecard.compute_scorecard({}, pe=10, pb=1)
+    assert card["overall"] is None and card["overall_note"]
 
 
 # ---------------------------------------------------------------------------
@@ -297,7 +342,18 @@ async def test_ratio_tool_registers_page_kap_and_methodology(market_data) -> Non
 async def test_scorecard_tool(market_data) -> None:
     result = await tools.run_tool("get_scorecard", '{"ticker": "THYAO"}', ctx())
     assert result["overall"] is not None
-    assert result["categories"][-1]["metrics"][0]["value"] == "Al"
+    assert result["annual_inflation_pct"] == 29.73
+    assert [c["category"] for c in result["categories"]] == ["Kârlılık", "Büyüme", "Finansal sağlık", "Değerleme"]
+
+
+async def test_scorecard_tool_without_inflation(market_data, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def unavailable():
+        raise OSError("TÜİK unreachable")
+
+    monkeypatch.setattr(tools, "get_inflation", unavailable)
+    result = await tools.run_tool("get_scorecard", '{"ticker": "THYAO"}', ctx())
+    assert result["annual_inflation_pct"] is None
+    assert result["overall"] is not None  # three areas are still scored
 
 
 async def test_tool_errors_become_results() -> None:

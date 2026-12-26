@@ -183,7 +183,7 @@ export interface EventBadgeStyle {
   lane?: { height: number; color: string };
 }
 
-const BADGE_RADIUS = 7;
+const BADGE_RADIUS = 9;
 const BADGE_GAP = 2;
 /** Badges on one bar beyond this collapse into a "+n" badge. */
 const BADGE_STACK = 3;
@@ -295,7 +295,7 @@ export class EventBadgesPrimitive extends BasePrimitive {
         context.stroke();
         context.setLineDash([]);
         context.fillStyle = active ? this.style.card : placed.badge.color;
-        context.font = `600 ${placed.label.length > 1 ? 8 : 9}px ${this.style.font}`;
+        context.font = `600 11px ${this.style.font}`;
         context.fillText(placed.label, placed.x, placed.y + 0.5);
       }
     });
@@ -391,7 +391,7 @@ export class TargetFanPrimitive extends BasePrimitive {
         let ly = y;
         for (const other of placed) if (Math.abs(other - ly) < 14) ly = other + (ly >= other ? 14 : -14);
         placed.push(ly);
-        context.font = `${weight} 10.5px ${fan.font}`;
+        context.font = `${weight} 11px ${fan.font}`;
         const width = context.measureText(text).width;
         const right = x1 - 8;
         context.fillStyle = fan.colors.card;
@@ -405,7 +405,7 @@ export class TargetFanPrimitive extends BasePrimitive {
       label(yHigh, fan.labels.high, fan.colors.text, "500");
       label(yLow, fan.labels.low, fan.colors.text, "500");
       // Title above the cone
-      context.font = `500 10px ${fan.font}`;
+      context.font = `500 11px ${fan.font}`;
       context.fillStyle = fan.colors.muted;
       context.textAlign = "right";
       context.fillText(fan.labels.title, x1 - 8, Math.min(yHigh, yMean, yLow, y0) - 16);

@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 import { Search, X } from "lucide-react";
 import { useDismissOnLeave } from "@/components/shared/search/use-dismiss";
 import { useListNav } from "@/components/shared/search/use-list-nav";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Company } from "@/types";
 import { useEventsI18n } from "./i18n";
@@ -208,22 +209,24 @@ export function EventsSearchBox({
         {t("search.shortcut")}
       </span>
       {text ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          touch="area"
           onClick={() => {
             clear();
             inputRef.current?.focus();
           }}
           aria-label={t("search.clear")}
-          className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:right-0 pointer-coarse:h-11 pointer-coarse:w-11"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-coarse:right-2.5"
         >
-          <X aria-hidden="true" className="h-3.5 w-3.5" />
-        </button>
+          <X aria-hidden="true" />
+        </Button>
       ) : (
         <kbd
           aria-hidden="true"
           title={t("search.shortcut")}
-          className="pointer-events-none absolute right-2 top-1/2 hidden h-[18px] -translate-y-1/2 items-center rounded-sm border border-border px-1.5 font-mono text-[10px] text-muted-foreground sm:flex"
+          className="pointer-events-none absolute right-2 top-1/2 hidden h-[18px] -translate-y-1/2 items-center rounded-sm border border-border px-1.5 font-mono text-2xs text-muted-foreground sm:flex"
         >
           /
         </kbd>
@@ -258,16 +261,16 @@ export function EventsSearchBox({
                     className={cn("flex cursor-pointer items-baseline gap-3 px-3 py-2 pointer-coarse:min-h-11 pointer-coarse:items-center", index === activeIndex && "bg-accent")}
                   >
                     <span className="w-14 shrink-0 font-mono text-xs font-semibold text-foreground">{match.ticker}</span>
-                    <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{match.name}</span>
-                    {inFilter ? <span className="shrink-0 text-[11px] text-muted-foreground">{t("search.inFilter")}</span> : null}
+                    <span className="min-w-0 flex-1 truncate text-ui text-muted-foreground">{match.name}</span>
+                    {inFilter ? <span className="shrink-0 text-2xs text-muted-foreground">{t("search.inFilter")}</span> : null}
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="px-3 py-2.5 text-[13px] text-muted-foreground">{t("search.noCompany")}</p>
+            <p className="px-3 py-2.5 text-ui text-muted-foreground">{t("search.noCompany")}</p>
           )}
-          <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+          <p className="border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">
             {activeIndex >= 0 ? t("search.keysHint") : t("search.textHint", { q: trimmed })}
           </p>
         </div>

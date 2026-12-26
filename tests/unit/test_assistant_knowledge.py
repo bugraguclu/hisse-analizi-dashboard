@@ -287,3 +287,89 @@ async def test_trailing_duplicate_marker_is_dropped() -> None:
 )
 def test_concept_questions_pass_the_advice_guard(question: str, refused: bool) -> None:
     assert guardrails.is_advice_request(question) is refused
+
+
+# ---------------------------------------------------------------------------
+# Kavram Atlası pages
+# ---------------------------------------------------------------------------
+
+ATLAS_TS = Path(__file__).resolve().parents[2] / "dashboard/src/lib/atlas.ts"
+
+
+def _atlas_concepts() -> list[dict[str, str]]:
+    """slug, Turkish title/question and the per-stock questions of every Atlas concept."""
+    source = ATLAS_TS.read_text(encoding="utf-8")
+    concepts = []
+    for chunk in re.split(r'(?m)^    slug: "', source)[1:]:
+        ask = re.search(r'askTicker: \{\s*tr: "([^"]+)",\s*en: "([^"]+)",\s*fr: "([^"]+)"', chunk)
+        title = re.search(r'title: \{\s*tr: "([^"]+)"', chunk)
+        question = re.search(r'question: \{\s*tr: "([^"]+)"', chunk)
+        assert ask and title and question, chunk[:40]
+        concepts.append({
+            "slug": chunk.split('"', 1)[0], "title": title.group(1), "question": question.group(1),
+            "ask_tr": ask.group(1), "ask_en": ask.group(2), "ask_fr": ask.group(3),
+        })
+    return concepts
+
+
+def test_atlas_page_questions_reach_the_knowledge_base() -> None:
+    """The questions the Atlas pages hand to the assistant are answered from prepared text, not memory."""
+    concepts = _atlas_concepts()
+    assert len(concepts) >= 12
+    for concept in concepts:
+        how = f"{concept['title']} Hisse Analizi'nde nasıl hesaplanıyor ve hangi veriye dayanıyor?"
+        for question in (concept["question"], how):
+            assert knowledge.context_block(question, CitationRegistry()), (concept["slug"], question)
+
+
+def test_atlas_stock_questions_are_not_refused_as_advice() -> None:
+    from src.services.assistant import guardrails
+
+    for concept in _atlas_concepts():
+        for key in ("ask_tr", "ask_en", "ask_fr"):
+            question = concept[key].replace("{t}", "THYAO")
+            assert "{t}" in concept[key]
+            assert not guardrails.is_advice_request(question), question
+
+
+def test_every_atlas_page_has_a_topic_for_the_assistant() -> None:
+    for concept in _atlas_concepts():
+        assert knowledge.page_topic(f"/atlas/{concept['slug']}"), concept["slug"]
+    assert knowledge.page_topic("/hisse/THYAO") is None
+    assert knowledge.page_topic(None) is None
+
+
+def test_question_pointing_at_the_open_atlas_page_gets_its_entries() -> None:
+    registry = CitationRegistry()
+    block = knowledge.context_block("Bu oran nasıl hesaplanıyor?", registry, page_path="/atlas/fk-orani")
+    assert "Hisse Analizi'nde hesaplama: F/K" in block
+    assert [item.url for item in registry.items] == ["/atlas/fk-orani"]
+    assert "FD/FAVÖK" in knowledge.context_block("How is this ratio calculated?", CitationRegistry(), page_path="/atlas/fd-favok")
+    # Not on another page, and not for a data question that merely contains "bu".
+    assert knowledge.context_block("Bu oran nasıl hesaplanıyor?", CitationRegistry(), page_path="/hisse/THYAO") == ""
+    assert knowledge.context_block("Bu oran nasıl hesaplanıyor?", CitationRegistry()) == ""
+    assert knowledge.context_block("Bu hafta THYAO kaç lira oldu?", CitationRegistry(), page_path="/atlas/fk-orani") == ""
+    # A question that names its own concept keeps that concept, whatever page is open.
+    named = CitationRegistry()
+    knowledge.context_block("Bu sayfadayken soruyorum: RSI nedir?", named, page_path="/atlas/fk-orani")
+    assert "/atlas/fk-orani" not in [item.url for item in named.items]
+
+
+async def test_engine_answers_a_question_about_the_open_atlas_page() -> None:
+    text = "Bu oran piyasa değerinin son 12 ayın ana ortaklık net kârına bölünmesiyle bulunur [1]."
+    model = FakeModel([[TextDelta(text), Completion(content=text)]])
+    request = engine.AskRequest(question="Bu oran nasıl hesaplanıyor?", page_path="/atlas/fk-orani")
+    out = [item async for item in engine.answer(request, model)]
+    assert [name for name, _ in out] == ["meta", "delta", "done"]
+    done = out[-1][1]
+    assert done["rounds"] == 1
+    assert [(c["url"], c["cited"]) for c in done["citations"]] == [("/atlas/fk-orani", True)]
+    system = model.calls[0]["messages"][0]["content"]
+    assert "Kavram Atlası'nda şu kavramı anlatıyor: F/K" in system
+    assert "Hisse Analizi'nde hesaplama: F/K" in system
+
+
+async def test_engine_names_the_atlas_concept_only_on_its_page() -> None:
+    model = FakeModel([[TextDelta("Veri yok."), Completion(content="Veri yok.")]] * 2)
+    [item async for item in engine.answer(engine.AskRequest(question="THYAO bugün kaç lira?", page_path="/hisse/THYAO"), model)]
+    assert "Kavram Atlası'nda" not in model.calls[0]["messages"][0]["content"]

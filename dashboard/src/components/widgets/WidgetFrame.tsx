@@ -179,7 +179,7 @@ export function WidgetFrame({
             );
           })
         )}
-        <span className="flex min-w-0 items-center gap-1.5 px-1 text-[11px] font-medium text-foreground group-has-[h2,h3]/card:hidden">
+        <span className="flex min-w-0 items-center gap-1.5 px-1 text-2xs font-medium text-foreground group-has-[h2,h3]/card:hidden">
           <span aria-hidden className="text-muted-foreground [&_svg]:size-3.5">
             {icon}
           </span>

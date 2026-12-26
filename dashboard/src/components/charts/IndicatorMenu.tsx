@@ -148,7 +148,7 @@ export function IndicatorMenu({
             <SquareFunction />
             {compact ? null : t("ind.button")}
             {indicators.length > 0 ? (
-              <span className="rounded-sm bg-muted px-1 font-mono text-[10px] leading-4 text-foreground tabular-nums">{indicators.length}</span>
+              <span className="rounded-sm bg-muted px-1 font-mono text-2xs leading-4 text-foreground tabular-nums">{indicators.length}</span>
             ) : null}
           </ChipButton>
         }
@@ -177,7 +177,7 @@ export function IndicatorMenu({
                     if (kind) add(kind);
                   }
                 }}
-                className="h-10 min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+                className="h-10 min-w-0 flex-1 bg-transparent text-ui text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
               />
               {query ? (
                 <button
@@ -197,7 +197,7 @@ export function IndicatorMenu({
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-thin">
               {!needle ? (
                 <section className="border-b border-border px-1.5 py-2">
-                  <h3 className="px-1.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t("templates.title")}</h3>
+                  <h3 className="px-1.5 pb-1 text-2xs font-medium text-muted-foreground">{t("templates.title")}</h3>
                   <div className="grid grid-cols-2 gap-1 px-1">
                     {TEMPLATES.map((template) => {
                       const disabled = template.needsVolume === true && !hasVolume;
@@ -210,8 +210,8 @@ export function IndicatorMenu({
                           onClick={() => onChange(template.build())}
                           className="flex flex-col items-start rounded-md border border-border px-2 py-1.5 text-left outline-none transition-colors motion-press-subtle hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 pointer-coarse:min-h-11"
                         >
-                          <span className="text-[12px] font-medium text-foreground">{t(template.key)}</span>
-                          <span className="font-mono text-[10px] text-muted-foreground">{template.hint}</span>
+                          <span className="text-xs font-medium text-foreground">{t(template.key)}</span>
+                          <span className="font-mono text-2xs text-muted-foreground">{template.hint}</span>
                         </button>
                       );
                     })}
@@ -220,11 +220,11 @@ export function IndicatorMenu({
               ) : null}
               {!needle && indicators.length > 0 ? (
                 <section className="border-b border-border px-1.5 py-2">
-                  <h3 className="px-1.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t("ind.onChart")}</h3>
+                  <h3 className="px-1.5 pb-1 text-2xs font-medium text-muted-foreground">{t("ind.onChart")}</h3>
                   <ul className="flex flex-wrap gap-1 px-1 pointer-coarse:gap-3">
                     {indicators.map((config) => (
                       <li key={config.id}>
-                        <span className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border pl-2 pr-0.5 text-[11px] pointer-coarse:h-9">
+                        <span className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border pl-2 pr-0.5 text-2xs pointer-coarse:h-9">
                           <span aria-hidden className="h-2 w-2 rounded-[2px]" style={{ background: SERIES_CSS_VAR[config.color % 5] }} />
                           <span className={cn("font-mono tabular-nums", config.hidden ? "text-muted-foreground line-through" : "text-foreground")}>
                             {indicatorLabel(config)}
@@ -251,7 +251,7 @@ export function IndicatorMenu({
                   if (kinds.length === 0) return null;
                   return (
                     <div key={group} role="group" aria-label={t(label)}>
-                      <p className="px-3 pb-0.5 pt-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t(label)}</p>
+                      <p className="px-3 pb-0.5 pt-2 text-2xs font-medium text-muted-foreground">{t(label)}</p>
                       {kinds.map((kind) => {
                         const index = matches.indexOf(kind);
                         const def = INDICATORS[kind];
@@ -276,14 +276,14 @@ export function IndicatorMenu({
                           >
                             <span className="min-w-0 flex-1">
                               <span className="flex items-baseline gap-2">
-                                <span className="truncate text-[13px] font-medium text-foreground">{localize(def.name, locale)}</span>
-                                <span className="font-mono text-[10px] text-muted-foreground">{def.abbr}</span>
+                                <span className="truncate text-ui font-medium text-foreground">{localize(def.name, locale)}</span>
+                                <span className="font-mono text-2xs text-muted-foreground">{def.abbr}</span>
                               </span>
-                              <span className="block text-[11px] leading-4 text-muted-foreground">
+                              <span className="block text-2xs leading-4 text-muted-foreground">
                                 {reason ? t(reason) : localize(def.description, locale)}
                               </span>
                             </span>
-                            <span className="mt-0.5 flex shrink-0 items-center gap-1.5 text-[10px] text-muted-foreground">
+                            <span className="mt-0.5 flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground">
                               <span>{def.placement === "pane" ? t("ind.pane") : t("ind.overlay")}</span>
                               {count > 0 ? (
                                 <span className="inline-flex items-center gap-0.5 font-medium text-foreground" title={t("ind.added", { n: count })}>
@@ -303,7 +303,7 @@ export function IndicatorMenu({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 border-t border-border px-3 py-2 text-[11px]">
+            <div className="flex items-center gap-2 border-t border-border px-3 py-2 text-2xs">
               <label className={cn("inline-flex cursor-pointer items-center gap-2", !hasVolume && "cursor-not-allowed opacity-50")}>
                 <input
                   type="checkbox"

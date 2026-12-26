@@ -82,5 +82,19 @@ def test_client_ip_key_reads_request(monkeypatch):
     assert client_ip_key(_request(("172.18.0.3", 5000), "203.0.113.7")) == "172.18.0.3"
 
 
+def test_production_warns_once_when_visitors_share_a_proxy_address(monkeypatch):
+    from src.api import limiter as limiter_module
+
+    warnings: list[str] = []
+    monkeypatch.setattr(limiter_module.settings, "app_env", "production")
+    monkeypatch.setattr(limiter_module.logger, "warning", lambda event, **_: warnings.append(event), raising=False)
+    limiter_module._warn_shared_client_address.cache_clear()
+    client_ip_key(_request(("172.18.0.3", 5000), "203.0.113.7"))
+    assert warnings == []
+    for _ in range(2):
+        assert client_ip_key(_request(("172.18.0.3", 5000), "172.18.0.1")) == "172.18.0.1"
+    assert warnings == ["client_address_is_a_proxy"]
+
+
 def test_client_ip_key_without_client_info():
     assert client_ip_key(_request(None)) == "unknown"

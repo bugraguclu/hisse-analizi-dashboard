@@ -4,8 +4,7 @@ Every ratio the application shows comes from :func:`compute_financial_ratios`:
 
 * ``/fundamentals/{t}/live-ratios`` (``fundamentals_statements.compute_live_ratios``),
 * the ``fundamentals.ratios`` job → ``financial_ratios`` rows (:func:`ratio_rows`,
-  ``basis`` ``ttm`` | ``annual``) read by ``/financials/ratios``,
-* the legacy statement-row path (:meth:`AnalysisService.ratios_from_statements`).
+  ``basis`` ``ttm`` | ``annual``) read by ``/financials/ratios``.
 
 Inputs are canonical items (``FLOW_KEYS`` + ``STOCK_KEYS`` of
 :mod:`src.adapters.financial_adapter`): flows for a twelve-month window (a fiscal
@@ -26,18 +25,16 @@ within 0.3 %, 4.6 % median gap before).
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
 import structlog
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters.financial_adapter import (
     FLOW_KEYS,
     STOCK_KEYS,
-    canonical_financial_items,
     is_bank_items,
     months_into_fiscal_year,
     parse_period,
@@ -49,8 +46,6 @@ from src.adapters.financial_adapter import (
     ttm_components,
     ttm_flows,
 )
-from src.db.models import Company, FinancialStatement
-from src.db.repository import FinancialStatementRepository
 
 logger = structlog.get_logger(__name__)
 
@@ -735,111 +730,16 @@ def _ratio_row(
     }
 
 
-# ---------------------------------------------------------------------------
-# Legacy: ratios straight from stored statement rows ({label: value} views)
-# ---------------------------------------------------------------------------
-
-#: financial_ratios columns filled by :meth:`AnalysisService.ratios_from_statements`.
-DB_RATIO_COLUMNS: tuple[str, ...] = (
-    "roe",
-    "roa",
-    "net_margin",
-    "gross_margin",
-    "ebitda_margin",
-    "pe_ratio",
-    "pb_ratio",
-    "ps_ratio",
-    "debt_to_equity",
-    "current_ratio",
-    "net_debt_ebitda",
-)
-
-StatementsByType = Mapping[str, Mapping[str, Any]]
-
-
-def _items(statements: StatementsByType) -> dict[str, float | None]:
-    return canonical_financial_items(
-        balance=statements.get("balance_sheet"),
-        income=statements.get("income_stmt"),
-        cashflow=statements.get("cash_flow"),
-    )
-
-
-def compute_period_ratios(
-    current: StatementsByType, previous: StatementsByType | None = None
-) -> dict[str, float | None]:
-    """All ratios for one annual period from ``{statement_type: {label: value}}``.
-
-    ``previous`` (the year before) enables average equity/assets and growth.
-    """
-    return compute_financial_ratios(_items(current), previous=_items(previous) if previous else None)
-
-
-def _statements_by_period(statements: Iterable[FinancialStatement]) -> dict[str, dict[str, Mapping[str, Any]]]:
-    grouped: dict[str, dict[str, Mapping[str, Any]]] = {}
-    for stmt in statements:
-        grouped.setdefault(stmt.period, {})[stmt.statement_type] = stmt.data_json or {}
-    return grouped
-
-
-def _previous_period(period: str, available: Iterable[str]) -> str | None:
-    """The stored period exactly one year before ``period`` (same month)."""
-    parsed = parse_period(period)
-    if parsed is None:
-        return None
-    target = (parsed[0] - 1, parsed[1])
-    return next((p for p in available if parse_period(p) == target), None)
-
-
-class AnalysisService:
-    """Legacy entry point: ratios from one source's stored statement rows."""
-
-    def __init__(self, session: AsyncSession):
-        self.session = session
-        self.fs_repo = FinancialStatementRepository(session)
-
-    def ratios_from_statements(
-        self, statements: Sequence[FinancialStatement], period: str, ticker: str | None = None
-    ) -> dict[str, Any]:
-        """``financial_ratios`` column values for ``period`` (Decimals, ``None`` when
-        not computable) plus ``raw_ratios_json`` with every computed ratio. Empty when
-        the period lacks a balance sheet or an income statement."""
-        grouped = _statements_by_period(statements)
-        current = grouped.get(period)
-        if not current or "balance_sheet" not in current or "income_stmt" not in current:
-            logger.info("ratio_inputs_missing", ticker=ticker, period=period)
-            return {}
-        previous_key = _previous_period(period, grouped)
-        ratios = compute_period_ratios(current, grouped[previous_key] if previous_key else None)
-
-        columns: dict[str, Any] = {}
-        for name in DB_RATIO_COLUMNS:
-            value = _storable(ratios.get(name))
-            columns[name] = Decimal(str(value)) if value is not None else None
-        if all(v is None for v in columns.values()):
-            return {}
-        columns["raw_ratios_json"] = {k: _storable(v) for k, v in ratios.items()}
-        return columns
-
-    async def calculate_ratios(self, company: Company, period: str) -> dict[str, Any]:
-        """Load the company's statements and compute ratios for ``period``."""
-        statements = await self.fs_repo.get_for_company(company.id)
-        return self.ratios_from_statements(statements, period, ticker=company.ticker)
-
-
 __all__ = [
-    "DB_RATIO_COLUMNS",
     "FINANCIAL_TEMPLATES",
     "PERCENT_RATIO_KEYS",
     "RATIO_KEYS",
     "SHARES_TOLERANCE",
     "VALUATION_KEYS",
-    "AnalysisService",
     "MarketInputs",
     "build_ratio_inputs",
     "choose_shares",
     "compute_financial_ratios",
-    "compute_period_ratios",
     "derive_financial_amounts",
     "ratio_rows",
     "trailing_quarters",
