@@ -872,7 +872,11 @@ async def _live_disclosures(
     tickers: Sequence[str], since: date, until: date, limit: int, ctx: ToolContext
 ) -> LiveDisclosures:
     """Each company's own list on KAP (newest first), for companies or times the store does not cover."""
-    payloads = await asyncio.gather(*(fetch_live_news_strict(t, LIVE_LIST_ROWS) for t in tickers), return_exceptions=True)
+    # A slow KAP must not cost the answer what the store already gave (run_tool's own limit).
+    budget = settings.assistant_tool_timeout_seconds * 0.7
+    payloads = await asyncio.gather(
+        *(asyncio.wait_for(fetch_live_news_strict(t, LIVE_LIST_ROWS), budget) for t in tickers), return_exceptions=True
+    )
     usable = [(t, p) for t, p in zip(tickers, payloads, strict=True) if isinstance(p, dict) and not upstream_failure(p)]
     found: list[tuple[datetime, str, Mapping[str, Any]]] = []
     partial: list[str] = []

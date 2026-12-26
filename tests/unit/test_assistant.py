@@ -5,6 +5,7 @@ The LLM is always faked (no network); data adapters are monkeypatched.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import uuid
@@ -1455,6 +1456,14 @@ async def test_companies_without_stored_disclosures_are_read_from_kap(pg_factory
     assert (whole["served_from"], whole["total_in_window"]) == ("store+live", 20)
     assert whole["partial_tickers"] == ["SOKE"] and whole["unavailable_tickers"] == ["KRPLS"]
     assert "error" in await tools.run_tool("get_kap_disclosures", '{"tickers": ["KRPLS"]}', c)
+
+    async def hanging(ticker, limit):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(tools, "fetch_live_news_strict", hanging)
+    monkeypatch.setattr(settings, "assistant_tool_timeout_seconds", 5.0)
+    slow = await tools.run_tool("get_kap_disclosures", '{"tickers": ["THYAO", "SOKE"]}', c)
+    assert slow["unavailable_tickers"] == ["SOKE"] and slow["tickers"] == ["THYAO", "SOKE"]
 
     searched = await tools.run_tool("search_kap", '{"query": "ihale", "tickers": ["THYAO", "SOKE"]}', c)
     assert searched["uncovered_tickers"] == ["SOKE"] and "'bildirim yok' deme" in searched["note"]
