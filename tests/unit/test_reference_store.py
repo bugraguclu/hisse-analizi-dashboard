@@ -229,7 +229,8 @@ async def test_earnings_dates_live_store_and_soft_failure(pg_session, providers,
     live, meta = await svc.get_earnings_dates(pg_session, "THYAO")
     assert meta.served_from == "live" and meta.source_url.endswith("/ozet/oid-thy")
     assert live["earnings_dates"] == [{"Earnings Date": "2026-11-09T00:00:00", "EPS Estimate": None,
-                                       "Reported EPS": None, "Surprise(%)": None}]
+                                       "Reported EPS": None, "Surprise(%)": None,
+                                       "Period": "9 Aylık", "Fiscal Year": 2026}]
 
     monkeypatch.setattr(svc, "fetch_expected_disclosures", providers.fail)
     stored, meta = await svc.get_earnings_dates(pg_session, "THYAO")

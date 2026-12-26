@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { isNotFoundError, useEarningsCalendar } from "./hooks";
 import { useSlotted } from "@/components/workspace/panel";
 import { useStockI18n } from "./i18n";
+import type { EarningsDate } from "./types";
 import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, SPLIT_ROWS } from "./ui";
 
 /**
@@ -19,6 +20,12 @@ export function EarningsCalendar({ ticker }: { ticker: string }) {
   const now = useNow();
   const earningsQ = useEarningsCalendar(ticker);
   const items = earningsQ.data ?? [];
+  const reportName = (item: EarningsDate) =>
+    item.year == null || item.months == null
+      ? null
+      : item.months === 12
+        ? t("earn.annual", { year: item.year })
+        : t("earn.interim", { year: item.year, months: item.months });
   const hasEps = items.some((e) => e.epsEstimate != null || e.epsActual != null);
   // Pick the next date once the clock is known (null during SSR/hydration).
   const nextTime = now !== null ? items.find((e) => e.time >= now - 86_400_000)?.time ?? null : null;
@@ -44,8 +51,9 @@ export function EarningsCalendar({ ticker }: { ticker: string }) {
                 <span className={cn("font-mono text-sm tabular-nums", past ? "text-muted-foreground" : "font-semibold text-foreground")}>
                   {formatDay(item.date)}
                 </span>
+                {reportName(item) ? <span className="text-xs text-foreground">{reportName(item)}</span> : null}
                 {isNext ? (
-                  <span className="rounded bg-warn/10 px-1.5 py-0.5 text-[10px] font-semibold text-warn">{t("earn.next")}</span>
+                  <span className="rounded bg-warn/10 px-1.5 py-0.5 text-[11px] font-semibold text-warn">{t("earn.next")}</span>
                 ) : null}
                 {now !== null ? (
                   <span className={cn("text-[11px]", isNext ? "font-semibold text-warn" : "text-muted-foreground")}>

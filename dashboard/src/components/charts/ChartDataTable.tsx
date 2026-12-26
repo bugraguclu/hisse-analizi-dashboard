@@ -88,7 +88,7 @@ export function ChartDataTable({
         </tbody>
       </table>
       {truncated ? (
-        <p className="border-t border-border px-3 py-1.5 text-[10px] text-muted-foreground">{t("table.truncated", { n: MAX_ROWS })}</p>
+        <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">{t("table.truncated", { n: MAX_ROWS })}</p>
       ) : null}
     </div>
   );

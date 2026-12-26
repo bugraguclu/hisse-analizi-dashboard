@@ -72,7 +72,7 @@ export function HoldersCard({ ticker }: { ticker: string }) {
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", TONE_BG[tone])} />
-                    <span className={cn("truncate text-sm", holder.isOther ? "text-muted-foreground" : "text-foreground")} title={holder.name}>
+                    <span className={cn("min-w-0 text-sm leading-5", holder.isOther ? "text-muted-foreground" : "text-foreground")} title={holder.name}>
                       {holder.isOther ? t("holders.other") : holder.name}
                     </span>
                   </span>

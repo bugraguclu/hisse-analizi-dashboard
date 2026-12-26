@@ -71,7 +71,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
                       <dt className="text-foreground">{t(label)}</dt>
                       <dd className="flex shrink-0 flex-wrap justify-end gap-1">
                         {keys.map((key) => (
-                          <kbd key={key} className="rounded-[3px] border border-border bg-muted/60 px-1.5 py-px font-mono text-[10px] text-foreground">
+                          <kbd key={key} className="rounded-[3px] border border-border bg-muted/60 px-1.5 py-px font-mono text-[11px] text-foreground">
                             {key}
                           </kbd>
                         ))}

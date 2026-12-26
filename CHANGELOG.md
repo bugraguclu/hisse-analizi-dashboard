@@ -2,6 +2,22 @@
 
 ## Yayımlanmamış
 
+### Hisse sayfası: dört sekmenin baştan sona denetimi
+
+Genel Bakış, Temel, Teknik ve Kombine sekmeleri sanayi şirketi, banka, GYO, holding ve zarar eden şirketle; masaüstü ve telefonda gezildi. Bulunanlar düzeltildi:
+
+- **Aynı şirket, tek rakam.** Sektör ve Benzer Şirketler tablolarında hissenin kendi satırı, sayfanın üstündekinden farklı piyasa değeri, F/K, PD/DD ve temettü verimi gösteriyordu (THYAO: 465,4 / 469,5 Mr). Satır artık sayfanın rakamlarını kullanır. Diğer şirketlerin satırları tarama verisinden gelmeye devam eder.
+- **Zarar eden şirketin F/K'sı.** Üstte "—", tabloda "Zarar", karnede eski yıllık kârdan hesaplanmış bir F/K yazabiliyordu (EKGYO). Üçü de "Zarar" yazar.
+- **"bugün" yalnızca bugünse.** Hafta sonu ve tatilde günlük değişimin yanında ve 1 günlük grafikte "son seans" yazar.
+- **Grafik:** uzak analist hedefleri fiyatı grafiğin dörtte birine sıkıştırıyordu. Fiyat artık yüksekliğin en az yüzde 55'ini tutar; sığmayan hedef kenarda okla ve değeriyle yazılır. Telefonda ve yarım genişlikteki kartta hedefler grafikte çizilmez (Analist görüşleri kartında durur). Tam ekranda fare grafiğin üstündeyken Esc ilk basışta çıkar.
+- **Kombine:** fiyat grafiği ve temettü geçmişi eklendi; sütunlar birbirine yakın yerde biter.
+- **Finansal rapor takvimi** hangi raporun beklendiğini yazar ("2026 yıllık rapor"). `GET /fundamentals/{ticker}/earnings-dates` satırlarına `Period` ve `Fiscal Year` eklendi.
+- **Haberler:** son 7 gün boşsa kart kendiliğinden 30 güne açılır.
+- **Benzer şirketler:** seçilme nedeni tablonun altında kendi satırında; ortak verisi yetersiz şirkete 0 yerine "—" yazılır.
+- **Finansal oranlar** geniş kartta iki sütun.
+- **Telefon:** tablolar daralıp ekrana sığar, sığmayanın sağ kenarı soluklaşır; kart başlığındaki seçimler başlığın hizasından başlar.
+- **Okunurluk:** kartlardaki 9–10 px yazılar 11 px. Oy çubukları aynı hizada biter. Ortaklık yapısında "Merrıll Lynch Internatıonal" gibi bozuk ve yarım kesilmiş adlar düzeltildi, uzun adlar telefonda kesilmeden alt satıra geçer.
+
 ### Arayüz sadeleştirme: tekrarlar, süs öğeleri ve teknik dil
 
 Yeni özellik eklenmedi; var olan ekranlar gezilip düzeltildi.

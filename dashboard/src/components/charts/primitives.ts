@@ -320,7 +320,7 @@ export interface TargetFan {
 }
 
 /** Room kept free at the right edge of the plot for price-line titles, px. */
-const FAN_TITLE_ROOM = 88;
+const FAN_TITLE_ROOM = 100;
 /** Narrower than this the fan is not worth drawing (a short future space on a crowded chart), px. */
 const FAN_MIN_WIDTH = 24;
 
@@ -369,12 +369,14 @@ export class TargetFanPrimitive extends BasePrimitive {
       ray(yLow, fan.colors.line, 1);
       ray(yMean, fan.colors.mean, 1.5);
       context.setLineDash([]);
-      // End dots
+      // End dots; a target off the plot (the scale keeps the price's room) is named at the edge it leaves by.
+      const inPlot = (y: number) => y >= 0 && y <= mediaSize.height;
       for (const [y, color] of [
         [yHigh, fan.colors.line],
         [yMean, fan.colors.mean],
         [yLow, fan.colors.line],
       ] as const) {
+        if (!inPlot(y)) continue;
         context.beginPath();
         context.arc(x1, y, 3, 0, Math.PI * 2);
         context.fillStyle = color;
@@ -387,9 +389,12 @@ export class TargetFanPrimitive extends BasePrimitive {
       context.textAlign = "right";
       context.textBaseline = "middle";
       const placed: number[] = [];
-      const label = (y: number, text: string, color: string, weight: string) => {
-        let ly = y;
-        for (const other of placed) if (Math.abs(other - ly) < 14) ly = other + (ly >= other ? 14 : -14);
+      const label = (y: number, name: string, color: string, weight: string) => {
+        const text = inPlot(y) ? name : `${name} ${y < 0 ? "↑" : "↓"}`;
+        // The title keeps the line above the highest label.
+        let ly = Math.min(Math.max(y, 26), mediaSize.height - 10);
+        const down = y < mediaSize.height / 2;
+        for (let guard = 0; guard < 3 && placed.some((other) => Math.abs(other - ly) < 14); guard += 1) ly += down ? 14 : -14;
         placed.push(ly);
         context.font = `${weight} 10.5px ${fan.font}`;
         const width = context.measureText(text).width;
@@ -401,14 +406,24 @@ export class TargetFanPrimitive extends BasePrimitive {
         context.fillStyle = color;
         context.fillText(text, right, ly + 0.5);
       };
-      label(yMean, fan.labels.mean, fan.colors.mean, "600");
-      label(yHigh, fan.labels.high, fan.colors.text, "500");
-      label(yLow, fan.labels.low, fan.colors.text, "500");
+      // From the side the fan leans to, so labels pushed apart stay in price order.
+      const labels = [
+        [yHigh, fan.labels.high, fan.colors.text, "500"],
+        [yMean, fan.labels.mean, fan.colors.mean, "600"],
+        [yLow, fan.labels.low, fan.colors.text, "500"],
+      ] as const;
+      for (const [y, name, color, weight] of yMean <= y0 ? labels : [...labels].reverse()) label(y, name, color, weight);
       // Title above the cone
+      const titleY = Math.max(10, Math.min(...placed) - 15);
       context.font = `500 10px ${fan.font}`;
-      context.fillStyle = fan.colors.muted;
       context.textAlign = "right";
-      context.fillText(fan.labels.title, x1 - 8, Math.min(yHigh, yMean, yLow, y0) - 16);
+      const titleWidth = context.measureText(fan.labels.title).width;
+      context.fillStyle = fan.colors.card;
+      context.globalAlpha = 0.85;
+      context.fillRect(x1 - 8 - titleWidth - 4, titleY - 7, titleWidth + 8, 14);
+      context.globalAlpha = 1;
+      context.fillStyle = fan.colors.muted;
+      context.fillText(fan.labels.title, x1 - 8, titleY);
       context.restore();
     });
   }

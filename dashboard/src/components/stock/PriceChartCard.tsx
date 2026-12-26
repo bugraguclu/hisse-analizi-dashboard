@@ -26,6 +26,7 @@ import { formatBarTime } from "@/components/charts/time";
 import { totalReturn } from "@/components/charts/total-return";
 import type { ChartBar, ChartEvent, ChartSeries, ChartType, ChartUnit, ChartView } from "@/components/charts/types";
 import { requestCurrency, seriesUnit } from "@/components/charts/units";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { useUnitConversion } from "@/components/charts/use-unit";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { useMarketStatus } from "@/hooks/use-market-status";
@@ -82,6 +83,8 @@ const BENCHMARK = { symbol: "XU100", name: "BIST 100" } as const;
 /** Largest companies of the stock's sector offered as one-click comparisons. */
 const PEER_SUGGESTIONS = 3;
 const DAY_MS = 86_400_000;
+/** Card content width (px) from which the analyst fan fits beside the price. */
+const FAN_MIN_CARD_WIDTH = 760;
 
 /** Index of the last bar at or before `time` (ascending bars); -1 when none. */
 function barAtOrBefore(bars: readonly ChartBar[], time: number): number {
@@ -197,15 +200,17 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
   }, [sectorQ.data, ticker, tc]);
 
   // Analyst consensus (today's lira): drawn on lira and real-lira charts of daily or longer bars.
+  // A narrow plot (phone, half-width card) has no room for the fan beside the price; the analyst card shows the same targets.
+  const [widthRef, roomForTargets] = useMinWidth(FAN_MIN_CARD_WIDTH);
   const targetsQ = usePriceTargets(ticker);
   const targetData = targetsQ.data;
   const targets = useMemo<PriceTargets | null>(() => {
-    if (!prefs.targets || !targetData || !daily || !(unit === "TRY" || unit === "REAL")) return null;
+    if (!roomForTargets || !prefs.targets || !targetData || !daily || !(unit === "TRY" || unit === "REAL")) return null;
     const mean = targetData.mean ?? targetData.median;
     if (!targetData.low || !targetData.high || !mean) return null;
     return { low: targetData.low, mean, high: targetData.high, analysts: targetData.analysts };
-  }, [prefs.targets, targetData, daily, unit]);
-  const hasTargets = Boolean(targetData && targetData.low && targetData.high && (targetData.mean ?? targetData.median));
+  }, [roomForTargets, prefs.targets, targetData, daily, unit]);
+  const hasTargets = Boolean(roomForTargets && targetData && targetData.low && targetData.high && (targetData.mean ?? targetData.median));
 
   // Dividend-reinvested line (lira charts of daily or longer bars).
   const dividendsQ = useDividends(ticker);
@@ -258,6 +263,10 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
     title: t(PERIOD_LABELS[value].long),
   }));
 
+  /** "Bugün" only while the 1-day window ends today; on a closed day it names the last session. */
+  const periodName = (value: ChartPeriod, lastTime: number) =>
+    t(value === "1d" && now !== null && formatBarTime(lastTime, "date") !== formatBarTime(now, "date") ? "period.1d.last" : PERIOD_LABELS[value].long);
+
   const summary = ({ series: shown, view, hoverIndex, mode }: SummaryState) => {
     const range = view ?? windowView(shown);
     // Default 1D window: measure from the official previous close like the page header.
@@ -279,7 +288,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
     const label = hovered
       ? `${baseLabel} → ${formatBarTime(hovered.time, style)}`
       : range.isDefault
-        ? t(PERIOD_LABELS[shown.period].long)
+        ? periodName(shown.period, stats.last.time)
         : tc("chart.rangeLabel", { from: formatBarTime(stats.first.time, style), to: formatBarTime(stats.last.time, style) });
     // Cards have no legend row: the line carries the price and, while hovering, the bar's figures.
     const card = mode === "card";
@@ -390,7 +399,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
   const summaryVars = last
     ? {
         ticker,
-        period: t(PERIOD_LABELS[shownPeriod].long),
+        period: periodName(shownPeriod, last.time),
         price: lira ? formatPrice(last.close) : formatBarPrice(last.close),
         change: formatChangePercent(baseline ? ((last.close - baseline.price) / baseline.price) * 100 : null),
       }
@@ -445,6 +454,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
         </>
       }
     >
+      <div ref={widthRef} aria-hidden className="h-0 shrink-0" />
       <ChartWorkspace
         title={`${ticker} · ${t("chart.title")}`}
         symbol={ticker}

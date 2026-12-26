@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { formatChangePercent, formatCompact, formatNumber, formatPercent, formatPrice } from "@/lib/format";
-import { useCompanySector, useFastInfo, useQuote } from "./hooks";
+import { useCompanySector, useFastInfo, useLossMaking, useQuote } from "./hooks";
 import { useStockI18n } from "./i18n";
 import { SectorMedianSub } from "./sector-ui";
 import { SectionError, Stat } from "./ui";
@@ -104,6 +104,7 @@ export function QuoteStats({ ticker }: { ticker: string }) {
   const { quote, isPending: quotePending } = useQuote(ticker);
   const fastQ = useFastInfo(ticker);
   const sectorQ = useCompanySector(ticker);
+  const lossMaking = useLossMaking(ticker);
   const fi = fastQ.data ?? null;
   const fastPending = fastQ.isPending;
   const eitherPending = quotePending || fastPending;
@@ -134,7 +135,7 @@ export function QuoteStats({ ticker }: { ticker: string }) {
       <SectorMedianSub sector={sectorQ.data} metric={metric} format={format} pending={sectorQ.isPending} />
     ) : undefined;
   const valuation: StatItem[] = [
-    { ...item("pe", t("stats.pe"), positiveMultiple(fi?.pe), formatNumber, fastPending), sub: sectorSub("pe", formatNumber) },
+    { ...item("pe", t("stats.pe"), positiveMultiple(fi?.pe), (v) => (lossMaking ? t("score.lossMaking") : formatNumber(v)), fastPending), sub: sectorSub("pe", formatNumber) },
     { ...item("pb", t("stats.pb"), positiveMultiple(fi?.pb), formatNumber, fastPending), sub: sectorSub("pb", formatNumber) },
     item("float", t("stats.freeFloat"), fi?.freeFloat, percent, fastPending),
     { ...item("foreign", t("stats.foreignRatio"), fi?.foreignRatio, percent2, fastPending), sub: sectorSub("foreign_ratio", percent2) },

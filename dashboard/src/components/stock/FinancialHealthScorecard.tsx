@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EMPTY_VALUE, formatMultiple, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { useCompanySector, useFastInfo, useRatios } from "./hooks";
+import { useCompanySector, useFastInfo, useLossMaking, useRatios } from "./hooks";
 import { useStockI18n, type StockKey } from "./i18n";
 import { usePeriodLabel } from "./RatiosCard";
 import {
@@ -305,6 +305,7 @@ export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
   // F/K and PD/DD come from the quote's source (consolidated, current), so the page shows
   // one of each; the computed ones are only a fallback.
   const fastQ = useFastInfo(ticker);
+  const lossMaking = useLossMaking(ticker);
   const inflationQ = useQuery(inflationQuery());
   const sectorQ = useCompanySector(ticker);
   const sector = sectorQ.data ?? null;
@@ -313,11 +314,15 @@ export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
   const ratios = ratiosQ.data;
   const card = buildScorecard({
     ratios,
-    marketPe: fastQ.data?.pe,
+    // A loss over the last 12 months outranks a P/E computed from the last (profitable) annual report.
+    marketPe: lossMaking ? 0 : fastQ.data?.pe,
     marketPb: fastQ.data?.pb,
     inflation: inflationByMonth(inflationQ.data?.tufe_history),
   });
-  const pending = ratiosQ.isPending || fastQ.isPending || inflationQ.isPending;
+  // Without a trailing P/E the sector data says whether that is a loss; waiting keeps the mark from changing.
+  const noTrailingPe = fastQ.data?.pe == null || ratios?.periods.pe_ratio?.ttm === false;
+  const lossUnknown = fastQ.isSuccess && noTrailingPe && sectorQ.isPending;
+  const pending = ratiosQ.isPending || fastQ.isPending || inflationQ.isPending || lossUnknown;
   const failed = !pending && ratiosQ.isError && !ratios;
   const ready = !pending && !failed && card.scoredAreas > 0;
 

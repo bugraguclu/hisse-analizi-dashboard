@@ -567,21 +567,28 @@ def earnings_payload_rows(records: Iterable[Any], today: date) -> list[dict[str,
     ``records`` are :class:`src.adapters.bist_reference.ExpectedDisclosureRecord`
     (or rows with the same attributes); only windows still open on ``today`` and
     starting within the 180-day query horizon are included, as KAP answers live.
+    ``Period`` ("Yıllık", "3 Aylık") and ``Fiscal Year`` say which report is due.
     """
     from src.adapters.bist_reference import EXPECTED_WINDOW_DAYS
 
     horizon = today + timedelta(days=EXPECTED_WINDOW_DAYS)
-    ends = sorted(
-        r.end_date
-        for r in records
-        if r.end_date is not None
-        and "finansal rapor" in str(r.subject).casefold()
-        and r.end_date >= today
-        and (r.start_date is None or r.start_date <= horizon)
+    windows = sorted(
+        (
+            r
+            for r in records
+            if r.end_date is not None
+            and "finansal rapor" in str(r.subject).casefold()
+            and r.end_date >= today
+            and (r.start_date is None or r.start_date <= horizon)
+        ),
+        key=lambda r: r.end_date,
     )
     return [
-        {"Earnings Date": f"{end.isoformat()}T00:00:00", "EPS Estimate": None, "Reported EPS": None, "Surprise(%)": None}
-        for end in ends
+        {
+            "Earnings Date": f"{r.end_date.isoformat()}T00:00:00", "EPS Estimate": None, "Reported EPS": None,
+            "Surprise(%)": None, "Period": r.period_term, "Fiscal Year": r.fiscal_year,
+        }
+        for r in windows
     ]
 
 

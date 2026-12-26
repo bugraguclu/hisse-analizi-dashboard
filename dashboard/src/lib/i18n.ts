@@ -70,6 +70,7 @@ const translations = {
   "news.today": { tr: "Bugün", en: "Today", fr: "Aujourd'hui" },
   "news.yesterday": { tr: "Dün", en: "Yesterday", fr: "Hier" },
   "news.moreSources": { tr: "+{count} kaynak", en: "+{count} sources", fr: "+{count} sources" },
+  "news.moreSource": { tr: "+{count} kaynak", en: "+{count} source", fr: "+{count} source" },
   "news.moreSourcesLabel": { tr: "Aynı haberi veren {count} kaynak daha", en: "{count} more outlets on this story", fr: "{count} autres sources sur ce sujet" },
   "news.opensInNewTab": { tr: "(yeni sekmede açılır)", en: "(opens in a new tab)", fr: "(s'ouvre dans un nouvel onglet)" },
   "dashboard.noEventsYet": { tr: "Henüz olay kaydedilmemiş", en: "No events recorded yet", fr: "Aucun événement enregistré" },

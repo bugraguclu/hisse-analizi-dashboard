@@ -148,7 +148,7 @@ export function IndicatorMenu({
             <SquareFunction />
             {compact ? null : t("ind.button")}
             {indicators.length > 0 ? (
-              <span className="rounded-sm bg-muted px-1 font-mono text-[10px] leading-4 text-foreground tabular-nums">{indicators.length}</span>
+              <span className="rounded-sm bg-muted px-1 font-mono text-[11px] leading-4 text-foreground tabular-nums">{indicators.length}</span>
             ) : null}
           </ChipButton>
         }
@@ -211,7 +211,7 @@ export function IndicatorMenu({
                           className="flex flex-col items-start rounded-md border border-border px-2 py-1.5 text-left outline-none transition-colors motion-press-subtle hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 pointer-coarse:min-h-11"
                         >
                           <span className="text-[12px] font-medium text-foreground">{t(template.key)}</span>
-                          <span className="font-mono text-[10px] text-muted-foreground">{template.hint}</span>
+                          <span className="font-mono text-[11px] text-muted-foreground">{template.hint}</span>
                         </button>
                       );
                     })}
@@ -277,13 +277,13 @@ export function IndicatorMenu({
                             <span className="min-w-0 flex-1">
                               <span className="flex items-baseline gap-2">
                                 <span className="truncate text-[13px] font-medium text-foreground">{localize(def.name, locale)}</span>
-                                <span className="font-mono text-[10px] text-muted-foreground">{def.abbr}</span>
+                                <span className="font-mono text-[11px] text-muted-foreground">{def.abbr}</span>
                               </span>
                               <span className="block text-[11px] leading-4 text-muted-foreground">
                                 {reason ? t(reason) : localize(def.description, locale)}
                               </span>
                             </span>
-                            <span className="mt-0.5 flex shrink-0 items-center gap-1.5 text-[10px] text-muted-foreground">
+                            <span className="mt-0.5 flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
                               <span>{def.placement === "pane" ? t("ind.pane") : t("ind.overlay")}</span>
                               {count > 0 ? (
                                 <span className="inline-flex items-center gap-0.5 font-medium text-foreground" title={t("ind.added", { n: count })}>

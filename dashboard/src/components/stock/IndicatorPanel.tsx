@@ -59,7 +59,7 @@ function ZonePill({ tone, children }: { tone: TrendTone; children: ReactNode }) 
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-sm px-1.5 py-0.5 text-[10px] font-semibold",
+        "inline-flex items-center rounded-sm px-1.5 py-0.5 text-[11px] font-semibold",
         tone === "flat" ? "bg-warn/10 text-warn" : TREND_PILL_CLASS[tone],
       )}
     >
@@ -160,7 +160,7 @@ export function IndicatorPanel({ ticker, compact = false }: { ticker: string; co
           hasData={stoch != null}
           className={cn(!compact && "@xl:col-span-2")}
         >
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span className="font-mono text-xl font-bold tabular-nums text-foreground">
               %K {formatNumber(k)} <span className="text-sm font-medium text-muted-foreground">/ %D {formatNumber(d)}</span>
             </span>

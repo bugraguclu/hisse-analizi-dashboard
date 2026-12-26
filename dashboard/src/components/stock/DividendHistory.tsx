@@ -9,7 +9,7 @@ import { trailingDividendYield } from "./parsers";
 import { useSectorName } from "./sector-ui";
 import { cn } from "@/lib/utils";
 import { usePanel, useSlotted } from "@/components/workspace/panel";
-import { SectionCard, SectionEmpty, SectionError, SectionSkeleton } from "./ui";
+import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, ShowAllButton, TABLE_SCROLLER } from "./ui";
 
 const VISIBLE_ROWS = 8;
 
@@ -34,6 +34,8 @@ export function DividendHistory({ ticker }: { ticker: string }) {
   const slotted = useSlotted();
   // A narrow slot keeps date, gross amount and total, and drops the two derived columns rather than scroll sideways.
   const narrowHidden = slotted ? "@max-md:hidden" : undefined;
+  // On a phone the net amount (gross less withholding tax) makes room for the rest of the table.
+  const netHidden = slotted ? narrowHidden : "@max-sm:hidden";
   const dividendsQ = useDividends(ticker);
   const { quote } = useQuote(ticker);
   const sectorQ = useCompanySector(ticker);
@@ -78,44 +80,37 @@ export function DividendHistory({ ticker }: { ticker: string }) {
           ) : sectorLine ? (
             <p className="mb-4 text-xs text-muted-foreground">{sectorLine}</p>
           ) : null}
-          <div className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5">
-            <table className={cn("w-full text-xs", slotted ? "@md:min-w-[30rem]" : "min-w-[30rem]")}>
+          <div className={TABLE_SCROLLER}>
+            <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-border/50 text-[11px] text-muted-foreground">
-                  <th scope="col" className="py-2 pl-4 pr-3 text-left font-semibold sm:pl-5">{t("div.date")}</th>
-                  <th scope="col" className="px-3 py-2 text-right font-semibold">{t("div.gross")}</th>
-                  <th scope="col" className={cn("px-3 py-2 text-right font-semibold", narrowHidden)}>{t("div.net")}</th>
-                  <th scope="col" className={cn("px-3 py-2 text-right font-semibold", narrowHidden)}>{t("div.grossRate")}</th>
-                  <th scope="col" className="py-2 pl-3 pr-4 text-right font-semibold sm:pr-5">{t("div.total")}</th>
+                  <th scope="col" className="py-2 pl-4 pr-3 text-left align-bottom font-semibold">{t("div.date")}</th>
+                  <th scope="col" className="align-bottom px-2 py-2 @md:px-3 text-right font-semibold">{t("div.gross")}</th>
+                  <th scope="col" className={cn("align-bottom px-2 py-2 @md:px-3 text-right font-semibold", netHidden)}>{t("div.net")}</th>
+                  <th scope="col" className={cn("align-bottom px-2 py-2 @md:px-3 text-right font-semibold", narrowHidden)}>{t("div.grossRate")}</th>
+                  <th scope="col" className="align-bottom py-2 pl-2 pr-4 @md:pl-3 text-right font-semibold">{t("div.total")}</th>
                 </tr>
               </thead>
               <tbody>
                 {visible.map((d) => (
                   <tr key={`${d.date}-${d.grossPerShare}`} className="border-b border-border/20 transition-colors hover:bg-muted/20">
-                    <th scope="row" className="whitespace-nowrap py-2 pl-4 pr-3 text-left font-mono font-normal text-muted-foreground sm:pl-5">
+                    <th scope="row" className="whitespace-nowrap py-2 pl-4 pr-3 text-left font-mono font-normal text-muted-foreground">
                       {formatDay(d.date)}
                       {now !== null && d.time > now ? (
-                        <span className="ml-1.5 rounded bg-warn/10 px-1.5 py-0.5 font-sans text-[9px] font-semibold text-warn">{t("div.upcoming")}</span>
+                        <span className="ml-1.5 rounded bg-warn/10 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-warn">{t("div.upcoming")}</span>
                       ) : null}
                     </th>
-                    <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-foreground">{perShare(d.grossPerShare)}</td>
-                    <td className={cn("px-3 py-2 text-right font-mono tabular-nums text-foreground/85", narrowHidden)}>{perShare(d.netPerShare)}</td>
-                    <td className={cn("px-3 py-2 text-right font-mono tabular-nums text-foreground/85", narrowHidden)}>{formatPercent(d.grossRate)}</td>
-                    <td className="py-2 pl-3 pr-4 text-right font-mono tabular-nums text-foreground/85 sm:pr-5">{formatCompact(d.total)}</td>
+                    <td className="whitespace-nowrap px-2 py-2 @md:px-3 text-right font-mono font-semibold tabular-nums text-foreground">{perShare(d.grossPerShare)}</td>
+                    <td className={cn("whitespace-nowrap px-2 py-2 @md:px-3 text-right font-mono tabular-nums text-foreground/85", netHidden)}>{perShare(d.netPerShare)}</td>
+                    <td className={cn("whitespace-nowrap px-2 py-2 @md:px-3 text-right font-mono tabular-nums text-foreground/85", narrowHidden)}>{formatPercent(d.grossRate)}</td>
+                    <td className="whitespace-nowrap py-2 pl-2 pr-4 @md:pl-3 text-right font-mono tabular-nums text-foreground/85">{formatCompact(d.total)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           {!fill && dividends.length > VISIBLE_ROWS ? (
-            <button
-              type="button"
-              aria-expanded={expanded}
-              onClick={() => setExpanded((v) => !v)}
-              className="mt-3 inline-flex items-center rounded-sm text-[11px] font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-            >
-              {expanded ? t("common.showLess") : t("common.showAllCount", { count: dividends.length })}
-            </button>
+            <ShowAllButton expanded={expanded} count={dividends.length} onToggle={() => setExpanded((v) => !v)} className="mt-3" />
           ) : null}
         </>
       )}

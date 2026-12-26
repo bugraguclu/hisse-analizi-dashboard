@@ -50,6 +50,7 @@ import { useChartI18n, type ChartKey } from "./i18n";
 import { buildIndicatorInput } from "./indicator-catalog";
 import { buildIndicatorView, lineRgb, toneRgb, type IndicatorView } from "./indicator-view";
 import { describeMeasure, measureGeometry, MeasureOverlay, type MeasureGeometry, type MeasureState } from "./measure";
+import { withTargets } from "./target-scale";
 import { BandFillPrimitive, EventBadgesPrimitive, SessionBreaksPrimitive, TargetFanPrimitive, type EventBadge } from "./primitives";
 import { composeSnapshot, type SnapshotHeader, type SnapshotLabel } from "./snapshot";
 import { barLabelStyle, formatBarTime, formatWallTime, SESSION_END_MINUTES, tickLabel, toChartTime, wallMinutes } from "./time";
@@ -1176,7 +1177,8 @@ export function FinancialChart({
         registry.set(`extra:${line.key}`, extra);
       }
     }
-    const extraPrices: number[] = [];
+    const pinnedPrices: number[] = [];
+    let targetRange: { low: number; high: number } | null = null;
     if (!percentScale) {
       for (const level of levels) {
         const color = rgba(level.tone === "up" ? palette.up : level.tone === "down" ? palette.down : level.tone === "muted" ? palette.muted : palette.primary);
@@ -1190,7 +1192,7 @@ export function FinancialChart({
           axisLabelTextColor: rgba(palette.card),
           title: level.label,
         });
-        extraPrices.push(level.price);
+        pinnedPrices.push(level.price);
       }
     }
     if (targets && futureTimes.length > 0 && lastClose !== null && !percentScale) {
@@ -1232,17 +1234,16 @@ export function FinancialChart({
         axisLabelTextColor: rgba(palette.card),
         title: "",
       });
-      extraPrices.push(targets.low, targets.high);
+      targetRange = { low: targets.low, high: targets.high };
     }
-    // The scale keeps the levels and the whole target range in view.
-    if (extraPrices.length > 0) {
-      const lo = Math.min(...extraPrices);
-      const hi = Math.max(...extraPrices);
+    // The scale keeps the levels in view, and the targets as far as they leave the price its room.
+    if (pinnedPrices.length > 0 || targetRange) {
+      const shownTargets = targetRange;
       main.applyOptions({
         autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
           const res = original();
           if (!res) return res;
-          return { ...res, priceRange: { minValue: Math.min(res.priceRange.minValue, lo), maxValue: Math.max(res.priceRange.maxValue, hi) } };
+          return { ...res, priceRange: withTargets(res.priceRange, pinnedPrices, shownTargets) };
         },
       });
     }
@@ -1789,7 +1790,9 @@ export function FinancialChart({
         resetView();
         break;
       case "Escape": {
-        const cleared = hoverIndex !== null || measure !== null || tool !== "cursor" || eventTip !== null;
+        // A crosshair under a resting mouse comes back at once: it doesn't hold the Escape.
+        const crosshair = hoverIndex !== null && !event.currentTarget.matches(":hover");
+        const cleared = crosshair || measure !== null || tool !== "cursor" || eventTip !== null;
         engine.chart.clearCrosshairPosition();
         setHoverIndex(null);
         onHoverChange?.(null);
@@ -1852,7 +1855,7 @@ export function FinancialChart({
     return (
       <div
         key={item.config.id}
-        className="pointer-events-none absolute left-2 z-[4] flex max-w-[calc(100%-5rem)] items-baseline rounded-sm bg-card/85 px-1 font-mono text-[10px] leading-4 tabular-nums [&_button]:pointer-events-auto"
+        className="pointer-events-none absolute left-2 z-[4] flex max-w-[calc(100%-5rem)] items-baseline rounded-sm bg-card/85 px-1 font-mono text-[11px] leading-4 tabular-nums [&_button]:pointer-events-auto"
         style={{ top: top + 4 }}
       >
         <IndicatorLegendItem
@@ -1997,7 +2000,7 @@ export function FinancialChart({
               <Menu.Item className={MENU_ITEM_CLASS} onClick={resetView}>
                 <RotateCcw aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
                 <span className="flex-1">{t("ctx.reset")}</span>
-                <kbd className="font-mono text-[10px] text-muted-foreground">Alt+R</kbd>
+                <kbd className="font-mono text-[11px] text-muted-foreground">Alt+R</kbd>
               </Menu.Item>
               {scrolledBack ? (
                 <Menu.Item className={MENU_ITEM_CLASS} onClick={scrollToLatest}>
@@ -2026,12 +2029,12 @@ export function FinancialChart({
                   <Menu.CheckboxItem className={MENU_ITEM_CLASS} checked={scale === "log" && !compareActive} disabled={compareActive} onCheckedChange={() => toggleScale("log")}>
                     <CheckMark checked={scale === "log" && !compareActive} />
                     <span className="flex-1">{t("scale.log")}</span>
-                    <kbd className="font-mono text-[10px] text-muted-foreground">Alt+L</kbd>
+                    <kbd className="font-mono text-[11px] text-muted-foreground">Alt+L</kbd>
                   </Menu.CheckboxItem>
                   <Menu.CheckboxItem className={MENU_ITEM_CLASS} checked={percentScale} disabled={compareActive} onCheckedChange={() => toggleScale("percent")}>
                     <CheckMark checked={percentScale} />
                     <span className="flex-1">{t("scale.percent")}</span>
-                    <kbd className="font-mono text-[10px] text-muted-foreground">Alt+P</kbd>
+                    <kbd className="font-mono text-[11px] text-muted-foreground">Alt+P</kbd>
                   </Menu.CheckboxItem>
                 </>
               ) : null}
@@ -2045,7 +2048,7 @@ export function FinancialChart({
                   <Menu.Item className={MENU_ITEM_CLASS} onClick={() => onSnapshot("download")}>
                     <Download aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
                     <span className="flex-1">{t("snapshot.download")}</span>
-                    <kbd className="font-mono text-[10px] text-muted-foreground">Alt+S</kbd>
+                    <kbd className="font-mono text-[11px] text-muted-foreground">Alt+S</kbd>
                   </Menu.Item>
                 </>
               ) : null}
@@ -2079,7 +2082,7 @@ function ScaleButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "relative inline-flex h-5 min-w-5 items-center justify-center rounded-sm px-1 font-mono text-[10px] leading-none outline-none transition-colors motion-press-subtle",
+        "relative inline-flex h-5 min-w-5 items-center justify-center rounded-sm px-1 font-mono text-[11px] leading-none outline-none transition-colors motion-press-subtle",
         "focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-default pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-3",
         pressed ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50",
       )}
@@ -2136,7 +2139,7 @@ function EventTooltip({
                 <span className="font-medium" style={{ color }}>
                   {t(EVENT_LABEL[event.kind])}
                 </span>
-                <span className="font-mono text-[10px] tabular-nums text-muted-foreground">{formatBarTime(event.time, style)}</span>
+                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{formatBarTime(event.time, style)}</span>
               </div>
               <p className="mt-0.5 font-medium text-foreground">{event.title}</p>
               {event.detail ? <p className="mt-0.5 text-muted-foreground">{event.detail}</p> : null}

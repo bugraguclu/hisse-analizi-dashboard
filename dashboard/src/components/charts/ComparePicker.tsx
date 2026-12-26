@@ -192,7 +192,7 @@ export function ComparePicker({
                             <span aria-hidden className="h-2 w-2 rounded-[2px]" style={{ background: SERIES_CSS_VAR[selected.color % 5] }} />
                           ) : null}
                           <span className="font-mono font-medium text-foreground">{choice.label}</span>
-                          {choice.hint ? <span className="text-[10px] text-muted-foreground">{choice.hint}</span> : null}
+                          {choice.hint ? <span className="text-[11px] text-muted-foreground">{choice.hint}</span> : null}
                         </button>
                       </li>
                     );

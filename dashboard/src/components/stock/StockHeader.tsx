@@ -126,7 +126,7 @@ export function StockHeader({ ticker, identity, actions }: { ticker: string; ide
               <span>
                 ({formatChangePercent(quote.changePct)})
               </span>
-              <span className="font-sans text-xs font-normal text-muted-foreground">{t("header.today")}</span>
+              <span className="font-sans text-xs font-normal text-muted-foreground">{t(quoteIsToday ? "header.today" : "header.lastSession")}</span>
             </p>
             {/* Chunks never break inside; lines break after a "·" (the space before it is non-breaking). */}
             <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
@@ -149,7 +149,7 @@ export function StockHeader({ ticker, identity, actions }: { ticker: string; ide
             </p>
             <ApiDataMeta path={`/market/snapshot?symbols=${ticker}`} />
             <p className="sr-only" aria-live="polite" aria-atomic="true">
-              {t("header.liveQuote", {
+              {t(quoteIsToday ? "header.liveQuote" : "header.liveQuoteLast", {
                 price: formatPrice(quote.last),
                 change: formatSigned(quote.change),
                 percent: formatChangePercent(quote.changePct),

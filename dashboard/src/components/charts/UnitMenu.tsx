@@ -31,7 +31,7 @@ export function UnitMenu({
   return (
     <ReleaseMenu trigger={
           <ChipButton pressed={shown !== "TRY"} title={t("unit.title")} aria-label={`${t("unit.label")}: ${t(`unit.long.${shown}`)}`}>
-            <span className={cn("font-mono text-[11px]", compact && "text-[10px]")}>{t(`unit.short.${shown}`)}</span>
+            <span className={cn("font-mono text-[11px]", compact && "text-[11px]")}>{t(`unit.short.${shown}`)}</span>
             <ChevronDown className="!h-3 !w-3 text-muted-foreground" />
           </ChipButton>
         }>
@@ -48,7 +48,7 @@ export function UnitMenu({
                       <span className="w-9 shrink-0 font-mono text-[11px] text-muted-foreground">{t(`unit.short.${unit}`)}</span>
                       <span className="flex-1">
                         <span className="block">{t(`unit.long.${unit}`)}</span>
-                        <span className="block text-[10px] leading-3 text-muted-foreground">
+                        <span className="block text-[11px] leading-3 text-muted-foreground">
                           {available ? t(`unit.hint.${unit}`) : t("unit.unavailable")}
                         </span>
                       </span>

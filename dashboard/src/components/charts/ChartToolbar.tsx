@@ -97,7 +97,7 @@ function TypeMenu({ value, onChange, compact }: { value: ChartType; onChange: (t
                 <ChartTypeIcon type={type} className="text-muted-foreground" />
                 <span className="flex-1">
                   <span className="block">{t(TYPE_LABEL[type].label)}</span>
-                  <span className="block text-[10px] leading-3 text-muted-foreground">{t(TYPE_LABEL[type].title)}</span>
+                  <span className="block text-[11px] leading-3 text-muted-foreground">{t(TYPE_LABEL[type].title)}</span>
                 </span>
                 {type === value ? <Check aria-hidden className="h-3.5 w-3.5" /> : null}
               </Menu.RadioItem>
@@ -183,11 +183,11 @@ function ScaleGroup({ prefs, set, comparing }: { prefs: ChartPrefs; set: SetPref
           <Menu.RadioItem key={scale} value={scale} className={ITEM_CLASS} closeOnClick={false}>
             <RadioMark checked={value === scale} />
             <span className="flex-1">{t(SCALE_LABEL[scale])}</span>
-            {scale !== "normal" ? <kbd className="font-mono text-[10px] text-muted-foreground">{scale === "log" ? "Alt+L" : "Alt+P"}</kbd> : null}
+            {scale !== "normal" ? <kbd className="font-mono text-[11px] text-muted-foreground">{scale === "log" ? "Alt+L" : "Alt+P"}</kbd> : null}
           </Menu.RadioItem>
         ))}
       </Menu.RadioGroup>
-      {comparing ? <p className="px-2 pb-1 text-[10px] leading-3 text-muted-foreground">{t("scale.compareLocked")}</p> : null}
+      {comparing ? <p className="px-2 pb-1 text-[11px] leading-3 text-muted-foreground">{t("scale.compareLocked")}</p> : null}
     </Menu.Group>
   );
 }
@@ -199,7 +199,7 @@ function SnapshotItems({ onSnapshot }: { onSnapshot: (action: "download" | "copy
       <Menu.Item className={ITEM_CLASS} onClick={() => onSnapshot("download")}>
         <Download aria-hidden className={ITEM_ICON_CLASS} />
         <span className="flex-1">{t("snapshot.download")}</span>
-        <kbd className="font-mono text-[10px] text-muted-foreground">Alt+S</kbd>
+        <kbd className="font-mono text-[11px] text-muted-foreground">Alt+S</kbd>
       </Menu.Item>
       <Menu.Item className={ITEM_CLASS} onClick={() => onSnapshot("copy")}>
         <Copy aria-hidden className={ITEM_ICON_CLASS} />
@@ -239,7 +239,7 @@ function SetupItems({ onCostEdit, onShortcuts, onReset }: { onCostEdit: (() => v
       <Menu.Item className={ITEM_CLASS} onClick={onShortcuts}>
         <Keyboard aria-hidden className={ITEM_ICON_CLASS} />
         <span className="flex-1">{t("settings.shortcuts")}</span>
-        <kbd className="font-mono text-[10px] text-muted-foreground">?</kbd>
+        <kbd className="font-mono text-[11px] text-muted-foreground">?</kbd>
       </Menu.Item>
       <Menu.Item className={ITEM_CLASS} onClick={onReset}>
         <RotateCcw aria-hidden className={ITEM_ICON_CLASS} />
@@ -390,7 +390,7 @@ function SimpleRest({
         <ChipButton pressed={drawOpen} onClick={() => onDrawOpenChange(!drawOpen)} title={t("draw.title")} aria-label={compact ? t("draw.button") : undefined}>
           <PenLine />
           {compact ? null : t("draw.button")}
-          {drawingCount > 0 ? <span className="rounded-sm bg-muted px-1 font-mono text-[10px] leading-4 text-foreground tabular-nums">{drawingCount}</span> : null}
+          {drawingCount > 0 ? <span className="rounded-sm bg-muted px-1 font-mono text-[11px] leading-4 text-foreground tabular-nums">{drawingCount}</span> : null}
         </ChipButton>
       ) : null}
       {measureOn ? (
@@ -487,7 +487,7 @@ function FullRest({
         <ChipButton pressed={drawOpen} onClick={() => onDrawOpenChange(!drawOpen)} title={t("draw.title")} aria-label={compact ? t("draw.button") : undefined}>
           <PenLine />
           {compact ? null : t("draw.button")}
-          {drawingCount > 0 ? <span className="rounded-sm bg-muted px-1 font-mono text-[10px] leading-4 text-foreground tabular-nums">{drawingCount}</span> : null}
+          {drawingCount > 0 ? <span className="rounded-sm bg-muted px-1 font-mono text-[11px] leading-4 text-foreground tabular-nums">{drawingCount}</span> : null}
         </ChipButton>
       ) : null}
       {features.events ? (

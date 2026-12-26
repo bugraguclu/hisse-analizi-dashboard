@@ -62,7 +62,7 @@ function NewsRow({ item, labels, hideTicker }: { item: NewsItem; labels: NewsLis
             </button>
           ) : null}
           {tickers.map((ticker) => (
-            <Link key={ticker} href={`/hisse/${encodeURIComponent(ticker)}`} className={cn("rounded-sm bg-muted px-1.5 py-px font-mono text-[10px] font-semibold text-foreground hover:bg-muted/70", FOCUS)}>
+            <Link key={ticker} href={`/hisse/${encodeURIComponent(ticker)}`} className={cn("rounded-sm bg-muted px-1.5 py-px font-mono text-[11px] font-semibold text-foreground hover:bg-muted/70", FOCUS)}>
               {ticker}
             </Link>
           ))}

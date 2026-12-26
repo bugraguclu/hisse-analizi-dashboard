@@ -111,11 +111,11 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
         </button>
       ) : null}
       {invalid ? (
-        <span id={`${inputId}-error`} role="alert" className="text-[10px] text-down">
+        <span id={`${inputId}-error`} role="alert" className="text-[11px] text-down">
           {t("cost.invalid")}
         </span>
       ) : (
-        <span className="text-[10px] text-muted-foreground">{t("cost.note")}</span>
+        <span className="text-[11px] text-muted-foreground">{t("cost.note")}</span>
       )}
       <button
         type="button"

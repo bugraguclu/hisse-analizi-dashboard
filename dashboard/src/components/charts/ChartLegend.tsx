@@ -117,7 +117,7 @@ export function IndicatorLegendItem({
       ) : (
         <span className="inline-flex items-baseline gap-1">{label}</span>
       )}
-      {note ? <span className="text-[10px] text-muted-foreground" title={note}>{view.status === "hidden" ? note : "—"}</span> : values}
+      {note ? <span className="text-[11px] text-muted-foreground" title={note}>{view.status === "hidden" ? note : "—"}</span> : values}
       {onRemove ? <RemoveButton label={t("ind.removeNamed", { name: view.label })} onClick={onRemove} /> : null}
     </span>
   );
@@ -198,7 +198,7 @@ export function ChartLegend({
           </span>
           {unit !== "TRY" ? (
             <span
-              className="self-center rounded-sm border border-border px-1 font-sans text-[10px] font-medium leading-4 text-muted-foreground"
+              className="self-center rounded-sm border border-border px-1 font-sans text-[11px] font-medium leading-4 text-muted-foreground"
               title={unit === "USD" && series.fxRate ? t("unit.fxLegend", { rate: formatNumber(series.fxRate, 4) }) : `${t(`unit.long.${unit}`)} · ${t(`unit.hint.${unit}`)}`}
             >
               {t(`unit.short.${unit}`)}

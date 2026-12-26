@@ -448,7 +448,7 @@ export function ChartWorkspace({
         {busy ? (
           <span
             role="status"
-            className="pointer-events-none absolute right-0 top-0 inline-flex items-center gap-1 rounded-sm bg-card/90 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+            className="pointer-events-none absolute right-0 top-0 inline-flex items-center gap-1 rounded-sm bg-card/90 px-1.5 py-0.5 text-[11px] text-muted-foreground"
           >
             <Hourglass aria-hidden className="h-3 w-3 skeleton-pulse" />
             {t("chart.updating")}
@@ -616,7 +616,7 @@ export function ChartWorkspace({
                 </ToolButton>
               </header>
               <div className={cn("flex min-h-0 flex-1 flex-col px-3 sm:px-4", short ? "gap-2 pb-1 pt-2" : "gap-3 pb-2 pt-3")}>{renderBody("fullscreen")}</div>
-              <footer className="flex items-center justify-between gap-3 whitespace-nowrap border-t border-border px-3 py-1.5 text-[10px] text-muted-foreground sm:px-4">
+              <footer className="flex items-center justify-between gap-3 whitespace-nowrap border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground sm:px-4">
                 <a
                   href="https://www.tradingview.com/"
                   target="_blank"

@@ -113,7 +113,7 @@ export function RangeGauge({ value, min = 0, max = 100, zones = [], ticks = [], 
         ) : null}
       </div>
 
-      <div aria-hidden className="relative mt-0.5 h-3 font-mono text-[9px] tabular-nums text-muted-foreground">
+      <div aria-hidden className="relative mt-0.5 h-4 font-mono text-[11px] tabular-nums text-muted-foreground">
         <span className="absolute left-0">{fmt(min)}</span>
         {ticks.map((tick) => (
           <span key={tick} className="absolute -translate-x-1/2" style={{ left: `${pct(tick)}%` }}>

@@ -221,8 +221,12 @@ export function reasonText(item: PeerReason, locale: Locale, kapNames: Readonly<
 /**
  * The reasons worth reading, in order: the shared sub-sector, or — only for a company
  * that shares just the KAP sector (a widened pool) — the sector, then the close figures.
+ * What every listed company shares (`scope`) is said once above the list, not on each row.
  */
-export function visibleReasons(peer: Peer): PeerReason[] {
+export function visibleReasons(peer: Peer, scope: PeerScope | null = null): PeerReason[] {
   const sameIndustry = peer.reasons.some((item) => item.type === "same_industry");
-  return peer.reasons.filter((item) => !(sameIndustry && item.type === "same_sector"));
+  return peer.reasons.filter((item) => {
+    if (item.type === "same_sector") return !sameIndustry && scope !== "sector";
+    return !(item.type === "same_industry" && scope === "industry");
+  });
 }

@@ -42,12 +42,12 @@ export function AllTimeframeSignals({ ticker }: { ticker: string }) {
                 key={timeframe}
                 className={cn("flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2 first:pt-0 last:pb-0", !summary && "opacity-60")}
               >
-                <span className="w-[5.5rem] shrink-0 truncate text-[11px] font-medium text-muted-foreground">
+                <span className="w-[4.75rem] shrink-0 truncate text-[11px] font-medium text-muted-foreground @sm:w-[5.5rem]">
                   {labelKey ? t(labelKey) : timeframe}
                 </span>
                 {summary ? (
                   <>
-                    <span className="w-[6.5rem] shrink-0">
+                    <span className="flex w-[5.5rem] shrink-0 @sm:w-[6.5rem]">
                       <SignalBadge level={summary.level} raw={summary.raw} />
                     </span>
                     {/* Wraps to its own line (instead of overflowing) when the card is too

@@ -8,7 +8,7 @@ import { useSlotted } from "@/components/workspace/panel";
 import { useStockI18n } from "./i18n";
 import { movingAverageRows } from "./parsers";
 import type { Pivots } from "./types";
-import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, SignalBadge } from "./ui";
+import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, SignalBadge, TABLE_SCROLLER } from "./ui";
 
 /**
  * SMA/EMA values and per-average votes from TradingView's daily technical
@@ -38,7 +38,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
           </span>
         ) : null
       }
-      footer={t("ma.footer")}
+      footer={rows.some((row) => !row.smaVote && !row.emaVote) ? `${t("ma.footer")} ${t("ma.footerNoVote")}` : t("ma.footer")}
     >
       {signalsQ.isPending ? (
         <SectionSkeleton rows={7} />
@@ -56,15 +56,15 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
               ) : null}
             </p>
           ) : null}
-          <div className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5">
-            <table className="w-full min-w-[30rem] text-xs">
+          <div className={TABLE_SCROLLER}>
+            <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-border/50 text-[11px] text-muted-foreground">
-                  <th scope="col" className="sticky left-0 top-0 z-20 bg-card py-2 pl-4 pr-3 text-left font-semibold sm:pl-5">{t("ma.period")}</th>
-                  <th scope="col" className="sticky top-0 z-10 bg-card px-3 py-2 text-right font-semibold">SMA</th>
-                  <th scope="col" className="sticky top-0 z-10 bg-card px-3 py-2 text-right font-semibold">EMA</th>
-                  <th scope="col" className="sticky top-0 z-10 bg-card px-3 py-2 text-right font-semibold">{t("ma.priceVsSma")}</th>
-                  <th scope="col" className="sticky top-0 z-10 bg-card py-2 pl-3 pr-4 text-right font-semibold sm:pr-5">{t("ma.votes")}</th>
+                  <th scope="col" className="sticky left-0 top-0 z-20 bg-card py-2 pl-4 pr-3 text-left font-semibold">{t("ma.period")}</th>
+                  <th scope="col" className="sticky top-0 z-10 bg-card whitespace-nowrap px-2 py-2 @md:px-3 text-right font-semibold">SMA</th>
+                  <th scope="col" className="sticky top-0 z-10 bg-card whitespace-nowrap px-2 py-2 @md:px-3 text-right font-semibold">EMA</th>
+                  <th scope="col" className="sticky top-0 z-10 bg-card whitespace-nowrap px-2 py-2 @md:px-3 text-right font-semibold">{t("ma.priceVsSma")}</th>
+                  <th scope="col" className="sticky top-0 z-10 bg-card py-2 pl-2 pr-4 @md:pl-3 text-right font-semibold">{t("ma.votes")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -72,17 +72,17 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
                   const distance = price != null && row.sma ? (price / row.sma - 1) * 100 : null;
                   return (
                     <tr key={row.period} className="group border-b border-border/20 transition-colors hover:bg-muted/20">
-                      <th scope="row" className="sticky left-0 z-10 bg-card py-2 pl-4 pr-3 text-left font-medium text-foreground group-hover:bg-muted/20 sm:pl-5">
+                      <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-card py-2 pl-4 pr-3 text-left font-medium text-foreground group-hover:bg-[color-mix(in_oklab,var(--color-muted)_20%,var(--color-card))]">
                         {t("ma.days", { count: row.period })}
                       </th>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">{formatPrice(row.sma)}</td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">{formatPrice(row.ema)}</td>
-                      <td className={cn("px-3 py-2 text-right font-mono tabular-nums", TREND_TEXT_CLASS[trendTone(distance)])}>
+                      <td className="whitespace-nowrap px-2 py-2 @md:px-3 text-right font-mono tabular-nums text-foreground">{formatPrice(row.sma)}</td>
+                      <td className="whitespace-nowrap px-2 py-2 @md:px-3 text-right font-mono tabular-nums text-foreground">{formatPrice(row.ema)}</td>
+                      <td className={cn("whitespace-nowrap px-2 py-2 @md:px-3 text-right font-mono tabular-nums", TREND_TEXT_CLASS[trendTone(distance)])}>
                         {formatChangePercent(distance)}
                       </td>
-                      <td className="py-2 pl-3 pr-4 text-right sm:pr-5">
+                      <td className="py-2 pl-2 pr-4 @md:pl-3 text-right">
                         {row.smaVote && row.emaVote && row.smaVote !== row.emaVote ? (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-muted-foreground">
+                          <span className="inline-grid grid-cols-[auto_auto] items-center justify-items-end gap-1 text-[11px] font-medium text-muted-foreground @lg:grid-cols-[auto_auto_auto_auto]">
                             SMA <SignalBadge level={row.smaVote} /> EMA <SignalBadge level={row.emaVote} />
                           </span>
                         ) : row.smaVote || row.emaVote ? (
@@ -173,7 +173,7 @@ export function PivotsCard({ ticker }: { ticker: string }) {
   const levels = (keys: Array<"r1" | "r2" | "r3" | "s1" | "s2" | "s3">) =>
     keys.map((key) => (
       <div key={key} className="flex justify-between gap-2">
-        <dt className="text-muted-foreground">{key}</dt>
+        <dt className="uppercase text-muted-foreground">{key}</dt>
         <dd className="font-semibold tabular-nums text-foreground">{formatPrice(pivots?.[key])}</dd>
       </div>
     ));

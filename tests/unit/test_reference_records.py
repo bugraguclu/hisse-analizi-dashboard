@@ -130,7 +130,7 @@ def test_earnings_payload_rows_filter_financial_reports_in_the_window():
 
     assert [r["Earnings Date"] for r in rows] == ["2026-11-19T00:00:00", "2026-11-19T00:00:00", "2027-03-11T00:00:00"]
     assert rows[0] == {"Earnings Date": "2026-11-19T00:00:00", "EPS Estimate": None, "Reported EPS": None,
-                       "Surprise(%)": None}
+                       "Surprise(%)": None, "Period": "9 Aylık", "Fiscal Year": 2026}
 
 
 def test_to_decimal_rounds_like_postgres_and_rejects_non_finite():
