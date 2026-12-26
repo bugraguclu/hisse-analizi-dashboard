@@ -53,6 +53,72 @@ Yeni sayfa eklenmedi; düzenleme ekranındaki özen bütün sayfalara taşındı
 - **Fiyat grafiği:** birbirine çok yakın günlerin KAP, temettü ve bilanço işaretleri üst üste binmiyor; sığmayanlar "+3" gibi tek işarette toplanıyor.
 - **Görsel karşılaştırma testi:** 19 sayfa, masaüstü ve telefon, açık ve koyu temada iki sürüm arasında karşılaştırılır (`npm run test:visual:base`, `npm run test:visual`). Pull request'lerde fark uyarı ve rapor olarak görünür, birleştirmeyi engellemez.
 - Arama metni ve takip listesindeki kodlar, bir istek başarısız olduğunda da sunucu kaydına yazılmaz.
+### Bütün ürün baştan sona incelendi
+
+**Oranlar**
+
+- Finansal tablolarını euro veya dolar cinsinden yayımlayan şirketlerde kur farkı yüzünden yanlış çıkan F/K, PD/DD, F/S ve FD/FAVÖK artık gösterilmiyor.
+- Küçük bir sermaye artırımından sonra oranlar kartı güncel sermayeyi kullanıyor; F/K ve PD/DD sayfanın üstündeki değerlerle aynı çıkıyor.
+- Son 12 ayın FAVÖK'ü hesaplanamayan şirketlerde asistanın karnesi de web'deki gibi son mali yılın FAVÖK'ünü kullanıyor.
+- KAP'a kısa süre ulaşılamadığında şirket kartındaki sektör, pazar ve internet sitesi bilgileri artık kaybolmuyor.
+- Son 12 ay yerine son mali yıldan hesaplanan oranlar (FD/FAVÖK gibi) web'de ve iPhone'da artık o yılın etiketini taşıyor.
+
+**Fiyat geçmişi ve arşiv**
+
+- Bölünme veya bedelsiz sonrası fiyat geçmişi indirilemezse ertesi gün yeniden denenir; grafikte sahte düşüş kalmaz.
+- Bölünme sonrası yenilemede eski yılların fiyatları da yeni fiyata göre düzeltilir; uzun dönem grafikte sahte düşüş görünmez.
+- Günlük arşivde alınamayan veri aynı akşam birkaç kez yeniden denenir; yine alınamazsa o gün eksik olarak işaretlenir ve dışa aktarımda önceki günün değerleri yazılmaz.
+- Veri kalitesi listesinde duruma göre süzünce artık yalnızca güncel sonuçlar gelir; düzelmiş eski hatalar görünmez.
+- Ekonomik takvimde yapılan serbest aramalar artık veritabanında saklanmaz; diğer özel sorguların kayıtlı kopya sayısı da sınırlıdır.
+- Günlük arşiv işi artık veri kalitesi listesinde ve sunucu bekçisinde de izleniyor.
+
+**Alarmlar ve bildirimler**
+
+- Fiyat alarmı bildirimlerinde günlük değişim artık doğru yazılıyor: -%1,90 veya +%2,50.
+- Bedelsiz, bölünme gibi nedenlerle hisse fiyatı yeniden belirlendiğinde fiyat alarmının eşiği aynı oranda güncelleniyor ve size bildiriliyor.
+- Piyasa kapalıyken kurulan fiyat alarmı, hisse eşiğin ötesinde açılırsa artık bildirim gönderiyor.
+- Fiyat ve günlük değişim alarmları artık kapanış fiyatına göre de kontrol ediliyor.
+- Bir hissenin borsa kodu değiştiğinde alarmlarınız ve notlarınız yeni kodla çalışmaya devam ediyor.
+- Borsadan çıkan bir hissedeki notunuzu düzenleyebilir veya silebilir, alarmınızı kapatabilirsiniz.
+- Bildirim e-postaları düzgün Türkçe yazılıyor ve yayın zamanını Türkiye saatiyle gösteriyor.
+- Önemi sonradan Yüksek'e çıkarılan KAP bildirimleri artık e-posta kurallarına da ulaşıyor.
+
+**KAP ve haberler**
+
+- BIST 100 dışındaki bir hisse için kurulan KAP alarmı artık çalışıyor; alarmdan önce yayımlanmış bildirimler için toplu bildirim gelmiyor.
+- Haber akışında farklı şirketlerin benzer başlıklı haberleri ve farklı hedef fiyat haberleri artık tek haber gibi birleştirilmiyor.
+- Asistanın KAP metin araması “ortaklık” ile “ortaklığımız”, “değişikliği” ile “değişiklik” gibi biçimleri de buluyor.
+- Yeni KAP bildirimlerinde “45 milyon USD bedelli sözleşme” sermaye artırımı, “%52 artış” pay alım satımı, ana sözleşme değişikliği de yeni iş sayılmıyor.
+- Teknoloji, hisse ya da para transferi haberleri ile Beşiktaş ilçesindeki şirket haberleri artık spor haberi sanılıp elenmiyor.
+- Alarko Carrier ve Alarko GYO haberleri Alarko Holding'in, Garanti BBVA Yatırım ve Yapı Kredi Yatırım raporları da bankaların haberi olarak kaydedilmiyor.
+- Yeni alınan KAP metinlerinde soru işareti içeren bağlantılar bozulmuyor.
+- KAP sayfasındaki arama kutusu en fazla 100 karakter alıyor; uzun bir başlık yapıştırınca arama artık hata vermiyor.
+- Google haber isteklerini sınırladığında atlanan şirketler bir sonraki turda önce taranıyor.
+- Yoğun saatlerde yeni gelen KAP bildiriminin metni sıradaki eski bildirimlerden önce alınıyor.
+- Son haberler listesi yoğun haftalarda da seçilen sürenin çok daha fazlasını kapsıyor.
+
+**Asistan**
+
+- Asistan, aranan konuda KAP bildirimi ya da temettü kaydı bulamadığında artık bunu açıkça söylüyor ve baktığı sayfayı kaynak gösteriyor.
+- Küçük şirketlerin kâr, zarar ve borç tutarları asistanda artık 0,00 milyar TL yerine milyon TL olarak yazılıyor.
+- Asistan, seçilen tarih aralığındaki toplam KAP bildirimi sayısını doğru veriyor ve ekonomik takvim listesi eksikse bunu belirtiyor.
+- TCMB, TÜFE ya da BIST geçen genel sorular artık yatırım tavsiyesi sayılıp reddedilmiyor.
+- "Hangi hisse yükselir?", "THYAO almak mantıklı mı?" gibi al-sat ve fiyat tahmini soruları artık her üç dilde de doğrudan reddediliyor.
+- Asistan bankaların net faiz gelirini ve holdinglerin toplam hasılatını da gösterebiliyor.
+- Asistan bir hissenin sektörünü, oranlarının sektör medyanına göre yerini, 1 yıllık getirisini ve temettü verimini yanıtlayabiliyor.
+- Asistan, KAP önem düzeyinin bildirimin tamamı ve okunabilen PDF ekleri okunarak belirlendiğini doğru anlatıyor.
+- Günlük soru sınırına ulaşıldığında asistan bekleme süresini saniye yerine saat olarak gösteriyor.
+
+**Güvenlik ve kurulum**
+
+- Arama sağlayıcısı yanıt vermediğinde hisse araması artık kayıtlı şirket listesinden sonuç gösteriyor; boş sonuç bir saat boyunca saklanmıyor.
+- Filtreli tarama isteklerine ayrı bir sınır kondu; tek bir ziyaretçi çok sayıda istekle sunucunun belleğini dolduramıyor.
+- Tarama isteğinde tanınmayan alanlar artık reddediliyor; bir ziyaretçinin yazdığı metin herkese giden varsayılan listeye karışmıyor.
+- Kurulum betiği tek işlemcili sunucularda da çalışacak şekilde düzeltildi.
+- Sunucu güncellemesi artık Caddy ayarlarındaki değişiklikleri de uyguluyor ve betiğin yeni sürümüyle devam ediyor.
+- Başka bir alan adına kurulan sitelerde site haritası ve arama motoru bağlantıları artık o alan adını gösteriyor.
+- Örnek ayar dosyasına eksik 28 ayar eklendi; KAP metinlerini arka planda indiren işi yavaşlatma ve kapatma ayarları da bunların arasında.
+- README ve veri platformu belgesindeki haber kapsamı, haber saklama süresi, iPhone grafiği ve veritabanı parolası bilgileri düzeltildi.
 
 ### Fiyat alarmı yeniden kurulunca bildirim gitmiyordu
 

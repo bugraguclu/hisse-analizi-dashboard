@@ -1310,7 +1310,7 @@ Kaynak sayfası: `/alarmlar` · Kimlik: `bildirimler`
 - Sayfa düzenini nasıl özelleştiririm?
 - Arama kısayolu nedir?
 
-> Geniş ekranda 'Özelleştir' düğmesiyle kartları sürükleyip yerini ve boyutunu değiştirebilirsin. Sayfalarım bölümünde, istediğin kartlardan kendi sayfanı oluşturabilirsin. Arama kutusunu her yerden Ctrl+K (Mac'te ⌘K) ya da / tuşuyla açıp hisse, tarama, makro bölümü ve kavram arayabilirsin. Düzenin ve takip listen tarayıcında saklanır.
+> Geniş ekranda 'Düzenle' düğmesiyle kartları sürükleyip yerini ve boyutunu değiştirebilirsin. Sayfalarım bölümünde, istediğin kartlardan kendi sayfanı oluşturabilirsin. Arama kutusunu her yerden Ctrl+K (Mac'te ⌘K) ya da / tuşuyla açıp hisse, tarama, makro bölümü ve kavram arayabilirsin. Düzenin ve takip listen tarayıcında saklanır.
 
 Kaynak sayfası: `/rehber?konu=kisayollar` · Kimlik: `sayfalarim`
 

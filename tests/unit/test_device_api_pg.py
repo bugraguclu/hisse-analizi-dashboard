@@ -24,7 +24,7 @@ from src.core.config import settings
 from src.core.device import device_key_hash
 from src.core.enums import Severity
 from src.core.mutations import IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAY_HEADER
-from src.db.models import AlertDelivery, AlertRule, Base, Company, Device, PushSubscription, PriceBar, Quote
+from src.db.models import AlertDelivery, AlertRule, Base, Company, Device, PriceBar, PushSubscription, Quote, StockNote
 from src.db.session import get_db
 from src.services import alert_service
 from src.services.alert_service import KapEvent, enqueue_kap_alerts, evaluate_quote_rules
@@ -173,6 +173,28 @@ async def test_client_generated_ids_and_validation(pg):
     ).status_code == 422
 
 
+async def test_items_on_a_delisted_stock_can_still_be_changed_and_removed(pg):
+    note = {"text": "eski not", "base_version": None}
+    assert (await pg.client.put("/me/notes/GARAN", json=note, headers=headers())).status_code == 200
+    rule = {"ticker": "GARAN", "kind": "kap"}
+    created = (await pg.client.post("/me/alerts", json=rule, headers=headers())).json()
+    async with pg.sessions() as db:
+        await db.execute(update(Company).where(Company.ticker == "GARAN").values(is_active=False))
+        await db.commit()
+
+    off = await pg.client.put(
+        f"/me/alerts/{created['id']}", json={**rule, "enabled": False, "version": 1}, headers=headers()
+    )
+    assert off.status_code == 200 and off.json()["state"] == "disabled"
+    edited = await pg.client.put("/me/notes/GARAN", json={"text": "yeni", "base_version": 1}, headers=headers())
+    assert edited.status_code == 200 and edited.json()["version"] == 2
+    assert (await pg.client.delete("/me/notes/GARAN?base_version=2", headers=headers())).status_code == 204
+    assert await count(pg.sessions, StockNote) == 0
+    # Nothing new can be put on it.
+    assert (await pg.client.put("/me/notes/GARAN", json=note, headers=headers())).status_code == 404
+    assert (await pg.client.post("/me/alerts", json=rule, headers=headers())).status_code == 404
+
+
 async def test_rule_limit(pg, monkeypatch):
     monkeypatch.setattr(settings, "alerts_max_rules_per_device", 1)
     assert (await pg.client.post("/me/alerts", json={"ticker": "GARAN", "kind": "kap"}, headers=headers())).status_code == 201
@@ -189,7 +211,10 @@ async def test_forget_device_erases_everything(pg):
 
 # --- Evaluation + delivery ---------------------------------------------------------------
 
-async def _quote(sessions, last: str, change: str = "1.0", *, fetched_at: datetime | None = None, session_date=None) -> None:
+async def _quote(
+    sessions, last: str, change: str = "1.0", *, fetched_at: datetime | None = None, session_date=None,
+    prev_close: str | None = None,
+) -> None:
     async with sessions() as db:
         company_id = (await db.execute(select(Company.id).where(Company.ticker == "THYAO"))).scalar_one()
         await db.merge(
@@ -197,6 +222,7 @@ async def _quote(sessions, last: str, change: str = "1.0", *, fetched_at: dateti
                 symbol="THYAO",
                 company_id=company_id,
                 last=Decimal(last),
+                prev_close=Decimal(prev_close) if prev_close else None,
                 change_pct=Decimal(change),
                 source="test",
                 session_date=session_date or SESSION_NOW.date(),

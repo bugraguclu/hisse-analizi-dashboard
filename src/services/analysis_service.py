@@ -334,6 +334,18 @@ def trailing_quarters(period: str) -> list[str]:
     return [period_label(*shift_months(parsed[0], parsed[1], -3 * i)) for i in range(3, -1, -1)]
 
 
+def statement_currency(sources: Mapping[str, Any] | None) -> str:
+    """Currency of a period's facts (``sources_json["currency"]``, set only when it is not TL)."""
+    return str((sources or {}).get("currency") or "TRY")
+
+
+def foreign_currency_note(currency: str) -> str:
+    return (
+        f"Finansal tablolar {currency} cinsinden; TL piyasa değeriyle karşılaştırılamadığı için "
+        "F/K, PD/DD, F/S ve FD/FAVÖK hesaplanmadı."
+    )
+
+
 # ---------------------------------------------------------------------------
 # Market inputs (price, shares)
 # ---------------------------------------------------------------------------
@@ -551,6 +563,10 @@ def ratio_rows(
     ``ratios_basis_note``. ``inputs_json`` carries every input so each ratio can
     be recomputed; ``raw_ratios_json`` the unrounded values. Rows without a
     single computable ratio are omitted.
+
+    Statements presented in another currency (``sources_by_period[p]["currency"]``)
+    are never combined with TL periods or valued at the TL price, and their amounts
+    go to ``inputs_json.reported``: every other amount in ``inputs_json`` is TL.
     """
     periods = [p for p in sort_periods_desc(facts_by_period) if parse_period(p) is not None]
     valuation_period = next((p for p in periods if _has_balance_sheet(facts_by_period[p])), None)
@@ -559,13 +575,20 @@ def ratio_rows(
         if valuation_period is not None
         else None
     )
+    currencies = {p: statement_currency((sources_by_period or {}).get(p)) for p in periods}
+    by_currency: dict[str, dict[str, Mapping[str, Any]]] = {}
+    for p in periods:
+        by_currency.setdefault(currencies[p], {})[p] = facts_by_period[p]
+    if valuation_period is not None and currencies[valuation_period] != "TRY":
+        market = None
     rows: list[dict[str, Any]] = []
     valued: set[str] = set()
     for period in periods:
         parsed = parse_period(period)
         assert parsed is not None
         is_year_end = months_into_fiscal_year(parsed[1], fiscal_year_end_month) == 12
-        inputs = _period_inputs(facts_by_period, period, fiscal_year_end_month, quarter_factors)
+        currency = currencies[period]
+        inputs = _period_inputs(by_currency[currency], period, fiscal_year_end_month, quarter_factors)
         for basis in ("ttm", "annual"):
             if basis == "annual" and not is_year_end:
                 continue
@@ -575,9 +598,10 @@ def ratio_rows(
                 inputs,
                 template=template,
                 fiscal_year_end_month=fiscal_year_end_month,
-                market=market if basis not in valued else None,
+                market=market if basis not in valued and currency == "TRY" else None,
                 sources=(sources_by_period or {}).get(period),
                 valuation=valuation,
+                currency=currency,
             )
             if row is None:
                 continue
@@ -590,6 +614,52 @@ _EBITDA_INPUT_LABELS = {"operating_profit": "esas faaliyet kârı", "depreciatio
 _EBITDA_RATIOS = ("ebitda_margin", "net_debt_ebitda", "ev_ebitda")
 
 
+@dataclass(frozen=True)
+class AnnualEbitdaRatios:
+    """EBITDA-based ratios on the last fiscal year's EBITDA (:func:`annual_ebitda_ratios`)."""
+
+    ratios: dict[str, float | None]
+    bases: dict[str, str]  # {ratio key: "annual:YYYY/MM"}
+    note: str
+    detail: dict[str, Any]
+
+
+def annual_ebitda_ratios(
+    ttm: Mapping[str, Any],
+    fiscal_year: str,
+    fiscal_year_flows: Mapping[str, Any],
+    *,
+    net_debt: float | None,
+    enterprise_value: float | None,
+    template: str | None = None,
+    digits: int | None = 2,
+) -> AnnualEbitdaRatios | None:
+    """The fallback for a TTM window whose EBITDA cannot be built (an operating profit or D&A is missing).
+
+    ``None`` when the fiscal year has no EBITDA either.
+    """
+    ebitda = derive_financial_amounts(fiscal_year_flows, None, template=template)["ebitda"]
+    if ebitda is None:
+        return None
+    revenue = _finite(fiscal_year_flows.get("revenue"))
+    ratios = {
+        "ebitda_margin": _pct(ebitda, revenue, digits=digits),
+        "net_debt_ebitda": _ratio(net_debt, ebitda, digits=digits),
+        "ev_ebitda": _ratio(enterprise_value, ebitda, digits=digits),
+    }
+    missing = [k for k in _EBITDA_INPUT_LABELS if ttm.get(k) is None]
+    return AnnualEbitdaRatios(
+        ratios=ratios,
+        bases={k: f"annual:{fiscal_year}" for k in _EBITDA_RATIOS if ratios[k] is not None},
+        note=(
+            "Son 12 ay FAVÖK hesaplanamadı (eksik: "
+            + ", ".join(_EBITDA_INPUT_LABELS[k] for k in missing)
+            + f"); FAVÖK bazlı oranlar son mali yılın ({fiscal_year}) FAVÖK'üyle hesaplandı."
+        ),
+        detail={"period": fiscal_year, "ebitda": ebitda, "revenue": revenue, "missing_ttm_inputs": missing},
+    )
+
+
 def _ratio_row(
     period: str,
     basis: str,
@@ -600,6 +670,7 @@ def _ratio_row(
     market: MarketInputs | None,
     sources: Mapping[str, Any] | None,
     valuation: tuple[str, Mapping[str, float | None]] | None = None,
+    currency: str = "TRY",
 ) -> dict[str, Any] | None:
     stocks: dict[str, float | None] = inputs["stocks"]
     flows: dict[str, float | None] | None = inputs["flows"]
@@ -614,7 +685,7 @@ def _ratio_row(
     valuation_period, valuation_stocks = valuation if valuation is not None else (period, stocks)
     later_balance_sheet = market is not None and valuation_period != period
 
-    notes: list[str] = []
+    notes: list[str] = [foreign_currency_note(currency)] if currency != "TRY" else []
     market_block: dict[str, Any] | None = None
     shares = shares_source = market_cap = price = None
     if market is not None:
@@ -653,24 +724,15 @@ def _ratio_row(
     fallback: dict[str, Any] | None = None
     fiscal_year = inputs.get("fiscal_year")
     if basis == "ttm" and flows is not None and not financial and amounts["ebitda"] is None and fiscal_year:
-        fy_flows = fiscal_year.get("flows") or {}
-        fy_ebitda = derive_financial_amounts({**stocks, **fy_flows}, None, template=template)["ebitda"]
-        if fy_ebitda is not None:
-            fy_revenue = _finite(fy_flows.get("revenue"))
-            raw["ebitda_margin"] = _pct(fy_ebitda, fy_revenue, digits=None)
-            raw["net_debt_ebitda"] = _ratio(amounts["net_debt"], fy_ebitda, digits=None)
-            raw["ev_ebitda"] = _ratio(valuation_amounts["enterprise_value"], fy_ebitda, digits=None)
-            fy_period = str(fiscal_year["period"])
-            ratio_bases = {k: f"annual:{fy_period}" for k in _EBITDA_RATIOS if raw.get(k) is not None}
-            missing_inputs = [k for k in ("operating_profit", "depreciation_amortization") if flows.get(k) is None]
-            basis_note = (
-                "Son 12 ay FAVÖK hesaplanamadı (eksik: "
-                + ", ".join(_EBITDA_INPUT_LABELS[k] for k in missing_inputs)
-                + f"); FAVÖK bazlı oranlar son mali yılın ({fy_period}) FAVÖK'üyle hesaplandı."
-            )
-            fallback = {"period": fy_period, "ebitda": fy_ebitda, "revenue": fy_revenue,
-                        "missing_ttm_inputs": missing_inputs}
-            notes.append(basis_note)
+        annual = annual_ebitda_ratios(
+            flows, str(fiscal_year["period"]), fiscal_year.get("flows") or {},
+            net_debt=amounts["net_debt"], enterprise_value=valuation_amounts["enterprise_value"],
+            template=template, digits=None,
+        )
+        if annual is not None:
+            raw.update(annual.ratios)
+            ratio_bases, basis_note, fallback = annual.bases, annual.note, annual.detail
+            notes.append(annual.note)
 
     raw = {k: _storable(v) for k, v in raw.items()}
     if all(v is None for v in raw.values()):
@@ -685,15 +747,9 @@ def _ratio_row(
         prev_parent_equity = (
             previous.get("parent_equity") if previous.get("parent_equity") is not None else previous.get("total_equity")
         )
-    inputs_json: dict[str, Any] = {
-        "version": 2,
-        "period": period,
-        "basis": basis,
-        "template": template,
-        "fiscal_year_end_month": fiscal_year_end_month,
+    in_tl = currency == "TRY"
+    reported: dict[str, Any] = {
         "flows": None if flows is None else {k: flows.get(k) for k in FLOW_KEYS},
-        "flow_periods": inputs["flow_periods"],
-        "ias29_quarter_factors": inputs.get("ias29_quarter_factors") if basis == "ttm" else None,
         "stocks": stocks,
         "previous": previous_info,
         "derived": {
@@ -707,6 +763,20 @@ def _ratio_row(
                 stocks.get("total_assets"), previous.get("total_assets") if previous else None
             ),
         },
+    }
+    inputs_json: dict[str, Any] = {
+        "version": 2,
+        "period": period,
+        "basis": basis,
+        "template": template,
+        "fiscal_year_end_month": fiscal_year_end_month,
+        "flows": reported["flows"] if in_tl else None,
+        "flow_periods": inputs["flow_periods"],
+        "ias29_quarter_factors": inputs.get("ias29_quarter_factors") if basis == "ttm" else None,
+        "stocks": stocks if in_tl else None,
+        "previous": previous_info if in_tl else None,
+        "derived": reported["derived"] if in_tl else None,
+        "reported": None if in_tl else {"currency": currency, **reported},
         "market": market_block,
         "valuation_scope": "latest_period" if market_block is not None else None,
         "valuation_stocks": dict(valuation_stocks) if later_balance_sheet else None,
@@ -737,10 +807,13 @@ __all__ = [
     "SHARES_TOLERANCE",
     "VALUATION_KEYS",
     "MarketInputs",
+    "annual_ebitda_ratios",
     "build_ratio_inputs",
     "choose_shares",
     "compute_financial_ratios",
     "derive_financial_amounts",
+    "foreign_currency_note",
     "ratio_rows",
+    "statement_currency",
     "trailing_quarters",
 ]

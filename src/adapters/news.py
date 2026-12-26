@@ -157,8 +157,12 @@ _FINANCE_RE = re.compile(
     + r")(?![a-z0-9]))"
 )
 # Other organisations whose names contain a listed company's name; blanked before
-# matching like ``exclude_names`` ("Kıbrıs Türk Hava Yolları" is not THY).
-_OTHER_ORGANISATIONS = ("Kıbrıs Türk Hava Yolları",)
+# matching like ``exclude_names`` ("Kıbrıs Türk Hava Yolları" is not THY, a bank's broker
+# writing about other shares is not the bank).
+_OTHER_ORGANISATIONS = (
+    "Kıbrıs Türk Hava Yolları", "Garanti BBVA Yatırım", "Garanti BBVA Portföy", "Yapı Kredi Yatırım",
+    "Yapı Kredi Portföy",
+)
 # Listed sports clubs: match and transfer news is their business news.
 SPORTS_CLUB_TICKERS = frozenset({"BJKAS", "FENER", "GSRAY", "TSPOR"})
 # Companies whose name is also a sports team's name ("Anadolu Efes" basketball, the
@@ -182,16 +186,22 @@ _SPORTS_PREFIXES = (
     "avrupa ligi", "avrupa kupa", "milli takim", "play-off", "playoff", "final four", "final-four", "derbi",
     "galibiyet", "maglubiyet", "deplasman", "fikstur", "skorer", "teknik direktor", "antrenor", "basantrenor",
     "turnuva", "kupa", "basketball", "football", "volleyball", "sultanlar ligi", "efeler ligi", "maca dogru",
-    "galatasaray", "fenerbahce", "besiktas", "trabzonspor", "dunya sampiyon", "sampiyonluk", "kulupler", "set verme", "fivb", "smac", "parkede",
-    "filede", "yildizi", "transfer",
+    "galatasaray", "fenerbahce", "trabzonspor", "dunya sampiyon", "sampiyonluk", "kulupler", "set verme", "fivb", "smac", "parkede",
+    "filede", "yildizi",
 )
 _SPORTS_WORDS = (
     "mac", "maca", "macta", "maci", "macin", "macini", "macina", "macinda", "maclari", "maclar", "lig", "ligi",
     "ligde", "ligin", "mvp", "cup", "yendi", "maglup",
 )
+# Sports words with an everyday business meaning: "Beşiktaş'ta" is the district, and
+# technology, shares and money are transferred too.
+_AMBIGUOUS_SPORTS = (
+    r"besiktas(?!['?]?ta(?:ki)?(?![a-z0-9]))",
+    r"(?<!teknoloji )(?<!hisse )(?<!pay )(?<!para )(?<!veri )(?<!fon )transfer",
+)
 _SPORTS_RE = re.compile(
     r"(?<![a-z0-9])(?:"
-    + "|".join(re.escape(p) for p in _SPORTS_PREFIXES)
+    + "|".join([*(re.escape(p) for p in _SPORTS_PREFIXES), *_AMBIGUOUS_SPORTS])
     + r"|(?:"
     + "|".join(_SPORTS_WORDS)
     + r")(?![a-z0-9]))"

@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sqlalchemy import func, select  # noqa: E402
 
 from src.adapters import kap  # noqa: E402
+from src.core.config import settings  # noqa: E402
 from src.db.models import NormalizedEvent  # noqa: E402
 from src.db.session import async_session_factory, dispose_engine  # noqa: E402
 from src.services.event_service import enrich_kap_events, reclassify_events  # noqa: E402
@@ -46,8 +47,8 @@ async def _fetch_day(day: date) -> list[dict] | None:
         try:
             return await kap.fetch_disclosure_list(day, day)
         except kap.KapUnavailableError as e:
-            wait = kap._FAILURE_COOLDOWN_SECONDS + 5
-            print(f"  {day}: KAP unavailable (attempt {attempt}/{_DAY_ATTEMPTS}): {e}; waiting {wait}s", flush=True)
+            wait = settings.fundamentals_kap_block_seconds + 5
+            print(f"  {day}: KAP unavailable (attempt {attempt}/{_DAY_ATTEMPTS}): {e}; waiting {wait:.0f}s", flush=True)
             if attempt < _DAY_ATTEMPTS:
                 await asyncio.sleep(wait)
     return None

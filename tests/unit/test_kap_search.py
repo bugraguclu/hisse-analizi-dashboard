@@ -76,6 +76,13 @@ def test_inflected_query_words_reach_other_forms_and_common_verbs_are_dropped():
     assert kap_search.build_terms("faaliyet alanı").terms == ("faaliyet", "alan")  # the noun "alan" is kept
 
 
+def test_terms_ending_in_lik_match_both_the_hard_and_the_softened_form():
+    assert kap_search.build_terms("bağlı ortaklık").tsquery == "bagl:* & ortakli:*"
+    assert kap_search.build_terms("ortaklığı ortaklık").terms == ("ortakli",)
+    assert kap_search.build_terms("yönetim değişikliği").terms == ("yonetim", "degisikli")
+    assert kap_search.build_terms("çelik").terms == ("celik",)  # too short to lose a letter
+
+
 def test_passages_return_separate_pieces_around_each_hit_in_order():
     body = "Giriş metni. " + "a " * 400 + "Pay başına fiyat 42,10 TL. " + "b " * 400 + "Toplam adet 808.147. " + "c " * 400
     pieces = kap_search.passages(body, ("fiyat", "adet"), width=120)
@@ -203,6 +210,19 @@ async def test_inflected_query_finds_other_forms_in_the_text(pg_factory):
         await session.commit()
         hits = (await kap_search.search_disclosures(session, kap_search.build_terms("sözleşme imzalandı"), **WINDOW)).hits
     assert [hit.event.event_url for hit in hits] == [kap_url(8)]
+
+
+async def test_softened_consonants_match_in_the_text(pg_factory):
+    async with pg_factory() as session:
+        source = await kap_source(session)
+        asels = await add_company(session, "ASELS")
+        await add_event(session, source, asels, url=kap_url(9), published_at=PUB,
+                        body_text="Bağlı ortaklığımızın yönetiminde değişiklik yapılmıştır.")
+        await session.commit()
+        for query in ("bağlı ortaklık", "yönetim değişikliği"):
+            hits = (await kap_search.search_disclosures(session, kap_search.build_terms(query), **WINDOW)).hits
+            assert [hit.event.event_url for hit in hits] == [kap_url(9)], query
+            assert hits[0].snippet is not None
 
 
 async def _seed_many(factory):

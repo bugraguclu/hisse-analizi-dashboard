@@ -5,7 +5,7 @@ import json
 from datetime import timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +30,7 @@ from src.adapters.utils import (
     resolve_period,
     upstream_failure,
 )
+from src.api.limiter import limiter
 from src.core.meta import DataMeta, with_meta
 from src.core.time import utcnow
 from src.db.repository import CompanyRepository
@@ -41,8 +42,11 @@ market_router = APIRouter(prefix="/market", tags=["market"])
 DB = Annotated[AsyncSession, Depends(get_db)]
 
 MAX_SNAPSHOT_SYMBOLS = 50
+# Every new filter set costs two upstream requests and one stored row.
+SCREENER_FILTER_RATE_LIMIT = "20/minute;300/day"
 _FOLD_TR = str.maketrans("çğıöşüâîûÇĞİÖŞÜÂÎÛ", "cgiosuaiuCGIOSUAIU")
 _DB_FALLBACK_NOTE = "Sağlayıcıya ulaşılamadı; veritabanındaki şirket kayıtları gösteriliyor."
+_DB_NO_LIVE_MATCH_NOTE = "Sağlayıcıdan sonuç gelmedi; veritabanındaki şirket kayıtları gösteriliyor."
 
 
 def _ok(payload: dict) -> dict:
@@ -94,7 +98,7 @@ def _search_key(query: str) -> str:
     return hashlib.sha256(folded.encode("utf-8")).hexdigest()[:20]
 
 
-async def _search_companies_db(db: AsyncSession, query: str) -> dict[str, Any] | None:
+async def _search_companies_db(db: AsyncSession, query: str, note: str = _DB_FALLBACK_NOTE) -> dict[str, Any] | None:
     """Fallback symbol search from tracked ``companies`` when live provider & snapshot both miss."""
     try:
         companies = await CompanyRepository(db).get_all(tier=None, include_inactive=False)
@@ -144,7 +148,7 @@ async def _search_companies_db(db: AsyncSession, query: str) -> dict[str, Any] |
             fetched_at=latest_seen or utcnow(),
             served_from="stale",
             stale=True,
-            notes=[_DB_FALLBACK_NOTE],
+            notes=[note],
         ),
     )
 
@@ -201,7 +205,8 @@ async def screener(db: DB):
 
 
 @market_router.post("/screener")
-async def screener_with_filters(db: DB, filters: dict[str, Any] = Body(...)):
+@limiter.limit(SCREENER_FILTER_RATE_LIMIT)
+async def screener_with_filters(request: Request, db: DB, filters: dict[str, Any] = Body(...)):
     """Ozel filtrelerle hisse taramasi (depo oncelikli).
 
     Kabul edilen alanlar: template, sector, index, recommendation (AL/SAT/TUT),
@@ -214,10 +219,12 @@ async def screener_with_filters(db: DB, filters: dict[str, Any] = Body(...)):
         normalized = normalize_filters(filters)
     except MarketDataError as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
+    if not normalized:
+        return await screener(db)
     return _ok(
         await snapshots.read_through(
             f"market.screener:{_filters_key(normalized)}",
-            lambda: screen_stocks(filters=filters),
+            lambda: screen_stocks(filters=normalized),
             # One row per distinct filter set: short-lived and purged on expiry (no grace).
             kind="market.screener.filtered",
             source="isyatirim+tradingview",
@@ -335,12 +342,18 @@ async def search(db: DB, q: str = Query(min_length=1, max_length=100)):
         # One row per distinct query; purged on expiry (the DB company search is the fallback).
         ttl=timedelta(days=1),
         session=db,
+        # borsapy also returns an empty list when the provider is down: never store that answer.
+        is_valid=lambda p: bool(p.get("results")),
     )
     if upstream_failure(payload) is not None:
-        fallback = await _search_companies_db(db, query)
-        if fallback is not None:
+        return await _search_companies_db(db, query) or _ok(payload)
+    if not payload.get("results"):
+        fallback = await _search_companies_db(db, query, note=_DB_NO_LIVE_MATCH_NOTE)
+        if fallback is not None and fallback["results"]:
             return fallback
-    return _ok(payload)
+        # A live "no match" is not an old copy, although read_through flags it as invalid.
+        payload = {**payload, "meta": {**payload["meta"], "served_from": "live", "stale": False}}
+    return payload
 
 
 @market_router.get("/companies/all")

@@ -355,13 +355,15 @@ async def test_adhoc_search_and_filter_snapshots_are_purged_without_grace(pg_ses
                       fetched_at=expired, expires_at=expired)
     await repo.upsert("market.screener:f1", kind="market.screener.filtered", payload={"results": []}, source="tv",
                       fetched_at=expired, expires_at=expired)
+    await repo.upsert("macro.calendar:x", kind="macro.calendar", payload={"calendar": []}, source="tv",
+                      fetched_at=expired, expires_at=expired)
     await repo.upsert("market.screener:default", kind="market.screener", payload={"results": [1]}, source="tv",
                       fetched_at=expired, expires_at=expired)
     await pg_session.commit()
 
     deleted = await repo.purge_expired(now=now, grace_days=14)
     await pg_session.commit()
-    assert deleted == 2
+    assert deleted == 3
     assert await repo.get("market.screener:default") is not None  # regular kinds keep the grace window
 
 

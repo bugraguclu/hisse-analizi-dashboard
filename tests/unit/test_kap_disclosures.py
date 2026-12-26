@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 
 import httpx
 import pytest
+from bs4 import BeautifulSoup
 
 from src.adapters import fundamentals_common, kap
 from src.db.models import PollingState
@@ -103,6 +104,15 @@ def test_missing_summary_falls_back_to_the_form_name_and_apostrophes_are_repaire
     assert no_summary is not None and no_summary.summary == "Finansal Rapor"
     broken = kap.event_from_item(_item(2, "Özel Durum Açıklaması (Genel)", "TRMET", summary="BIST 30 Endeksi?ne Dahil\nEdilmesi"))
     assert broken is not None and broken.summary == "BIST 30 Endeksi'ne Dahil Edilmesi"
+
+
+def test_question_marks_inside_links_are_kept():
+    text = "Toplantı: https://egk.mkk.com.tr/toplanti?id=5&x=1 ve www.a.com/p?token=abc BIST Endeksi?ne"
+    assert kap.clean_kap_text(text) == text.replace("Endeksi?ne", "Endeksi'ne")
+    body = kap._text_of(BeautifulSoup("<div><p>Bkz. https://a.com/p?token=abc</p><p>Şirket?in</p></div>", "html.parser"))
+    assert "https://a.com/p?token=abc" in body and "Şirket'in" in body
+    # A suffix after a site's address is not a query.
+    assert kap.clean_kap_text("www.kap.org.tr?de ve https://www.a.com.tr?den") == "www.kap.org.tr'de ve https://www.a.com.tr'den"
 
 
 def test_events_for_ticker_matches_publisher_and_related_stocks_exactly():

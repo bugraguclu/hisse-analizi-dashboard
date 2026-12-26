@@ -5,7 +5,8 @@
 
 Every output row carries a ``day`` column. Days missing from the archive were
 identical to the previous stored day (see ``src/services/archive.py``);
-``--fill`` repeats the previous day's rows for them (weekdays only).
+``--fill`` repeats the previous day's rows for them (weekdays only). A day that could
+not be collected is stored empty, so it gives no rows with or without ``--fill``.
 """
 
 from __future__ import annotations

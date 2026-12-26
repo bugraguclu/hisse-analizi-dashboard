@@ -10,7 +10,9 @@ Space: rows are turned into column-oriented JSON (each column name once, values 
 one kind next to each other), numbers are rounded to six significant digits, and
 the result is LZMA-compressed. A day whose content equals the last stored day's
 (weekends, holidays, unchanged ownership lists) is not stored at all — when
-reading, a missing day means "same as the previous stored day".
+reading, a missing day means "same as the previous stored day". A day whose data
+could not be collected gets a marker row instead: it reads as a day without rows,
+so the previous day's values are not taken for it.
 
 Reading: ``load`` returns the rows as plain dicts; ``scripts/export_archive.py``
 writes them to CSV.
@@ -27,15 +29,17 @@ from decimal import Decimal
 from typing import Any
 
 import structlog
-from sqlalchemy import desc, func, select
+from sqlalchemy import delete, desc, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.adapters.utils import MarketDataError, upstream_failure
 from src.db.models import AnalystTarget, Company, DailyArchive, IndexMembership, Shareholder
 
 logger = structlog.get_logger(__name__)
 
 FORMAT_VERSION = 1
+MISSING_HASH = "missing"  # content_hash of a day that could not be collected (real hashes are MD5)
 _SIGNIFICANT_DIGITS = 6
 
 Row = dict[str, Any]
@@ -97,6 +101,11 @@ async def store(session: AsyncSession, dataset: str, day: date, rows: Sequence[R
         )
     ).scalar_one_or_none()
     if previous == digest:
+        await session.execute(
+            delete(DailyArchive).where(
+                DailyArchive.dataset == dataset, DailyArchive.day == day, DailyArchive.content_hash == MISSING_HASH
+            )
+        )
         return "unchanged"
     values = {"payload": payload, "content_hash": digest, "row_count": len(rows), "raw_bytes": raw_bytes}
     await session.execute(
@@ -107,10 +116,23 @@ async def store(session: AsyncSession, dataset: str, day: date, rows: Sequence[R
     return "stored"
 
 
+async def mark_missing(session: AsyncSession, dataset: str, day: date) -> None:
+    """Record that ``dataset`` has no data for ``day``; a copy stored earlier that day is kept. Does not commit."""
+    payload, _, raw_bytes = pack([])
+    await session.execute(
+        pg_insert(DailyArchive)
+        .values(dataset=dataset, day=day, payload=payload, content_hash=MISSING_HASH, row_count=0, raw_bytes=raw_bytes)
+        .on_conflict_do_nothing(index_elements=["dataset", "day"])
+    )
+
+
 async def load(
     session: AsyncSession, dataset: str, start: date | None = None, end: date | None = None
 ) -> list[tuple[date, list[Row]]]:
-    """Stored days of ``dataset`` in ``[start, end]``, oldest first, as ``(day, rows)``."""
+    """Stored days of ``dataset`` in ``[start, end]``, oldest first, as ``(day, rows)``.
+
+    A day that could not be collected comes back with no rows.
+    """
     query = select(DailyArchive.day, DailyArchive.payload).where(DailyArchive.dataset == dataset)
     if start is not None:
         query = query.where(DailyArchive.day >= start)
@@ -131,6 +153,7 @@ async def summary(session: AsyncSession) -> list[Row]:
             func.sum(func.octet_length(DailyArchive.payload)),
             func.sum(DailyArchive.raw_bytes),
         )
+        .where(DailyArchive.content_hash != MISSING_HASH)
         .group_by(DailyArchive.dataset)
         .order_by(DailyArchive.dataset)
     )
@@ -153,12 +176,21 @@ def _plain(rows: Iterable[Row], skip: set[str], sort_key: str) -> list[Row]:
     return sorted(cleaned, key=lambda row: str(row.get(sort_key, "")))
 
 
+def _provider_rows(payload: Row, key: str) -> list[Row]:
+    """Rows of a live payload; an error payload or an empty answer is a failure, not an empty day."""
+    failure = upstream_failure(payload)
+    rows = payload.get(key)
+    if failure is not None or not rows:
+        raise MarketDataError(failure[1] if failure else "Sağlayıcıdan boş yanıt alındı")
+    return list(rows)
+
+
 async def _screener(_: AsyncSession) -> list[Row]:
     """Every BIST stock's screener row: price, valuation, profitability, technicals, analyst fields."""
     from src.adapters.screener_universe import get_screener_universe
 
     payload = await get_screener_universe()
-    return _plain(payload.get("rows") or [], _SCREENER_SKIP, "symbol")
+    return _plain(_provider_rows(payload, "rows"), _SCREENER_SKIP, "symbol")
 
 
 async def _macro_markets(_: AsyncSession) -> list[Row]:
@@ -166,7 +198,7 @@ async def _macro_markets(_: AsyncSession) -> list[Row]:
     from src.adapters.macro_markets import get_market_snapshot
 
     payload = await get_market_snapshot()
-    return _plain(payload.get("instruments") or [], _MACRO_SKIP, "key")
+    return _plain(_provider_rows(payload, "instruments"), _MACRO_SKIP, "key")
 
 
 async def _macro_indicators(_: AsyncSession) -> list[Row]:
@@ -174,7 +206,7 @@ async def _macro_indicators(_: AsyncSession) -> list[Row]:
     from src.adapters.macro_markets import get_macro_indicators
 
     payload = await get_macro_indicators()
-    return _plain(payload.get("indicators") or [], _MACRO_SKIP, "key")
+    return _plain(_provider_rows(payload, "indicators"), _MACRO_SKIP, "key")
 
 
 async def _index_members(session: AsyncSession) -> list[Row]:
@@ -245,5 +277,16 @@ async def run_daily(session: AsyncSession, day: date, names: Sequence[str] | Non
             await session.rollback()
             outcome[name] = f"error: {type(e).__name__}"
             logger.warning("archive_dataset_failed", dataset=name, error=f"{type(e).__name__}: {e}")
+            try:
+                await mark_missing(session, name, day)
+                await session.commit()
+            except Exception as marker_error:  # noqa: BLE001 - e.g. the database itself is down
+                await session.rollback()
+                logger.warning("archive_marker_not_saved", dataset=name, error=str(marker_error))
     logger.info("archive_daily_done", day=day.isoformat(), **outcome)
     return outcome
+
+
+def failed_datasets(outcome: dict[str, str]) -> list[str]:
+    """Datasets of a ``run_daily`` outcome that could not be archived."""
+    return [name for name, result in outcome.items() if result.startswith("error")]

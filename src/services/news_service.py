@@ -12,6 +12,7 @@ gösterilir, diğerleri ``also`` listesinde kaynak olarak kalır.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 import uuid
@@ -39,7 +40,9 @@ _STOPWORDS = frozenset(
     "ve ile icin bir bu da de mi mu ne den dan ise gibi daha en cok son yeni olarak oldu olan "
     "hisse hisseleri hisselerinde borsa bist kap the of and".split()
 )
+_YEAR_RE = re.compile(r"(?:19|20)\d\d")
 MAX_ITEMS = 300
+LATEST_MAX_ARTICLES = 2000  # a week of every tracked company's news
 
 
 @dataclass
@@ -79,32 +82,43 @@ def _same_story(a: frozenset[str], b: frozenset[str]) -> bool:
     return shared >= _CLUSTER_MIN_SHARED and shared >= _CLUSTER_MIN_RATIO * min(len(a), len(b))
 
 
+def _numbers_conflict(a: frozenset[str], b: frozenset[str]) -> bool:
+    """Each headline has a figure the other lacks ("450 lira" / "520 lira"); years do not count."""
+    first, second = ({s for s in stems if s.isdigit() and not _YEAR_RE.fullmatch(s)} for stems in (a, b))
+    return bool(first - second and second - first)
+
+
 def cluster(rows: Sequence[NewsRow], ignore: Iterable[str] = ()) -> list[NewsRow]:
     """Fold copies of one story into its earliest article (``also``); newest story first.
 
     A headline joins a story that began at most 72 hours earlier when it shares at least
     three story words, covering 60% of the shorter headline, with any article of that story.
+    Different companies' results are worded alike, so headlines about other companies than
+    the earliest article's, or with conflicting figures, stay apart.
     """
     ignore = list(ignore)
-    stories: list[tuple[NewsRow, list[frozenset[str]]]] = []  # (earliest article, stems of every copy)
+    # (earliest article, its own tickers, stems of every copy)
+    stories: list[tuple[NewsRow, frozenset[str], list[frozenset[str]]]] = []
     for row in sorted(rows, key=lambda r: r.published_at):
         stems = story_stems(row.title, ignore)
         home: NewsRow | None = None
-        for lead, copies in reversed(stories):
+        for lead, tickers, copies in reversed(stories):
             if row.published_at - lead.published_at > _CLUSTER_WINDOW:
                 break
-            if any(_same_story(stems, other) for other in copies):
+            if row.tickers and tickers and tickers.isdisjoint(row.tickers):
+                continue
+            if any(_same_story(stems, other) and not _numbers_conflict(stems, other) for other in copies):
                 home = lead
                 copies.append(stems)
                 break
         if home is None:
-            stories.append((row, [stems]))
+            stories.append((row, frozenset(row.tickers), [stems]))
             continue
         home.also.append(row)
         for ticker in row.tickers:
             if ticker not in home.tickers:
                 home.tickers.append(ticker)
-    return [lead for lead, _ in sorted(stories, key=lambda pair: pair[0].published_at, reverse=True)]
+    return sorted((lead for lead, _, _ in stories), key=lambda lead: lead.published_at, reverse=True)
 
 
 def company_names(company: Company) -> list[str]:
@@ -242,8 +256,12 @@ async def get_news(session: AsyncSession, company: Company, hours: int = 48, lim
     return cluster(rows, company_names(company))
 
 
-async def get_latest(session: AsyncSession, hours: int = 24, limit: int = 60) -> list[NewsRow]:
-    """Takip edilen tüm şirketlerin son haberleri (piyasa akışı), aynı olayın kopyaları tek satırda."""
+async def get_latest(session: AsyncSession, hours: int = 24, limit: int = 60) -> tuple[list[NewsRow], bool]:
+    """Takip edilen tüm şirketlerin son haberleri (piyasa akışı), aynı olayın kopyaları tek satırda.
+
+    İkinci değer: süre içinde listeye sığmayan daha eski haber kaldı mı.
+    """
     since = datetime.now(timezone.utc) - timedelta(hours=hours)
-    rows = await _rows(session, NewsArticle.published_at >= since, MAX_ITEMS)
-    return cluster(rows)[:limit]
+    rows = await _rows(session, NewsArticle.published_at >= since, LATEST_MAX_ARTICLES + 1)
+    stories = await asyncio.to_thread(cluster, rows[:LATEST_MAX_ARTICLES])  # ~0.2 s for a full week
+    return stories[:limit], len(rows) > LATEST_MAX_ARTICLES or len(stories) > limit

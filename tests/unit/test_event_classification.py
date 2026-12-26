@@ -141,6 +141,24 @@ def test_categories(title, category):
         # A collective labour agreement is not a business contract.
         ("Yetkili İşçi Sendikası ile Toplu İş Sözleşmesi Yapmak Üzere Görüşmelere Başlanacaktır.", EventCategory.OTHER),
         ("Şeker Üretimi Hakkında", EventCategory.OTHER),
+        # After a currency "bedelli" means "worth"; otherwise it is a rights issue.
+        ("45 milyon USD bedelli sözleşme imzalanması", EventCategory.NEW_BUSINESS),
+        ("250 Milyon TL Bedelli İhale Hakkında", EventCategory.NEW_BUSINESS),
+        ("45 milyon ABD Doları bedelli sözleşme imzalanması", EventCategory.NEW_BUSINESS),
+        ("10 milyon Türk Lirası bedelli ihale", EventCategory.NEW_BUSINESS),
+        ("45 milyon TL + KDV bedelli sözleşme", EventCategory.NEW_BUSINESS),
+        ("5.000.000 $ bedelli sözleşme", EventCategory.NEW_BUSINESS),
+        ("100.000.000 TL bedelli pay ihracı", EventCategory.CAPITAL_INCREASE),
+        ("%100 Bedelli Pay İhracı Hakkında", EventCategory.CAPITAL_INCREASE),
+        ("500 milyon TL bedelli sermaye artırımı", EventCategory.CAPITAL_INCREASE),
+        # The 5% ownership threshold, not every figure in the fifties.
+        ("Sermayedeki payın %5 sınırını aşması", EventCategory.INSIDER_TRADING),
+        ("Ortaklık payının %5,2'ye ulaşması", EventCategory.INSIDER_TRADING),
+        ("İhracat satışlarımızın %52 artması", EventCategory.OTHER),
+        ("%50 Bağlı Ortaklığımızın Faaliyetleri", EventCategory.OTHER),
+        ("Ana Sözleşme Tadili", EventCategory.OTHER),
+        ("Anasözleşme Tadili", EventCategory.OTHER),
+        ("Adana sözleşmesinin imzalanması", EventCategory.NEW_BUSINESS),
     ],
 )
 def test_generic_material_event_is_categorised_by_its_summary(summary, category):
@@ -174,6 +192,7 @@ def test_material_summary_raises_a_boilerplate_form_to_high():
     assert classify_severity("Genel Kurul İşlemlerine İlişkin Bildirim", "Olağan Genel Kurul Toplantısı", "kap") == Severity.INFO
     assert classify_severity("Genel Kurul İşlemlerine İlişkin Bildirim", "Kar payı dağıtımına ilişkin karar", "kap") == Severity.HIGH
     assert classify_severity("Özel Durum Açıklaması (Genel)", "Toplu İş Sözleşmesi görüşmeleri", "kap") == Severity.WATCH
+    assert classify_severity("Özel Durum Açıklaması (Genel)", "Ana Sözleşme Tadili", "kap") == Severity.WATCH
 
 
 def test_fold_turkish_is_case_and_diacritic_insensitive():

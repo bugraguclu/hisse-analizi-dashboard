@@ -13,7 +13,7 @@ from src.adapters import kap
 from src.adapters.kap import DisclosureContent, KapUnavailableError
 from src.core.config import settings
 from src.core.time import utcnow
-from src.db.models import NormalizedEvent
+from src.db.models import Company, NormalizedEvent, Source
 from src.services import kap_search
 from src.workers import content_worker
 from tests.unit.kap_event_fixtures import add_company, add_event, kap_source, kap_url
@@ -105,6 +105,26 @@ async def test_stores_newest_first_paced_per_kap_request_and_becomes_searchable(
 
     again = await content_worker.run_content_cycle(asyncio.Event(), fetch=fetch, pause=pauses, session_factory=pg_factory)
     assert again.queued == 0
+
+
+async def test_a_disclosure_published_during_a_backlog_goes_next(pg_factory):
+    await _seed(pg_factory, 13, 14, 15)
+    fetch = Fetcher({})
+    pauses = Pauses()
+
+    async def pause_while_a_new_one_arrives(seconds: float) -> None:
+        if not pauses.seconds:
+            async with pg_factory() as session:
+                source = (await session.execute(select(Source).where(Source.code == "kap"))).scalar_one()
+                thyao = (await session.execute(select(Company).where(Company.ticker == "THYAO"))).scalar_one()
+                await add_event(session, source, thyao, url=kap_url(16), published_at=utcnow())
+                await session.commit()
+        await pauses(seconds)
+
+    stats = await content_worker.run_content_cycle(
+        asyncio.Event(), fetch=fetch, pause=pause_while_a_new_one_arrives, session_factory=pg_factory
+    )
+    assert fetch.calls == ["13", "16", "14", "15"] and stats.queued == stats.stored == 4
 
 
 async def test_kap_outage_stops_the_cycle_without_counting_an_attempt(pg_factory, monkeypatch):

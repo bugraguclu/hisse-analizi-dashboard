@@ -237,8 +237,11 @@ def polling_window(state: PollingState | None, now: datetime | None = None) -> t
 
 _DISCLOSURE_ID_RE = re.compile(r"/Bildirim/(\d+)", re.IGNORECASE)
 _STOCK_CODE_SPLIT_RE = re.compile(r"[\s,;/]+")
-# KAP replaces typographic apostrophes with "?" ("Endeksi?ne", "A.Ş.?DEN").
-_BROKEN_APOSTROPHE_RE = re.compile(r"(?<=[^\W\d_])\?(?=[^\W\d_])")
+# KAP replaces typographic apostrophes with "?" ("Endeksi?ne", "A.Ş.?DEN"). A link's query
+# ("/toplanti?id=5") is matched whole so that its "?" is kept; "www.kap.org.tr?de" is a suffix.
+_BROKEN_APOSTROPHE_RE = re.compile(
+    r"(?:https?://|www\.)[^\s?]*\?[^\s?=]+=\S*|(?<=[^\W\d_])\?(?=[^\W\d_])", re.IGNORECASE
+)
 _CORRECTION_STATUSES = {"DUZENLENEN", "DÜZENLENEN", "DUZELTILEN", "DÜZELTİLEN"}
 
 
@@ -256,9 +259,13 @@ def disclosure_id(url: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _repair_apostrophes(text: str) -> str:
+    return _BROKEN_APOSTROPHE_RE.sub(lambda m: "'" if m.group() == "?" else m.group(), text)
+
+
 def clean_kap_text(text: Any) -> str:
     """Whitespace-normalised KAP text with KAP's broken apostrophes repaired."""
-    return clean_whitespace(_BROKEN_APOSTROPHE_RE.sub("'", str(text or "")))
+    return clean_whitespace(_repair_apostrophes(str(text or "")))
 
 
 def item_tickers(item: Mapping[str, Any]) -> set[str]:
@@ -502,7 +509,7 @@ def _text_of(node: Tag) -> str:
     for line in lines:
         if line or (out and out[-1] != ""):
             out.append(line)
-    return _BROKEN_APOSTROPHE_RE.sub("'", "\n".join(out).strip())
+    return _repair_apostrophes("\n".join(out).strip())
 
 
 def _expand_colspan(cells: Sequence[Tag], texts: Sequence[str]) -> list[str]:

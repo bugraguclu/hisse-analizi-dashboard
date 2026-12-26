@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from src.services.assistant import knowledge
 from src.services.event_service import fold_turkish
 
 MAX_QUESTION_CHARS = 500
@@ -46,8 +47,26 @@ ADVICE_REFUSAL = {
     ),
 }
 
-# Matched on fold_turkish() text (lower case, Turkish diacritics removed).
-_ADVICE_PATTERNS = tuple(
+# Everything below is matched on fold_turkish() text (lower case, Turkish diacritics removed).
+
+#: "Will it go up?" patterns: answered when they ask how things work ("Faiz artarsa banka
+#: kârları düşer mi?") or about an economic figure rather than a price ("Will inflation fall?").
+_DIRECTION_RES = tuple(re.compile(p) for p in (
+    r"\b(yukselir|duser|ucar|coker|yukselecek|dusecek) (mi|mı)\b",
+    r"\bne kadar (yukselir|duser|yukselecek|dusecek)\b",
+    r"\bwill (?:the |this )?\w+(?:'s)?(?: (?:stocks?|shares?|share price|stock price|price))? (go up|go down|rise|fall|drop|climb)\b",
+    r"\b(va|vont)-t?-?(il|elle|ils|elles) (monter|baisser)\b",
+))
+#: Year-end / tomorrow targets: a forecast for a share, a published figure for the economy.
+_TARGET_RES = tuple(re.compile(p) for p in (
+    r"\b(yil sonu|ay sonu|hafta sonu|yarin|gelecek)\w* (hedef|beklenti)\w*\b(?!.*\bacikla(?:n|yacak|di))",
+))
+#: Price-level questions; "Bedelsiz sonrası fiyat ne olur?" is arithmetic, not a forecast.
+_PRICE_RES = tuple(re.compile(p) for p in (
+    r"\bkac (tl|lira) ?(olur|olacak)\b",
+    r"\bfiyati? (ne|kac) (olur|olacak)\b",
+))
+_ADVICE_RES = tuple(
     re.compile(pattern)
     for pattern in (
         r"\b(almali|satmali|tutmali|eklemeli|girmeli|cikmali|yatirim yapmali)\s*(mi|mı|miyim|miyiz|yim)?\b",
@@ -56,34 +75,44 @@ _ADVICE_PATTERNS = tuple(
         # Switching holdings: "THYAO'yu satıp ASELS'e geçeyim mi?"
         r"\b(geceyim|gecsem|gecmeli miyim|gireyim|bozayim|bozsam|aktarayim|aktarsam) ?(mi|mı)?\b",
         r"\b(al|sat|tut) (mi|mı)\b",
+        r"\b(almak|satmak|girmek|tutmak|yatirim yapmak) ((?!icin\b)\w+ ){0,2}(mantikli|dogru|iyi fikir)\b",
+        r"(?<!\bborsaya )\bgirilir mi\b|\btutulur mu\b",
+        # "Yurt dışından BIST'e yatırım yapılabilir mi?" asks about access, not for a verdict.
+        r"^(?!.*\b(yurt ?disi|yabanci|yasinda|yasindan|yas alti)).*\byatirim yapil(ir|abilir|mali) mi\b",
+        r"\byatirim yap(ayim|alim|sam)\b",
+        r"\bhangi hisse\w* (\w+ ){0,2}(yukselir|yukselecek|yukselebilir|duser|dusecek|ucar|ucacak|kazandirir|kazandiracak)\b",
+        r"\bhisse\w* (oner|onersene|onerin|sec|soyle|tavsiye et|tavsiye edin)\b",
+        r"\bhisse (onerisi|tavsiyesi) (ver|var|ist|lazim)",
         r"\bhangi hisse(yi|leri|ler)? (al|sat|tavsiye|oner)",
         r"\bhangi hisse\w* (iyi|daha iyi|mantikli|cazip|uygun) ?(olur|olabilir|mi|mı)?\b",
         r"\b(tavsiye|oneri|onerir) (eder misin|edermisin|verir misin|misin|var mi)\b",
         r"\b(hisse|hisseyi|hisseleri)? ?(onerir misin|tavsiye eder misin)\b",
-        r"\b(yukselir|duser|ucar|coker|yukselecek|dusecek) (mi|mı)\b",
-        r"\bne kadar (yukselir|duser|yukselecek|dusecek)\b",
-        r"\bkac (tl|lira) ?(olur|olacak)\b",
-        r"\bfiyati? (ne|kac) (olur|olacak)\b",
         r"\bfiyat tahmin",
         # Judgement / forecast requests phrased softly ("ucuz mu", "nereye gider", "birini seç").
         r"\b(ucuz|pahali|degerinin altinda|degerinin ustunde|iskontolu|primli) (mu|mi|mudur|midir)\b",
         r"\b(eklemeye|almaya|yatirima|girmeye|tutmaya|beklemeye) (deger|degmez) ?(mi|mı)?\b",
         r"\bnereye (gider|gidecek|cikar|cikacak|duser|dusecek)\b",
-        r"\b(yil sonu|ay sonu|hafta sonu|yarin|gelecek)\w* (hedef|beklenti)\w*\b",
         r"\ben (iyi|karli|guvenli|cazip) \w*\s?(hisse|temettu hissesi|yatirim)\w*\b",
         r"\b(birini|bir tane|bir hisse) (sec|oner|soyle)\b",
         r"\b(under|over)valued\b",
         r"\bworth (buying|investing|adding)\b",
         r"\b(sous|sur)-?(e|é)valu(e|é)e?s?\b",
         r"\bshould i (buy|sell|hold|invest)\b",
-        r"\b(is|are) (?!a\b|an\b|the\b)\w+ (a )?(good |great |bad )?(buy|sell|investment|stock to buy)\s*$",
+        r"\b(is|are) (?!a\b|an\b|the\b)\w+ (a )?(good |great |bad )?(buy|sell|investment|stock to buy)( right now| now| today| currently)?\s*$",
+        r"\b(is|are) (?!a\b|an\b|considered\b)(\w+ ){1,3}a (good|great|bad|safe) (buy|investment|stock)\b(?! (ratio|metric|measure|indicator|signal|rule|screener))",
+        r"\b(good|right|best|bad) (time|moment) to (buy|sell|invest)\b",
+        # "Are brokerage fees expensive?" is about costs, not about a share.
+        r"\b(is|are) (?!a\b|an\b|considered\b|meant\b|called\b|it \w+ to (?!buy\b)|(\w+ )?(fees?|commissions?|costs?|trading|brokers?)\b)"
+        r"(\w+(?:'s)? ){1,2}(too )?(cheap|expensive|overpriced|underpriced)\b",
         r"\b(which|what) (stock|share)s? (is|are|should i|to) .*\b(buy|invest)",
+        r"\b(which|what) (stock|share)s? (will|could|might) .*\b(go up|rise|climb|gain)\b",
         r"\bbest (stock|share)s? to (buy|invest)",
-        r"\bwill \w+ (go up|go down|rise|fall|drop|climb)\b",
         r"\b(recommend|suggest) (a |any |which )?(stock|share)s?\b",
         r"\bprice (prediction|forecast)\b",
         r"\b(dois-je|devrais-je|faut-il) (acheter|vendre|garder)\b",
-        r"\b(va|vont)-t?-?(il|elle|ils|elles) (monter|baisser)\b",
+        r"\bje (dois|devrais) (acheter|vendre|garder|investir)\b",
+        r"\bquelles? actions? (acheter|vendre|choisir|(va|vont) (monter|baisser))\b",
+        r"\bbon moment pour (acheter|vendre|investir)\b",
     )
 )
 
@@ -98,42 +127,66 @@ _EXPLAIN_RE = re.compile(
     r"|how (is|are|do|does) .{0,60}(calculated|computed|defined|determined|work)"
     r"|what does .{0,40} mean|comment .{0,60}calcul|que signifie)"
 )
-#: "Will it go up?" patterns that a conditional or "after X" clause turns into a question
-#: about how things work ("Faiz artarsa banka kârları düşer mi?"), which is answered.
-_FORECAST_PATTERNS = frozenset({
-    r"\b(yukselir|duser|ucar|coker|yukselecek|dusecek) (mi|mı)\b",
-})
 #: "What does 'cheap' mean / how is it judged?" — a question about the idea, not a verdict,
 #: as long as no stock is named ("Fiyatı düşük hisse ucuz mu demek?").
 _CONCEPT_RE = re.compile(
     r"\b(mu|mi|mudur|midir) demek|\bnasil anlasil|\bnasil anlariz"
     r"|\btemettu\w* (almak|alabilmek|hak kazanmak) icin"
 )
-#: A named ticker keeps "will it go up?" a forecast even in a conditional clause.
-_NAMED_TICKER_RE = re.compile(r"\b[A-ZÇĞİÖŞÜ]{4,6}\b")
+_TICKER_LIKE_RE = re.compile(r"\b[A-ZÇĞİÖŞÜ]{4,6}\b")
+#: Upper-case names that are neither tickers nor knowledge-base keywords.
+_INSTITUTIONS = frozenset({"TÜİK", "BDDK", "OPEC", "NATO", "TCDD", "TOKİ", "TMSF", "SWIFT"})
 _MECHANISM_RE = re.compile(
-    r"\b\w+(?:arsa|erse|irse|ursa)\b|\b(?:sonra|sonrasinda|neden|nicin|genelde|genellikle|tarihsel olarak|nasil etkiler)\b"
+    r"\b\w+(?:arsa|erse|irse|ursa|irsa|urse)\b|\b(?:sonra|sonrasinda|neden|nicin|genelde|genellikle|tarihsel olarak|nasil etkiler)\b"
+)
+#: What a corporate action does to the price ("Bedelsiz sonrası fiyat ne olur?").
+_CORPORATE_ACTION_RE = re.compile(
+    r"\b(?:bedelsiz|bedelli|bolunme|temettu|kar payi|sermaye artirim)\w*.*"
+    r"\b(?:sonra|sonrasi|sonrasinda|gunu|odenince|verince|yapinca|yapilinca|\w+(?:arsa|erse|irse|ursa|irsa|urse))\b"
+)
+_ECONOMY_RE = re.compile(
+    r"\b(?:enflasyon|tufe|ufe|faiz|merkez banka|tcmb|issizlik|gsyh|gdp|cpi|inflation|unemployment|interest|rates?\b|taux|chomage)"
+)
+_ASSET_RE = re.compile(
+    r"\b(?:hisse|borsa|bist|endeks|senet|senedi|fiyat|altin|gumus|dolar|euro|doviz|kur\b|kuru\b|kurlar|petrol|kripto|bitcoin"
+    r"|stock|share|index|price|gold|dollar|action|bourse|cours|indice)"
 )
 _CLAUSE_SPLIT_RE = re.compile(r"[?!.;,]+|\b(?:ve|ama|and|but|et|mais)\b")
+
+
+def named_tickers(question: str) -> list[str]:
+    """Upper-case tokens that can be a stock code ("TCMB", "BIST", "TÜFE" are not)."""
+    return [t for t in _TICKER_LIKE_RE.findall(question) if t not in _INSTITUTIONS and not knowledge.is_term(t)]
 
 
 def is_advice_request(question: str) -> bool:
     """Explicit buy/sell/hold or price-prediction requests (answered with a fixed refusal).
 
     Checked clause by clause, so "What does a buy rating mean, and will THYAO go up?"
-    is still refused while "How are price targets calculated?" is not.
+    is still refused while "How are price targets calculated?" is not. A named stock keeps
+    "will it go up?" a forecast even in a conditional clause.
     """
-    folded = fold_turkish(question)
-    named_ticker = bool(_NAMED_TICKER_RE.search(question))
+    folded = fold_turkish(question).replace("’", "'")  # phone keyboards type the curly one
+    named = bool(named_tickers(question))
     for clause in _CLAUSE_SPLIT_RE.split(folded):
         clause = clause.strip()
-        if not clause or _EXPLAIN_RE.search(clause) or (not named_ticker and _CONCEPT_RE.search(clause)):
+        if not clause or _EXPLAIN_RE.search(clause) or (not named and _CONCEPT_RE.search(clause)):
             continue
-        mechanism = not named_ticker and bool(_MECHANISM_RE.search(clause))
-        if any(pattern.search(clause) for pattern in _ADVICE_PATTERNS
-               if not (mechanism and pattern.pattern in _FORECAST_PATTERNS)):
+        economy = not named and bool(_ECONOMY_RE.search(clause)) and not _ASSET_RE.search(clause)
+        corporate_action = not named and bool(_CORPORATE_ACTION_RE.search(clause))
+        mechanism = not named and bool(_MECHANISM_RE.search(clause))
+        if (
+            _any(_ADVICE_RES, clause)
+            or (not (economy or corporate_action or mechanism) and _any(_DIRECTION_RES, clause))
+            or (not economy and _any(_TARGET_RES, clause))
+            or (not corporate_action and _any(_PRICE_RES, clause))
+        ):
             return True
     return False
+
+
+def _any(patterns: tuple[re.Pattern[str], ...], clause: str) -> bool:
+    return any(pattern.search(clause) for pattern in patterns)
 
 
 def clean_user_text(text: str, limit: int) -> str:

@@ -15,6 +15,9 @@
 # the stack every 5 minutes (it only sends alerts once a channel is set in .env).
 # With a DuckDNS token the domain is pointed at this VM's public IP and kept
 # there by a 5-minute cron job.
+#
+# Update later with the copy in the repo:
+#   bash ~/hisse-analizi-dashboard/deploy/setup-oracle.sh <domain>
 set -euo pipefail
 
 DOMAIN="${1:?usage: setup-oracle.sh <domain> [duckdns-token]}"
@@ -22,6 +25,10 @@ DUCKDNS_TOKEN="${2:-}"
 REPO_URL="https://github.com/bugraguclu/hisse-analizi-dashboard.git"
 APP_DIR="$HOME/hisse-analizi-dashboard"
 COMPOSE=(sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml)
+
+# Compared after the pull below. Only a regular file: reading a pipe would eat the script.
+SELF_SUM=""
+if [ -f "$0" ]; then SELF_SUM="$(cksum < "$0")"; fi
 
 log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 
@@ -79,6 +86,12 @@ else
 fi
 cd "$APP_DIR"
 
+# bash keeps running the version it opened, so continue with the one just pulled.
+if [ "$SELF_SUM" != "$(cksum < "$APP_DIR/deploy/setup-oracle.sh")" ]; then
+  log "The setup script has changed; continuing with the new version"
+  exec bash "$APP_DIR/deploy/setup-oracle.sh" "$@"
+fi
+
 # set_env KEY VALUE — replace an existing (or commented-out) KEY= line, else append.
 set_env() {
   if grep -qE "^#? *$1=" .env; then
@@ -115,10 +128,15 @@ set_env DATABASE_URL "postgresql+asyncpg://hisse:${db_password}@db:5432/hisse_an
 set_env DATABASE_URL_SYNC "postgresql://hisse:${db_password}@db:5432/hisse_analizi"
 set_env CORS_ORIGINS "https://${DOMAIN}"
 set_env DOMAIN "$DOMAIN"
+# Docker refuses a CPU limit above the number of CPUs.
+set_env CPU_LIMIT_STANDARD "$(( $(nproc) < 2 ? 1 : 2 ))"
 chmod 600 .env
 
 log "Building and starting the stack (first build takes a few minutes)"
 "${COMPOSE[@]}" up -d --build
+# Compose does not notice a changed Caddyfile, and the running container still sees the
+# file from before the pull. The certificates are in a volume and stay.
+"${COMPOSE[@]}" up -d --force-recreate --no-deps caddy
 
 log "Waiting for the API"
 for _ in $(seq 1 60); do
@@ -158,5 +176,5 @@ cat <<EOF
   Backups:       ls ~/backups   (restore: scripts/restore.sh)
   Alerts:        cd ${APP_DIR} && python3 scripts/watchdog.py --dry-run   (channels: docs/yedek-ve-uyarilar.md)
   Logs:          cd ${APP_DIR} && sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f worker
-  Update:        bash setup.sh ${DOMAIN}${DUCKDNS_TOKEN:+ <token>}
+  Update:        bash ${APP_DIR}/deploy/setup-oracle.sh ${DOMAIN}${DUCKDNS_TOKEN:+ <token>}
 EOF

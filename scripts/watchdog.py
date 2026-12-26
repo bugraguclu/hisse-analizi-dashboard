@@ -275,6 +275,9 @@ def job_rules(env: Mapping[str, str]) -> list[JobRule]:
         ]
     if env_bool(env, "QUALITY_WORKER_ENABLED", True):
         rules.append(JobRule("quality.daily", "Günlük veri kontrolü", within(30)))
+        if env_bool(env, "ARCHIVE_DAILY_ENABLED", True):
+            # Runs right after quality.daily; its values cannot be collected later.
+            rules.append(JobRule("archive.daily", "Günlük veri arşivi", within(30)))
     return rules
 
 

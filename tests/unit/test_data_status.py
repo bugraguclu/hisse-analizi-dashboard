@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -171,6 +171,24 @@ async def test_data_status_endpoint_over_asgi(pg_session, pg_url):
     assert len(body["domains"]) == 5
     market = next(d for d in body["domains"] if d["domain"] == "market")
     assert any(t["row_count"] >= 1 for t in market["tables"])
+
+
+async def test_quality_status_filter_applies_to_the_latest_result_only(pg_session):
+    from src.db.models import DataQualityCheck
+    from src.db.repositories.platform import QualityCheckRepository
+
+    october, december = datetime(2026, 10, 5, tzinfo=UTC), datetime(2026, 12, 25, tzinfo=UTC)
+    pg_session.add_all([
+        DataQualityCheck(check_name="freshness.quotes", subject="fixed", status="fail", checked_at=october),
+        DataQualityCheck(check_name="freshness.quotes", subject="fixed", status="pass", checked_at=december),
+        DataQualityCheck(check_name="freshness.quotes", subject="broken", status="pass", checked_at=october),
+        DataQualityCheck(check_name="freshness.quotes", subject="broken", status="fail", checked_at=december),
+    ])
+    await pg_session.commit()
+
+    repo = QualityCheckRepository(pg_session)
+    assert [row.subject for row in await repo.latest(status="fail")] == ["broken"]
+    assert [row.subject for row in await repo.latest(status="pass", check_name="freshness.quotes")] == ["fixed"]
 
 
 async def test_data_quality_endpoint_over_asgi_returns_persisted_checks(pg_session, pg_url):

@@ -160,7 +160,35 @@ def test_ticker_change_is_detected_through_isin():
     plan = plan_universe(entries, existing, now=NOW, core_set={"TRALT"}, sources_complete=True)
 
     assert plan.renamed == {"KOZAL": "TRALT"}
-    assert plan.delisted == ["KOZAL"]
+    assert plan.inserts == [] and plan.delisted == [] and plan.missing == []
+    (change,) = plan.ticker_changes
+    assert (change.company_id, change.old, change.new) == (existing["KOZAL"].id, "KOZAL", "TRALT")
+    assert change.aliases[0] == "TRALT" and {"KOZAL", "KOZAL Curated"} <= set(change.aliases)
+    (values,) = plan.updates
+    assert values["id"] == existing["KOZAL"].id and values["is_active"] is True
+
+
+def test_ticker_change_through_the_kap_id_needs_a_single_share_class():
+    entries = _entries("TRALT")
+    alone = {"KOZAL": state("KOZAL", isin="TREOTHER0001", oid="oid-TRALT")}
+    assert plan_universe(entries, alone, now=NOW, core_set=set(), sources_complete=True).ticker_changes
+
+    classes = {t: state(t, isin=f"TRE{t}", oid="oid-TRALT") for t in ("ISATR", "ISBTR")}
+    plan = plan_universe(entries, classes, now=NOW, core_set=set(), sources_complete=True)
+    assert plan.ticker_changes == [] and plan.delisted == ["ISATR", "ISBTR"]
+    assert [row["ticker"] for row in plan.inserts] == ["TRALT"]
+
+
+def test_a_rename_already_split_into_two_rows_points_to_the_new_one():
+    entries = _entries("TRALT")
+    isin = entries[0].isin
+    existing = {
+        "KOZAL": state("KOZAL", isin=isin, status="delisted", active=False),
+        "TRALT": state("TRALT", isin=isin),
+    }
+    plan = plan_universe(entries, existing, now=NOW, core_set={"TRALT"}, sources_complete=True)
+
+    assert plan.ticker_changes == [] and plan.successors == {existing["KOZAL"].id: existing["TRALT"].id}
 
 
 def test_non_equity_rows_are_left_alone():

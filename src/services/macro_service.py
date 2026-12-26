@@ -48,6 +48,8 @@ from src.core.meta import DataMeta, with_meta
 from src.core.time import utcnow
 from src.db.models import DataQualityCheck, FxBulletin, MacroObservation
 from src.db.repositories.macro import FxBulletinRow, MacroRepository, ObservationRow
+from src.db.repositories.platform import SnapshotRepository
+from src.db.session import async_session_factory
 from src.services import snapshots
 
 logger = structlog.get_logger(__name__)
@@ -1141,6 +1143,51 @@ def _calendar_snapshot_key(
     return f"macro.calendar:{digest}"
 
 
+_CALENDAR_STORE_YEARS = 2
+# Stored calendar copies beyond which only the site's own requests are still written.
+_CALENDAR_STORE_LIMIT = 200
+
+
+def _is_site_calendar(query: calendar_adapter.CalendarQuery, window_start: date, window_end: date) -> bool:
+    """What the calendar page asks for: whole months of the default countries, unfiltered."""
+    return (
+        not (query.importance or query.tags or query.q)
+        and set(query.countries) <= set(calendar_adapter.DEFAULT_COUNTRIES)
+        and window_start.day == 1
+        and (window_end + timedelta(days=1)).day == 1
+        and abs(window_start.year - calendar_adapter._today().year) <= _CALENDAR_STORE_YEARS
+    )
+
+
+async def _calendar_store_has_room(
+    key: str, session: AsyncSession | None, factory: snapshots.SessionFactory | None
+) -> bool:
+    """Dates, countries and filters combine freely and each copy is large, so their number is capped.
+
+    A key that already has a copy never adds one, so it keeps using the store.
+    """
+
+    async def check(repo: SnapshotRepository) -> bool:
+        return await repo.count("macro.calendar") < _CALENDAR_STORE_LIMIT or await repo.get(key) is not None
+
+    async def has_room() -> bool:
+        if session is not None:
+            return await check(SnapshotRepository(session))
+        async with (factory or async_session_factory)() as own:
+            return await check(SnapshotRepository(own))
+
+    try:
+        return await asyncio.wait_for(has_room(), timeout=snapshots._STORE_TIMEOUT_SECONDS)
+    except snapshots._DB_ERRORS:
+        if session is not None:
+            await snapshots._safe_rollback(session)
+        return False
+
+
+def _calendar_is_valid(payload: dict[str, Any]) -> bool:
+    return bool(payload.get("providers")) or not payload.get("unavailable_months")
+
+
 async def get_economic_calendar_store_first(
     countries: str | Sequence[str] | None = None,
     *,
@@ -1159,23 +1206,37 @@ async def get_economic_calendar_store_first(
     except InvalidInputError as exc:
         return error_payload(exc, "Geçersiz takvim filtresi")
 
+    live_fetch = fetch or (
+        lambda: calendar_adapter.get_economic_calendar(
+            countries, start=start, end=end, importance=importance, tags=tags, q=q
+        )
+    )
     key = _calendar_snapshot_key(query, window_start, window_end)
+    stored = _is_site_calendar(query, window_start, window_end) or (
+        query.q is None and await _calendar_store_has_room(key, session, session_factory)
+    )
+    if not stored:
+        if session is not None:
+            await snapshots._release_read_tx(session)
+        payload = await live_fetch()
+        if upstream_failure(payload) is not None:
+            return payload
+        meta = snapshots._live_meta(
+            payload, source="tradingview", now=utcnow(), as_of=lambda p: p.get("as_of"), stale=not _calendar_is_valid(payload)
+        )
+        return with_meta(payload, meta)
+
     return await snapshots.read_through(
         key,
-        fetch
-        or (
-            lambda: calendar_adapter.get_economic_calendar(
-                countries, start=start, end=end, importance=importance, tags=tags, q=q
-            )
-        ),
+        live_fetch,
         kind="macro.calendar",
         source="tradingview",
         max_age=timedelta(seconds=calendar_adapter.TTL_CALENDAR),
-        ttl=timedelta(days=7),
+        ttl=timedelta(days=2),
         session=session,
         session_factory=session_factory,
         as_of=lambda p: p.get("as_of"),
-        is_valid=lambda p: not (not p.get("providers") and bool(p.get("unavailable_months"))),
+        is_valid=_calendar_is_valid,
     )
 
 

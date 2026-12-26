@@ -102,6 +102,8 @@ class SearchResult:
 
 
 _VOWELS = frozenset("aeiou")
+# "-lık" softens to "-lığ-" before a vowel ("ortaklık", "ortaklığı"): the prefix stops before that letter.
+_SOFTENING_RE = re.compile(r"(?<=[a-z]{3}l[iu])[kg]$")
 
 
 #: Words in nearly every disclosure: a stem that is their prefix ("iliski" of "iliskisi")
@@ -150,7 +152,7 @@ def build_terms(query: str, match: Match = "all") -> SearchTerms | None:
             continue
         if len(token) < 2 and not token.isdigit():
             continue
-        token = stem(token)
+        token = _SOFTENING_RE.sub("", stem(token))
         if token in STOP_WORDS or token in terms:
             continue
         terms.append(token)
