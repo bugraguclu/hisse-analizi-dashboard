@@ -92,7 +92,7 @@ export function WidgetGallery({
         >
           <div className="flex items-start gap-3 border-b border-border px-5 pb-3 pt-4">
             <div className="min-w-0 grow">
-              <Dialog.Title className="text-[17px] font-semibold">{t("gallery.title")}</Dialog.Title>
+              <Dialog.Title className="text-lg font-semibold">{t("gallery.title")}</Dialog.Title>
               <Dialog.Description className="sr-only">{t("gallery.subtitle")}</Dialog.Description>
             </div>
             <Dialog.Close
@@ -113,7 +113,7 @@ export function WidgetGallery({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={t("gallery.search")}
-                className="h-9 w-full rounded-md border border-input bg-background pl-8 pr-3 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                className="h-9 w-full rounded-md border border-input bg-background pl-8 pr-3 text-ui outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               />
             </label>
             <SegmentedControl
@@ -140,15 +140,15 @@ export function WidgetGallery({
           </div> : null}
 
           <div className="min-h-0 grow overflow-y-auto overscroll-contain px-5 pb-6 pt-2 scrollbar-thin">
-            {grouped.length === 0 ? <p className="py-10 text-center text-[13px] text-muted-foreground">{t("gallery.empty")}</p> : null}
+            {grouped.length === 0 ? <p className="py-10 text-center text-ui text-muted-foreground">{t("gallery.empty")}</p> : null}
             {scopes.map((sectionScope) => {
               const sectionGroups = grouped.filter((group) => (group.category === "stock" ? "stock" : "general") === sectionScope);
               if (sectionGroups.length === 0) return null;
               return <section key={sectionScope} aria-labelledby={`${headingId}-${sectionScope}`} className="pt-4">
-                <h3 id={`${headingId}-${sectionScope}`} className="text-[13px] font-semibold text-foreground">{t(`scope.${sectionScope}`)}</h3>
+                <h3 id={`${headingId}-${sectionScope}`} className="text-ui font-semibold text-foreground">{t(`scope.${sectionScope}`)}</h3>
                 <p className="mb-3 mt-1 text-xs leading-relaxed text-muted-foreground">{t(`scope.${sectionScope}Hint`)}</p>
                 {sectionGroups.map((group) => <div key={group.category} className="mt-3">
-                  {sectionScope === "general" ? <h4 className="pb-2 text-[11px] font-medium text-muted-foreground">
+                  {sectionScope === "general" ? <h4 className="pb-2 text-2xs font-medium text-muted-foreground">
                     {t(`category.${group.category}` as WidgetKey)}
                   </h4> : null}
                 <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -167,9 +167,9 @@ export function WidgetGallery({
                           </span>
                           <span className="min-w-0 grow">
                             <span className="flex items-center gap-2">
-                              <span className="truncate text-[13px] font-semibold text-foreground">{t(meta.name)}</span>
+                              <span className="truncate text-ui font-semibold text-foreground">{t(meta.name)}</span>
                               {count > 0 ? (
-                                <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px] font-medium text-muted-foreground">{t("gallery.onPage", { count })}</span>
+                                <span className="shrink-0 rounded-sm bg-muted px-1 text-2xs font-medium text-muted-foreground">{t("gallery.onPage", { count })}</span>
                               ) : null}
                             </span>
                             <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-muted-foreground">{t(meta.description)}</span>

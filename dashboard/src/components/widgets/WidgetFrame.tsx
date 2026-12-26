@@ -140,7 +140,7 @@ export function WidgetFrame({
         >
           <GripVertical aria-hidden />
         </button>
-        <span className="flex min-w-0 items-center gap-1.5 px-1 text-[11px] font-medium text-foreground">
+        <span className="flex min-w-0 items-center gap-1.5 px-1 text-2xs font-medium text-foreground">
           <span aria-hidden className="text-muted-foreground [&_svg]:size-3.5">
             {icon}
           </span>

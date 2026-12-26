@@ -14,7 +14,7 @@ export function WidgetScopeCards({ onPick }: { onPick?: (scope: WidgetScope) => 
         const Icon = scope === "stock" ? ChartCandlestick : Globe;
         return (
           <div key={scope} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
-            <div className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
+            <div className="flex items-center gap-2 text-ui font-semibold text-foreground">
               <Icon aria-hidden className="size-4 text-muted-foreground" />
               {t(`scope.${scope}`)}
             </div>

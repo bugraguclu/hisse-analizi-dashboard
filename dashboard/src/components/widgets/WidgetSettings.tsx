@@ -16,9 +16,9 @@ export interface WidgetSettingsPatch {
   options: Record<string, OptionValue | null>;
 }
 
-const FIELD_LABEL = "text-[11px] font-medium text-muted-foreground";
+const FIELD_LABEL = "text-2xs font-medium text-muted-foreground";
 const INPUT =
-  "w-full rounded-md border border-input bg-background px-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
+  "w-full rounded-md border border-input bg-background px-3 text-ui text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
 
 /**
  * A widget's settings: the stock it follows (custom pages) and its own
@@ -128,7 +128,7 @@ function SettingsForm({
       }}
     >
       <div className="flex items-center gap-2 border-b border-border py-2 pl-5 pr-2">
-        <Dialog.Title className="min-w-0 grow truncate text-[15px] font-semibold">{t("widget.settingsTitle", { name })}</Dialog.Title>
+        <Dialog.Title className="min-w-0 grow truncate text-base font-semibold">{t("widget.settingsTitle", { name })}</Dialog.Title>
         <Dialog.Close
           aria-label={t("settings.close")}
           className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
@@ -184,7 +184,7 @@ function SettingsForm({
           }
           if (field.kind === "toggle") {
             return (
-              <label key={field.key} htmlFor={id} className="flex cursor-pointer items-center gap-2.5 text-[13px]">
+              <label key={field.key} htmlFor={id} className="flex cursor-pointer items-center gap-2.5 text-ui">
                 <input
                   id={id}
                   type="checkbox"
@@ -228,7 +228,7 @@ function SettingsForm({
           );
         })}
 
-        {!showTicker && fields.length === 0 ? <p className="text-[13px] text-muted-foreground">{t("settings.none")}</p> : null}
+        {!showTicker && fields.length === 0 ? <p className="text-ui text-muted-foreground">{t("settings.none")}</p> : null}
       </div>
 
       <div className="flex justify-end gap-2 border-t border-border px-5 py-3">

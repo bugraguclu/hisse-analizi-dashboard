@@ -129,11 +129,11 @@ function StartOptions({ pages, onCreate, ticker }: { pages: readonly CustomPage[
           <SquarePlus className="size-5" />
         </span>
         <span className="min-w-0">
-          <span className="block text-[15px] font-semibold text-foreground">{t("pages.startBlank")}</span>
-          <span className="block text-[13px] text-muted-foreground">{t("pages.startBlankDesc")}</span>
+          <span className="block text-base font-semibold text-foreground">{t("pages.startBlank")}</span>
+          <span className="block text-ui text-muted-foreground">{t("pages.startBlankDesc")}</span>
         </span>
       </button>
-      <p className="text-[11px] font-medium text-muted-foreground">{t("pages.templates")}</p>
+      <p className="text-2xs font-medium text-muted-foreground">{t("pages.templates")}</p>
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {TEMPLATES.map((template) => {
           const Icon = TEMPLATE_ICONS[template.id];
@@ -150,7 +150,7 @@ function StartOptions({ pages, onCreate, ticker }: { pages: readonly CustomPage[
                   <Icon className="size-4" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-[13px] font-semibold text-foreground">{label}</span>
+                  <span className="block truncate text-ui font-semibold text-foreground">{label}</span>
                   <span className="block text-xs text-muted-foreground">{t("pages.templateWidgets", { count: widgetCount(template.layout) })} · {t(pageStockUsage(template.layout, widgetMeta).stock > 0 ? "scope.stock" : "scope.general")}</span>
                 </span>
               </button>
@@ -335,7 +335,7 @@ function PageTabs({ pages, active, onNew }: { pages: readonly CustomPage[]; acti
                 scroll={false}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "relative flex h-10 max-w-56 items-center rounded-sm px-2.5 text-[13px] font-medium transition-colors",
+                  "relative flex h-10 max-w-56 items-center rounded-sm px-2.5 text-ui font-medium transition-colors",
                   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                   current ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
@@ -350,7 +350,7 @@ function PageTabs({ pages, active, onNew }: { pages: readonly CustomPage[]; acti
           <button
             type="button"
             onClick={onNew}
-            className="flex h-10 items-center gap-1 rounded-sm px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="flex h-10 items-center gap-1 rounded-sm px-2.5 text-ui font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             <Plus aria-hidden className="size-4" />
             {t("pages.new")}
@@ -379,7 +379,7 @@ function PageDialog({ open, title, onClose, wide = false, children }: { open: bo
           )}
         >
           <div className="flex items-center gap-2 border-b border-border py-2 pl-5 pr-2">
-            <Dialog.Title className="min-w-0 grow truncate text-[15px] font-semibold">{title}</Dialog.Title>
+            <Dialog.Title className="min-w-0 grow truncate text-base font-semibold">{title}</Dialog.Title>
             <Dialog.Close
               aria-label={t("settings.close")}
               className="close-icon-btn"
@@ -411,7 +411,7 @@ function RenameForm({ name, onSave, onCancel }: { name: string; onSave: (name: s
       className="space-y-4"
     >
       <div className="space-y-2">
-        <label htmlFor={id} className="block text-[11px] font-medium text-muted-foreground">
+        <label htmlFor={id} className="block text-2xs font-medium text-muted-foreground">
           {t("pages.name")}
         </label>
         <input
@@ -421,7 +421,7 @@ function RenameForm({ name, onSave, onCancel }: { name: string; onSave: (name: s
           maxLength={60}
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-[13px] outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+          className="h-9 w-full rounded-md border border-input bg-background px-3 text-ui outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
         />
       </div>
       <div className="flex justify-end gap-2">

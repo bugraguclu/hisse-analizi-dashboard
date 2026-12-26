@@ -121,7 +121,7 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 motion-dialog" />
         <Dialog.Popup className="card-surface fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden shadow-[var(--shadow-dialog)] outline-none motion-dialog">
           <div className="flex items-center justify-between gap-3 border-b border-border py-2 pl-5 pr-3">
-            <Dialog.Title className="text-[13px] font-semibold text-foreground">{t("kap.detailTitle")}</Dialog.Title>
+            <Dialog.Title className="text-ui font-semibold text-foreground">{t("kap.detailTitle")}</Dialog.Title>
             <Dialog.Close
               aria-label={t("common.close")}
               className="close-icon-btn"
@@ -156,7 +156,7 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
                 </div>
                 {summary && summary !== title ? (
                   <div className="rounded-md bg-surface p-4">
-                    <h4 className="mb-1.5 text-[11px] font-medium text-muted-foreground">{t("kap.summary")}</h4>
+                    <h4 className="mb-1.5 text-2xs font-medium text-muted-foreground">{t("kap.summary")}</h4>
                     <p className="break-words text-sm leading-relaxed text-foreground">{summary}</p>
                   </div>
                 ) : null}
@@ -206,7 +206,7 @@ function KapRow({ item, now, onOpen }: { item: KapItem; now: number | null; onOp
   const content = (
     <>
       <span className="min-w-0">
-        <span className="line-clamp-2 text-[13px] leading-snug text-foreground" title={title}>
+        <span className="line-clamp-2 text-ui leading-snug text-foreground" title={title}>
           {title}
         </span>
         {summary ? (
@@ -214,7 +214,7 @@ function KapRow({ item, now, onOpen }: { item: KapItem; now: number | null; onOp
             {summary}
           </span>
         ) : null}
-        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted-foreground">
           <Dotted parts={[<ItemTime key="time" value={item.time || item.publishedAt} now={now} />, ...meta]} />
         </span>
       </span>

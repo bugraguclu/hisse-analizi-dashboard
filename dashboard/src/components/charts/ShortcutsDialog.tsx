@@ -64,14 +64,14 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
           <div className="mt-4 grid gap-5 sm:grid-cols-2">
             {groups.map(([title, rows]) => (
               <section key={title} className={title === "keys.group.draw" ? "sm:col-span-2" : undefined}>
-                <h3 className="text-[11px] font-medium text-muted-foreground">{t(title)}</h3>
+                <h3 className="text-2xs font-medium text-muted-foreground">{t(title)}</h3>
                 <dl className="mt-1.5 space-y-1.5">
                   {rows.map(([keys, label]) => (
                     <div key={`${keys.join()}-${label}`} className="flex items-baseline justify-between gap-3 text-xs">
                       <dt className="text-foreground">{t(label)}</dt>
                       <dd className="flex shrink-0 flex-wrap justify-end gap-1">
                         {keys.map((key) => (
-                          <kbd key={key} className="rounded-[3px] border border-border bg-muted/60 px-1.5 py-px font-mono text-[10px] text-foreground">
+                          <kbd key={key} className="rounded-[3px] border border-border bg-muted/60 px-1.5 py-px font-mono text-2xs text-foreground">
                             {key}
                           </kbd>
                         ))}

@@ -183,15 +183,15 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
               </caption>
               <thead>
                 <tr>
-                  <th scope="col" className="sticky left-0 top-0 z-20 border-b border-border/50 bg-card py-2 pl-4 pr-3 text-left text-[11px] font-semibold text-muted-foreground">
+                  <th scope="col" className="sticky left-0 top-0 z-20 border-b border-border/50 bg-card py-2 pl-4 pr-3 text-left text-2xs font-semibold text-muted-foreground">
                     {t("fin.unitShort")}
                   </th>
                   {periods.map((period) => {
                     const header = periodHeader(period);
                     return (
-                      <th key={period.key} scope="col" className="sticky top-0 z-10 whitespace-nowrap border-b border-border/50 bg-card px-3 py-2 text-right font-mono text-[11px] font-semibold text-foreground last:pr-4">
+                      <th key={period.key} scope="col" className="sticky top-0 z-10 whitespace-nowrap border-b border-border/50 bg-card px-3 py-2 text-right font-mono text-2xs font-semibold text-foreground last:pr-4">
                         {header.main}
-                        {header.sub ? <span className="block font-sans text-[10px] font-medium text-muted-foreground">{header.sub}</span> : null}
+                        {header.sub ? <span className="block font-sans text-2xs font-medium text-muted-foreground">{header.sub}</span> : null}
                       </th>
                     );
                   })}
@@ -242,7 +242,7 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
               type="button"
               onClick={() => setShowAll((v) => !v)}
               aria-pressed={showAll}
-              className="mt-3 inline-flex items-center rounded-sm text-[11px] font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+              className="mt-3 inline-flex items-center rounded-sm text-2xs font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
             >
               {showAll ? t("fin.showSummary") : t("fin.showAll")}
             </button>

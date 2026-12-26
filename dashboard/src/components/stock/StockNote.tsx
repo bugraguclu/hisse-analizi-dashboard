@@ -103,9 +103,9 @@ export function StockNote({ ticker, editing, setEditing }: { ticker: string; edi
           rows={4}
           onChange={(event) => setDraft(event.target.value)}
           aria-describedby={`${id}-hint`}
-          className="block w-full resize-y rounded-md border border-input bg-card px-2.5 py-2 text-base leading-relaxed outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 md:text-[13px]"
+          className="block w-full resize-y rounded-md border border-input bg-card px-2.5 py-2 text-base leading-relaxed outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 md:text-ui"
         />
-        <p id={`${id}-hint`} className="text-[11px] text-muted-foreground">
+        <p id={`${id}-hint`} className="text-2xs text-muted-foreground">
           {t("notes.hint")} · {draft.length}/{MAX_NOTE_LENGTH}
         </p>
         <div className="flex flex-wrap gap-2">
@@ -130,13 +130,13 @@ export function StockNote({ ticker, editing, setEditing }: { ticker: string; edi
   return (
     <section aria-label={t("notes.label", { ticker })} className="mt-4 rounded-md border border-border bg-card px-3 py-2.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="min-w-0 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-foreground">{note.text}</p>
+        <p className="min-w-0 whitespace-pre-wrap break-words text-ui leading-relaxed text-foreground">{note.text}</p>
         <Button type="button" size="sm" variant="ghost" onClick={start} aria-label={t("notes.editLabel", { ticker })}>
           {t("alerts.edit")}
         </Button>
       </div>
       {syncLabel ? (
-        <p role="status" className="mt-1 text-[11px] text-muted-foreground">
+        <p role="status" className="mt-1 text-2xs text-muted-foreground">
           {syncLabel}
         </p>
       ) : null}

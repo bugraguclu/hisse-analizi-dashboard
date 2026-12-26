@@ -56,7 +56,7 @@ export function DrawingOverlay({ edit, hint, coarse, onColor, onDashedToggle, on
         <div className="pointer-events-none absolute inset-x-0 bottom-0.5 z-[3] flex justify-center px-2">
           <span
             role="status"
-            className="rounded-md border border-border bg-popover px-2.5 py-1 text-center text-[11px] font-medium leading-4 text-popover-foreground"
+            className="rounded-md border border-border bg-popover px-2.5 py-1 text-center text-2xs font-medium leading-4 text-popover-foreground"
           >
             {hint}
           </span>
@@ -103,7 +103,7 @@ function EditBar({
       data-drawing-overlay=""
       role="toolbar"
       aria-label={t("edit.label")}
-      className="absolute left-0 z-[4] flex items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 text-[11px] text-popover-foreground pointer-coarse:gap-1"
+      className="absolute left-0 z-[4] flex items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 text-2xs text-popover-foreground pointer-coarse:gap-1"
       style={{ top, transform: `translate(${translateX}, ${above ? "-100%" : "0"})` }}
     >
       <div role="group" aria-label={t("edit.color")} className="flex items-center pointer-coarse:gap-1">

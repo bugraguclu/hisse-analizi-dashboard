@@ -24,7 +24,7 @@ function Clock({ item }: { item: NewsCopy }) {
   const published = parseDate(item.publishedAt);
   if (!published) return <span />;
   return (
-    <time dateTime={published.toISOString()} title={formatMarketDate(published, "dateTime")} className="whitespace-nowrap pt-px text-[11px] tabular-nums text-muted-foreground">
+    <time dateTime={published.toISOString()} title={formatMarketDate(published, "dateTime")} className="whitespace-nowrap pt-px text-2xs tabular-nums text-muted-foreground">
       {formatMarketDate(published, "time")}
     </time>
   );
@@ -39,15 +39,15 @@ function NewsRow({ item, labels, hideTicker }: { item: NewsItem; labels: NewsLis
       <Clock item={item} />
       <div className="min-w-0">
         {item.url ? (
-          <a href={item.url} target="_blank" rel="noopener noreferrer" className={cn("group flex items-start gap-1.5 rounded-sm text-[13px] leading-snug text-foreground hover:underline", FOCUS)}>
+          <a href={item.url} target="_blank" rel="noopener noreferrer" className={cn("group flex items-start gap-1.5 rounded-sm text-ui leading-snug text-foreground hover:underline", FOCUS)}>
             <span className="line-clamp-2 min-w-0" title={item.title}>{item.title}</span>
             <ArrowUpRight aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
             <span className="sr-only">{labels.opensInNewTab}</span>
           </a>
         ) : (
-          <span className="line-clamp-2 text-[13px] leading-snug text-foreground" title={item.title}>{item.title}</span>
+          <span className="line-clamp-2 text-ui leading-snug text-foreground" title={item.title}>{item.title}</span>
         )}
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-muted-foreground">
           {item.source ? <span className="max-w-[12rem] truncate" title={item.source}>{item.source}</span> : null}
           {item.also.length > 0 ? (
             <button
@@ -62,7 +62,7 @@ function NewsRow({ item, labels, hideTicker }: { item: NewsItem; labels: NewsLis
             </button>
           ) : null}
           {tickers.map((ticker) => (
-            <Link key={ticker} href={`/hisse/${encodeURIComponent(ticker)}`} className={cn("rounded-sm bg-muted px-1.5 py-px font-mono text-[10px] font-semibold text-foreground hover:bg-muted/70", FOCUS)}>
+            <Link key={ticker} href={`/hisse/${encodeURIComponent(ticker)}`} className={cn("rounded-sm bg-muted px-1.5 py-px font-mono text-2xs font-semibold text-foreground hover:bg-muted/70", FOCUS)}>
               {ticker}
             </Link>
           ))}
@@ -70,7 +70,7 @@ function NewsRow({ item, labels, hideTicker }: { item: NewsItem; labels: NewsLis
         {open ? (
           <ul className="mt-1.5 space-y-1 border-l border-border pl-2.5">
             {item.also.map((other, index) => (
-              <li key={other.url ?? `${other.title}-${index}`} className="text-[12px] leading-snug">
+              <li key={other.url ?? `${other.title}-${index}`} className="text-xs leading-snug">
                 {other.source ? <span className="text-muted-foreground">{other.source}: </span> : null}
                 {other.url ? (
                   <a href={other.url} target="_blank" rel="noopener noreferrer" className={cn("rounded-sm text-foreground hover:underline", FOCUS)}>
@@ -110,7 +110,7 @@ export function NewsList({
       {groupByDay(items).map((day) => (
         <section key={day.key || "undated"}>
           {day.key ? (
-            <h4 className="border-b border-border bg-muted/30 px-4 py-1 text-[11px] font-semibold text-muted-foreground">
+            <h4 className="border-b border-border bg-muted/30 px-4 py-1 text-2xs font-semibold text-muted-foreground">
               {day.key === today ? labels.today : day.key === yesterday ? labels.yesterday : day.key}
             </h4>
           ) : null}

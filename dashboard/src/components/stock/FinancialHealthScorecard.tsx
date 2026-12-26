@@ -124,7 +124,7 @@ function Points({ score }: { score: number | null }) {
 }
 
 const FIGURE = "whitespace-nowrap pl-3 pt-2 text-right align-top font-mono text-xs leading-4 tabular-nums";
-const HEAD = "pb-1.5 pl-3 text-right align-bottom text-[11px] font-normal text-muted-foreground";
+const HEAD = "pb-1.5 pl-3 text-right align-bottom text-2xs font-normal text-muted-foreground";
 
 function AreaTable({
   area,
@@ -172,7 +172,7 @@ function AreaTable({
       {area.metrics.every((metric) => metric.value == null && metric.note == null) ? (
         <tbody>
           <tr>
-            <td colSpan={3} className="py-2 text-[11px] text-muted-foreground">{t("score.noData")}</td>
+            <td colSpan={3} className="py-2 text-2xs text-muted-foreground">{t("score.noData")}</td>
           </tr>
         </tbody>
       ) : (
@@ -205,7 +205,7 @@ function AreaTable({
                 </td>
               </tr>
               <tr>
-                <td colSpan={3} className="pb-2 pt-0.5 text-[11px] leading-4 text-muted-foreground">
+                <td colSpan={3} className="pb-2 pt-0.5 text-2xs leading-4 text-muted-foreground">
                   {reading(metric, card)}
                   {context.length > 0 ? <span className="block tabular-nums @md:hidden">{context.join(" · ")}</span> : null}
                 </td>
@@ -232,7 +232,7 @@ function Method({ card }: { card: Scorecard }) {
   const formulaOf = (metric: ScoredMetric): RatioKey =>
     metric.source === "pe" ? "pe_ratio" : metric.source === "pb" ? "pb_ratio" : metric.source;
   return (
-    <div className="mt-3 space-y-3 border-t border-border pt-3 text-[11px] leading-relaxed text-muted-foreground">
+    <div className="mt-3 space-y-3 border-t border-border pt-3 text-2xs leading-relaxed text-muted-foreground">
       <p>{t("score.methodIntro")}</p>
       <div role="region" aria-label={t("score.metric")} tabIndex={0} className="overflow-x-auto overflow-y-hidden scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
         <table className="w-full min-w-[30rem] border-collapse text-left">
@@ -334,7 +334,7 @@ export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
     <SectionCard
       title={t("score.title")}
       actions={
-        ready && mainPeriod ? <span className="text-[11px] tabular-nums text-muted-foreground">{periodLabel(mainPeriod)}</span> : null
+        ready && mainPeriod ? <span className="text-2xs tabular-nums text-muted-foreground">{periodLabel(mainPeriod)}</span> : null
       }
       footer={
         ready ? (
@@ -392,13 +392,13 @@ export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
               />
             ))}
           </div>
-          {card.financial ? <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">{t("score.financialNote")}</p> : null}
+          {card.financial ? <p className="mt-3 text-2xs leading-relaxed text-muted-foreground">{t("score.financialNote")}</p> : null}
           <button
             type="button"
             aria-expanded={showMethod}
             aria-controls={methodId}
             onClick={() => setShowMethod((open) => !open)}
-            className="mt-3 inline-flex items-center gap-1 rounded-sm text-[11px] font-semibold text-primary outline-none motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+            className="mt-3 inline-flex items-center gap-1 rounded-sm text-2xs font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
           >
             {t("score.howCalculated")}
             <ChevronDown aria-hidden className={cn("h-3.5 w-3.5", showMethod && "rotate-180")} />

@@ -40,7 +40,7 @@ export function TickerPicker({
       <Popover.Trigger
         aria-label={`${label}: ${value}`}
         className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring data-[popup-open]:bg-muted",
+          "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-ui text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring data-[popup-open]:bg-muted",
           className,
         )}
       >

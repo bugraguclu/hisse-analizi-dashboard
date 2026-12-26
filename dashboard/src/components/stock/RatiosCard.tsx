@@ -124,7 +124,7 @@ export function RatiosCard({ ticker }: { ticker: string }) {
       title={t("ratios.title")}
       actions={
         mainPeriod ? (
-          <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">{periodLabel(mainPeriod)}</span>
+          <span className="rounded-sm bg-muted px-1.5 py-0.5 text-2xs font-semibold text-muted-foreground">{periodLabel(mainPeriod)}</span>
         ) : null
       }
       footer={
@@ -152,7 +152,7 @@ export function RatiosCard({ ticker }: { ticker: string }) {
           {withSector ? (
             <div
               aria-hidden
-              className="col-span-full -mx-1.5 grid grid-cols-subgrid px-1.5 pb-1 text-[11px] font-semibold text-muted-foreground"
+              className="col-span-full -mx-1.5 grid grid-cols-subgrid px-1.5 pb-1 text-2xs font-semibold text-muted-foreground"
             >
               <span className="col-start-2 row-start-1 text-right @sm:col-start-3">{ticker}</span>
               <span className="col-start-3 row-start-1 text-right @sm:col-start-4" title={sectorName ?? undefined}>
@@ -176,7 +176,7 @@ export function RatiosCard({ ticker }: { ticker: string }) {
                 wide && groupIndex === 1 && "@3xl:mt-0",
               )}
             >
-              <h3 className="col-span-full mb-2 text-[11px] font-semibold text-muted-foreground">{t(group.title)}</h3>
+              <h3 className="col-span-full mb-2 text-2xs font-semibold text-muted-foreground">{t(group.title)}</h3>
               <ul className="col-span-full grid grid-cols-subgrid gap-y-0.5 skeleton-rows">
                 {group.rows.map((row) => {
                   const value = ratios?.values[row.key] ?? null;
@@ -213,7 +213,7 @@ export function RatiosCard({ ticker }: { ticker: string }) {
                         withSector && "gap-y-1.5 py-1.5 @sm:gap-y-0 @sm:py-0",
                       )}
                     >
-                      <span className="col-start-1 row-start-1 truncate text-[11px] font-medium text-muted-foreground">{t(row.label)}</span>
+                      <span className="col-start-1 row-start-1 truncate text-2xs font-medium text-muted-foreground">{t(row.label)}</span>
                       <MeterBar
                         value={value}
                         scale={row.scale}
@@ -223,17 +223,17 @@ export function RatiosCard({ ticker }: { ticker: string }) {
                       />
                       <span
                         className={cn(
-                          "text-right font-mono text-[11px] font-bold tabular-nums text-foreground",
+                          "text-right font-mono text-2xs font-bold tabular-nums text-foreground",
                           withSector && "col-start-2 row-start-1 @sm:col-start-3",
                         )}
                       >
                         {formatted}
                         {rowPeriod && !samePeriod(rowPeriod, mainPeriod) ? (
-                          <span className="ml-1 font-sans text-[9px] font-medium text-muted-foreground">({periodLabel(rowPeriod)})</span>
+                          <span className="ml-1 font-sans text-2xs font-medium text-muted-foreground">({periodLabel(rowPeriod)})</span>
                         ) : null}
                       </span>
                       {withSector ? (
-                        <span className="col-start-3 row-start-1 text-right font-mono text-[11px] tabular-nums text-muted-foreground @sm:col-start-4">
+                        <span className="col-start-3 row-start-1 text-right font-mono text-2xs tabular-nums text-muted-foreground @sm:col-start-4">
                           {sectorPending ? (
                             <Skeleton as="span" className="ml-auto h-3 w-10" />
                           ) : (

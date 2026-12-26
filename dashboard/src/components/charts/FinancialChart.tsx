@@ -1852,7 +1852,7 @@ export function FinancialChart({
     return (
       <div
         key={item.config.id}
-        className="pointer-events-none absolute left-2 z-[4] flex max-w-[calc(100%-5rem)] items-baseline rounded-sm bg-card/85 px-1 font-mono text-[10px] leading-4 tabular-nums [&_button]:pointer-events-auto"
+        className="pointer-events-none absolute left-2 z-[4] flex max-w-[calc(100%-5rem)] items-baseline rounded-sm bg-card/85 px-1 font-mono text-2xs leading-4 tabular-nums [&_button]:pointer-events-auto"
         style={{ top: top + 4 }}
       >
         <IndicatorLegendItem
@@ -1967,7 +1967,7 @@ export function FinancialChart({
         {gestureHint || showMeasureHint ? (
           // Over the time axis, not the plot: the top of the plot is where the period high and its label sit.
           <div className="pointer-events-none absolute inset-x-0 bottom-0.5 z-[5] flex justify-center px-2">
-            <span className="rounded-md border border-border bg-popover px-2.5 py-1 text-center text-[11px] font-medium leading-4 text-popover-foreground">
+            <span className="rounded-md border border-border bg-popover px-2.5 py-1 text-center text-2xs font-medium leading-4 text-popover-foreground">
               {showMeasureHint
                 ? t(coarsePointer ? "hint.measureTouch" : "hint.measure")
                 : coarsePointer
@@ -1997,7 +1997,7 @@ export function FinancialChart({
               <Menu.Item className={MENU_ITEM_CLASS} onClick={resetView}>
                 <RotateCcw aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
                 <span className="flex-1">{t("ctx.reset")}</span>
-                <kbd className="font-mono text-[10px] text-muted-foreground">Alt+R</kbd>
+                <kbd className="font-mono text-2xs text-muted-foreground">Alt+R</kbd>
               </Menu.Item>
               {scrolledBack ? (
                 <Menu.Item className={MENU_ITEM_CLASS} onClick={scrollToLatest}>
@@ -2026,12 +2026,12 @@ export function FinancialChart({
                   <Menu.CheckboxItem className={MENU_ITEM_CLASS} checked={scale === "log" && !compareActive} disabled={compareActive} onCheckedChange={() => toggleScale("log")}>
                     <CheckMark checked={scale === "log" && !compareActive} />
                     <span className="flex-1">{t("scale.log")}</span>
-                    <kbd className="font-mono text-[10px] text-muted-foreground">Alt+L</kbd>
+                    <kbd className="font-mono text-2xs text-muted-foreground">Alt+L</kbd>
                   </Menu.CheckboxItem>
                   <Menu.CheckboxItem className={MENU_ITEM_CLASS} checked={percentScale} disabled={compareActive} onCheckedChange={() => toggleScale("percent")}>
                     <CheckMark checked={percentScale} />
                     <span className="flex-1">{t("scale.percent")}</span>
-                    <kbd className="font-mono text-[10px] text-muted-foreground">Alt+P</kbd>
+                    <kbd className="font-mono text-2xs text-muted-foreground">Alt+P</kbd>
                   </Menu.CheckboxItem>
                 </>
               ) : null}
@@ -2045,7 +2045,7 @@ export function FinancialChart({
                   <Menu.Item className={MENU_ITEM_CLASS} onClick={() => onSnapshot("download")}>
                     <Download aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
                     <span className="flex-1">{t("snapshot.download")}</span>
-                    <kbd className="font-mono text-[10px] text-muted-foreground">Alt+S</kbd>
+                    <kbd className="font-mono text-2xs text-muted-foreground">Alt+S</kbd>
                   </Menu.Item>
                 </>
               ) : null}
@@ -2079,7 +2079,7 @@ function ScaleButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "relative inline-flex h-5 min-w-5 items-center justify-center rounded-sm px-1 font-mono text-[10px] leading-none outline-none transition-colors motion-press-subtle",
+        "relative inline-flex h-5 min-w-5 items-center justify-center rounded-sm px-1 font-mono text-2xs leading-none outline-none transition-colors motion-press-subtle",
         "focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-default pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-3",
         pressed ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50",
       )}
@@ -2136,7 +2136,7 @@ function EventTooltip({
                 <span className="font-medium" style={{ color }}>
                   {t(EVENT_LABEL[event.kind])}
                 </span>
-                <span className="font-mono text-[10px] tabular-nums text-muted-foreground">{formatBarTime(event.time, style)}</span>
+                <span className="font-mono text-2xs tabular-nums text-muted-foreground">{formatBarTime(event.time, style)}</span>
               </div>
               <p className="mt-0.5 font-medium text-foreground">{event.title}</p>
               {event.detail ? <p className="mt-0.5 text-muted-foreground">{event.detail}</p> : null}
@@ -2145,7 +2145,7 @@ function EventTooltip({
                   href={event.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-1 inline-flex items-center gap-1 rounded-sm text-[11px] font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+                  className="mt-1 inline-flex items-center gap-1 rounded-sm text-2xs font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
                 >
                   {t("event.open")}
                   <ExternalLink className="h-3 w-3" />

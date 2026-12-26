@@ -138,7 +138,7 @@ export function TargetRange({ low, high, mean, median, current, formatPrice, lab
         {current != null && currentPct != null ? (
           <span
             aria-hidden
-            className="absolute bottom-full mb-2.5 whitespace-nowrap rounded-sm border border-foreground bg-foreground px-1.5 py-[3px] font-mono text-[9px] font-semibold leading-none tabular-nums text-background"
+            className="absolute bottom-full mb-2.5 whitespace-nowrap rounded-sm border border-foreground bg-foreground px-1.5 py-[3px] font-mono text-2xs font-semibold leading-none tabular-nums text-background"
             style={clampedLabelStyle(currentPct, currentLabel.length, 14)}
           >
             {currentLabel}
@@ -192,7 +192,7 @@ export function TargetRange({ low, high, mean, median, current, formatPrice, lab
         ) : null}
       </div>
 
-      <div aria-hidden className="relative mt-2 h-3.5 font-mono text-[10px] tabular-nums text-muted-foreground">
+      <div aria-hidden className="relative mt-2 h-3.5 font-mono text-2xs tabular-nums text-muted-foreground">
         {mergeAxisLabels ? (
           <span className="absolute whitespace-nowrap" style={clampedLabelStyle((lowPct + highPct) / 2, lowLabel.length + highLabel.length + 1, 0)}>
             {lowLabel}–{highLabel}
@@ -209,7 +209,7 @@ export function TargetRange({ low, high, mean, median, current, formatPrice, lab
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
         {current != null ? (
           <span className="inline-flex items-center gap-1">
             <span aria-hidden className="h-3 w-[3px] rounded-full bg-foreground" /> {labels.current}

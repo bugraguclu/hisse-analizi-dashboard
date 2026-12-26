@@ -63,8 +63,8 @@ function YearRangeBar({ last, low, high }: { last: number | null | undefined; lo
   return (
     <div className="border-t border-border px-4 py-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-[11px] font-medium leading-4 text-muted-foreground">{t("stats.yearRange")}</p>
-        <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+        <p className="text-2xs font-medium leading-4 text-muted-foreground">{t("stats.yearRange")}</p>
+        <p className="font-mono text-2xs tabular-nums text-muted-foreground">
           <span>{t("stats.fromHigh", { value: formatChangePercent(range.fromHigh, 1) })}</span>
           <span aria-hidden>{" · "}</span>
           <span>{t("stats.fromLow", { value: formatChangePercent(range.fromLow, 1) })}</span>

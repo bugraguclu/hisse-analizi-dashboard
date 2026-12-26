@@ -2,7 +2,7 @@
 
 import { Star } from "lucide-react";
 import { toast } from "sonner";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { DEFAULT_WATCHLIST_ID, useWatchlists } from "@/hooks/use-watchlists";
 import { cn } from "@/lib/utils";
 import { useStockI18n } from "./i18n";
@@ -31,16 +31,16 @@ export function WatchlistToggle({ ticker }: { ticker: string }) {
   };
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size="sm"
       onClick={toggle}
       aria-pressed={inList}
       aria-label={t(inList ? "watch.removeLabel" : "watch.addLabel", { ticker })}
       title={t(inList ? "watch.removeLabel" : "watch.addLabel", { ticker })}
-      className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:min-h-11")}
     >
       <Star aria-hidden="true" className={cn(inList && "fill-current")} />
       {t(inList ? "watch.inList" : "watch.add")}
-    </button>
+    </Button>
   );
 }

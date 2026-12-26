@@ -69,7 +69,7 @@ export const ChipButton = forwardRef<HTMLButtonElement, ChipButtonProps>(functio
       type={type}
       aria-pressed={pressed}
       className={cn(
-        "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md border px-2 text-[11px] font-medium whitespace-nowrap motion-press-subtle pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0",
+        "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md border px-2 text-2xs font-medium whitespace-nowrap motion-press-subtle pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0",
         FOCUS,
         pressed
           ? "border-foreground/30 bg-muted text-foreground"
@@ -94,9 +94,9 @@ export const POPUP_CLASS =
 
 /** Row of a Base UI menu (highlight follows pointer and arrows alike). */
 export const MENU_ITEM_CLASS =
-  "flex min-h-8 cursor-default select-none items-center gap-2.5 rounded-md px-2 py-1 text-[12px] text-foreground outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-muted";
+  "flex min-h-8 cursor-default select-none items-center gap-2.5 rounded-md px-2 py-1 text-xs text-foreground outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-muted";
 
-export const MENU_GROUP_LABEL_CLASS = "px-2 pb-1 pt-1.5 text-[11px] font-medium text-muted-foreground";
+export const MENU_GROUP_LABEL_CLASS = "px-2 pb-1 pt-1.5 text-2xs font-medium text-muted-foreground";
 
 export function CheckMark({ checked }: { checked: boolean }) {
   return (

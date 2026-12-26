@@ -21,12 +21,12 @@ function GroupTile({ label, hint, group }: { label: string; hint: string; group:
         <h3 className="min-w-0 truncate text-xs font-semibold text-foreground">{label}</h3>
         {group ? <SignalBadge level={group.level} raw={group.raw} size="md" className="shrink-0" /> : null}
       </div>
-      <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>
+      <p className="mt-1 text-2xs text-muted-foreground">{hint}</p>
       <div className="mt-auto pt-3">
         {group ? (
           <VoteBar buy={group.buy} neutral={group.neutral} sell={group.sell} />
         ) : (
-          <p className="text-[11px] text-muted-foreground">{t("tech.noGroup")}</p>
+          <p className="text-2xs text-muted-foreground">{t("tech.noGroup")}</p>
         )}
       </div>
     </div>

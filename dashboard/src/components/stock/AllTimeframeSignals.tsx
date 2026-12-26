@@ -42,7 +42,7 @@ export function AllTimeframeSignals({ ticker }: { ticker: string }) {
                 key={timeframe}
                 className={cn("flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2 first:pt-0 last:pb-0", !summary && "opacity-60")}
               >
-                <span className="w-[5.5rem] shrink-0 truncate text-[11px] font-medium text-muted-foreground">
+                <span className="w-[5.5rem] shrink-0 truncate text-2xs font-medium text-muted-foreground">
                   {labelKey ? t(labelKey) : timeframe}
                 </span>
                 {summary ? (
@@ -57,7 +57,7 @@ export function AllTimeframeSignals({ ticker }: { ticker: string }) {
                     </div>
                   </>
                 ) : (
-                  <span className="text-[11px] text-muted-foreground">{t("tf.noData")}</span>
+                  <span className="text-2xs text-muted-foreground">{t("tf.noData")}</span>
                 )}
               </li>
             );

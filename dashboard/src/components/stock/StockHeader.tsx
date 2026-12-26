@@ -52,7 +52,7 @@ function TechnicalSignal({ ticker }: { ticker: string }) {
         </>
       }
     >
-      <p className="mb-1.5 text-[13px] font-semibold text-foreground">{t("header.signalInfoTitle")}</p>
+      <p className="mb-1.5 text-ui font-semibold text-foreground">{t("header.signalInfoTitle")}</p>
       <p className="mb-3 text-muted-foreground">{t("header.signalInfoBody")}</p>
       <VoteBar buy={summary.buy} neutral={summary.neutral} sell={summary.sell} />
     </InfoPopover>
@@ -94,7 +94,7 @@ export function StockHeader({ ticker, identity, actions }: { ticker: string; ide
             </>
           ) : null}
         </p>
-        <h1 className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-display text-[28px] font-normal leading-tight text-foreground md:text-[32px]">
+        <h1 className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-display text-title font-normal leading-tight text-foreground">
           <span>{ticker}</span>
           {name ? (
             <span className="min-w-0 font-sans text-base font-normal leading-snug text-muted-foreground md:text-lg" title={legalName ?? undefined}>
@@ -117,7 +117,7 @@ export function StockHeader({ ticker, identity, actions }: { ticker: string; ide
         ) : quote ? (
           <>
             <p className="flex items-baseline gap-1.5 md:justify-end">
-              <span className="relative isolate font-mono text-[28px] font-semibold leading-none tabular-nums text-foreground md:text-[32px]">
+              <span className="relative isolate font-mono text-title font-semibold leading-none tabular-nums text-foreground">
                 <PriceChangeCue key={ticker} price={quote.last} />
                 {formatPrice(quote.last)}
               </span>

@@ -40,7 +40,7 @@ export function EditLayoutButton({ editor, compact = false, className }: { edito
 }
 
 const BAR_BUTTON =
-  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors motion-press-subtle focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:min-w-11 [&_svg]:size-4";
+  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-ui font-medium transition-colors motion-press-subtle focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:min-w-11 [&_svg]:size-4";
 
 /**
  * In-flow editing toolbar docked above the widget board so it never obscures
@@ -56,10 +56,10 @@ export function EditBar({ editor, widgets, onAdd, hint }: { editor: LayoutEditor
     >
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex flex-col leading-tight">
-          <span className="text-[12px] font-semibold text-foreground">
+          <span className="text-xs font-semibold text-foreground">
             {t("edit.mode")} <span className="font-normal text-muted-foreground">· {t("edit.count", { count: widgets })}</span>
           </span>
-          <span className="hidden text-[11px] text-muted-foreground sm:block">{hint}</span>
+          <span className="hidden text-2xs text-muted-foreground sm:block">{hint}</span>
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-1 pointer-coarse:gap-1.5">

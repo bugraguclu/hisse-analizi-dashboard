@@ -45,15 +45,15 @@ export function EarningsCalendar({ ticker }: { ticker: string }) {
                   {formatDay(item.date)}
                 </span>
                 {isNext ? (
-                  <span className="rounded bg-warn/10 px-1.5 py-0.5 text-[10px] font-semibold text-warn">{t("earn.next")}</span>
+                  <span className="rounded bg-warn/10 px-1.5 py-0.5 text-2xs font-semibold text-warn">{t("earn.next")}</span>
                 ) : null}
                 {now !== null ? (
-                  <span className={cn("text-[11px]", isNext ? "font-semibold text-warn" : "text-muted-foreground")}>
+                  <span className={cn("text-2xs", isNext ? "font-semibold text-warn" : "text-muted-foreground")}>
                     {formatRelativeTime(item.time, now)}
                   </span>
                 ) : null}
                 {hasEps ? (
-                  <span className="ml-auto flex gap-3 font-mono text-[11px] tabular-nums text-muted-foreground">
+                  <span className="ml-auto flex gap-3 font-mono text-2xs tabular-nums text-muted-foreground">
                     <span>
                       {t("earn.epsEstimate")}: <span className="text-foreground">{formatNumber(item.epsEstimate)}</span>
                     </span>

@@ -2,9 +2,8 @@
 
 import { Share2 } from "lucide-react";
 import { toast } from "sonner";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { shareLink } from "@/lib/share-link";
-import { cn } from "@/lib/utils";
 import { useStockI18n } from "./i18n";
 
 /** "Paylaş" on the stock page: the system share sheet on touch devices, a copied link elsewhere. */
@@ -27,15 +26,15 @@ export function ShareButton({ ticker }: { ticker: string }) {
   };
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size="sm"
       onClick={() => void share()}
       aria-label={t("share.label", { ticker })}
       title={t("share.label", { ticker })}
-      className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:min-h-11")}
     >
       <Share2 aria-hidden="true" />
       {t("share.action")}
-    </button>
+    </Button>
   );
 }

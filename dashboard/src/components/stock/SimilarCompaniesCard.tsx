@@ -130,18 +130,18 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
     const number = values[column.metric];
     if (number != null) return formatPeerValue(column.metric, number);
     if (column.metric === "pe" && loss) {
-      return <span className="font-sans text-[11px] text-muted-foreground">{t("score.lossMaking")}</span>;
+      return <span className="font-sans text-2xs text-muted-foreground">{t("score.lossMaking")}</span>;
     }
     return <span className="text-muted-foreground/70">{EMPTY_VALUE}</span>;
   };
 
   const nameBlock = (symbol: string, name: string | null, isSelf: boolean) => (
     <>
-      <span className={cn("block font-mono text-[13px] font-semibold text-foreground", !isSelf && "group-hover:text-primary")}>
+      <span className={cn("block font-mono text-ui font-semibold text-foreground", !isSelf && "group-hover:text-primary")}>
         {symbol}
         {isSelf ? <span className="sr-only"> {t("peers.thisStock")}</span> : null}
       </span>
-      {name ? <span className="block max-w-[11rem] truncate text-[11px] font-normal text-muted-foreground sm:max-w-[16rem]">{name}</span> : null}
+      {name ? <span className="block max-w-[11rem] truncate text-2xs font-normal text-muted-foreground sm:max-w-[16rem]">{name}</span> : null}
     </>
   );
 
@@ -157,7 +157,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
             {nameBlock(peer.symbol, peer.name, false)}
           </Link>
           <p
-            className="mt-1 max-w-[11rem] whitespace-normal text-[11px] leading-snug text-muted-foreground sm:max-w-[16rem]"
+            className="mt-1 max-w-[11rem] whitespace-normal text-2xs leading-snug text-muted-foreground sm:max-w-[16rem]"
             title={t("similar.reasonTitle", { ticker })}
           >
             <span className="font-medium text-foreground/80">{t("similar.why")}</span>{" "}
@@ -181,7 +181,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
         <table className="w-full border-separate border-spacing-0 text-xs">
           <caption className="sr-only">{t("similar.caption", { ticker })}</caption>
           <thead>
-            <tr className="text-[11px] text-muted-foreground">
+            <tr className="text-2xs text-muted-foreground">
               <th scope="col" className={cn(STICKY, "bg-card font-semibold", short ? "sm:w-52" : "sm:w-72")}>
                 {t("peers.stock")}
               </th>
@@ -212,14 +212,14 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
         </table>
       </div>
       {unavailable.length > 0 ? (
-        <p className="mt-3 text-[11px] text-muted-foreground">{t("similar.unavailable", { metrics: unavailable.join(", ") })}</p>
+        <p className="mt-3 text-2xs text-muted-foreground">{t("similar.unavailable", { metrics: unavailable.join(", ") })}</p>
       ) : null}
       {!fill && data.peers.length > TOP_PEERS ? (
         <button
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
-          className="mt-3 text-[11px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="mt-3 text-2xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           {expanded ? t("common.showLess") : t("common.showAllCount", { count: data.peers.length })}
         </button>

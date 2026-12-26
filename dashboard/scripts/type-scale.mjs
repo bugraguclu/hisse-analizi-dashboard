@@ -12,11 +12,8 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/* ----------------------------------------------------------------------------
- * NOT CHECKED YET — these folders are being edited on other branches.
- * When they are merged: empty this list, run --write, then --check.
- * ------------------------------------------------------------------------- */
-export const EXCLUDED = ["components/stock", "components/charts", "components/news", "components/widgets"];
+/** Folders left out of the check, for work in progress on another branch. */
+export const EXCLUDED = [];
 
 /** The largest size (px) each step takes over; a size between two steps goes up, never down. */
 const STEPS = [
