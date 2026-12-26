@@ -154,6 +154,15 @@ jobs:
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+      # For the visual job: of this commit now, and of master as the base of later pull requests.
+      - name: Keep the build
+        uses: actions/cache/save@v6
+        with:
+          key: web-build-${{ github.sha }}
+          path: |
+            dashboard/.next/standalone
+            dashboard/.next/static
+            dashboard/public
       - run: npx playwright install --with-deps chromium
       - name: Pages, flows and accessibility
         run: npm run test:e2e
@@ -163,6 +172,73 @@ jobs:
         with:
           name: browser-test-report
           path: dashboard/playwright-report
+          retention-days: 7
+
+  # Pictures of every page before and after the pull request. A difference is a warning with a
+  # report to look at (often it is the point of the change); only a run that breaks is red.
+  visual:
+    name: Visual changes · before and after
+    if: github.event_name == 'pull_request'
+    needs: browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: dashboard
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      # The merge commit and its first parent, which is the master this pull request would land on.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Find the base commit
+        id: base
+        run: echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+      - name: Fetch the base build
+        id: base-build
+        uses: actions/cache/restore@v6
+        with:
+          key: web-build-${{ steps.base.outputs.sha }}
+          path: |
+            dashboard/.next/standalone
+            dashboard/.next/static
+            dashboard/public
+      - name: Build the base when no build was kept
+        if: steps.base-build.outputs.cache-hit != 'true'
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          (cd "$RUNNER_TEMP/base/dashboard" && npm ci && npm run build)
+          rm -rf .next public
+          mv "$RUNNER_TEMP/base/dashboard/.next" "$RUNNER_TEMP/base/dashboard/public" .
+      - name: Record the base
+        run: npm run test:visual:base
+      - run: rm -rf .next public
+      - name: Fetch the build of this pull request
+        uses: actions/cache/restore@v6
+        with:
+          key: web-build-${{ github.sha }}
+          fail-on-cache-miss: true
+          path: |
+            dashboard/.next/standalone
+            dashboard/.next/static
+            dashboard/public
+      - name: Compare
+        run: npm run test:visual
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-report
+          path: dashboard/visual/report
+          if-no-files-found: ignore
           retention-days: 7
 
   mobile:

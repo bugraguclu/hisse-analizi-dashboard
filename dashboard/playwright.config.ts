@@ -7,6 +7,7 @@ const baseURL = `http://127.0.0.1:${WEB_PORT}`;
 /** Browser tests against the production build (`npm run build` first) and a replayed API. */
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: /visual\.spec\.ts/, // see playwright.visual.config.ts
   outputDir: "test-results",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),

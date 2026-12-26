@@ -111,6 +111,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
       return json({ enabled: false, vapid_public_key: null, price_delay_minutes: 15 });
     case "GET /news/latest":
       return json({ source: "Google News", hours: 24, items: [] });
+    case "POST /client-errors": {
+      // Playwright's browser reports nothing (navigator.webdriver); this is for a browser opened by hand.
+      const { kind, path: section, message } = await bodyOf(req);
+      console.log("client error:", kind, section, message);
+      return json(null, 204);
+    }
     case "GET /me/alerts":
       return json([...deviceOf(req).alerts.values()]);
     case "GET /me/alerts/deliveries":

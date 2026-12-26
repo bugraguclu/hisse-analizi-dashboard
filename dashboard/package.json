@@ -20,6 +20,8 @@
     "check:content": "node scripts/check-content.mjs",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.test.ts\"",
     "test:e2e": "playwright test",
+    "test:visual:base": "rm -rf visual/base && playwright test -c playwright.visual.config.ts --update-snapshots=all",
+    "test:visual": "playwright test -c playwright.visual.config.ts",
     "check:budgets": "node ../scripts/check-bundle-budgets.mjs --web",
     "check:ios": "node ../scripts/verify-ios-readiness.mjs",
     "test:gates": "node --test ../scripts/release-gates.test.mjs",

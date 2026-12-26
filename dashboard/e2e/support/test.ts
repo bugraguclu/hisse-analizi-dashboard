@@ -52,5 +52,6 @@ export const PAGES: Array<{ path: string; heading: RegExp }> = [
   { path: "/rehber", heading: /Rehber|Kılavuz|Nasıl/ },
   { path: "/sayfalarim", heading: /Kendi sayfanızı oluşturun/ },
   { path: "/alarmlar", heading: /Alarmlar/ },
+  { path: "/gizlilik", heading: /Gizlilik/ },
   { path: "/offline", heading: /çevrimdışı/i },
 ];
