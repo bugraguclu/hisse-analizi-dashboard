@@ -230,6 +230,21 @@ async def test_price_rule_fires_once_per_crossing_without_duplicates(pg):
     assert listed[0]["state"] == "done"
 
 
+@pytest.mark.parametrize("repeat", ["once", "rearm"])
+async def test_a_rule_saved_again_after_firing_notifies_again(pg, repeat):
+    rule = {"ticker": "THYAO", "kind": "price_above", "threshold": 300, "repeat": repeat}
+    created = (await pg.client.post("/me/alerts", json=rule, headers=headers())).json()
+    for version in (1, 2):
+        await _quote(pg.sessions, "295")
+        await _evaluate(pg.sessions)
+        await _quote(pg.sessions, "301")
+        assert (await _evaluate(pg.sessions))["fired"] == 1
+        assert await count(pg.sessions, AlertDelivery) == version
+        if version == 1:
+            saved = await pg.client.put(f"/me/alerts/{created['id']}", json={**rule, "version": 1}, headers=headers())
+            assert saved.status_code == 200, saved.text
+
+
 async def test_price_rules_are_quiet_outside_the_session_and_on_stale_quotes(pg):
     await pg.client.post("/me/alerts", json={"ticker": "THYAO", "kind": "price_below", "threshold": 300}, headers=headers())
     await _quote(pg.sessions, "310")

@@ -246,7 +246,8 @@ async def evaluate_quote_rules(session: AsyncSession, now: datetime) -> dict[str
             values["armed"] = decision.armed
             if decision.fire:
                 fire = True
-                dedup = f"price:{rule.id}:{rule.trigger_count + 1}"
+                # Saving a rule again resets trigger_count, so the version keeps the key unique.
+                dedup = f"price:{rule.id}:{rule.version}:{rule.trigger_count + 1}"
                 title = text(locale, rule.kind, ticker=ticker, threshold=format_number(rule.threshold, locale))
         elif rule.kind == "change_pct" and rule.threshold is not None and change_pct is not None:
             change = Decimal(change_pct)

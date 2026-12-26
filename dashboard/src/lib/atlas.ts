@@ -991,9 +991,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Tüm sektör sayfaları, hisse sayfaları ve taramadaki göreli filtreler aynı KAP sektör anahtarlarını ve aynı medyan kurallarını (`MIN_SECTOR_COMPANIES = 3`) paylaşır.",
-      en: "Sector discovery pages, stock peer cards and screener relative filters all share the exact same KAP sector keys and `MIN_SECTOR_COMPANIES = 3` median rules.",
-      fr: "Les pages secteurs, fiches valeurs et filtres relatifs partagent les mêmes clés KAP et la règle `MIN_SECTOR_COMPANIES = 3`.",
+      tr: "Tüm sektör sayfaları, hisse sayfaları ve taramadaki göreli filtreler aynı KAP sektör anahtarlarını ve aynı medyan kurallarını (en az 3 şirket) paylaşır.",
+      en: "Sector discovery pages, stock peer cards and screener relative filters all share the exact same KAP sector keys and median rules (at least 3 companies).",
+      fr: "Les pages secteurs, fiches valeurs et filtres relatifs partagent les mêmes clés KAP et la même règle de médiane (au moins 3 sociétés).",
     },
     source: {
       tr: "KAP resmi sektör sınıflandırması ve BIST tarama evreni",
