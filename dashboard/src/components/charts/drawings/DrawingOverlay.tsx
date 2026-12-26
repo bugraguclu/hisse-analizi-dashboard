@@ -82,7 +82,9 @@ function EditBar({
   onDelete: () => void;
 }) {
   const { t } = useDrawingI18n();
-  const barHeight = coarse ? 50 : 34;
+  // Colours and buttons side by side need this much; a phone's plot has less and gets two rows.
+  const twoRows = coarse && anchor.paneWidth < 390;
+  const barHeight = twoRows ? 94 : coarse ? 50 : 34;
   // Above the drawing's top-most point; below it when that would leave the pane, else pinned to the top.
   let top: number;
   let above = false;
@@ -103,10 +105,13 @@ function EditBar({
       data-drawing-overlay=""
       role="toolbar"
       aria-label={t("edit.label")}
-      className="absolute left-0 z-[4] flex items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 text-2xs text-popover-foreground pointer-coarse:gap-1"
+      className={cn(
+        "absolute left-0 z-[4] flex items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 text-2xs text-popover-foreground",
+        twoRows ? "w-56 flex-wrap justify-end" : "pointer-coarse:gap-1",
+      )}
       style={{ top, transform: `translate(${translateX}, ${above ? "-100%" : "0"})` }}
     >
-      <div role="group" aria-label={t("edit.color")} className="flex items-center pointer-coarse:gap-1">
+      <div role="group" aria-label={t("edit.color")} className={cn("flex items-center", !twoRows && "pointer-coarse:gap-1", twoRows && "w-full")}>
         {DRAWING_COLORS.map((color) => {
           const name = t(COLOR_NAMES[String(color)] ?? "color.-1");
           const current = color === drawing.color;
@@ -120,7 +125,7 @@ function EditBar({
               onClick={() => onColor(color)}
               className={cn(
                 "inline-flex items-center justify-center rounded-md outline-none motion-press-subtle hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/60",
-                coarse ? "h-11 w-11" : "h-7 w-6",
+                twoRows ? "h-11 w-9" : coarse ? "h-11 w-11" : "h-7 w-6",
               )}
             >
               <span
@@ -132,7 +137,7 @@ function EditBar({
           );
         })}
       </div>
-      <ToolbarDivider />
+      {twoRows ? null : <ToolbarDivider />}
       <ToolButton size={size} label={t("edit.dashed")} pressed={drawing.dashed === true} onClick={onDashedToggle}>
         <DashedLineIcon />
       </ToolButton>

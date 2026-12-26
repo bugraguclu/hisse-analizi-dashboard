@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { SERIES_CSS_VAR } from "./colors";
 import { ChipButton, POPUP_CLASS } from "./controls";
 import { useChartI18n, type ChartKey } from "./i18n";
-import { defaultParams, INDICATOR_ORDER, INDICATORS, indicatorLabel } from "./indicator-catalog";
+import { defaultParams, INDICATOR_ORDER, INDICATORS, indicatorLabel, sanitizeParams } from "./indicator-catalog";
 import type { IndicatorDef } from "./indicator-types";
 import { localize } from "./indicator-view";
 import { MAX_INDICATORS, newIndicatorId, presetIndicator } from "./prefs";
@@ -56,12 +56,19 @@ const LADDERS: Partial<Record<IndicatorKind, readonly number[]>> = {
 
 /** A new instance of `kind` that doesn't duplicate what the chart already has. */
 export function nextIndicator(kind: IndicatorKind, existing: readonly IndicatorConfig[]): IndicatorConfig {
-  const params = defaultParams(kind);
+  let params = defaultParams(kind);
   const same = existing.filter((config) => config.kind === kind);
   const ladder = LADDERS[kind];
   if (ladder && "length" in params) {
     const used = new Set(same.map((config) => config.params.length));
     params.length = ladder.find((value) => !used.has(value)) ?? params.length;
+  }
+  // The same line twice says nothing: the next free multiple of the usual length (RSI 14, 28, 42…).
+  if ("length" in params) {
+    const used = new Set(same.map((config) => config.params.length));
+    const usual = params.length;
+    while (used.has(params.length)) params.length += usual;
+    params = sanitizeParams(kind, params);
   }
   // Overlays share the price pane: pick a colour no other overlay uses. Panes stand alone.
   const def = INDICATORS[kind];

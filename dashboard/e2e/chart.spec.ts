@@ -328,6 +328,15 @@ test("a key pressed the moment the chart appears keeps the period on screen", as
   const plot = await openChart(page, "/hisse/ASELS");
   await expect(plot).toHaveAttribute("data-early", "1");
   const { data } = recorded("market_ticker_ASELS_history__period_3mo_warmup_250.json");
+  // The crosshair is on the last bar, not where that bar was before the period was painted.
+  await page.mouse.move(5, 5);
+  const { x, y } = await box(plot);
+  const clip = { x, y, width: (await box(plot)).width, height: 260 };
+  const early = await page.screenshot({ clip });
+  await page.keyboard.press("Home");
+  await page.keyboard.press("End");
+  await page.waitForTimeout(200);
+  expect(await changedPixels(page, early, await page.screenshot({ clip }))).toBeLessThan(30);
   await page.keyboard.press("Home");
   await expect(summaryOf(page)).toContainText(tr(data[0].Close));
   await expect(page.getByRole("button", { name: "Görünümü sıfırla" })).toHaveCount(0);

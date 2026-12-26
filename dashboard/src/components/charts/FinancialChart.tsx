@@ -570,6 +570,11 @@ export function FinancialChart({
    * and stuck when data kept arriving (a slow connection).
    */
   const pendingRangeRef = useRef<{ from: number; to: number } | null>(null);
+  /**
+   * The bar a key moved the view to, until that view is painted. The library keeps its crosshair at a
+   * pixel, so while the range moves it reports whichever bar slides under it.
+   */
+  const heldHoverRef = useRef<number | null>(null);
   const spacingCapRef = useRef<number>(BAR_SPACING_CAP.min);
   /** Lines whose title sits at the plot's right edge; it steps aside while bars are under it. */
   const titledLinesRef = useRef<Array<{ line: IPriceLine; price: number; title: string }>>([]);
@@ -950,6 +955,7 @@ export function FinancialChart({
     engine.chart.setCrosshairPosition(bars[index].close, times[index], main);
   });
   const dropInteraction = useEffectEvent(() => {
+    heldHoverRef.current = null;
     engine?.chart.clearCrosshairPosition();
     setMeasure(null);
     setHoverIndex(null);
@@ -1484,6 +1490,8 @@ export function FinancialChart({
 
   // Crosshair → legend / header scrub, event badges; double click on the plot resets the view.
   const onCrosshair = useEffectEvent((param: MouseEventParams<Time>) => {
+    if (param.sourceEvent) heldHoverRef.current = null;
+    else if (heldHoverRef.current !== null) return;
     const index = param.point && param.logical !== undefined ? clamp(Math.round(param.logical), 0, Math.max(bars.length - 1, 0)) : null;
     if (index !== null && param.sourceEvent && touchRef.current.active) touchRef.current.tracked = index;
     setHoverIndex((previous) => (previous === index ? previous : index));
@@ -2009,12 +2017,25 @@ export function FinancialChart({
     setHoverIndex(index);
     onHoverChange?.(index);
     const range = shownRange();
-    if (range && (index < range.from + 0.5 || index > range.to - 0.5)) {
+    const moves = range !== null && (index < range.from + 0.5 || index > range.to - 0.5);
+    if (moves) {
       const width = range.to - range.from;
       const from = index < range.from + 0.5 ? index - 0.5 : index + 0.5 - width;
       showRange({ from, to: from + width });
     }
-    engine.chart.setCrosshairPosition(bar.close, times[index], main);
+    if (moves || pendingRangeRef.current) {
+      // The library asked for its frame first: by ours, the bar is where it will stay.
+      heldHoverRef.current = index;
+      requestAnimationFrame(() => {
+        const series = seriesRef.current.get("main");
+        if (heldHoverRef.current !== index || !series) return;
+        heldHoverRef.current = null;
+        engine.chart.setCrosshairPosition(bar.close, times[index], series);
+      });
+    } else {
+      heldHoverRef.current = null;
+      engine.chart.setCrosshairPosition(bar.close, times[index], main);
+    }
     const previous = bars[index - 1];
     const change = previous ? formatChangePercent(((bar.close - previous.close) / previous.close) * 100) : "";
     window.clearTimeout(announceTimerRef.current);
@@ -2077,6 +2098,7 @@ export function FinancialChart({
         // A crosshair under a resting mouse comes back at once: it doesn't hold the Escape.
         const crosshair = hoverIndex !== null && !event.currentTarget.matches(":hover");
         const cleared = crosshair || measure !== null || tool !== "cursor" || eventTip !== null;
+        heldHoverRef.current = null;
         engine.chart.clearCrosshairPosition();
         setHoverIndex(null);
         onHoverChange?.(null);
@@ -2095,6 +2117,7 @@ export function FinancialChart({
 
   function onBlur() {
     if (!engine) return;
+    heldHoverRef.current = null;
     engine.chart.clearCrosshairPosition();
     setHoverIndex(null);
     onHoverChange?.(null);
