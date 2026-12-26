@@ -347,12 +347,12 @@ class FundamentalsRepository:
     async def latest_ttm_earnings(
         self, tickers: Iterable[str] | None = None, *, since_period: str | None = None
     ) -> dict[str, float]:
-        """Trailing-twelve-month parent net income (TL) of each company's newest TTM ratio row.
+        """Trailing-twelve-month parent net income (TL) of each company's newest TTM ratio row that has one.
 
         The figure the stored ``pe_ratio`` divides by (``analysis_service.compute_financial_ratios``:
         ``net_income_parent``, else ``net_income``), so a live P/E = live market cap / this value
-        matches the ratios card. Companies whose newest TTM row has no flows are left out, and
-        with ``since_period`` ("YYYY/MM") those that stopped reporting before it.
+        matches the ratios card. A newest row without flows (window incomplete) falls back to the
+        row before it; ``since_period`` ("YYYY/MM") leaves out companies that stopped reporting.
         """
         flows = FinancialRatio.inputs_json["flows"]
         earnings = func.coalesce(flows["net_income_parent"].astext, flows["net_income"].astext)

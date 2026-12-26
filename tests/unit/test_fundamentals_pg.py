@@ -314,6 +314,34 @@ async def test_store_rebuild_derestates_interim_comparatives_with_the_cross_comp
     assert manifest.payload["partial_periods"] == {"2025/06": "isyatirim_comparative_represented"}
 
 
+async def test_special_fiscal_year_uses_the_factors_of_its_real_months(pg_session, monkeypatch):
+    # Bor Şeker's year ends in March: its "2025/06" is September 2025, whose factor is the others' "2025/09".
+    company = Company(id=uuid.uuid4(), ticker="BORSK", legal_name="BORSK", display_name="BORSK", tracking_tier="core")
+    pg_session.add(company)
+    await pg_session.commit()
+    reference = {"2025/06": INDEX_2506, "2025/09": 0.7708}
+    cpi = {"2026/06": 1.07, "2026/09": 1.0556}
+
+    await svc.persist_refresh(pg_session, company, kap=KAP, isy=_reexpressed_isy(0.7708), reference=reference)
+    await svc.compute_company_ratios(pg_session, company, None, cpi=cpi)
+    await pg_session.commit()
+
+    repo = FundamentalsRepository(pg_session)
+    column = {f.period: f for f in await repo.facts(company.id)}["2025/06"].sources_json["isyatirim_column"]
+    assert column["method"] == "own_ratio"  # confirmed by September's factor, not "re-presented" next to June's
+    rows = await pg_session.execute(
+        select(FinancialRatio.inputs_json).where(FinancialRatio.period == "2026/06", FinancialRatio.basis == "ttm"))
+    assert rows.scalar_one()["ias29_quarter_factors"]["2026/06"] == 1.0556
+
+    async def cached(value):
+        return value
+
+    monkeypatch.setattr(svc, "_cached_reference", lambda session: cached(reference))
+    monkeypatch.setattr(svc, "_cached_cpi_factors", lambda session: cached(cpi))
+    store = await svc.load_store("BORSK", session_factory=lambda: _same_session(pg_session))
+    assert (store.reference["2025/06"], store.cpi_factors["2026/06"]) == (0.7708, 1.0556)
+
+
 async def test_quality_checks_are_kept_once_per_check_subject_and_day(pg_session, company):
     repo = FundamentalsRepository(pg_session)
     check = {"check_name": "fundamentals.ratios.pb_vs_tradingview", "subject": "THYAO", "status": "pass",

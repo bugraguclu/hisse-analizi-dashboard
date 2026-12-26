@@ -87,6 +87,35 @@ async def test_dividends_live_then_store_then_stale(pg_session, providers, monke
     assert stale == live and providers.count == 2
 
 
+async def test_empty_dividend_answer_does_not_hide_the_stored_payments(pg_session, providers, monkeypatch):
+    await company(pg_session)
+    live, _ = await svc.get_dividends(pg_session, "THYAO")
+    await pg_session.execute(update(Dividend).values(fetched_at=utcnow() - timedelta(days=3)))
+    await pg_session.commit()
+
+    async def empty(ticker):
+        return fr.SermayeBundle(dividends=[], capital_increases=[], recommendation=None)
+
+    monkeypatch.setattr(svc, "fetch_sermaye", empty)
+    body, meta = await svc.get_dividends(pg_session, "THYAO")
+    assert body == live
+    assert meta.stale and meta.notes == [svc.NOTE_EMPTY_PROVIDER]
+
+
+async def test_fresh_dividends_leave_out_copies_that_may_miss_a_payment(pg_session, providers):
+    await company(pg_session)
+    await company(pg_session, "GARAN")
+    await svc.get_dividends(pg_session, "THYAO")
+    await svc.get_dividends(pg_session, "GARAN")
+    old = select(Company.id).where(Company.ticker == "GARAN").scalar_subquery()
+    await pg_session.execute(
+        update(Dividend).where(Dividend.company_id == old).values(fetched_at=utcnow() - timedelta(days=60)))
+    await pg_session.commit()
+
+    fresh = await svc.fresh_dividends(pg_session)
+    assert list(fresh) == ["THYAO"] and fr.sort_dividends(fresh["THYAO"]) == BUNDLE.dividends
+
+
 async def test_live_failure_without_store_keeps_the_error_contract(pg_session, providers, monkeypatch):
     await company(pg_session)
     monkeypatch.setattr(svc, "fetch_sermaye", providers.fail)

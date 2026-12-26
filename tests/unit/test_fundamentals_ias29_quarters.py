@@ -28,6 +28,11 @@ BIMAS = {
     "2026/03": {"revenue": 212_862.3, "net_income_parent": 6_461.0},
     "2026/06": {"revenue": 449_695.2, "net_income_parent": 14_934.5},
 }
+# MAVI cumulative revenue, million TL (its own labels).
+MAVI = {
+    "2025/06": {"revenue": 19_833.2}, "2025/09": {"revenue": 33_580.4}, "2025/12": {"revenue": 47_729.2},
+    "2026/03": {"revenue": 12_701.4}, "2026/06": {"revenue": 25_831.7}, "2026/09": {"revenue": 42_405.9},
+}
 KAP_Q2_2026_REVENUE = 221_902.6  # three-month column of BIMAS's 2026/06 KAP report
 TRADINGVIEW_TTM_REVENUE = 822_991.8  # total_revenue_ttm, 2026-Q2
 TRADINGVIEW_TTM_NET_INCOME = 27_135.2  # net_income_ttm, 2026-Q2
@@ -81,6 +86,19 @@ def test_ttm_of_an_ias29_reporter_matches_tradingview():
         {period: values["revenue"] for period, values in BIMAS.items()}, quarter_factors=FACTORS
     )
     assert adjusted["revenue"] == pytest.approx(sum(quarters[p] for p in ("2025/09", "2025/12", "2026/03", "2026/06")))
+
+
+def test_special_fiscal_year_uses_the_inflation_of_its_real_months():
+    # Mavi's year ends 31 January and KAP labels its quarters 2026/03, /06, /09: "2026/09" is October.
+    # Million TL, first published; TradingView total_revenue_ttm 2026-Q3 (October 2026) = 54,326.8.
+    cpi = cpi_quarter_factors({**CPI_MOM, "2026-07": 1.78, "2026-08": 1.84, "2026-09": 1.84, "2026-10": 2.58})
+    labelled = fs.factors_by_label("MAVI", cpi)
+
+    assert labelled["2026/09"] == cpi["2026/10"]
+    assert fs.factors_by_label("BJKAS", cpi)["2026/03"] == cpi["2026/08"]
+    assert fs.factors_by_label("BIMAS", cpi) == cpi
+    ttm = ttm_flows(MAVI, "2026/09", quarter_factors=labelled)
+    assert ttm is not None and ttm["revenue"] == pytest.approx(54_326.8, rel=1e-5)
 
 
 def test_ttm_needs_the_cumulative_value_it_re_expresses():

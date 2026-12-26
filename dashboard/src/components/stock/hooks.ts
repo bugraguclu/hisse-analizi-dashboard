@@ -326,7 +326,7 @@ export function useOwnFigures(ticker: string): OwnFigures {
   const dividends = useDividends(ticker).data;
   const last = useQuote(ticker).quote?.last ?? null;
   // A stock with no dividend record at all keeps the provider's figure: "no data" is not "no dividend".
-  const yieldPct = now !== null && dividends?.length ? trailingDividendYield(dividends, last, now).yieldPct : null;
+  const yieldPct = now !== null && dividends?.length ? trailingDividendYield(dividends, last, now, info?.shares ?? null).yieldPct : null;
   const lossMaking = useLossMaking(ticker);
   return useMemo(() => ownFigures(info && lossMaking ? { ...info, pe: null } : info, yieldPct), [info, lossMaking, yieldPct]);
 }

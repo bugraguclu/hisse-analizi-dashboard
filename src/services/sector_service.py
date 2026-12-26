@@ -6,8 +6,11 @@ geniştir: "Finance" bankaları, GYO'ları, holdingleri ve aracı kurumları bir
 
 Değerler, sitede aynı göstergenin gösterildiği kaynaktan gelir:
 
-* Piyasa verileri — tarama evreni (TradingView, 15 dk gecikmeli): fiyat, temettü verimi, günlük
-  değişim, 1H…1Y getiri, yabancı payı.
+* Piyasa verileri — tarama evreni (TradingView, 15 dk gecikmeli): fiyat, günlük değişim,
+  1H…1Y getiri, yabancı payı.
+* Temettü verimi — kayıtlı temettülerden son 12 ayda ödenen brüt tutar ÷ tarama fiyatı, hisse
+  sayfasındaki gibi (TradingView'ın alanı bir yıldan eski ödemeyi de sayabiliyor); güncel
+  temettü kaydı olmayan şirkette TradingView değeri kalır.
 * Çarpanlar — :func:`apply_store_valuation`: tarama fiyatı × ödenmiş sermaye, kayıtlı son 12 ay
   kârına (F/K) ve son bilançodaki özkaynağa (PD/DD) bölünür. Hisse sayfası, Hisse Tarama ve sektör
   medyanı böylece aynı tanımı kullanır; kayıtlı tablosu olmayan şirkette TradingView değeri kalır.
@@ -38,9 +41,10 @@ from typing import Any, Literal
 
 import structlog
 
+from src.adapters.fundamentals_reference import DividendRecord, trailing_dividend_per_share
 from src.adapters.screener_adapter import EXCLUDED_SYMBOLS
 from src.adapters.screener_universe import PRICE_DELAY_MINUTES, get_screener_universe
-from src.adapters.utils import TTL_MARKET, MarketDataError, cached, finite_float, upstream_failure
+from src.adapters.utils import ISTANBUL_TZ, TTL_MARKET, MarketDataError, cached, finite_float, upstream_failure
 from src.core.meta import DataMeta, ServedFrom, with_meta
 from src.core.time import period_months_ago, utcnow
 from src.db.repositories.fundamentals import FundamentalsRepository
@@ -49,6 +53,7 @@ from src.db.repositories.sectors import ListedStock, RatioRow, SectorRepository
 from src.db.session import async_session_factory
 from src.services import market_service, snapshots
 from src.services.analysis_service import MarketInputs, choose_shares
+from src.services.reference_service import fresh_dividends
 
 logger = structlog.get_logger(__name__)
 
@@ -424,6 +429,8 @@ class DbInputs:
     earnings: Mapping[str, float] = field(default_factory=dict)
     equity: Mapping[str, float] = field(default_factory=dict)
     capital: Mapping[str, float] = field(default_factory=dict)
+    #: Recently refreshed dividend history by ticker; no entry = not known, not "pays none".
+    dividends: Mapping[str, Sequence[DividendRecord]] = field(default_factory=dict)
 
     def sector_map(self) -> tuple[dict[str, str], dict[str, str]]:
         """``({ticker: key}, {key: KAP name})`` for the listed stocks with a sector."""
@@ -449,6 +456,7 @@ async def _db_inputs() -> DbInputs:
         equity = await repo.book_equity(since_period=since)
         earnings = await FundamentalsRepository(session).latest_ttm_earnings(since_period=since)
         capital = await paid_in_capitals(session)
+        dividends = await fresh_dividends(session)
     by_company: dict[Any, list[RatioRow]] = defaultdict(list)
     for row in rows:
         by_company[row.company_id].append(row)
@@ -472,6 +480,7 @@ async def _db_inputs() -> DbInputs:
         earnings=earnings,
         equity=equity,
         capital=capital,
+        dividends=dividends,
     )
 
 
@@ -493,9 +502,11 @@ def apply_store_valuation(rows: Sequence[Any], db: DbInputs) -> list[Any]:
     Market cap = scan price × paid-in capital (:func:`analysis_service.choose_shares`, so a
     bonus issue after the last balance sheet falls back to the market's share count);
     P/E and P/B follow :func:`market_service.price_to_earnings` / ``price_to_book``, ROE, net
-    margin and EV/EBITDA are the ratios card's. A company without stored statements keeps
-    the provider's figures; one with statements but without a ratio (a bank's net margin) shows none.
+    margin and EV/EBITDA are the ratios card's; the dividend yield is what was paid in the last
+    12 months. A company without stored statements keeps the provider's figures; one with
+    statements but without a ratio (a bank's net margin) shows none.
     """
+    today = utcnow().astimezone(ISTANBUL_TZ).date()
     valued: list[Any] = []
     for row in rows:
         ticker = str(row.get("symbol") or "").upper() if isinstance(row, Mapping) else ""
@@ -513,6 +524,9 @@ def apply_store_valuation(rows: Sequence[Any], db: DbInputs) -> list[Any]:
             if db.equity.get(ticker):
                 pb, _ = market_service.price_to_book(cap, db.equity[ticker], None)
                 updates["pb"] = pb if pb is not None and pb > 0 else None
+        if close is not None and close > 0 and ticker in db.dividends:
+            paid = trailing_dividend_per_share(db.dividends[ticker], today, shares)
+            updates["dividend_yield"] = round(paid / close * 100, 2)
         if ticker in db.ratio_periods:
             stored = db.ratios.get(ticker, {})
             for name, positive in _STORE_RATIOS:

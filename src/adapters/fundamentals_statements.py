@@ -768,6 +768,28 @@ def restatement_reference_from_evidence(rows: Iterable[Sequence[Any]]) -> dict[s
     return restatement_reference(by_period)
 
 
+#: KAP and İş Yatırım label a special fiscal year as if it were the calendar year: Beşiktaş's year
+#: ending 31 May 2026 is "2025/12" and its first quarter (August) "2026/03". Months from the label to
+#: the real period end (fiscal year ends on TradingView, checked with the companies' TTM revenue).
+SPECIAL_YEAR_LABEL_LAG: dict[str, int] = {
+    "MAVI": 1,
+    "ARENA": 3, "BORSK": 3, "DOCO": 3, "MARTI": 3, "MRGYO": 3,
+    "KAYSE": 4,
+    "BJKAS": 5, "FENER": 5, "GSRAY": 5, "TSPOR": 5,
+    "BALSU": 6, "MERKO": 6,
+}
+
+
+def factors_by_label(ticker: str, factors: Mapping[str, float]) -> dict[str, float]:
+    """Calendar-month factors (CPI, IAS 29 reference) keyed by ``ticker``'s own period labels."""
+    lag = SPECIAL_YEAR_LABEL_LAG.get(ticker, 0)
+    return {
+        period_label(*shift_months(*parsed, -lag)): factor
+        for period, factor in factors.items()
+        if (parsed := parse_period(period)) is not None
+    }
+
+
 def _agrees(own: float | None, reference: float | None) -> bool:
     return own is not None and reference is not None and abs(own / reference - 1) <= _OWN_RATIO_TOLERANCE
 

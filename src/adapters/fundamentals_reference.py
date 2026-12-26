@@ -447,6 +447,24 @@ def sort_dividends(records: Iterable[DividendRecord]) -> list[DividendRecord]:
     return sorted(records, key=lambda r: (r.ex_date, r.gross_rate_pct), reverse=True)
 
 
+def trailing_dividend_per_share(records: Iterable[DividendRecord], today: date, shares: float | None = None) -> float:
+    """Gross TL paid per share of today's capital in the last 365 days (0 when nothing was paid).
+
+    The stock page's definition (``rebasedDividends`` in the dashboard): rates before a bonus issue
+    refer to the old share count, so a payment is its total ÷ the share count behind the newest
+    payment, or ÷ ``shares`` when the capital has grown since. Without a total the rate stands.
+    """
+    rows = sort_dividends(records)
+    base = next((float(r.total_amount / r.gross_per_share) for r in rows if r.total_amount and r.gross_per_share), None)
+    if base is not None and shares is not None and shares > base * 1.01:
+        base = shares
+    return sum(
+        float(r.total_amount) / base if base and r.total_amount is not None else float(r.gross_per_share)
+        for r in rows
+        if today - timedelta(days=365) < r.ex_date <= today
+    )
+
+
 def dividends_payload_rows(records: Iterable[DividendRecord]) -> list[dict[str, Any]]:
     """Legacy ``/dividends`` rows (``Date``/``Amount``/``GrossRate``/``NetRate``/``TotalDividend``)."""
     rows = []

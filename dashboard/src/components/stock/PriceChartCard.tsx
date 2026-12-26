@@ -35,7 +35,7 @@ import { useNow } from "@/hooks/use-now";
 import { chartHistoryPath } from "@/lib/api";
 import { formatChangePercent, formatCompact, formatMarketDate, formatNumber, formatPrice, formatSigned, trendTone, TREND_TEXT_CLASS } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useCompanySector, useDividends, useEarningsCalendar, usePriceTargets, useQuote, useStockIdentity } from "./hooks";
+import { useCompanySector, useDividends, useEarningsCalendar, useFastInfo, usePriceTargets, useQuote, useStockIdentity } from "./hooks";
 import { useStockI18n, type StockKey } from "./i18n";
 import { rebasedDividends } from "./parsers";
 import type { ChartPeriod } from "./types";
@@ -217,7 +217,8 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
   // Dividend-reinvested line (lira charts of daily or longer bars).
   const dividendsQ = useDividends(ticker);
   const dividends = dividendsQ.data;
-  const dividendPoints = useMemo(() => (dividends ? rebasedDividends(dividends) : []), [dividends]);
+  const shares = useFastInfo(ticker).data?.shares ?? null;
+  const dividendPoints = useMemo(() => (dividends ? rebasedDividends(dividends, shares) : []), [dividends, shares]);
   const withDividends = useMemo(
     () => (series && lira && daily && dividendPoints.length > 0 ? totalReturn(series, dividendPoints) : null),
     [series, lira, daily, dividendPoints],

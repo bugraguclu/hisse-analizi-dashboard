@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useNow } from "@/hooks/use-now";
 import { formatCompact, formatDay, formatNumber, formatPercent } from "@/lib/format";
-import { useCompanySector, useDividends, useQuote } from "./hooks";
+import { useCompanySector, useDividends, useFastInfo, useQuote } from "./hooks";
 import { useStockI18n } from "./i18n";
 import { trailingDividendYield } from "./parsers";
 import { useSectorName } from "./sector-ui";
@@ -38,10 +38,11 @@ export function DividendHistory({ ticker }: { ticker: string }) {
   const netHidden = slotted ? narrowHidden : "@max-sm:hidden";
   const dividendsQ = useDividends(ticker);
   const { quote } = useQuote(ticker);
+  const shares = useFastInfo(ticker).data?.shares ?? null;
   const sectorQ = useCompanySector(ticker);
   const sectorName = useSectorName(sectorQ.data);
   const dividends = dividendsQ.data ?? [];
-  const trailing = now !== null ? trailingDividendYield(dividends, quote?.last ?? null, now) : null;
+  const trailing = now !== null ? trailingDividendYield(dividends, quote?.last ?? null, now, shares) : null;
   const lastPaid = now !== null ? (dividends.find((d) => d.time <= now) ?? null) : null;
   const visible = expanded || fill ? dividends : dividends.slice(0, VISIBLE_ROWS);
   // Payers only: in most sectors fewer than half the companies pay, zeros would pull the median to 0.

@@ -54,6 +54,7 @@ from src.adapters.fundamentals_reference import (
     SOURCE_HEDEFFIYAT,
     SOURCE_ISYATIRIM,
     SOURCE_KAP,
+    DividendRecord,
     HolderRecord,
     PriceTargetRecord,
     RecommendationRecord,
@@ -73,7 +74,7 @@ from src.adapters.utils import ISTANBUL_TZ, MarketDataError, finite_float, tradi
 from src.core.config import settings
 from src.core.meta import DataMeta, ServedFrom
 from src.core.time import to_utc, utcnow
-from src.db.models import AnalystTarget, Company, DataQualityCheck, DataSnapshot
+from src.db.models import AnalystTarget, Company, DataQualityCheck, DataSnapshot, Dividend
 from src.db.repositories.platform import SnapshotRepository
 from src.db.repositories.reference import REFERENCE_COMPANY_JOB, ReferenceRepository, quality_check
 from src.db.session import async_session_factory
@@ -414,7 +415,26 @@ async def get_dividends(
             await save_reference_marker(session, ticker, ok_datasets={DATASET_SERMAYE: fetched_at})
 
         await store.write(_persist_sermaye)
+    if not bundle.dividends and stored is not None and stored[0]:
+        # Payments are never taken back: an empty list is a provider glitch (the stored rows are kept too).
+        return body(stored[0]), _meta(SOURCE_ISYATIRIM, stored[1], "stale", source_url=url,
+                                      notes=[NOTE_EMPTY_PROVIDER])
     return body(bundle.dividends), _meta(SOURCE_ISYATIRIM, fetched_at, "live", source_url=url)
+
+
+async def fresh_dividends(session: AsyncSession) -> dict[str, list[DividendRecord]]:
+    """Stored dividends by ticker, only of companies refreshed lately (two refresh rounds): an old
+    copy would turn a payment made since then into "no dividend"."""
+    since = utcnow() - 2 * timedelta(days=settings.reference_company_refresh_days)
+    rows = await session.execute(
+        select(Company.ticker, Dividend.ex_date, Dividend.gross_rate_pct, Dividend.net_rate_pct, Dividend.total_amount)
+        .join(Company, Company.id == Dividend.company_id)
+        .where(Dividend.source == SOURCE_ISYATIRIM, Dividend.fetched_at >= since)
+    )
+    by_ticker: dict[str, list[DividendRecord]] = {}
+    for ticker, *values in rows:
+        by_ticker.setdefault(ticker, []).append(DividendRecord(*values))
+    return by_ticker
 
 
 async def get_recommendations(

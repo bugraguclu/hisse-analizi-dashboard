@@ -54,6 +54,7 @@ from src.adapters.financial_adapter import (
     parse_period,
     period_label,
     quarter_ends_before,
+    shift_months,
     sort_periods_desc,
     to_number,
 )
@@ -139,6 +140,7 @@ def published_dates(
     report_times: Sequence[datetime],
     *,
     fiscal_year_end_month: int = 12,
+    label_lag_months: int = 0,
     min_lag_days: int = 20,
     max_lag_days: int = 130,
 ) -> dict[str, date]:
@@ -148,16 +150,18 @@ def published_dates(
     ``min_lag_days`` before it (no report comes out faster), if that was at most
     ``max_lag_days`` earlier; a period takes its earliest disclosure. A period
     whose own report is not among the disclosures stays unknown — it never
-    borrows the next quarter's date.
+    borrows the next quarter's date. ``label_lag_months``:
+    :data:`~src.adapters.fundamentals_statements.SPECIAL_YEAR_LABEL_LAG`.
     """
     wanted = set(periods)
     result: dict[str, date] = {}
+    end_month = shift_months(2000, fiscal_year_end_month, label_lag_months)[1]
     for day in sorted({t.astimezone(ISTANBUL_TZ).date() for t in report_times}):
-        ends = quarter_ends_before(day - timedelta(days=min_lag_days), 1, fiscal_year_end_month)
+        ends = quarter_ends_before(day - timedelta(days=min_lag_days), 1, end_month)
         if not ends:
             continue
-        label = period_label(*ends[0])
-        end = period_end(label)
+        label = period_label(*shift_months(*ends[0], -label_lag_months))
+        end = period_end(period_label(*ends[0]))
         if label in wanted and label not in result and end is not None and (day - end).days <= max_lag_days:
             result[label] = day
     return result
@@ -550,7 +554,8 @@ async def persist_refresh(
     if reference is None:
         reference = await restatement_reference(session)
     facts = fs.build_canonical_facts(
-        kap_maps, isy_maps, template=template, fiscal_year_end_month=fy, kap_units=kap_units, reference=reference,
+        kap_maps, isy_maps, template=template, fiscal_year_end_month=fy, kap_units=kap_units,
+        reference=fs.factors_by_label(ticker, reference),
         kap_currencies=kap_currencies,
     )
     result.template, result.isyatirim_scope = template, facts.isyatirim_scope
@@ -569,7 +574,8 @@ async def persist_refresh(
         )
     report_times = await repo.financial_report_times(company.id)
     if report_times:
-        dates = published_dates({r["period"] for r in fresh_rows}, report_times, fiscal_year_end_month=fy)
+        dates = published_dates({r["period"] for r in fresh_rows}, report_times, fiscal_year_end_month=fy,
+                                label_lag_months=fs.SPECIAL_YEAR_LABEL_LAG.get(ticker, 0))
         for row in fresh_rows:
             if row["period"] in dates:
                 row["published_at"] = dates[row["period"]]
@@ -1195,7 +1201,9 @@ async def compute_company_ratios(
     fy = int(fact_rows[0].fiscal_year_end_month or company.fiscal_year_end_month or 12)
     template = fact_rows[0].template or company.statement_template or "industrial"
     quarter_factors = (
-        fs.ias29_quarter_factors(True, cpi if cpi is not None else await cpi_factors(session))
+        fs.ias29_quarter_factors(
+            True, fs.factors_by_label(company.ticker, cpi if cpi is not None else await cpi_factors(session))
+        )
         if fs.applies_ias29_sources(sources, fy)
         else None
     )
@@ -1325,8 +1333,9 @@ async def load_store(
     state = StoreState(ticker=ticker)
     async with session_factory() as session:
         repo = FundamentalsRepository(session)
-        state.reference = await _cached_reference(session)  # also converts live payloads of untracked tickers
-        state.cpi_factors = await _cached_cpi_factors(session)
+        # also converts live payloads of untracked tickers
+        state.reference = fs.factors_by_label(ticker, await _cached_reference(session))
+        state.cpi_factors = fs.factors_by_label(ticker, await _cached_cpi_factors(session))
         company = await repo.company_by_ticker(ticker)
         if company is None:
             return state
