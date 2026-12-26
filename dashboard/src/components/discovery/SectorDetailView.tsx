@@ -32,6 +32,7 @@ import {
   trendTone,
 } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
+import { errorText } from "@/lib/error-text";
 import { useLocale } from "@/lib/locale-context";
 import { STALE_TIME } from "@/lib/queryClient";
 import { sectorHref, sectorLabel } from "@/lib/sectors";
@@ -158,7 +159,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
   );
   const metrics = useMemo(() => computeGroupMetrics(companies), [companies]);
 
-  const linkedIndex = sectorIndexOf(sectorKey);
+  const linkedIndex = sectorIndexOf(sectorKey, locale);
   const canonicalIndex = linkedIndex ? indexByCode(linkedIndex.symbol) : null;
   const linkedIndexQuote = linkedIndex ? findQuote(quotesQ.data?.quotes, linkedIndex.symbol) : null;
 
@@ -281,7 +282,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
             ))}
           </div>
         ) : universeQ.isError ? (
-          <ErrorState message={universeQ.error.message} onRetry={() => void universeQ.refetch()} />
+          <ErrorState message={errorText(universeQ.error, locale)} onRetry={() => void universeQ.refetch()} />
         ) : (
           <dl className="card-surface grid grid-cols-2 gap-x-5 gap-y-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
             <div className="min-w-0">
@@ -357,7 +358,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
             ))}
           </div>
         ) : universeQ.isError ? (
-          <ErrorState message={universeQ.error.message} onRetry={() => void universeQ.refetch()} />
+          <ErrorState message={errorText(universeQ.error, locale)} onRetry={() => void universeQ.refetch()} />
         ) : companies.length === 0 ? (
           <div className="card-surface p-6 text-sm text-muted-foreground">{copy.noCompanies}</div>
         ) : (

@@ -18,6 +18,7 @@ import {
 } from "@/lib/discovery";
 import { EMPTY_VALUE, formatChangePercent, formatNumber, TREND_TEXT_CLASS, trendTone } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
+import { errorText } from "@/lib/error-text";
 import { useLocale } from "@/lib/locale-context";
 import { STALE_TIME } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
@@ -129,7 +130,7 @@ export function IndexHubView() {
       </div>
 
       {quotesQ.isError && !quotesQ.data ? (
-        <ErrorState compact message={quotesQ.error.message} onRetry={() => void quotesQ.refetch()} />
+        <ErrorState compact message={errorText(quotesQ.error, locale)} onRetry={() => void quotesQ.refetch()} />
       ) : null}
 
       <div className="card-surface overflow-x-auto overflow-y-hidden scrollbar-thin">

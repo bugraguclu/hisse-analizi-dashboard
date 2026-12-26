@@ -118,7 +118,7 @@ export function InflationTiles() {
         meta={core ? formatPeriod(core.period, core.frequency, locale) : undefined}
         info={{
           label: t("common.info"),
-          content: `${t("inf.coreNote")} ${t("common.source")}: ${sourceLabel(indicatorsQ.data?.source ?? "TradingView", t)}.`,
+          content: `${t("inf.coreNote")} ${t("common.source")}${locale === "fr" ? " :" : ":"} ${sourceLabel(indicatorsQ.data?.source ?? "TradingView", t)}.`,
         }}
       />
       {tile(t("inf.ppiYearly"), data?.ufe_latest, data?.ufe_history, "yearly_inflation")}

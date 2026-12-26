@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref } from "react";
+import { Fragment, useEffect, useEffectEvent, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Hourglass, Search, X } from "lucide-react";
@@ -23,6 +23,7 @@ import {
   type SearchResultKind,
   type UnifiedSearchItem,
 } from "./search/catalog";
+import { enterTarget, type StockLookup } from "./search/enter-target";
 import { buildTickerIndex, mostTraded, searchTickers, type TickerOption } from "./search/ticker-index";
 import { useDismissOnLeave } from "./search/use-dismiss";
 import { useListNav } from "./search/use-list-nav";
@@ -109,6 +110,8 @@ export function TickerSearch({
   const [indexWanted, setIndexWanted] = useState(overlay || autoFocus);
   const [debounced, setDebounced] = useState("");
   const [liveMessage, setLiveMessage] = useState("");
+  /** Text Enter was pressed on before the stock list arrived: opened as soon as it does. */
+  const [awaited, setAwaited] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const baseId = useId();
@@ -133,7 +136,8 @@ export function TickerSearch({
   });
   const index = indexQ.data;
   const indexReady = !!index && index.length > 0;
-  const indexFailed = indexQ.isError || (indexQ.isSuccess && !indexReady);
+  // Offline the request waits for the connection instead of failing: "searching" would never end.
+  const indexFailed = indexQ.isError || (indexQ.isSuccess && !indexReady) || (indexQ.isPending && indexQ.fetchStatus === "paused");
 
   // Same query key as the home page's movers, so it is usually already cached.
   const popularQ = useQuery({
@@ -308,7 +312,10 @@ export function TickerSearch({
     open: !overlay && open,
     boxRef: containerRef,
     inputRef,
-    onDismiss: () => setOpen(false),
+    onDismiss: () => {
+      setAwaited(null);
+      setOpen(false);
+    },
   });
 
   useImperativeHandle(
@@ -328,6 +335,7 @@ export function TickerSearch({
   );
 
   function choose(item: SearchRow) {
+    setAwaited(null);
     setQuery("");
     setOpen(false);
     if (overlay) onClose?.();
@@ -350,6 +358,7 @@ export function TickerSearch({
   function chooseTickerFallback(rawTicker: string) {
     // Tickers are ASCII: a Turkish-locale uppercase would turn "sise" into "SİSE".
     const symbol = rawTicker.trim().toUpperCase();
+    setAwaited(null);
     setQuery("");
     setOpen(false);
     if (overlay) onClose?.();
@@ -357,6 +366,22 @@ export function TickerSearch({
     if (onSelect) onSelect(symbol);
     else router.push(tickerHref(pathname, symbol));
   }
+
+  let stockLookup: StockLookup = "loading";
+  if (indexReady) stockLookup = "done";
+  else if (indexFailed && serverCurrent && serverQ.fetchStatus !== "fetching") stockLookup = serverQ.isSuccess ? "done" : "unavailable";
+  const waiting = awaited !== null && awaited === trimmed;
+
+  function takeTyped() {
+    const target = enterTarget(trimmed, rows, stockLookup);
+    if (target === "wait") setAwaited(trimmed);
+    else if (target === "ticker") chooseTickerFallback(trimmed);
+    else if (rows[target.row]) choose(rows[target.row]);
+  }
+  const resumeEnter = useEffectEvent(takeTyped);
+  useEffect(() => {
+    if (waiting && stockLookup !== "loading") resumeEnter();
+  }, [waiting, stockLookup]);
 
   function openList() {
     setIndexWanted(true);
@@ -381,7 +406,7 @@ export function TickerSearch({
         } else if (!hasQuery) {
           // Nothing marked and nothing typed: nothing to take.
         } else if (rows.length > 0) {
-          choose(rows[0]);
+          takeTyped();
         } else if (!settled) {
           // Typed a full ticker faster than the list answered — go straight to it.
           const candidate = trimmed.toUpperCase();
@@ -392,6 +417,7 @@ export function TickerSearch({
       case "Escape":
         // The sheet handles Escape itself (it closes from the ✕ too).
         if (overlay) break;
+        setAwaited(null);
         if (showRows || showStatus) {
           event.preventDefault();
           setOpen(false);
@@ -401,6 +427,7 @@ export function TickerSearch({
         }
         break;
       case "Tab":
+        setAwaited(null);
         if (!overlay) setOpen(false);
         break;
     }
@@ -470,6 +497,7 @@ export function TickerSearch({
           autoFocus={autoFocus}
           onChange={(e) => {
             setQuery(e.target.value);
+            setAwaited(null);
             openList();
           }}
           onFocus={() => {
@@ -485,7 +513,7 @@ export function TickerSearch({
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={showRows}
-          aria-busy={pending}
+          aria-busy={pending || waiting}
           aria-controls={listboxId}
           aria-activedescendant={nav.active >= 0 ? nav.optionId(nav.active) : undefined}
           aria-keyshortcuts={shortcutHint ? "Meta+K Control+K" : undefined}
@@ -512,7 +540,7 @@ export function TickerSearch({
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
-        ) : pending ? (
+        ) : pending || waiting ? (
           <Hourglass
             aria-hidden="true"
             className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground skeleton-pulse"

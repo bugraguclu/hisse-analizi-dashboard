@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { ArrowDownRight, ArrowUpRight, Info, Minus, RefreshCw } from "lucide-react";
-import { isApiError } from "@/lib/api";
+import { errorText } from "@/lib/error-text";
 import { formatChangePercent, TREND_TEXT_CLASS, trendTone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -80,8 +80,8 @@ export function sourceLabel(source: string, t: (key: MakroKey) => string): strin
 
 /** "Kaynak: TCMB · 22 Eyl 2026 itibarıyla" line; empty parts are dropped. */
 export function SourceLine({ source, parts }: { source?: string | null; parts?: Array<ReactNode | null | undefined | false> }) {
-  const { t } = useMakroI18n();
-  const items = [source ? `${t("common.source")}: ${sourceLabel(source, t)}` : null, ...(parts ?? [])].filter(Boolean);
+  const { t, locale } = useMakroI18n();
+  const items = [source ? `${t("common.source")}${locale === "fr" ? " :" : ":"} ${sourceLabel(source, t)}` : null, ...(parts ?? [])].filter(Boolean);
   if (items.length === 0) return null;
   return (
     <span>
@@ -99,15 +99,11 @@ export function SourceLine({ source, parts }: { source?: string | null; parts?: 
 // States
 // ---------------------------------------------------------------------------
 
-function errorMessage(error: unknown, fallback: string): string {
-  return isApiError(error) && error.detail ? error.detail : fallback;
-}
-
 export function PanelError({ error, onRetry, className }: { error: unknown; onRetry?: () => void; className?: string }) {
-  const { t } = useMakroI18n();
+  const { t, locale } = useMakroI18n();
   return (
     <div {...TRANSIENT} role="alert" className={cn("flex flex-col items-center justify-center gap-2 py-8 text-center", className)}>
-      <p className="text-[13px] text-foreground">{errorMessage(error, t("common.loadError"))}</p>
+      <p className="text-[13px] text-foreground">{error ? errorText(error, locale) : t("common.loadError")}</p>
       {onRetry ? (
         <button
           type="button"

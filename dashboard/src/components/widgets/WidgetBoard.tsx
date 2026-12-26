@@ -458,7 +458,8 @@ export function WidgetBoard({
   const layoutRef = useRef(layout);
   const previousPositions = useRef<Map<string, DOMRect> | null>(null);
   const moves = useRef(new Map<HTMLElement, Animation>());
-  const removalRef = useRef<{ toastId: string | number; json: string } | null>(null);
+  /** The notice offering to undo the last removal, and the layout it is about (null until that one renders). */
+  const undoNoticeRef = useRef<{ toastId: string | number; json: string | null } | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const focusAfterRef = useRef<string | null>(null);
 
@@ -480,9 +481,13 @@ export function WidgetBoard({
   }, [layout]);
 
   useEffect(() => {
-    if (removalRef.current && JSON.stringify(layout) !== removalRef.current.json) {
-      toast.dismiss(removalRef.current.toastId);
-      removalRef.current = null;
+    const notice = undoNoticeRef.current;
+    if (!notice) return;
+    const json = JSON.stringify(layout);
+    if (notice.json === null) notice.json = json;
+    else if (json !== notice.json) {
+      toast.dismiss(notice.toastId);
+      undoNoticeRef.current = null;
     }
   }, [layout]);
 
@@ -815,22 +820,19 @@ export function WidgetBoard({
       const index = order.findIndex((widget) => widget.id === widgetId);
       focusAfterRef.current = (order[index + 1] ?? order[index - 1])?.id ?? null;
       commitLayout(next);
-      const nextJson = JSON.stringify(next);
-      if (removalRef.current) {
-        toast.dismiss(removalRef.current.toastId);
-      }
-      const toastId = toast(t("widget.removed", { name }), {
+      if (undoNoticeRef.current) toast.dismiss(undoNoticeRef.current.toastId);
+      const notice: { toastId: string | number; json: string | null } = { toastId: "", json: null };
+      notice.toastId = toast(t("widget.removed", { name }), {
         action: {
           label: t("edit.undo"),
           onClick: () => {
-            if (JSON.stringify(layoutRef.current) === nextJson) {
-              focusAfterRef.current = widgetId;
-              editor.undo();
-            }
+            if (undoNoticeRef.current !== notice || JSON.stringify(layoutRef.current) !== notice.json) return;
+            focusAfterRef.current = widgetId;
+            editor.undo();
           },
         },
       });
-      removalRef.current = { toastId, json: nextJson };
+      undoNoticeRef.current = notice;
     },
     [commitLayout, editor, layout, nameOf, t],
   );

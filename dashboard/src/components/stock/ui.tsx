@@ -181,8 +181,9 @@ export function SectionError({
   /** Also show the backend's explanation (e.g. "no KAP page for this company"). */
   showDetail?: boolean;
 }) {
-  const { t } = useStockI18n();
-  const detail = showDetail && isApiError(error) && error.status !== null ? error.detail : null;
+  const { t, locale } = useStockI18n();
+  // The server's explanation is written in Turkish only.
+  const detail = locale === "tr" && showDetail && isApiError(error) && error.status !== null ? error.detail : null;
   return (
     <div {...TRANSIENT} role="alert" className={cn("flex flex-col items-center justify-center gap-2 px-4 text-center", compact ? "py-4" : "py-8")}>
       <p className="flex items-start gap-1.5 text-[13px] leading-5 text-foreground">

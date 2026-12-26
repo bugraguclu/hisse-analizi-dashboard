@@ -134,7 +134,7 @@ export function sanitizePrefs(raw: string | null, defaults: ChartPrefs): ChartPr
 
 const listeners = new Set<() => void>();
 const snapshotCache = new Map<string, { raw: string | null; value: ChartPrefs }>();
-/** Fallback when storage is blocked (private mode): the choice lasts for this page view. */
+/** Choices storage would not take (private mode, full): they last for this page view. */
 const memory = new Map<string, string>();
 
 function storageGet(key: string): string | null {
@@ -154,11 +154,23 @@ function legacyKey(key: string): string | null {
 }
 
 function readRaw(key: string): string | null {
-  const stored = storageGet(key) ?? memory.get(key) ?? null;
+  // Memory first: with a full storage the older choice is still stored under the key.
+  const stored = memory.get(key) ?? storageGet(key);
   if (stored !== null) return stored;
   // First visit on this version: carry the viewer's v1 choices over.
   const legacy = legacyKey(key);
   return legacy ? storageGet(legacy) : null;
+}
+
+function writeRaw(key: string, raw: string): void {
+  try {
+    window.localStorage.setItem(key, raw);
+    memory.delete(key);
+  } catch {
+    // Private mode / blocked or full storage: the in-memory copy is used instead.
+    memory.set(key, raw);
+  }
+  listeners.forEach((listener) => listener());
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -167,15 +179,24 @@ function subscribe(onChange: () => void): () => void {
     snapshotCache.clear();
     onChange();
   };
+  // Another tab saved: its choice is newer than one kept here only.
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null) memory.clear();
+    else memory.delete(event.key);
+    onChange();
+  };
   listeners.add(onChange);
-  window.addEventListener("storage", onChange);
+  window.addEventListener("storage", onStorage);
   window.addEventListener(WORKSPACE_STORAGE_EVENT, onWorkspaceSync);
   return () => {
     listeners.delete(onChange);
-    window.removeEventListener("storage", onChange);
+    window.removeEventListener("storage", onStorage);
     window.removeEventListener(WORKSPACE_STORAGE_EVENT, onWorkspaceSync);
   };
 }
+
+/** The store behind `useChartPrefs`, exported for its test. */
+export const chartPrefsStore = { read: readRaw, write: writeRaw, subscribe };
 
 /**
  * Chart preferences backed by localStorage (per-viewer convenience only). Server
@@ -194,14 +215,7 @@ export function useChartPrefs(storageKey: string, defaults: ChartPrefs): [ChartP
   const prefs = useSyncExternalStore(subscribe, getSnapshot, () => defaults);
   const setPrefs = useCallback(
     (next: ChartPrefs) => {
-      const raw = JSON.stringify(next);
-      memory.set(storageKey, raw);
-      try {
-        window.localStorage.setItem(storageKey, raw);
-      } catch {
-        // Private mode / blocked storage: the in-memory copy is used instead.
-      }
-      listeners.forEach((listener) => listener());
+      writeRaw(storageKey, JSON.stringify(next));
     },
     [storageKey],
   );

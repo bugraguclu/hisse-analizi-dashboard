@@ -22,10 +22,22 @@ import { DEFAULT_WATCHLIST_ID, useWatchlists, type Watchlist, type WatchlistUndo
 import { useCompanies } from "./queries";
 import { CardBody, CardHeading, ChangePill, DashboardCard } from "./ui";
 
+const LIMIT_TEXT = {
+  stocks: {
+    tr: (max: number) => `Bu liste dolu: en çok ${max} hisse`,
+    en: (max: number) => `This list is full: ${max} stocks at most`,
+    fr: (max: number) => `Cette liste est pleine : ${max} actions au maximum`,
+  },
+  lists: {
+    tr: (max: number) => `En çok ${max} liste oluşturabilirsiniz`,
+    en: (max: number) => `You can have at most ${max} lists`,
+    fr: (max: number) => `Vous pouvez créer ${max} listes au maximum`,
+  },
+} as const;
 
 export function WatchlistCard({ className }: { className?: string }) {
   const headingId = useId();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const { openWorkspaceManager } = useShell();
   const { lists, createList, deleteList, addTicker, removeTicker, undoChange } = useWatchlists();
   const disconnected = useIsDisconnected();
@@ -96,7 +108,10 @@ export function WatchlistCard({ className }: { className?: string }) {
 
   function handleCreate() {
     const id = createList(newListName);
+    // A named list is refused only when there are as many as allowed.
+    if (!id && newListName.trim()) setNotice(LIMIT_TEXT.lists[locale](lists.length));
     if (id) {
+      setNotice(null);
       setSelectedId(id);
       setNewListName("");
     }
@@ -104,7 +119,13 @@ export function WatchlistCard({ className }: { className?: string }) {
 
   function handleAdd(ticker: string) {
     const result = addTicker(activeList.id, ticker);
-    setNotice(result === "duplicate" ? t("watchlist.alreadyInList", { ticker }) : null);
+    setNotice(
+      result === "duplicate"
+        ? t("watchlist.alreadyInList", { ticker })
+        : result === "full"
+          ? LIMIT_TEXT.stocks[locale](tickers.length)
+          : null,
+    );
   }
 
   function offerUndo(message: string, receipt: WatchlistUndoReceipt | null, onRestored?: () => void) {

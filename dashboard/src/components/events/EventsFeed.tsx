@@ -5,7 +5,9 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { isApiError } from "@/lib/api";
+import { errorText } from "@/lib/error-text";
 import { formatNumber, getIntlLocale } from "@/lib/format";
+import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Company, EventOut } from "@/types";
 import { EventRow } from "./EventRow";
@@ -123,13 +125,13 @@ function Pagination({ page, pages, pageHref }: { page: number; pages: number; pa
   );
 }
 
-function errorMessage(error: unknown, fallback: string, t: (key: EventsKey) => string): string {
+function errorMessage(error: unknown, fallback: string, t: (key: EventsKey) => string, locale: Locale): string {
   if (!isApiError(error)) return fallback;
   if (error.code === "network") return t("error.network");
   if (error.code === "timeout") return t("error.timeout");
   if (error.status === 429) return t("error.rateLimited");
-  // Validation errors carry a useful backend message; server errors do not.
-  if (error.status !== null && error.status >= 400 && error.status < 500 && error.detail) return error.detail;
+  // Validation errors carry a useful backend message (Turkish only); server errors do not.
+  if (error.status !== null && error.status >= 400 && error.status < 500) return errorText(error, locale);
   return fallback;
 }
 
@@ -183,7 +185,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
   },
   ref,
 ) {
-  const { t, tp } = useEventsI18n();
+  const { t, tp, locale } = useEventsI18n();
   const groups = useMemo(() => (items && grouped ? groupByDay(items) : null), [items, grouped]);
   const currentYear = today ? today.slice(0, 4) : null;
   const yesterday = today ? shiftDay(today, -1) : null;
@@ -216,7 +218,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
 
   let body: ReactNode;
   if (showError) {
-    body = <ErrorState message={errorMessage(error, t("feed.error"), t)} onRetry={onRetry} />;
+    body = <ErrorState message={errorMessage(error, t("feed.error"), t, locale)} onRetry={onRetry} />;
   } else if (isPending || !items) {
     body = <FeedSkeleton rows={Math.min(size, 10)} />;
   } else if (items.length === 0) {

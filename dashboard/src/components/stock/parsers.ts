@@ -527,6 +527,13 @@ function isTtmRow(row: Obj | null | undefined): boolean {
   return Array.isArray(row.ttm_quarters) && row.ttm_quarters.length > 0;
 }
 
+/** Period of a ratio that could not be built from the last twelve months: `ratio_bases: { ev_ebitda: "annual:2025/12" }`. */
+function ownPeriod(root: Obj | null | undefined, key: string): RatioPeriod | null {
+  const [basis, period] = asStr(asObj(root?.ratio_bases)?.[key])?.split(":") ?? [];
+  const label = basis === "annual" ? fiscalPeriodLabel(period ?? null) : null;
+  return label ? { label, ttm: false } : null;
+}
+
 /**
  * Live ratios (KAP statements + live valuation, `as_of` = fiscal period) are
  * preferred per field; DB ratios fill the gaps (e.g. net debt/EBITDA).
@@ -564,13 +571,15 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
     const liveValue = toNum(live?.[key]);
     if (liveValue != null) {
       values[key] = liveValue;
-      if (livePeriod) periods[key] = livePeriod;
+      const period = ownPeriod(liveRoot, key) ?? livePeriod;
+      if (period) periods[key] = period;
       continue;
     }
     const dbValue = toNum(db?.[key]);
     if (dbValue != null) {
       values[key] = dbValue;
-      if (dbPeriod) periods[key] = dbPeriod;
+      const period = ownPeriod(db, key) ?? dbPeriod;
+      if (period) periods[key] = period;
     }
   }
   if (Object.keys(values).length === 0) return null;
@@ -681,7 +690,11 @@ export function parseStatement(resp: unknown, maxPeriods = 5): StatementTable | 
     sourceUrl: safeExternalUrl(root.source_url),
     cumulative:
       basis === "cumulative_ytd" ? true : basis === "discrete" ? false : typeof legacyFlag === "boolean" ? legacyFlag : null,
-    notes: asArr(root.notes).map(asStr).filter((note): note is string => note !== null),
+    notes: asArr(root.notes).flatMap((raw, index) => {
+      const text = asStr(raw);
+      const meta = asObj(asArr(root.note_codes)[index]);
+      return text ? [{ text, code: asStr(meta?.code), periods: asStr(meta?.periods) }] : [];
+    }),
     unavailable: root.available === false,
   };
 }
@@ -718,12 +731,17 @@ export function parseDividends(resp: unknown): Dividend[] {
 /**
  * Gross dividends per share of today's capital. Per-share amounts before a bonus issue refer
  * to the old share count (BIMAS paid 5,00 TL on 600 mn shares before its 2026 2:1 bonus), so
- * each payment is re-based as total payout ÷ the share count implied by the newest row
- * (total ÷ per-share); rows without a total keep their per-share amount. Newest first.
+ * each payment is re-based as total payout ÷ `currentShares`, or without it ÷ the share count
+ * implied by the newest row (total ÷ per-share), which misses a bonus issue made since that
+ * payment; rows without a total keep their per-share amount. Newest first.
  */
-export function rebasedDividends(dividends: readonly Dividend[]): Array<{ time: number; perShare: number }> {
+export function rebasedDividends(
+  dividends: readonly Dividend[],
+  currentShares: number | null = null,
+): Array<{ time: number; perShare: number }> {
   const newest = dividends.find((d) => d.total != null && d.grossPerShare != null && d.grossPerShare > 0);
-  const shares = newest?.total != null && newest.grossPerShare ? newest.total / newest.grossPerShare : null;
+  const implied = newest?.total != null && newest.grossPerShare ? newest.total / newest.grossPerShare : null;
+  const shares = currentShares && currentShares > 0 ? currentShares : implied;
   return dividends.flatMap((d) => {
     if (d.grossPerShare == null) return [];
     const perShare = shares && d.total != null ? d.total / shares : d.grossPerShare;
@@ -736,9 +754,10 @@ export function trailingDividendYield(
   dividends: Dividend[],
   price: number | null,
   now = Date.now(),
+  currentShares: number | null = null,
 ): { perShare: number; yieldPct: number | null; count: number } {
   const cutoff = now - 365 * 86_400_000;
-  const paid = rebasedDividends(dividends).filter((d) => d.time >= cutoff && d.time <= now);
+  const paid = rebasedDividends(dividends, currentShares).filter((d) => d.time >= cutoff && d.time <= now);
   const perShare = paid.reduce((sum, d) => sum + d.perShare, 0);
   return { perShare, yieldPct: price && price > 0 ? (perShare / price) * 100 : null, count: paid.length };
 }

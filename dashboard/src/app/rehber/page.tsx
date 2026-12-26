@@ -26,7 +26,7 @@ const COPY = {
     en: "Concise explanations for valuation ratios, technical indicators, macro concepts and data rules with direct links.",
     fr: "Explications concises des ratios, indicateurs techniques, notions macro et règles de données avec liens directs.",
   },
-  formula: { tr: "Formül", en: "Formula", fr: "Formule" },
+  formula: { tr: "Formül", en: "Formula", fr: "Formule\u00a0" },
   filterLabel: { tr: "Kategori filtresi", en: "Category filter", fr: "Filtre de catégorie" },
 } as const;
 

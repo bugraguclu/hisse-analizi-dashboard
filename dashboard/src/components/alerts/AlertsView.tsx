@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { DeviceApiError } from "@/lib/device/device-api";
 import { formatMarketDate, formatNumber, formatPrice } from "@/lib/format";
+import { errorText } from "@/lib/error-text";
 import { useLocale } from "@/lib/locale-context";
 import { emptyAlertForm, formFromRule, type AlertRule, type AlertRuleInput } from "@/lib/alerts/model";
 import type { DisplayedRule } from "@/lib/alerts/overlay";
+import { motionScrollBehavior } from "@/hooks/use-motion-allowed";
 import { cn } from "@/lib/utils";
 import { AlertRuleForm } from "./AlertRuleForm";
 import { PushPermissionCard } from "./PushPermissionCard";
@@ -29,10 +30,6 @@ export function useDescribeRule() {
   };
 }
 
-function errorText(error: unknown): string {
-  return error instanceof DeviceApiError || error instanceof Error ? error.message : String(error);
-}
-
 export function AlertsView() {
   const { t, locale } = useLocale();
   const rules = useAlertRules();
@@ -41,6 +38,22 @@ export function AlertsView() {
   const describe = useDescribeRule();
   const [editing, setEditing] = useState<DisplayedRule | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const formRef = useRef<HTMLElement>(null);
+  const listTitleRef = useRef<HTMLHeadingElement>(null);
+
+  // The form sits below the list: "Edit" has to bring it into view, or nothing seems to happen.
+  const editingId = editing?.id ?? null;
+  useEffect(() => {
+    if (!editingId) return;
+    const form = formRef.current;
+    form?.scrollIntoView({ block: "center", behavior: motionScrollBehavior() });
+    form?.querySelector<HTMLElement>("select, input:not([readonly])")?.focus({ preventScroll: true });
+  }, [editingId]);
+
+  const backToList = () => {
+    listTitleRef.current?.scrollIntoView({ block: "start", behavior: motionScrollBehavior() });
+    listTitleRef.current?.focus({ preventScroll: true });
+  };
 
   const save = async (input: AlertRuleInput) => {
     try {
@@ -49,8 +62,9 @@ export function AlertsView() {
       toast.success(t("alerts.saved"));
       setEditing(null);
       setFormKey((key) => key + 1);
+      backToList();
     } catch (error) {
-      toast.error(errorText(error));
+      toast.error(errorText(error, locale));
     }
   };
 
@@ -61,7 +75,7 @@ export function AlertsView() {
       toast.success(t("alerts.deleted"));
       if (editing?.id === rule.id) setEditing(null);
     } catch (error) {
-      toast.error(errorText(error));
+      toast.error(errorText(error, locale));
     }
   };
 
@@ -75,7 +89,7 @@ export function AlertsView() {
       <PushPermissionCard />
 
       <section aria-labelledby="alerts-list-title" className="space-y-3">
-        <h2 id="alerts-list-title" className="text-sm font-semibold text-foreground">
+        <h2 ref={listTitleRef} tabIndex={-1} id="alerts-list-title" className="scroll-mt-24 text-sm font-semibold text-foreground outline-none">
           {t("alerts.listTitle")}
         </h2>
         {rules.isError && list.length === 0 ? (
@@ -125,7 +139,7 @@ export function AlertsView() {
         )}
       </section>
 
-      <section aria-labelledby="alerts-form-title" className="card-surface space-y-3 p-4">
+      <section ref={formRef} aria-labelledby="alerts-form-title" className="card-surface scroll-mt-24 space-y-3 p-4">
         <h2 id="alerts-form-title" className="text-sm font-semibold text-foreground">
           {editing ? t("alerts.editRule") : t("alerts.newRule")}
         </h2>
@@ -135,7 +149,14 @@ export function AlertsView() {
           lockTicker={editing !== null}
           submitLabel={editing ? t("alerts.save") : t("alerts.create")}
           onSubmit={save}
-          onCancel={editing ? () => setEditing(null) : undefined}
+          onCancel={
+            editing
+              ? () => {
+                  setEditing(null);
+                  backToList();
+                }
+              : undefined
+          }
         />
       </section>
 

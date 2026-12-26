@@ -99,7 +99,130 @@ describe("an edit form opened before the create was answered", () => {
   });
 });
 
+describe("a change saved while the previous one is being answered", () => {
+  test("is based on the version that answer brought, for notes and deletes too", () => {
+    assert.equal(planEnqueue([], note("THYAO", "düzeltilmiş"), 1).put[0].base, 1);
+    assert.equal(planEnqueue([], note("THYAO", "düzeltilmiş", 2), 1).put[0].base, 2, "a newer version it knows wins");
+    assert.equal(planEnqueue([], draft({ entity: "note:THYAO", kind: "note.delete", target: "THYAO", base: 1 }), 2).put[0].base, 2);
+    assert.equal(planEnqueue([], draft({ entity: "alert:a1", kind: "alert.delete", target: "a1" }), 4).put[0].base, 4);
+    assert.equal(planEnqueue([], note("THYAO", "yeni")).put[0].base, null);
+  });
+
+  test("is sent in the same run, on top of the answer", async () => {
+    const store = createMemoryOutboxStore();
+    const server = fakeNotesServer();
+    await enqueue(store, note("THYAO", "ilk"));
+    let saved = false;
+    const summary = await replayOutbox(store, async (input, init) => {
+      const response = await server.impl(input, init);
+      if (!saved) {
+        saved = true;
+        await enqueue(store, note("THYAO", "ikinci"));
+      }
+      return response;
+    });
+    assert.deepEqual([summary.sent, summary.conflicts], [2, 0]);
+    assert.deepEqual(server.notes.get("THYAO"), { text: "ikinci", version: 2 });
+  });
+
+  test("stays gone when the user dropped it before the failed answer came", async () => {
+    const store = createMemoryOutboxStore();
+    await enqueue(store, note("THYAO", "ilk"));
+    const summary = await replayOutbox(store, async () => {
+      for (const entry of await store.list()) await store.remove(entry.id);
+      throw new TypeError("Failed to fetch");
+    });
+    assert.equal(summary.transient, true);
+    assert.deepEqual(await store.list(), []);
+  });
+});
+
+describe("a change to something the server refused", () => {
+  const refuse = (async () => new Response(JSON.stringify({ detail: "Alarm sınırına ulaşıldı.", code: "limit_reached" }), { status: 409 })) as typeof fetch;
+  const rule = (kind: OutboxDraft["kind"], payload: Record<string, unknown> | null = null, base: number | null = null) =>
+    draft({ entity: "alert:a1", kind, target: "a1", payload, base });
+
+  async function refusedCreate() {
+    const store = createMemoryOutboxStore();
+    await enqueue(store, rule("alert.create", { ticker: "THYAO", threshold: 300 }));
+    assert.equal((await replayOutbox(store, refuse)).rejected, 1);
+    return store;
+  }
+
+  test("deleting a refused new alert leaves nothing to send", async () => {
+    const store = await refusedCreate();
+    await enqueue(store, rule("alert.delete"));
+    assert.deepEqual(await store.list(), []);
+  });
+
+  test("editing a refused new alert creates it again with the new content", async () => {
+    const store = await refusedCreate();
+    const [refused] = await store.list();
+    await enqueue(store, rule("alert.update", { threshold: 320 }));
+    const [entry, ...rest] = await store.list();
+    assert.equal(rest.length, 0);
+    assert.notEqual(entry.id, refused.id, "a new request needs a new Idempotency-Key");
+    assert.deepEqual([entry.kind, entry.status, entry.base, entry.payload], ["alert.create", "pending", null, { ticker: "THYAO", threshold: 320 }]);
+    const sent: string[] = [];
+    await replayOutbox(store, (async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(`${init!.method} ${String(input)}`);
+      return new Response(JSON.stringify({ version: 1 }), { status: 201 });
+    }) as typeof fetch);
+    assert.deepEqual(sent, ["POST /api/me/alerts"]);
+    assert.deepEqual(await store.list(), []);
+  });
+
+  test("a refused edit is replaced and keeps the version it was based on", async () => {
+    const store = createMemoryOutboxStore();
+    await enqueue(store, rule("alert.update", { threshold: -1 }, 3));
+    await replayOutbox(store, refuse);
+    await enqueue(store, rule("alert.update", { threshold: 320 }));
+    const [entry, ...rest] = await store.list();
+    assert.equal(rest.length, 0);
+    assert.deepEqual([entry.kind, entry.status, entry.base, entry.baseFrom], ["alert.update", "pending", 3, "fixed"]);
+
+    await replayOutbox(store, refuse);
+    await enqueue(store, rule("alert.delete"));
+    assert.deepEqual((await store.list()).map((e) => [e.kind, e.base]), [["alert.delete", 3]], "the rule is still on the server");
+  });
+
+  test("a refused new note can be corrected or deleted", async () => {
+    const store = createMemoryOutboxStore();
+    await enqueue(store, note("THYAO", "x"));
+    await replayOutbox(store, refuse);
+    await enqueue(store, note("THYAO", "y"));
+    assert.deepEqual((await store.list()).map((e) => [e.status, e.payload?.text]), [["pending", "y"]]);
+    await replayOutbox(store, refuse);
+    await enqueue(store, draft({ entity: "note:THYAO", kind: "note.delete", target: "THYAO" }));
+    assert.deepEqual(await store.list(), []);
+  });
+});
+
 describe("outbox replay", () => {
+  test("a request that is never answered is given up and sent again later", async () => {
+    const store = createMemoryOutboxStore();
+    await enqueue(store, note("THYAO", "x"));
+    const silent = ((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        const alive = setInterval(() => undefined, 50); // the timeout signal alone does not keep Node running
+        init!.signal!.addEventListener("abort", () => {
+          clearInterval(alive);
+          reject(init!.signal!.reason);
+        });
+      })) as typeof fetch;
+    const summary = await replayOutbox(store, silent, { timeoutMs: 20 });
+    assert.equal(summary.transient, true);
+    assert.deepEqual((await store.list()).map((entry) => [entry.status, entry.attempts]), [["pending", 1]]);
+  });
+
+  test("a page that is not our answer does not count as saved", async () => {
+    const store = createMemoryOutboxStore();
+    await enqueue(store, note("THYAO", "x"));
+    const signInPage = (async () => new Response("<html>Wi-Fi</html>", { status: 200 })) as typeof fetch;
+    assert.equal((await replayOutbox(store, signInPage)).transient, true);
+    assert.equal((await store.list())[0].status, "pending");
+  });
+
   test("offline edits sync in order, each chained on the previous version", async () => {
     const store = createMemoryOutboxStore();
     const server = fakeNotesServer();

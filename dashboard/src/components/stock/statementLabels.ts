@@ -1,11 +1,11 @@
 import type { Locale } from "@/lib/i18n";
 
 /**
- * English names for the Turkish line items KAP (industrial + bank summaries)
+ * English and French names for the Turkish line items KAP (industrial + bank summaries)
  * and İş Yatırım (cash flow) return. Unknown items keep their official
- * Turkish label. French falls back to English.
+ * Turkish label.
  */
-const EN: Record<string, string> = {
+const EN = {
   // Balance sheet — industrial
   "Dönen Varlıklar": "Current Assets",
   "Duran Varlıklar": "Non-current Assets",
@@ -117,9 +117,123 @@ const EN: Record<string, string> = {
   "Dönem Sonu Nakit": "Cash at End of Period",
 };
 
+const FR: Record<keyof typeof EN, string> = {
+  // Balance sheet — industrial
+  "Dönen Varlıklar": "Actifs courants",
+  "Duran Varlıklar": "Actifs non courants",
+  "Toplam Varlıklar": "Total des actifs",
+  "TOPLAM VARLIKLAR": "Total des actifs",
+  "Kısa Vadeli Yükümlülükler": "Passifs courants",
+  "Uzun Vadeli Yükümlülükler": "Passifs non courants",
+  "Toplam Yükümlülükler": "Total des passifs",
+  "Ana Ortaklığa Ait Özkaynaklar": "Capitaux propres part du groupe",
+  "Ödenmiş Sermaye": "Capital libéré",
+  "Kontrol Gücü Olmayan Paylar": "Participations ne donnant pas le contrôle",
+  "Toplam Özkaynaklar": "Total des capitaux propres",
+  "Toplam Kaynaklar": "Total passifs et capitaux propres",
+  "Nakit ve Nakit Benzerleri": "Trésorerie et équivalents de trésorerie",
+  // Balance sheet — banks
+  "Finansal Varlıklar (Net)": "Actifs financiers (net)",
+  "İtfa Edilmiş Maliyeti ile Ölçülen Finansal Varlıklar (Net)": "Actifs financiers au coût amorti (net)",
+  "Satış Amaçlı Elde Tutulan ve Durdurulan Faaliyetlere İlişkin Duran Varlıklar (Net)": "Actifs détenus en vue de la vente et activités abandonnées (net)",
+  "Ortaklık Yatırımları": "Participations",
+  "Maddi Duran Varlıklar (Net)": "Immobilisations corporelles (net)",
+  "Maddi Olmayan Duran Varlıklar (Net)": "Immobilisations incorporelles (net)",
+  "Yatırım Amaçlı Gayrimenkuller (Net)": "Immeubles de placement (net)",
+  "Cari Vergi Varlığı": "Actifs d'impôt exigible",
+  "Ertelenmiş Vergi Varlığı": "Actifs d'impôt différé",
+  "Diğer Aktifler (Net)": "Autres actifs (net)",
+  "Varlıklar Toplamı": "Total des actifs",
+  Mevduat: "Dépôts",
+  "Alınan Krediler": "Emprunts",
+  "Para Piyasalarına Borçlar": "Emprunts sur le marché monétaire",
+  "İhraç Edilen Menkul Kıymetler (Net)": "Titres de créance émis (net)",
+  Fonlar: "Fonds",
+  "Gerçeğe Uygun Değer Farkı Kâr Zarara Yansıtılan Finansal Yükümlülükler": "Passifs financiers à la juste valeur par résultat",
+  "Türev Finansal Yükümlülükler": "Passifs financiers dérivés",
+  "Faktoring Yükümlülükleri": "Dettes d'affacturage",
+  "Kiralama İşlemlerinden Yükümlülükler (Net)": "Dettes de location (net)",
+  Karşılıklar: "Provisions",
+  "Cari Vergi Borcu": "Passifs d'impôt exigible",
+  "Ertelenmiş Vergi Borcu": "Passifs d'impôt différé",
+  "Satış Amaçlı Elde Tutulan ve Durdurulan Faaliyetlere İlişkin Duran Varlık Borçları (Net)": "Passifs liés aux actifs détenus en vue de la vente et activités abandonnées (net)",
+  "Sermaye Benzeri Borçlanma Araçları": "Dettes subordonnées",
+  "Diğer Yükümlülükler": "Autres passifs",
+  Özkaynaklar: "Capitaux propres",
+  "Yükümlülükler Toplamı": "Total passifs et capitaux propres",
+  // Income statement — industrial
+  Hasılat: "Chiffre d'affaires",
+  "Satışların Maliyeti": "Coût des ventes",
+  "Ticari Faaliyetlerden Brüt Kar (Zarar)": "Marge brute des activités commerciales",
+  "Finans Sektörü Faaliyetleri Hasılatı": "Produits des activités financières",
+  "Finans Sektörü Faaliyetleri Maliyeti": "Coût des activités financières",
+  "Finans Sektörü Faaliyetlerinden Brüt Kâr (Zarar)": "Marge brute des activités financières",
+  "Brüt Kâr (Zarar)": "Marge brute",
+  "Esas Faaliyet Kârı (Zararı)": "Résultat opérationnel",
+  "Finansman Geliri (Gideri) Öncesi Faaliyet Kârı (Zararı)": "Résultat avant produits et charges financiers",
+  "Sürdürülen Faaliyetler Vergi Öncesi Kârı (Zararı)": "Résultat avant impôt (activités poursuivies)",
+  "Sürdürülen Faaliyetler Dönem Kârı (Zararı)": "Résultat des activités poursuivies",
+  "Net Dönem Kârı (Zararı)": "Résultat net",
+  "Dönem Kârının (Zararının) Dağılımı, Kontrol Gücü Olmayan Paylar": "Résultat net — participations ne donnant pas le contrôle",
+  "Dönem Kârının (Zararının) Dağılımı, Ana Ortaklık Payları": "Résultat net — part du groupe",
+  "Diğer Kapsamlı Gelir (Gider)": "Autres éléments du résultat global",
+  "Toplam Kapsamlı Gelir (Gider)": "Résultat global total",
+  "Toplam Kapsamlı Gelirin Dağılımı, Kontrol Gücü Olmayan Paylar": "Résultat global — participations ne donnant pas le contrôle",
+  "Toplam Kapsamlı Gelirin Dağılımı, Ana Ortaklık Payları": "Résultat global — part du groupe",
+  // Income statement — banks
+  "Net Faiz Geliri veya Gideri": "Produit net d'intérêts",
+  "Net Ücret ve Komisyon Gelirleri veya Giderleri": "Commissions nettes",
+  "Temettü Gelirleri": "Dividendes reçus",
+  "Ticari Kâr veya Zarar (Net)": "Résultat de négociation (net)",
+  "Diğer Faaliyet Gelirleri": "Autres produits d'exploitation",
+  "Faaliyet Brüt Kârı": "Produit brut d'exploitation",
+  "Net Faaliyet Kârı (zararı)": "Résultat net d'exploitation",
+  "Sürdürülen Faaliyetler Dönem Net Kârı (Zararı)": "Résultat net des activités poursuivies",
+  "Durdurulan Faaliyetler Dönem Net Kârı (Zararı)": "Résultat net des activités abandonnées",
+  "Dönem Kârının (Zararının) Dağılımı, Grubun Kârı (Zararı)": "Résultat net — part du groupe",
+  "Dönem Kârının (Zararının) Dağılımı, Azınlık Payları Kârı (Zararı)": "Résultat net — intérêts minoritaires",
+  // Cash flow (İş Yatırım)
+  "Amortisman Giderleri": "Dotations aux amortissements",
+  "Kıdem Tazminatı": "Indemnités de départ",
+  "Finansman Giderleri": "Charges financières",
+  "Yurtiçi Satışlar": "Ventes en Turquie",
+  "Yurtdışı Satışlar": "Ventes à l'étranger",
+  "Net Yabancı Para Pozisyonu": "Position nette en devises",
+  "Parasal net yabancı para varlık/(yükümlülük) pozisyonu": "Position monétaire nette en devises, actif/(passif)",
+  "Net YPP (Hedge Dahil)": "Position nette en devises (couvertures incluses)",
+  "İşletme Faaliyetlerinden Kaynaklanan Net Nakit": "Flux de trésorerie nets d'exploitation",
+  "Düzeltme Öncesi Kar": "Résultat avant ajustements",
+  "Düzeltmeler:": "Ajustements :",
+  "Amortisman & İtfa Payları": "Amortissements",
+  "Karşılıklardaki Değişim": "Variation des provisions",
+  "Diğer Gelir/ Gider": "Autres produits/charges",
+  "İşletme Sermayesinde Değişikler Öncesi Faaliyet Karı (+)": "Résultat opérationnel avant variation du BFR",
+  "İşletme Sermayesindeki Değişiklikler": "Variation du BFR",
+  "Esas Faaliyet ile İlgili Oluşan Nakit (+)": "Trésorerie issue de l'activité principale",
+  "Diğer İşletme Faaliyetlerinden Nakit": "Autres flux d'exploitation",
+  "Sabit Sermaye Yatırımları": "Investissements en immobilisations",
+  "Diğer Yatırım Faaliyetlerinden Nakit": "Autres flux d'investissement",
+  "Yatırım Faaliyetlerinden Kaynaklanan Nakit": "Flux de trésorerie nets d'investissement",
+  "Serbest Nakit Akım": "Flux de trésorerie disponible",
+  "Finansal Borçlardaki Değişim": "Variation de la dette financière",
+  "Temettü Ödemeleri": "Dividendes versés",
+  "Sermaye Artırımı": "Augmentation de capital",
+  "Diğer Finansman Faaliyetlerinden Nakit": "Autres flux de financement",
+  "Finansman Faaliyetlerden Kaynaklanan Nakit": "Flux de trésorerie nets de financement",
+  "Yab. Para Çev. Fark. Etk. Önc.Nak.Ve Nak. Benz. Net Artış/Azalış": "Variation nette de la trésorerie avant effet de change",
+  "Yab.ı Para Çevrim Fark. Nakit Ve Nakit Benz. Üzerindeki Etkisi": "Effet de change sur la trésorerie",
+  "Diğer Nakit Girişi/Çıkışı": "Autres entrées/sorties de trésorerie",
+  "Nakit ve Benzerlerindeki Değişim": "Variation nette de la trésorerie",
+  "Diğer Nakit ve Nakit Benzerlerindeki Artış": "Autre augmentation de la trésorerie",
+  "Dönem Başı Nakit Değerler": "Trésorerie à l'ouverture",
+  "Dönem Sonu Nakit": "Trésorerie à la clôture",
+};
+
+const LABELS: Record<Exclude<Locale, "tr">, Record<string, string>> = { en: EN, fr: FR };
+
 export function statementLabel(label: string, locale: Locale): string {
   if (locale === "tr") return label;
-  return EN[label] ?? label;
+  return LABELS[locale][label] ?? label;
 }
 
 /** Key lines of the (long) İş Yatırım cash-flow statement shown in summary mode. */

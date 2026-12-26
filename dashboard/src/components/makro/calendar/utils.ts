@@ -356,7 +356,8 @@ export function defaultWindow(today: string): DayRange {
 
 /**
  * The window to request for `range`: `null` (the backend default) while the range fits in
- * it, else the whole months around the range — at most MAX_WINDOW_DAYS, a longer range is cut.
+ * it, else the whole months around the range, or the range itself when those months exceed
+ * MAX_WINDOW_DAYS; a range longer than that is cut at the end.
  */
 export function fetchWindowFor(range: DayRange | null, today: string | null): DayRange | null {
   if (!range || !today) return null;
@@ -364,7 +365,9 @@ export function fetchWindowFor(range: DayRange | null, today: string | null): Da
   if (range.from >= base.from && range.to <= base.to) return null;
   const from = startOfMonth(range.from);
   const to = endOfMonth(range.to);
-  return daysBetween(from, to) + 1 > MAX_WINDOW_DAYS ? { from, to: addDays(from, MAX_WINDOW_DAYS - 1) } : { from, to };
+  if (daysBetween(from, to) + 1 <= MAX_WINDOW_DAYS) return { from, to };
+  const last = addDays(range.from, MAX_WINDOW_DAYS - 1);
+  return { from: range.from, to: range.to < last ? range.to : last };
 }
 
 const DATED_PRESETS: Array<Exclude<RangePreset, "all" | "custom">> = [
@@ -684,8 +687,8 @@ export function formatDuration(ms: number, locale: Locale): string {
 // ---------------------------------------------------------------------------
 
 function csvCell(value: string, separator: string): string {
-  // Neutralize spreadsheet formulas; negative numbers ("-5,24") stay numbers.
-  const safe = /^[=+@\t\r]/.test(value) || /^-[^\d]/.test(value) ? `'${value}` : value;
+  // Neutralize spreadsheet formulas; negative numbers ("-5,24", "-%0,3", "-$5.24B") stay as they are.
+  const safe = /^[=+@\t\r]/.test(value) || /^-(?![%\p{Sc}]?\d|$)/u.test(value) ? `'${value}` : value;
   return /["\n\r]/.test(safe) || safe.includes(separator) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

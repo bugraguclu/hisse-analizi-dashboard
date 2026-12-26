@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { widgetText } from "../../widgets/i18n-dict.ts";
 import { buildTickerIndex } from "./ticker-index.ts";
 import { GUIDE_ENTRIES, getQuickAccessItems, searchUnified } from "./catalog.ts";
 
@@ -66,5 +67,37 @@ describe("unified search catalog", () => {
     const quickFr = getQuickAccessItems("fr");
     assert.ok(quickFr.length >= 3);
     assert.ok(GUIDE_ENTRIES.every((entry) => entry.title.tr && entry.title.en && entry.title.fr));
+  });
+
+  it("explains KAP severity by content, not by filing type", () => {
+    const kap = GUIDE_ENTRIES.find((entry) => entry.id === "kap");
+    assert.match(kap?.explanation.tr ?? "", /Yüksek.*günlük geri alımları.*Orta.*Bilgi/);
+    assert.match(kap?.explanation.en ?? "", /High.*daily buybacks.*Medium.*Info/);
+    assert.match(kap?.explanation.fr ?? "", /Élevé.*rachats quotidiens.*Moyen.*Info/);
+  });
+
+  it("names the layout button as it is labelled", () => {
+    const layout = GUIDE_ENTRIES.find((entry) => entry.id === "kisayollar");
+    for (const locale of ["tr", "en", "fr"] as const) {
+      const button = widgetText("edit.button", locale);
+      assert.ok(layout?.summary[locale].includes(button));
+      assert.ok(layout?.explanation[locale].includes(button));
+    }
+  });
+
+  it("names İş Yatırım on the buy-rating screen instead of a consensus", () => {
+    for (const locale of ["tr", "en", "fr"] as const) {
+      const screen = searchUnified({ query: "al onerisi", locale, stocks: SAMPLE_STOCKS }).find((r) => r.id === "screen:buy_rec");
+      assert.match(screen?.title ?? "", /İş Yatırım/);
+      assert.match(screen?.subtitle ?? "", /İş Yatırım/);
+      assert.doesNotMatch(screen?.title ?? "", /consensus/i);
+    }
+  });
+
+  it("finds the buy-rating screen by the word analyst in each language", () => {
+    for (const [query, locale] of [["analist tavsiyesi", "tr"], ["analyst", "en"], ["analyst buy", "en"], ["analyste", "fr"]] as const) {
+      const results = searchUnified({ query, locale, stocks: SAMPLE_STOCKS });
+      assert.ok(results.some((r) => r.id === "screen:buy_rec"), query);
+    }
   });
 });

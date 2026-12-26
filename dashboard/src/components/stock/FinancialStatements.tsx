@@ -11,6 +11,7 @@ import { isNotFoundError, useStatement, type StatementKind } from "./hooks";
 import { useStockI18n, type StockKey } from "./i18n";
 import { CASHFLOW_SUMMARY, isEmphasisLine, statementLabel } from "./statementLabels";
 import type { StatementPeriod } from "./types";
+import { statementNoteText } from "./statementNotes";
 import { SectionCard, SectionEmpty, SectionError, SectionSkeleton } from "./ui";
 
 const KINDS: Array<{ value: StatementKind; label: StockKey }> = [
@@ -94,7 +95,7 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
         {showDiscrete ? ` ${t("fin.discreteNote")}` : ""}
       </p>
       {table?.notes.map((note) => (
-        <p key={note}>{note}</p>
+        <p key={note.text}>{statementNoteText(note, locale)}</p>
       ))}
       <ApiDataMeta path={`/fundamentals/${seg(ticker)}/${STATEMENT_PATHS[kind]}?quarterly=${quarterly}`} />
       {table?.source ? (

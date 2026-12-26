@@ -292,9 +292,9 @@ const translations = {
   "events.dateTo": { tr: "Bitiş", en: "To", fr: "Au" },
 
   // Makro Page
-  "makro.tcmbFx": { tr: "TCMB, enflasyon, döviz kurları, ekonomik takvim", en: "CBRT, inflation, exchange rates, economic calendar", fr: "CBRT, inflation, taux de change, calendrier économique" },
+  "makro.tcmbFx": { tr: "TCMB, enflasyon, döviz kurları, ekonomik takvim", en: "CBRT, inflation, exchange rates, economic calendar", fr: "BCRT, inflation, taux de change, calendrier économique" },
   "makro.policyRate": { tr: "Politika Faizi", en: "Policy Rate", fr: "Taux directeur" },
-  "makro.weeklyRepo": { tr: "TCMB Haftalık Repo", en: "CBRT Weekly Repo", fr: "Repo hebdomadaire CBRT" },
+  "makro.weeklyRepo": { tr: "TCMB Haftalık Repo", en: "CBRT Weekly Repo", fr: "Repo hebdomadaire BCRT" },
   "makro.inflation": { tr: "Enflasyon (TÜFE)", en: "Inflation (CPI)", fr: "Inflation (IPC)" },
   "makro.yearlyCpi": { tr: "Yıllık TÜFE", en: "Yearly CPI", fr: "IPC annuel" },
   "makro.monthly": { tr: "Aylık:", en: "Monthly:", fr: "Mensuel:" },
@@ -517,7 +517,7 @@ const translations = {
   "nav.alerts": { tr: "Alarmlar", en: "Alerts", fr: "Alertes" },
   "alerts.title": { tr: "Alarmlar", en: "Alerts", fr: "Alertes" },
   "alerts.description": { tr: "Fiyat eşiği, günlük değişim ve yeni KAP bildirimleri için bu cihaza bildirim gönderilir. Hesap açmanız gerekmez; alarmlar bu tarayıcıya bağlıdır.", en: "Get notified on this device about price thresholds, daily moves and new KAP disclosures. No account needed: alerts are tied to this browser.", fr: "Recevez sur cet appareil des notifications de seuils de prix, de variations journalières et de nouvelles déclarations KAP. Sans compte : les alertes restent liées à ce navigateur." },
-  "alerts.delayNote": { tr: "Fiyat alarmları 15 dk gecikmeli fiyatlarla, yalnızca seans saatlerinde (10:00–18:30) değerlendirilir.", en: "Price alerts use 15-minute delayed prices and are checked during the session only (10:00–18:30).", fr: "Les alertes de prix utilisent des cours différés de 15 min et ne sont vérifiées que pendant la séance (10:00–18:30)." },
+  "alerts.delayNote": { tr: "Fiyat alarmları 15 dk gecikmeli fiyatlarla, yalnızca seans saatlerinde (10:00–18:30) ve kapanış fiyatıyla değerlendirilir.", en: "Price alerts use 15-minute delayed prices and are checked during the session (10:00–18:30) and at the closing price.", fr: "Les alertes de prix utilisent des cours différés de 15 min et ne sont vérifiées que pendant la séance (10:00–18:30) et au cours de clôture." },
   "alerts.permissionTitle": { tr: "Bildirim izni", en: "Notification permission", fr: "Autorisation des notifications" },
   "alerts.permissionGranted": { tr: "Bu cihazda bildirimler açık.", en: "Notifications are on for this device.", fr: "Les notifications sont activées sur cet appareil." },
   "alerts.permissionDefault": { tr: "Alarmların size ulaşması için bildirimleri açın.", en: "Turn on notifications so alerts can reach you.", fr: "Activez les notifications pour recevoir les alertes." },

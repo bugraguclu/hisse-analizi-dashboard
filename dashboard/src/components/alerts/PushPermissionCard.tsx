@@ -5,7 +5,7 @@ import { Bell, BellOff, Send, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ensureDeviceKey, useDeviceKey } from "@/hooks/use-device-key";
-import { DeviceApiError } from "@/lib/device/device-api";
+import { errorText } from "@/lib/error-text";
 import { useLocale } from "@/lib/locale-context";
 import {
   currentSubscription,
@@ -44,9 +44,6 @@ export function PushPermissionCard() {
     if (deviceKey && status?.subscribed) void resyncSubscription(deviceKey, locale).catch(() => undefined);
   }, [deviceKey, locale, status?.subscribed]);
 
-  const describeError = (error: unknown) =>
-    error instanceof DeviceApiError ? error.message : error instanceof Error ? error.message : String(error);
-
   const enable = async () => {
     const key = ensureDeviceKey();
     if (!key) return;
@@ -54,7 +51,7 @@ export function PushPermissionCard() {
     try {
       await enablePush(key, locale);
     } catch (error) {
-      toast.error(t("alerts.enableFailed", { reason: describeError(error) }));
+      toast.error(t("alerts.enableFailed", { reason: errorText(error, locale) }));
     } finally {
       setBusy(false);
       await refresh();
@@ -79,7 +76,7 @@ export function PushPermissionCard() {
       await sendTestPush(deviceKey);
       toast.success(t("alerts.testSent"));
     } catch (error) {
-      toast.error(describeError(error));
+      toast.error(errorText(error, locale));
     } finally {
       setBusy(false);
     }

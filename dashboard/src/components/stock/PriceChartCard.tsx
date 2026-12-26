@@ -33,7 +33,7 @@ import { useNow } from "@/hooks/use-now";
 import { chartHistoryPath } from "@/lib/api";
 import { formatChangePercent, formatCompact, formatMarketDate, formatNumber, formatPrice, formatSigned, trendTone, TREND_TEXT_CLASS } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useCompanySector, useDividends, useEarningsCalendar, usePriceTargets, useQuote, useStockIdentity } from "./hooks";
+import { useCompanySector, useDividends, useEarningsCalendar, useFastInfo, usePriceTargets, useQuote, useStockIdentity } from "./hooks";
 import { useStockI18n, type StockKey } from "./i18n";
 import { rebasedDividends } from "./parsers";
 import type { ChartPeriod } from "./types";
@@ -130,7 +130,7 @@ function benchmarkChange(bench: ChartSeries, range: ChartView, baseTime: number 
  * dividend. Prices can be shown in lira, dollars, euros, grams of gold or real lira.
  */
 export function PriceChartCard({ ticker, variant = "overview" }: { ticker: string; variant?: "overview" | "technical" }) {
-  const { t } = useStockI18n();
+  const { t, locale } = useStockI18n();
   const { t: tc } = useChartI18n();
   const technical = variant === "technical";
   // In a layout slot the plot takes whatever height the card has left.
@@ -188,13 +188,13 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
   const sectorQ = useCompanySector(ticker);
   const compareSuggestions = useMemo<CompareSuggestion[]>(() => {
     const out: CompareSuggestion[] = [{ symbol: BENCHMARK.symbol, kind: "index", label: BENCHMARK.symbol, name: BENCHMARK.name, hint: tc("bench.market") }];
-    const sectorIndex = sectorIndexOf(sectorQ.data?.key);
+    const sectorIndex = sectorIndexOf(sectorQ.data?.key, locale);
     if (sectorIndex) out.push({ symbol: sectorIndex.symbol, kind: "index", label: sectorIndex.symbol, name: sectorIndex.name, hint: tc("bench.sector") });
     for (const peer of (sectorQ.data?.peers ?? []).filter((peer) => peer.symbol !== ticker).slice(0, PEER_SUGGESTIONS)) {
       out.push({ symbol: peer.symbol, kind: "ticker", label: peer.symbol, name: peer.name ?? peer.symbol });
     }
     return out;
-  }, [sectorQ.data, ticker, tc]);
+  }, [sectorQ.data, ticker, tc, locale]);
 
   // Analyst consensus (today's lira): drawn on lira and real-lira charts of daily or longer bars.
   const targetsQ = usePriceTargets(ticker);
@@ -210,7 +210,8 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
   // Dividend-reinvested line (lira charts of daily or longer bars).
   const dividendsQ = useDividends(ticker);
   const dividends = dividendsQ.data;
-  const dividendPoints = useMemo(() => (dividends ? rebasedDividends(dividends) : []), [dividends]);
+  const shares = useFastInfo(ticker).data?.shares ?? null;
+  const dividendPoints = useMemo(() => (dividends ? rebasedDividends(dividends, shares) : []), [dividends, shares]);
   const withDividends = useMemo(
     () => (series && lira && daily && dividendPoints.length > 0 ? totalReturn(series, dividendPoints) : null),
     [series, lira, daily, dividendPoints],

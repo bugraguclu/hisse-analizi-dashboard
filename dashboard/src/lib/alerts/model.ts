@@ -70,15 +70,25 @@ export type AlertFormError = "ticker" | "threshold-price" | "threshold-change";
 
 const TICKER_RE = /^[A-Z0-9]{2,10}$/;
 
-/** "1.234,50" / "1234.5" / "1 234,5" → number; null when it is not a plain decimal. */
+/** "1.250", "1,234", "1.234.567": one kind of separator, only between groups of three digits. */
+const GROUPED_RE = /^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/;
+
+/** "1.234,50" / "1,234.50" / "1234.5" / "1 234,5" → number; null when it is not a plain decimal. */
 export function parseDecimalInput(raw: string): number | null {
-  const compact = raw.trim().replace(/[\s ]/g, "");
-  if (!compact) return null;
-  let normalized = compact;
-  if (compact.includes(",")) normalized = compact.replace(/\./g, "").replace(",", ".");
+  const compact = raw.trim().replace(/\s/g, "");
+  // With both separators present the last one is the decimal mark.
+  const decimalMark = compact.lastIndexOf(",") > compact.lastIndexOf(".") ? "," : ".";
+  const grouping = decimalMark === "," ? "." : ",";
+  const normalized = compact.split(grouping).join("").replace(decimalMark, ".");
   if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
   const value = Number(normalized);
   return Number.isFinite(value) ? value : null;
+}
+
+/** Quoted prices have two decimals, so in a price "1.250" and "1,250" are both 1250, whatever the language. */
+export function parsePriceInput(raw: string): number | null {
+  const compact = raw.trim().replace(/\s/g, "");
+  return parseDecimalInput(GROUPED_RE.test(compact) ? compact.replace(/[.,]/g, "") : compact);
 }
 
 export function emptyAlertForm(ticker = "", kind: AlertKind = "price_above"): AlertFormValues {
@@ -86,7 +96,9 @@ export function emptyAlertForm(ticker = "", kind: AlertKind = "price_above"): Al
 }
 
 export function formFromRule(rule: AlertRule, decimalComma = true): AlertFormValues {
-  const threshold = rule.threshold === null ? "" : decimalComma ? String(rule.threshold).replace(".", ",") : String(rule.threshold);
+  let threshold = rule.threshold === null ? "" : decimalComma ? String(rule.threshold).replace(".", ",") : String(rule.threshold);
+  // A stored 12.345 must not come back as twelve thousand (see parsePriceInput).
+  if (rule.kind !== "change_pct" && GROUPED_RE.test(threshold)) threshold += "0";
   return {
     ticker: rule.ticker,
     kind: rule.kind,
@@ -104,7 +116,7 @@ export function alertInputFromForm(values: AlertFormValues): { ok: true; input: 
   if (!TICKER_RE.test(ticker)) return { ok: false, error: "ticker" };
   const base = { ticker, kind: values.kind, hysteresis_pct: 1, enabled: values.enabled };
   if (values.kind === "price_above" || values.kind === "price_below") {
-    const threshold = parseDecimalInput(values.threshold);
+    const threshold = parsePriceInput(values.threshold);
     if (threshold === null || threshold <= 0 || threshold >= 1_000_000) return { ok: false, error: "threshold-price" };
     return {
       ok: true,

@@ -21,6 +21,7 @@ import {
 } from "@/lib/discovery";
 import { EMPTY_VALUE, formatCompact, formatNumber, formatPercent } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
+import { errorText } from "@/lib/error-text";
 import { useLocale } from "@/lib/locale-context";
 import { STALE_TIME } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
@@ -194,7 +195,7 @@ export function IndexDetailView({ entry }: { entry: DiscoveryIndex }) {
             ))}
           </div>
         ) : universeQ.isError ? (
-          <ErrorState message={universeQ.error.message} onRetry={() => void universeQ.refetch()} />
+          <ErrorState message={errorText(universeQ.error, locale)} onRetry={() => void universeQ.refetch()} />
         ) : (
           <dl className="card-surface grid grid-cols-2 gap-x-5 gap-y-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
             <div className="min-w-0">

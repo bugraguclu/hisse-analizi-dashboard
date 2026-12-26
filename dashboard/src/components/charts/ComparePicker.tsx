@@ -9,6 +9,7 @@ import { foldTr } from "@/components/shared/search/fold";
 import { buildTickerIndex, searchTickers } from "@/components/shared/search/ticker-index";
 import { useListNav } from "@/components/shared/search/use-list-nav";
 import { api } from "@/lib/api";
+import { indexByCode } from "@/lib/discovery";
 import { STALE_TIME } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { SERIES_CSS_VAR } from "./colors";
@@ -75,7 +76,7 @@ export function ComparePicker({
   /** One-click choices above the search (BIST 100, the sector index, peers). */
   suggestions?: ReadonlyArray<CompareSuggestion>;
 }) {
-  const { t } = useChartI18n();
+  const { t, locale } = useChartI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -93,9 +94,12 @@ export function ComparePicker({
 
   const needle = foldTr(query);
   const options = useMemo<CompareChoice[]>(() => {
-    const indices = COMPARE_INDICES.filter(
-      (choice) => choice.symbol !== exclude && (!needle || foldTr(`${choice.symbol} ${choice.name ?? ""}`).includes(needle)),
-    );
+    const indices = COMPARE_INDICES.flatMap((choice) => {
+      const name = indexByCode(choice.symbol)?.name[locale] ?? choice.name;
+      // The Turkish name finds the index in every language.
+      const matches = !needle || foldTr(`${choice.symbol} ${name ?? ""} ${choice.name ?? ""}`).includes(needle);
+      return choice.symbol !== exclude && matches ? [{ ...choice, name }] : [];
+    });
     const stocks = needle && indexQ.data ? searchTickers(indexQ.data, query, 8) : [];
     return [
       ...indices,
@@ -103,7 +107,7 @@ export function ComparePicker({
         .filter((option) => option.ticker !== exclude)
         .map((option) => ({ symbol: option.ticker, kind: "ticker" as const, label: option.ticker, name: option.name })),
     ];
-  }, [needle, query, indexQ.data, exclude]);
+  }, [needle, query, indexQ.data, exclude, locale]);
 
   const nav = useListNav({ count: open ? options.length : 0, listKey: options.map((option) => option.symbol).join(","), idPrefix: baseId, tabWalks: false });
   const active = new Map(items.map((item) => [item.symbol, item]));

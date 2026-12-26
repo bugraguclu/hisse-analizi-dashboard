@@ -31,7 +31,8 @@ import {
   type SortKey,
   type ViewKey,
 } from "@/components/tarama/model";
-import { api, isApiError } from "@/lib/api";
+import { api } from "@/lib/api";
+import { errorText } from "@/lib/error-text";
 import { formatMarketDate } from "@/lib/format";
 import { STALE_TIME } from "@/lib/queryClient";
 import { useLiveRefetchInterval } from "@/hooks/use-market-status";
@@ -177,7 +178,7 @@ function Screener() {
     setTimeout(() => URL.revokeObjectURL(url), 1_000);
   }
 
-  const errorMessage = isApiError(universeQ.error) ? universeQ.error.detail : undefined;
+  const errorMessage = universeQ.error ? errorText(universeQ.error, locale) : undefined;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">

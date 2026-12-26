@@ -23,9 +23,9 @@ export const DEFAULT_PAGE_SIZE: PageSize = 25;
 /** Backend caps: `ticker` takes at most 50 codes, `offset` at most 10 000. */
 export const MAX_TICKERS = 50;
 export const MAX_OFFSET = 10_000;
-/** Backend `search` needs at least 2 characters. */
+/** Backend `search` takes 2 to 100 characters. */
 export const MIN_QUERY_LENGTH = 2;
-const MAX_QUERY_LENGTH = 120;
+export const MAX_QUERY_LENGTH = 100;
 
 const TICKER_RE = /^[A-Z0-9]{2,10}$/;
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;

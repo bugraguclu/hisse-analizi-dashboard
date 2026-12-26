@@ -16,18 +16,18 @@ import { useMarkets } from "@/components/makro/queries";
 import type { MarketQuote } from "@/components/makro/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { indexPageHref } from "@/lib/discovery";
+import { indexByCode, indexPageHref } from "@/lib/discovery";
 import { useMarquee, useMarqueePause } from "./use-marquee";
 
 /**
- * Headline BIST indices, in tape order, with their short names. The home page opens with
+ * Headline BIST indices, in tape order. The home page opens with
  * the BIST 100 chart; the others link to their permanent canonical discovery pages.
  */
 const STRIP_INDICES = [
-  { symbol: "XU100", label: "BIST 100", opens: "home" },
-  { symbol: "XU030", label: "BIST 30", opens: "index" },
-  { symbol: "XBANK", label: "BIST Banka", opens: "index" },
-  { symbol: "XUSIN", label: "BIST Sınai", opens: "index" },
+  { symbol: "XU100", opens: "home" },
+  { symbol: "XU030", opens: "index" },
+  { symbol: "XBANK", opens: "index" },
+  { symbol: "XUSIN", opens: "index" },
 ] as const;
 
 interface TapeInstrument {
@@ -179,7 +179,8 @@ export function MarketStrip() {
 
   const groups: TapeGroup[] = [];
 
-  const indexEntries = STRIP_INDICES.flatMap<TapeEntry>(({ symbol, label, opens }) => {
+  const indexEntries = STRIP_INDICES.flatMap<TapeEntry>(({ symbol, opens }) => {
+    const label = indexByCode(symbol)?.name[locale] ?? symbol;
     if (quotesPending) return [{ id: symbol, label, pending: true }];
     const quote = findQuote(quotes, symbol);
     if (!quote) return [];

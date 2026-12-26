@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { allCanonicalSectorKeys, sectorPageHref } from "@/lib/discovery";
 import { EMPTY_VALUE, formatCompact, formatNumber, formatPercent } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
+import { errorText } from "@/lib/error-text";
 import { useLocale } from "@/lib/locale-context";
 import { STALE_TIME } from "@/lib/queryClient";
 import { sectorLabel } from "@/lib/sectors";
@@ -186,7 +187,7 @@ export function SectorHubView() {
         )}
       </div>
 
-      {universeQ.isError && !rows ? <ErrorState compact message={universeQ.error.message} onRetry={() => void universeQ.refetch()} /> : null}
+      {universeQ.isError && !rows ? <ErrorState compact message={errorText(universeQ.error, locale)} onRetry={() => void universeQ.refetch()} /> : null}
 
       {sectors.length === 0 ? (
         <div className="card-surface p-8 text-center text-sm text-muted-foreground">{copy.empty}</div>
