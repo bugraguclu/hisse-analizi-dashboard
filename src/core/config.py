@@ -77,9 +77,21 @@ class Settings(BaseSettings):
     # of their own (mobile carriers and offices put many visitors behind one address).
     rate_limit_cached: str = "1500/minute"
 
+    # Browser error reports (src/api/routers_client_errors.py)
+    rate_limit_client_errors: str = "10/minute;60/day"
+    client_error_max_new_per_day: int = 200  # further distinct errors that day are dropped
+    client_error_retention_days: int = 30  # errors not seen for this long are purged
+
     # Shared response cache of the public read endpoints (src/api/response_cache.py)
     response_cache_enabled: bool = True
     response_cache_max_mb: float = 64.0
+
+    # Redis shared by all API replicas and the worker (src/core/shared_store.py): rate limits,
+    # assistant slots, the kap.org.tr gate, cached responses. Empty = each process on its own,
+    # correct only with ONE API replica (docs/olcekleme.md).
+    redis_url: str = ""
+    app_replicas: int = 1  # only to warn at startup when replicas run without REDIS_URL
+
     # SMTP
     smtp_host: str = ""
     smtp_port: int = 587
@@ -139,9 +151,8 @@ class Settings(BaseSettings):
 
     # Worker concurrency
     worker_max_concurrency: int = 5
-    # Informational: polling is always protected by PostgreSQL advisory locks and the
-    # outbox by FOR UPDATE SKIP LOCKED. Keep a single replica anyway because the news
-    # worker is not replica-aware.
+    # One worker per database: a second one waits for the first one's PostgreSQL advisory
+    # lock (src/workers/run_workers.py). false = start the loops without the lock.
     worker_single_replica: bool = True
     worker_shutdown_timeout_seconds: float = 8.0  # fits Docker's default 10 s stop timeout
     worker_heartbeat_path: str = "/tmp/hisse-worker-heartbeat"  # empty disables file heartbeat
@@ -199,7 +210,8 @@ class Settings(BaseSettings):
     fundamentals_loop_interval_seconds: int = 600
     fundamentals_ratios_hour: int = 19  # daily ratio job after this Istanbul hour (final closes)
     # kap.org.tr WAF blocks an IP for ~6 min after ~100 requests / 2 min: one request at a
-    # time, at least this many seconds apart (per process), and a cool-down after a block.
+    # time, at least this many seconds apart, and a cool-down after a block (per process;
+    # with REDIS_URL for all processes together).
     fundamentals_kap_min_interval_seconds: float = 3.0
     fundamentals_kap_block_seconds: float = 420.0
     fundamentals_isy_concurrency: int = 3  # İş Yatırım MaliTablo companies fetched in parallel
@@ -346,7 +358,15 @@ class Settings(BaseSettings):
                 raise ValueError(f"TRUSTED_PROXIES entry {item!r} is not an IP address or CIDR network") from exc
         return value
 
-    @field_validator("rate_limit_default", "rate_limit_cached", "rate_limit_admin", "assistant_rate_limit", "rate_limit_device_write", "rate_limit_push_test")
+    @field_validator("redis_url")
+    @classmethod
+    def _validate_redis_url(cls, value: str) -> str:
+        value = value.strip()
+        if value and not value.startswith(("redis://", "rediss://", "unix://")):
+            raise ValueError("REDIS_URL must start with redis://, rediss:// or unix://")
+        return value
+
+    @field_validator("rate_limit_default", "rate_limit_cached", "rate_limit_admin", "assistant_rate_limit", "rate_limit_device_write", "rate_limit_push_test", "rate_limit_client_errors")
     @classmethod
     def _validate_rate_limit(cls, value: str) -> str:
         try:

@@ -1,6 +1,6 @@
 "use client";
 
-import { isFeatureEnabled } from "@/lib/demo";
+import { IS_DEMO, isFeatureEnabled } from "@/lib/demo";
 import Link from "next/link";
 import { useLocale } from "@/lib/locale-context";
 import { DataStatus } from "./DataStatus";
@@ -44,6 +44,14 @@ export function SiteFooter() {
           </nav>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 pointer-coarse:gap-y-1.5">
             <LegalNoticeLink />
+            {IS_DEMO ? null : (
+              <>
+                <span aria-hidden="true">·</span>
+                <Link href="/gizlilik" className={`${FOOTER_LINK_CLASS} underline underline-offset-2`}>
+                  {t("footer.privacy")}
+                </Link>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <button
               type="button"

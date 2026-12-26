@@ -12,6 +12,7 @@ os.environ.setdefault("DATABASE_URL_SYNC", "sqlite:///test.db")
 # Endpoint tests must see their own (mocked) data, not another test's cached answer;
 # tests/unit/test_response_cache.py turns the cache on for itself.
 os.environ.setdefault("RESPONSE_CACHE_ENABLED", "false")
+os.environ.setdefault("REDIS_URL", "")  # never a developer's own Redis from .env
 
 import pytest  # noqa: E402
 

@@ -147,7 +147,7 @@ async def test_posts_and_unlisted_paths_are_never_cached(client, backend):
     "path",
     [
         "/me/alerts", "/me/notes", "/me/alerts/deliveries", "/push/config", "/assistant/status", "/admin/data/refresh",
-        "/notifications", "/outbox", "/health", "/health/ready", "/stats/hit", "/market/search",
+        "/notifications", "/outbox", "/health", "/health/ready", "/stats/hit", "/client-errors", "/market/search",
         "/events/4eef0646-8800-4551-bc2c-4730aafe1503/content",
     ],
 )

@@ -32,6 +32,12 @@ x-resources-worker: &resources-worker
     cpus: "1"
     memory: 1G
 
+# Redis keeps at most 128 MB of data (docker-compose.yml); the rest is its own overhead.
+x-resources-redis: &resources-redis
+  limits:
+    cpus: "0.5"
+    memory: 192M
+
 services:
   db:
     environment:
@@ -62,10 +68,13 @@ services:
       APP_ENV: production
       ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY must be set in production}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be set in production}
+      APP_REPLICAS: ${APP_REPLICAS:-1}
     ports: !reset []
     restart: always
     logging: *default-logging
     deploy:
+      # More than one only together with REDIS_URL (docs/olcekleme.md).
+      replicas: ${APP_REPLICAS:-1}
       resources: *resources-standard
 
   worker:
@@ -77,6 +86,12 @@ services:
     logging: *default-logging
     deploy:
       resources: *resources-worker
+
+  redis:
+    restart: always
+    logging: *default-logging
+    deploy:
+      resources: *resources-redis
 
   dashboard:
     environment:

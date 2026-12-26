@@ -9,7 +9,6 @@ import { useAssistantStatus } from "@/components/assistant/client";
 import { TickerSearch, type TickerSearchHandle } from "@/components/shared/TickerSearch";
 import { SearchOverlay } from "@/components/shared/search/SearchOverlay";
 import { useSearchHotkey } from "@/components/shared/search/use-search-hotkey";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { LocaleToggle } from "@/components/ui/locale-toggle";
 import { useLocale } from "@/lib/locale-context";
 import { getAtlasConcept } from "@/lib/atlas";
@@ -17,6 +16,7 @@ import { resolveIndexSlug, resolveSectorSlug } from "@/lib/discovery";
 import { sectorLabel } from "@/lib/sectors";
 import type { TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { AppearanceMenu } from "./AppearanceMenu";
 import { DEFAULT_TICKER, NAV_ITEMS, SECTION_LABELS, tickerFromPath } from "./nav";
 import { useShell } from "./shell-context";
 import { useScrollLinkedBar } from "./use-scroll-linked-bar";
@@ -112,7 +112,7 @@ const ICON_BUTTON =
   "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:h-8 md:w-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11";
 
 /**
- * Top navigation: wordmark, section links (xl+), stock search, language and theme.
+ * Top navigation: wordmark, section links (xl+), stock search, language and appearance.
  * Below xl the links move into the MobileNav drawer.
  */
 export function SiteHeader() {
@@ -255,7 +255,7 @@ export function SiteHeader() {
                 <Archive className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
               </button>
               <LocaleToggle className="ml-1 hidden md:inline-flex" />
-              <ThemeToggle className="hidden md:inline-flex pointer-coarse:mr-0.5" />
+              <AppearanceMenu className="hidden md:inline-flex pointer-coarse:mr-0.5" />
             </div>
           </div>
 

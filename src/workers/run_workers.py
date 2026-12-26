@@ -7,8 +7,10 @@ CONCURRENCY SAFETY:
 - Source polling is serialized per source by PostgreSQL advisory locks (also against
   the API's admin poll/backfill triggers); outbox entries are claimed with
   SELECT ... FOR UPDATE SKIP LOCKED and notifications are deduplicated by a unique
-  constraint. The news and data-platform loops are not replica-aware, so run exactly
-  ONE worker replica (WORKER_SINGLE_REPLICA=true, docker-compose replicas: 1).
+  constraint. The news and data-platform loops are not replica-aware, so exactly ONE
+  worker runs per database: it holds a PostgreSQL advisory lock (:class:`WorkerLock`)
+  and a second one waits for it, as a standby that takes over when the first ends
+  (WORKER_SINGLE_REPLICA=false skips the lock).
 
 DATA-PLATFORM LOOPS (docs/data-platform.md):
 - market_loop (quotes, daily bars, reconciliation, backfill), fundamentals_loop
@@ -39,13 +41,18 @@ from pathlib import Path
 from typing import Any
 
 import structlog
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.adapters.tradingview_chart import close_chart_client
 from src.adapters.utils import close_http_client
 from src.core.config import settings
 from src.core.logging import setup_logging
+from src.core.shared_store import shared_store
 from src.core.time import utcnow
-from src.db.session import dispose_engine
+from src.db.session import dispose_engine, lock_engine
+from src.services.ingestion import _ADVISORY_LOCK_NAMESPACE, source_lock_key
 from src.workers.content_worker import content_loop
 from src.workers.news_worker import news_loop
 from src.workers.notification_worker import notification_loop
@@ -174,10 +181,108 @@ async def _heartbeat_loop(stop: asyncio.Event, watched: Sequence[asyncio.Task[An
             pass
 
 
+class WorkerLock:
+    """Makes this the only worker of its database: an advisory lock on its own connection.
+
+    PostgreSQL drops it with the connection, so a killed worker never blocks the next one.
+    """
+
+    RETRY_SECONDS = 5.0
+    CHECK_SECONDS = 30.0
+
+    def __init__(self) -> None:
+        self._key = source_lock_key("worker:single")
+        self._conn: AsyncConnection | None = None
+
+    async def try_acquire(self) -> bool:
+        """``False`` = another worker holds it; raises when the database cannot be reached."""
+        conn = await lock_engine.connect()
+        try:
+            acquired = bool(
+                (await conn.execute(select(func.pg_try_advisory_lock(_ADVISORY_LOCK_NAMESPACE, self._key)))).scalar()
+            )
+            await conn.commit()
+        except BaseException:
+            await conn.invalidate()
+            raise
+        if acquired:
+            self._conn = conn
+        else:
+            await conn.close()
+        return acquired
+
+    async def release(self) -> None:
+        conn, self._conn = self._conn, None
+        if conn is not None:
+            await conn.invalidate()  # closes the session, and the lock with it
+
+    async def _still_held(self) -> bool:
+        if self._conn is None:
+            return False
+        try:
+            await self._conn.execute(select(1))
+            await self._conn.commit()
+        except Exception as e:  # noqa: BLE001 - the session, and with it the lock, is gone
+            logger.warning("worker_lock_connection_lost", error=type(e).__name__)
+            await self.release()
+            return False
+        return True
+
+    async def wait(self, stop: asyncio.Event) -> bool:
+        """Block until this is the only worker; ``False`` when asked to stop first."""
+        reason = None
+        while not stop.is_set():
+            try:
+                if await self.try_acquire():
+                    return True
+                waiting_for = "another_worker"
+            except Exception as e:  # noqa: BLE001 - database not up yet
+                waiting_for = f"database ({type(e).__name__})"
+            if waiting_for != reason:
+                reason = waiting_for
+                logger.warning("worker_waiting_for_lock", waiting_for=reason)
+            await sleep_or_stop(stop, self.RETRY_SECONDS)
+        return False
+
+    async def guard(self, stop: asyncio.Event) -> None:
+        """Take the lock back after a lost connection; end this worker if another one has it."""
+        while not stop.is_set():
+            await sleep_or_stop(stop, self.CHECK_SECONDS)
+            if stop.is_set() or await self._still_held():
+                continue
+            while not stop.is_set():
+                try:
+                    if not await self.try_acquire():
+                        raise RuntimeError("another worker took over")
+                    break
+                except (OSError, SQLAlchemyError):
+                    await sleep_or_stop(stop, self.RETRY_SECONDS)
+
+
 async def main() -> int:
     setup_logging()
     stop = asyncio.Event()
     _install_signal_handlers(stop)
+    if not settings.worker_single_replica or lock_engine.dialect.name != "postgresql":
+        return await _run_loops(stop, None)
+    lock = WorkerLock()
+    waiting = asyncio.create_task(lock.wait(stop), name="single_worker_lock")
+    standby = asyncio.create_task(_heartbeat_loop(stop, (waiting,)))  # a standby is healthy too
+    try:
+        acquired = await waiting
+    finally:
+        standby.cancel()
+        await asyncio.gather(standby, return_exceptions=True)
+    if not acquired:
+        await dispose_engine()
+        return 0
+    try:
+        return await _run_loops(stop, lock)
+    finally:
+        await lock.release()
+
+
+async def _run_loops(stop: asyncio.Event, lock: WorkerLock | None) -> int:
     crashed = False
 
     def _on_done(task: asyncio.Task[None]) -> None:
@@ -198,6 +303,8 @@ async def main() -> int:
     ]
     for name, loop_factory in load_data_platform_loops():
         cooperative.append(asyncio.create_task(loop_factory(stop), name=name))
+    if lock is not None:
+        cooperative.append(asyncio.create_task(lock.guard(stop), name="single_worker_lock"))
     heartbeat_task = asyncio.create_task(_heartbeat_loop(stop, tuple(cooperative)), name="heartbeat")
     all_tasks = (*cooperative, heartbeat_task)
     for task in all_tasks:
@@ -218,6 +325,7 @@ async def main() -> int:
 
     close_chart_client("worker_shutdown")
     await close_http_client()
+    await shared_store.close()
     await dispose_engine()
     logger.info("worker_stopped", crashed=crashed)
     return 1 if crashed else 0

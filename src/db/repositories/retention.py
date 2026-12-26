@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.db.models import (
     AuditLog,
+    ClientError,
     EventOutbox,
     IngestionRun,
     NewsArticle,
@@ -78,4 +79,11 @@ class RetentionRepository:
             return 0
         victims = select(AuditLog.id).where(AuditLog.created_at < before).limit(batch_size)
         result = await self.session.execute(delete(AuditLog).where(AuditLog.id.in_(victims)))
+        return cast(CursorResult, result).rowcount or 0
+
+    async def purge_client_errors(self, *, before: datetime, batch_size: int = 1000) -> int:
+        if batch_size <= 0:
+            return 0
+        victims = select(ClientError.fingerprint).where(ClientError.last_seen < before).limit(batch_size)
+        result = await self.session.execute(delete(ClientError).where(ClientError.fingerprint.in_(victims)))
         return cast(CursorResult, result).rowcount or 0

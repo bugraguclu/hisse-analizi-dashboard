@@ -10,13 +10,14 @@ import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
 import { LocaleToggle } from "@/components/ui/locale-toggle";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { TrendColorsPicker } from "@/components/ui/trend-colors-picker";
 import { DataStatus } from "./DataStatus";
 import { DEFAULT_TICKER, NAV_ITEMS, tickerFromPath } from "./nav";
 import { shouldKeepScrollbar } from "./scroll-lock";
 import { useShell } from "./shell-context";
 import { Wordmark } from "./SiteHeader";
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button:not([disabled], [tabindex="-1"]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Off-canvas navigation below the lg breakpoint (the top bar shows the links above it). */
 export function MobileNav() {
@@ -162,6 +163,7 @@ export function MobileNav() {
               <span className="text-xs text-muted-foreground">{t("shell.theme")}</span>
               <ThemeToggle />
             </div>
+            <TrendColorsPicker />
           </div>
           <DataStatus variant="panel" />
         </div>

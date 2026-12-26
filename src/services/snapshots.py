@@ -227,14 +227,18 @@ async def _safe_rollback(session: AsyncSession) -> None:
 
 
 async def _release_read_tx(session: AsyncSession) -> None:
-    """Release an idle read-only transaction before awaiting slow network I/O."""
+    """Release an idle read-only transaction before awaiting slow network I/O.
+
+    Commit, not rollback: a rollback expires the rows already read, and serving them as the
+    stale copy after a failed live call would then query the database again.
+    """
     try:
         if (
             hasattr(session, "in_transaction")
             and session.in_transaction()
             and not (session.new or session.dirty or session.deleted)
         ):
-            await session.rollback()
+            await session.commit()
     except Exception:
         pass
 

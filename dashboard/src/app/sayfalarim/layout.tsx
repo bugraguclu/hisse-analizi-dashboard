@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { Locale } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/page-metadata";
 import { requestLocale } from "@/lib/request-locale";
 
 const TITLES: Record<Locale, string> = {
@@ -16,7 +17,11 @@ const DESCRIPTIONS: Record<Locale, string> = {
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await requestLocale();
-  return { title: TITLES[locale], description: DESCRIPTIONS[locale] };
+  return {
+    ...pageMetadata({ locale, title: TITLES[locale], description: DESCRIPTIONS[locale], path: "/sayfalarim" }),
+    // The visitor's own pages, kept on their device: nothing to index.
+    robots: { index: false },
+  };
 }
 
 export default function MyPagesLayout({ children }: { children: React.ReactNode }) {

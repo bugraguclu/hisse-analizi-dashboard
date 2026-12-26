@@ -8,11 +8,13 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Toaster } from "@/components/ui/sonner";
 import { CUSTOM_LAYOUTS_COOKIE, parseCustomLayoutsCookie } from "@/components/widgets/custom-layouts-cookie";
 import type { BuiltInPage } from "@/components/widgets/defaults";
-import { t, type Locale } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { IS_DEMO } from "@/lib/demo";
+import { openGraph } from "@/lib/page-metadata";
 import { requestLocale } from "@/lib/request-locale";
 import { siteOrigin } from "@/lib/schema";
 import { startupBootstrapScript } from "@/lib/startup-recovery";
+import { trendColorsBootstrapScript } from "@/lib/trend-colors";
 
 // Type system (mapped to font-sans / font-mono / font-display in globals.css):
 // Plex Sans for UI text, Plex Mono for figures and tickers, Newsreader for page titles.
@@ -32,8 +34,6 @@ const newsreader = Newsreader({
   subsets: ["latin", "latin-ext"],
   axes: ["opsz"],
 });
-
-const OPEN_GRAPH_LOCALES: Record<Locale, string> = { tr: "tr_TR", en: "en_US", fr: "fr_FR" };
 
 /**
  * Pages the visitor customised (cookie), so they render skeletons instead of
@@ -58,7 +58,8 @@ export async function generateMetadata(): Promise<Metadata> {
     formatDetection: { telephone: false },
     // app/manifest.ts; iOS reads these when the site is added to the home screen.
     appleWebApp: { capable: true, title: "Hisse Analizi", statusBarStyle: "default" },
-    openGraph: { type: "website", siteName: "Hisse Analizi", title, description, locale: OPEN_GRAPH_LOCALES[locale] },
+    // Pages without their own (not-found, offline, alerts); the others use pageMetadata().
+    openGraph: openGraph({ locale, title, description }),
     // The static demo (lib/demo.ts) is a copy of the live site: keep it out of search results.
     ...(IS_DEMO ? { robots: { index: false, follow: false } } : {}),
   };
@@ -92,6 +93,7 @@ export default async function RootLayout({
           id="hisse-startup-recovery"
           dangerouslySetInnerHTML={{ __html: startupBootstrapScript(locale) }}
         />
+        <script id="hisse-trend-colors" dangerouslySetInnerHTML={{ __html: trendColorsBootstrapScript() }} />
       </head>
       <body className="min-h-full">
         <Providers initialLocale={locale} customLayouts={customLayouts}>

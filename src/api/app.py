@@ -20,6 +20,7 @@ from src.core.device import DEVICE_KEY_HEADER
 from src.core.mutations import IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAY_HEADER
 from src.api.routers import admin_router, router
 from src.api.routers_assistant import assistant_router
+from src.api.routers_client_errors import client_errors_router
 from src.api.routers_data import router as data_router
 from src.api.routers_fundamentals import fundamentals_router
 from src.api.routers_macro import macro_router
@@ -31,6 +32,7 @@ from src.api.routers_stats import stats_router
 from src.api.routers_technical import technical_router
 from src.core.config import settings
 from src.core.logging import setup_logging
+from src.core.shared_store import shared_store
 from src.core.version import get_version
 from src.db.session import dispose_engine
 
@@ -53,7 +55,15 @@ _DEFAULT_DETAIL_TR = {
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     setup_logging()
-    logger.info("api_startup", version=get_version(), environment=settings.app_env)
+    logger.info(
+        "api_startup", version=get_version(), environment=settings.app_env, shared_store=shared_store.enabled
+    )
+    if settings.app_replicas > 1 and not shared_store.enabled:
+        logger.warning(
+            "api_replicas_without_shared_store",
+            replicas=settings.app_replicas,
+            hint="Rate limits, assistant quota and the KAP gate multiply per replica. Set REDIS_URL (docs/olcekleme.md).",
+        )
     # Workers are NOT started here.
     # They run in a dedicated worker process via: python -m src.workers.run_workers
     # See docker-compose.yml 'worker' service.
@@ -66,6 +76,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await cancel_background_tasks()
     close_chart_client("api_shutdown")
     await close_http_client()
+    await shared_store.close()
     await dispose_engine()
 
 
@@ -174,6 +185,7 @@ app.include_router(sectors_router)
 app.include_router(assistant_router)
 app.include_router(me_router)
 app.include_router(stats_router)
+app.include_router(client_errors_router)
 
 
 @app.get("/", include_in_schema=False)

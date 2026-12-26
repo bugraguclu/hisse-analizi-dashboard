@@ -145,7 +145,7 @@ export function Shimmer({ className, style }: { className?: string; style?: Reac
 const TREND_ICON = { up: ArrowUpRight, down: ArrowDownRight, flat: Minus } as const;
 
 /**
- * Price change in the site's direction colours (up = green, down = red). Only for
+ * Price change in the site's direction colours (--up / --down). Only for
  * market prices — rates, yields and macro releases use {@link NeutralChange}.
  */
 export function PriceChange({ value, className, withIcon = false }: { value: number | null | undefined; className?: string; withIcon?: boolean }) {

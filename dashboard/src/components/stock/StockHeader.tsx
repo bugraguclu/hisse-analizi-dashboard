@@ -21,7 +21,9 @@ import { sessionQuoteTime } from "@/lib/market-hours";
 import { cn } from "@/lib/utils";
 import { useCompanySector, useQuote, useSignals, type IdentityState } from "./hooks";
 import { useStockI18n } from "./i18n";
+import { PriceChangeCue } from "./PriceChangeCue";
 import { SectorLink } from "./sector-ui";
+import { ShareButton } from "./ShareButton";
 import { InfoPopover, SignalBadge, VoteBar } from "./ui";
 import { WatchlistToggle } from "./WatchlistToggle";
 
@@ -115,7 +117,8 @@ export function StockHeader({ ticker, identity, actions }: { ticker: string; ide
         ) : quote ? (
           <>
             <p className="flex items-baseline gap-1.5 md:justify-end">
-              <span className="font-mono text-[28px] font-semibold leading-none tabular-nums text-foreground md:text-[32px]">
+              <span className="relative isolate font-mono text-[28px] font-semibold leading-none tabular-nums text-foreground md:text-[32px]">
+                <PriceChangeCue key={ticker} price={quote.last} />
                 {formatPrice(quote.last)}
               </span>
               <span className="text-sm text-muted-foreground">TL</span>
@@ -170,6 +173,7 @@ export function StockHeader({ ticker, identity, actions }: { ticker: string; ide
         <TechnicalSignal ticker={ticker} />
         <WatchlistToggle ticker={ticker} />
         {isFeatureEnabled("pushNotifications") ? <AlertQuickAction ticker={ticker} currentPrice={quote?.last ?? null} /> : null}
+        <ShareButton ticker={ticker} />
         {actions}
       </div>
     </header>

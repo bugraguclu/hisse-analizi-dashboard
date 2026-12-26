@@ -17,7 +17,7 @@ def test_build_engine_kwargs_omits_pg_only_options_for_sqlite():
         assert "max_overflow" not in kwargs
         assert "pool_timeout" not in kwargs
         assert "pool_recycle" not in kwargs
-        assert kwargs["connect_args"] == {"server_settings": {"jit": "off", "application_name": "hisse-analizi"}}
+        assert "connect_args" not in kwargs
         assert "poolclass" not in kwargs
 
     file_lock_kwargs = db_session.build_engine_kwargs("sqlite+aiosqlite:///test.db", for_locks=True)

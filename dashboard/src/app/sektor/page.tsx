@@ -3,6 +3,7 @@ import { SectorHubView } from "@/components/discovery/SectorHubView";
 import { JsonLd } from "@/components/shared/JsonLd";
 import { allCanonicalSectorKeys, sectorPageHref } from "@/lib/discovery";
 import { t, type Locale } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/page-metadata";
 import { requestLocale } from "@/lib/request-locale";
 import { breadcrumbList, collectionPage, siteOrigin } from "@/lib/schema";
 import { sectorLabel } from "@/lib/sectors";
@@ -21,12 +22,7 @@ const DESCRIPTIONS: Record<Locale, string> = {
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await requestLocale();
-  return {
-    title: TITLES[locale],
-    description: DESCRIPTIONS[locale],
-    alternates: { canonical: "/sektor" },
-    openGraph: { title: TITLES[locale], description: DESCRIPTIONS[locale], url: "/sektor" },
-  };
+  return pageMetadata({ locale, title: TITLES[locale], description: DESCRIPTIONS[locale], path: "/sektor" });
 }
 
 export default async function SektorHubPage() {

@@ -1135,6 +1135,27 @@ class SitePageView(Base):
     views: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
+class ClientError(Base):
+    """One distinct error seen in visitors' browsers (migration 033, src/api/routers_client_errors.py).
+
+    ``kind``, ``route`` and ``browser`` describe the latest occurrence. Nothing here
+    identifies a visitor.
+    """
+
+    __tablename__ = "client_errors"
+
+    fingerprint: Mapped[str] = mapped_column(String(32), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    message: Mapped[str] = mapped_column(String(300), nullable=False)
+    frame: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
+    route: Mapped[str] = mapped_column(String(64), nullable=False)
+    browser: Mapped[str] = mapped_column(String(20), nullable=False)
+    app_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 # ---------------------------------------------------------------------------
 # News, AI usage, audit — unchanged
 # ---------------------------------------------------------------------------

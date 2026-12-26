@@ -69,7 +69,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   /* Price-direction tokens (text-up, bg-down/10, stroke-up, ...).
-     Flip the convention for the whole app by swapping --up/--down below. */
+     Two pairs exist below: green/red and the visitor's blue/orange option. */
   --color-up: var(--up);
   --color-down: var(--down);
   /* Neutral/"caution" tone (NÖTR signals, medium severity) — never for price direction. */
@@ -121,11 +121,11 @@
   --chart-5: oklch(0.56 0.01 75);
   /* Small radii: panels (rounded-2xl) ~7px, controls (rounded-md/lg) 3-4px. */
   --radius: 0.25rem;
-  /* Price direction: UP = green, DOWN = red (both >= 4.5:1 on the light panels). */
-  --up: oklch(0.54 0.13 155);
-  --down: oklch(0.545 0.2 26);
-  /* Darkened for AA: ≥4.5:1 as text on its own bg-warn/10 chip and on cards. */
-  --warn: oklch(0.52 0.11 68);
+  /* Price direction: UP = green, DOWN = red. All three keep >= 4.5:1 as text on every
+     surface, also on their own 10 % tint over a muted row (e2e/a11y.spec.ts checks it). */
+  --up: oklch(0.48 0.115 155);
+  --down: oklch(0.51 0.19 26);
+  --warn: oklch(0.5 0.105 68);
   --surface: oklch(0.96 0.003 85);
   --grid: oklch(0.922 0.004 85);
 }
@@ -164,6 +164,20 @@
   --warn: oklch(0.8 0.12 80);
   --surface: oklch(0.225 0.002 75);
   --grid: oklch(0.255 0.003 75);
+}
+
+/* The visitor's colour-blind-safe choice (lib/trend-colors.ts): UP = blue, DOWN = orange.
+   --chart-1 gives up its blue here, so a compared line never reads as "rising".
+   Contrast and colour-blind separation are checked in lib/trend-colors.test.ts. */
+html[data-trend-colors="blue-orange"] {
+  --up: oklch(0.48 0.17 258);
+  --down: oklch(0.505 0.135 46);
+  --chart-1: oklch(0.34 0.04 255);
+}
+html.dark[data-trend-colors="blue-orange"] {
+  --up: oklch(0.68 0.16 257);
+  --down: oklch(0.71 0.165 47);
+  --chart-1: oklch(0.87 0.045 240);
 }
 
 @layer base {

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
+import { reportClientError } from "@/lib/client-errors";
 import { isAssetLoadError, recoverStartup } from "@/lib/startup-recovery";
 import { Button, buttonVariants } from "@/components/ui/button";
 
@@ -19,6 +20,7 @@ export default function AppError({
 
   useEffect(() => {
     console.error(error);
+    reportClientError("boundary", error);
     if (assetError) {
       recoverStartup(error);
     }

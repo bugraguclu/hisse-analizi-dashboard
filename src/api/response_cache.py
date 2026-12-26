@@ -21,14 +21,24 @@ Rate limits: an answer from this cache costs the server almost nothing and count
 the generous ``RATE_LIMIT_CACHED``; a request that runs the endpoint also counts against
 ``RATE_LIMIT_DEFAULT`` as before. (Mobile carriers and offices put many visitors behind one
 address.) The cache is per process and bounded by ``RESPONSE_CACHE_MAX_MB``.
+
+With ``REDIS_URL`` the API replicas also share their answers (:class:`SharedResponses`): this
+process's own copy still serves almost every request, and only when it is missing or due for
+a refresh does one replica run the endpoint while the others take over its answer. Without
+Redis, or while it is down, each replica refreshes for itself (fails open: more work, never
+an error).
 """
 
 import asyncio
 import hashlib
+import json
 import re
 import time
+import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 from typing import NamedTuple
 
 import structlog
@@ -38,6 +48,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.api.limiter import RATE_LIMIT_DETAIL, retry_after_if_limited
 from src.core.config import settings
+from src.core.shared_store import KEY_PREFIX, SharedStore, StoreUnavailable, shared_store
 
 logger = structlog.get_logger(__name__)
 
@@ -137,6 +148,101 @@ class ResponseStore:
         return len(self._entries)
 
 
+@lru_cache(maxsize=1)
+def _build_id() -> str:
+    """Hash of the sources: a new release must not serve the previous one's answers."""
+    digest = hashlib.blake2b(digest_size=6)
+    for path in sorted(Path(__file__).resolve().parents[1].rglob("*.py")):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+# KEYS: answer, lock. ARGV: token, lock ms, least remaining lifetime ms the caller accepts.
+# → {answer, remaining ms}, or 1 = the lock is ours: run the endpoint, or 0 = another replica runs it.
+_CLAIM = """
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl > tonumber(ARGV[3]) then return {redis.call('GET', KEYS[1]), ttl} end
+if redis.call('SET', KEYS[2], ARGV[1], 'NX', 'PX', ARGV[2]) then return 1 end
+return 0
+"""
+_UNLOCK = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0"
+
+
+class Claim(NamedTuple):
+    response: CachedResponse | None = None  # another replica's answer
+    busy: bool = False  # another replica is running the endpoint
+    token: str | None = None  # this replica holds the lock (None: no lock, e.g. Redis is down)
+
+
+class SharedResponses:
+    """Second cache level: the answers of all API replicas, in Redis."""
+
+    LOCK_SECONDS = 30.0  # a replica that died while running the endpoint
+    #: A visitor waits at most this long for another replica's run before starting a second one.
+    WAIT_SECONDS = 3.0
+    POLL_SECONDS = 0.1
+    MAX_BYTES = 4 * 1024 * 1024  # larger answers stay per process
+    #: Redis never evicts (``noeviction``: that could drop a rate limit or the KAP cool-down),
+    #: so answers are only stored while this share of its memory is free for those keys.
+    MAX_MEMORY_SHARE = 0.75
+
+    def __init__(self, store: SharedStore) -> None:
+        self.store = store
+
+    @staticmethod
+    def _keys(key: str) -> tuple[str, str]:
+        name = f"{KEY_PREFIX}cache:{_build_id()}:{hashlib.blake2b(key.encode(), digest_size=16).hexdigest()}"
+        return name, name + ":lock"
+
+    async def claim(self, key: str, policy: Policy, max_age: float, *, wait: bool) -> Claim:
+        """An answer at most ``max_age`` old, or the right to produce it."""
+        lifetime = policy.fresh + policy.stale
+        token = uuid.uuid4().hex
+        args = (token, int(self.LOCK_SECONDS * 1000), int((lifetime - max_age) * 1000))
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.WAIT_SECONDS
+        try:
+            while True:
+                found = await self.store.run(lambda redis: redis.eval(_CLAIM, 2, *self._keys(key), *args))
+                if isinstance(found, list):
+                    return Claim(self._decode(found[0], age=lifetime - found[1] / 1000))
+                if found:
+                    return Claim(token=token)
+                if not wait:
+                    return Claim(busy=True)
+                if loop.time() >= deadline:
+                    return Claim()
+                await asyncio.sleep(self.POLL_SECONDS)
+        except StoreUnavailable:
+            return Claim()
+
+    async def finish(self, key: str, token: str | None, response: CachedResponse | None, policy: Policy) -> None:
+        """Store a new answer (``None``: there is none) and release the lock."""
+        name, lock = self._keys(key)
+        if response is not None and response.size <= self.MAX_BYTES and await self._has_room():
+            payload, lifetime_ms = self._encode(response), int((policy.fresh + policy.stale) * 1000)
+            await self.store.run(lambda redis: redis.set(name, payload, px=lifetime_ms))
+        if token is not None:
+            await self.store.run(lambda redis: redis.eval(_UNLOCK, 1, lock, token))
+
+    async def _has_room(self) -> bool:
+        memory = await self.store.run(lambda redis: redis.info("memory"))
+        limit = int(memory.get("maxmemory") or 0)
+        return not limit or int(memory.get("used_memory") or 0) < limit * self.MAX_MEMORY_SHARE
+
+    @staticmethod
+    def _encode(response: CachedResponse) -> bytes:
+        headers = [[name.decode("latin-1"), value.decode("latin-1")] for name, value in response.headers]
+        return json.dumps([response.etag.decode("ascii"), headers]).encode("ascii") + b"\n" + response.body
+
+    @staticmethod
+    def _decode(payload: bytes, age: float) -> CachedResponse:
+        head, body = payload.split(b"\n", 1)
+        etag, headers = json.loads(head)
+        raw_headers = [(name.encode("latin-1"), value.encode("latin-1")) for name, value in headers]
+        return CachedResponse(200, raw_headers, body, created=_now() - max(0.0, age), etag=etag.encode("ascii"))
+
+
 def _etag_matches(header: str | None, etag: bytes) -> bool:
     if not header:
         return False
@@ -147,9 +253,10 @@ def _etag_matches(header: str | None, etag: bytes) -> bool:
 
 
 class ResponseCacheMiddleware:
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, shared_store: SharedStore = shared_store) -> None:
         self.app = app
         self.store = ResponseStore()
+        self.shared = SharedResponses(shared_store)
         self._inflight: dict[str, asyncio.Task[CachedResponse]] = {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -161,7 +268,7 @@ class ResponseCacheMiddleware:
             return
 
         request = Request(scope)
-        retry_after = retry_after_if_limited(request, settings.rate_limit_cached, "cached")
+        retry_after = await retry_after_if_limited(request, settings.rate_limit_cached, "cached", exact=False)
         if retry_after is not None:
             limited = JSONResponse({"detail": RATE_LIMIT_DETAIL}, 429, headers={"Retry-After": str(retry_after)})
             await limited(scope, receive, send)
@@ -172,12 +279,12 @@ class ResponseCacheMiddleware:
         now = _now()
         if entry is not None and now - entry.created <= policy.fresh + policy.stale:
             if now - entry.created > policy.fresh and now >= entry.refresh_after:
-                self._run(key, scope)
+                self._run(key, scope, policy, stale=entry)
             await self._send(entry, policy, request, send)
             return
 
         leading = not self._is_running(key)
-        response = await asyncio.shield(self._run(key, scope))
+        response = await asyncio.shield(self._run(key, scope, policy))
         if response.status == 429 and not leading:
             # The client whose request was shared ran into its own limit; this one did not.
             await self.app(scope, receive, send)
@@ -188,11 +295,13 @@ class ResponseCacheMiddleware:
         task = self._inflight.get(key)
         return task is not None and not task.done() and task.get_loop() is asyncio.get_running_loop()
 
-    def _run(self, key: str, scope: Scope) -> "asyncio.Task[CachedResponse]":
+    def _run(
+        self, key: str, scope: Scope, policy: Policy, stale: CachedResponse | None = None
+    ) -> "asyncio.Task[CachedResponse]":
         """The one execution of ``key`` in progress (started if there is none)."""
         if self._is_running(key):
             return self._inflight[key]
-        task = asyncio.get_running_loop().create_task(self._execute(key, scope))
+        task = asyncio.get_running_loop().create_task(self._produce(key, scope, policy, stale))
         self._inflight[key] = task
         task.add_done_callback(lambda done: self._finished(key, done))
         return task
@@ -205,6 +314,34 @@ class ResponseCacheMiddleware:
         if failed and entry is not None:
             entry.refresh_after = _now() + REFRESH_RETRY_SECONDS
             logger.warning("response_cache_refresh_failed", key=key[:200])
+
+    async def _produce(
+        self, key: str, scope: Scope, policy: Policy, stale: CachedResponse | None
+    ) -> CachedResponse:
+        """A new answer: another replica's if there is one, else run the endpoint.
+
+        ``stale`` is the copy visitors are getting meanwhile, so nobody waits for this.
+        """
+        if not self.shared.store.enabled:
+            return await self._execute(key, scope)
+        max_age = policy.fresh + policy.stale if stale is None else policy.fresh
+        claim = await self.shared.claim(key, policy, max_age, wait=stale is None)
+        if claim.response is not None:
+            self._keep(key, claim.response)
+            return claim.response
+        if claim.busy and stale is not None:
+            stale.refresh_after = _now() + 1.0  # look for the other replica's answer then
+            return stale
+        response = None
+        try:
+            response = await self._execute(key, scope)
+        finally:
+            new = response if response is not None and response.status == 200 else None
+            self.shared.store.background(self.shared.finish(key, claim.token, new, policy))
+        return response
+
+    def _keep(self, key: str, response: CachedResponse) -> None:
+        self.store.put(key, response, int(settings.response_cache_max_mb * 1024 * 1024))
 
     async def _execute(self, key: str, scope: Scope) -> CachedResponse:
         """Run the endpoint, detached from the client that asked first (it may disconnect)."""
@@ -233,7 +370,7 @@ class ResponseCacheMiddleware:
         etag = b'W/"' + hashlib.blake2b(body, digest_size=12).hexdigest().encode("ascii") + b'"'
         response = CachedResponse(status, headers, body, etag=etag)
         if status == 200:
-            self.store.put(key, response, int(settings.response_cache_max_mb * 1024 * 1024))
+            self._keep(key, response)
         return response
 
     @staticmethod

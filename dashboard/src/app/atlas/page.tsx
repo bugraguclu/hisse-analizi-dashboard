@@ -3,6 +3,7 @@ import { AtlasHubView } from "@/components/atlas/AtlasHubView";
 import { JsonLd } from "@/components/shared/JsonLd";
 import { ATLAS_CONCEPTS, ATLAS_FAQS, atlasHref } from "@/lib/atlas";
 import { t, type Locale } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/page-metadata";
 import { requestLocale } from "@/lib/request-locale";
 import { breadcrumbList, collectionPage, faqPage, siteOrigin } from "@/lib/schema";
 
@@ -20,16 +21,7 @@ const META_DESCRIPTIONS: Record<Locale, string> = {
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await requestLocale();
-  return {
-    title: META_TITLES[locale],
-    description: META_DESCRIPTIONS[locale],
-    alternates: { canonical: "/atlas" },
-    openGraph: {
-      title: META_TITLES[locale],
-      description: META_DESCRIPTIONS[locale],
-      url: "/atlas",
-    },
-  };
+  return pageMetadata({ locale, title: META_TITLES[locale], description: META_DESCRIPTIONS[locale], path: "/atlas" });
 }
 
 export default async function AtlasPage() {

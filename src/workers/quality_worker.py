@@ -133,6 +133,12 @@ async def _housekeeping() -> dict[str, Any]:
                 before=now - timedelta(days=settings.quality_audit_retention_days), batch_size=b
             ),
         ),
+        (
+            "client_errors",
+            lambda s, b: RetentionRepository(s).purge_client_errors(
+                before=now - timedelta(days=settings.client_error_retention_days), batch_size=b
+            ),
+        ),
     )
     if settings.quality_news_retention_days > 0:
         # Opt-in only: the news store is compact and kept for later analysis (docs/data-platform.md §7.6).

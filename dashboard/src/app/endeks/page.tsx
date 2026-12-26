@@ -3,6 +3,7 @@ import { IndexHubView } from "@/components/discovery/IndexHubView";
 import { JsonLd } from "@/components/shared/JsonLd";
 import { DISCOVERY_INDICES, indexPageHref } from "@/lib/discovery";
 import { t, type Locale } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/page-metadata";
 import { requestLocale } from "@/lib/request-locale";
 import { breadcrumbList, collectionPage, siteOrigin } from "@/lib/schema";
 
@@ -20,12 +21,7 @@ const DESCRIPTIONS: Record<Locale, string> = {
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await requestLocale();
-  return {
-    title: TITLES[locale],
-    description: DESCRIPTIONS[locale],
-    alternates: { canonical: "/endeks" },
-    openGraph: { title: TITLES[locale], description: DESCRIPTIONS[locale], url: "/endeks" },
-  };
+  return pageMetadata({ locale, title: TITLES[locale], description: DESCRIPTIONS[locale], path: "/endeks" });
 }
 
 export default async function EndeksHubPage() {

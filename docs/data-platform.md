@@ -299,6 +299,8 @@ başarısız kılmaz), uzun süren `DELETE` kilitlerinden kaçınmak için her t
   bildirimler geri çekilemez. Değer > 0 verilirse o günden eski ve dış anahtar/outbox
   bağımlılığı olmayan satırlar sırasıyla silinir.
 * `audit_log`: `QUALITY_AUDIT_RETENTION_DAYS`'ten (vars. 180 gün) eski satırlar silinir.
+* `client_errors` (tarayıcı hataları): `CLIENT_ERROR_RETENTION_DAYS` (vars. 30 gün) boyunca
+  tekrar görülmeyen hatalar silinir.
 
 ### 7.5 Eklenen ayarlar
 

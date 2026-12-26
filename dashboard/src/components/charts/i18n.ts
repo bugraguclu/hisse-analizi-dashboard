@@ -16,7 +16,7 @@ const DICT = {
   "type.bars": { tr: "Çubuk (OHLC)", en: "Bars (OHLC)", fr: "Barres (OHLC)" },
   "type.area.title": { tr: "Kapanışlar, altı dolu", en: "Closes with a filled area", fr: "Clôtures, aire remplie" },
   "type.line.title": { tr: "Yalnızca kapanış çizgisi", en: "Closing prices only", fr: "Clôtures seulement" },
-  "type.baseline.title": { tr: "Referansın üstü yeşil, altı kırmızı", en: "Green above the reference, red below", fr: "Vert au-dessus de la référence, rouge en dessous" },
+  "type.baseline.title": { tr: "Referansın üstü yükseliş, altı düşüş renginde", en: "Rise colour above the reference, fall colour below", fr: "Couleur de hausse au-dessus de la référence, de baisse en dessous" },
   "type.candles.title": { tr: "Açılış, yüksek, düşük, kapanış", en: "Open, high, low, close", fr: "Ouverture, haut, bas, clôture" },
   "type.hollow.title": { tr: "Yükselen gövde boş; renk önceki kapanışa göre", en: "Rising bodies hollow; colour vs previous close", fr: "Corps haussiers creux ; couleur selon la clôture précédente" },
   "type.heikin.title": { tr: "Ortalama mumlar: trendi yumuşatır", en: "Averaged candles that smooth the trend", fr: "Bougies moyennées qui lissent la tendance" },
@@ -47,7 +47,7 @@ const DICT = {
   "ind.color": { tr: "Renk", en: "Colour", fr: "Couleur" },
   "ind.removeAll": { tr: "Tümünü kaldır", en: "Remove all", fr: "Tout retirer" },
   "ind.volume": { tr: "Hacim", en: "Volume", fr: "Volume" },
-  "ind.volume.title": { tr: "İşlem hacmi (yeşil: yükselen, kırmızı: düşen bar)", en: "Volume (green: up bar, red: down bar)", fr: "Volume (vert : barre haussière, rouge : baissière)" },
+  "ind.volume.title": { tr: "İşlem hacmi (çubuklar yükseliş ya da düşüş renginde)", en: "Volume (bars in the rise or fall colour)", fr: "Volume (barres en couleur de hausse ou de baisse)" },
   "ind.hidden": { tr: "gizli", en: "hidden", fr: "masqué" },
 
   "compare.button": { tr: "Karşılaştır", en: "Compare", fr: "Comparer" },
