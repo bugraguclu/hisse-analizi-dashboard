@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, Download, Inbox } from "lucide-react";
+import { CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -73,12 +74,11 @@ export function ScreenerResults({
 
   return (
     <section aria-labelledby={HEADING_ID} className="card-surface min-w-0 overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <div className="min-w-0">
-          <h2 id={HEADING_ID} className="text-ui font-semibold text-foreground">
-            {t("results.title")}
-          </h2>
-          <p className="mt-0.5 min-h-4 text-2xs text-muted-foreground" aria-live="polite">
+      <CardHeader
+        id={HEADING_ID}
+        title={t("results.title")}
+        subtitle={
+          <p className="min-h-4" aria-live="polite">
             {summary}
             {status === "loading" && (
               <>
@@ -88,8 +88,9 @@ export function ScreenerResults({
             )}
             {isRefreshing && status === "ready" && <span className="ml-2">{t("results.refreshing")}</span>}
           </p>
-        </div>
-        <div className="flex max-w-full flex-wrap items-center gap-2">
+        }
+        actions={
+          <>
           {hasFilters && slice.total > 0 ? (
             <Button variant="ghost" size="sm" onClick={onClearFilters}>
               {t("filters.clearAll")}
@@ -111,8 +112,9 @@ export function ScreenerResults({
             <Download aria-hidden="true" />
             {t("results.export")}
           </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {error && status === "ready" ? <StaleNotice error={error} onRetry={onRetry} className="border-b border-border px-4 py-2" /> : null}
 

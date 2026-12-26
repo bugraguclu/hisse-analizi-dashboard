@@ -437,7 +437,7 @@ export function WorkspaceBackupDialog() {
       aria-labelledby={titleId}
       onClose={handleDialogClose}
       {...({ closedby: "any" } as Record<string, string>)}
-      className="card-surface m-auto max-h-[88dvh] w-[calc(100%-1.5rem)] max-w-2xl flex-col overflow-hidden p-0 text-foreground backdrop:bg-black/45 open:flex"
+      className="dialog-surface m-auto max-h-[88dvh] w-[calc(100%-1.5rem)] max-w-2xl flex-col overflow-hidden p-0 motion-dialog open:flex"
     >
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">

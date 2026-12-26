@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Eye, EyeOff, Magnet, MousePointer2, Ruler, Trash2, Undo2 } from "lucide-react";
+import { MotionPopoverPopup } from "@/components/ui/motion-surface";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ToolbarDivider, ToolButton } from "../controls";
@@ -208,13 +209,13 @@ export function DrawingToolbar({
         <Popover.Portal>
           {/* Above the full-screen chart dialog (z-80). */}
           <Popover.Positioner side={vertical ? "right" : "bottom"} align="start" sideOffset={6} collisionPadding={8} className="z-[90]">
-            <Popover.Popup
+            <MotionPopoverPopup
               initialFocus={cancelRef}
               // Escape closes the confirmation only, not the full-screen chart around it.
               onKeyDown={(event) => {
                 if (event.key === "Escape") event.preventDefault();
               }}
-              className="w-max max-w-[16rem] rounded-md border border-border bg-popover p-2.5 text-2xs leading-4 text-popover-foreground shadow-md outline-none"
+              className="popover-surface w-max max-w-[16rem] p-2.5 text-2xs leading-4"
             >
               <Popover.Title className="text-xs font-medium text-foreground">{t("clearAll.confirm")}</Popover.Title>
               <Popover.Description className="mt-0.5 text-muted-foreground">{t("clearAll.count", { n: count })}</Popover.Description>
@@ -234,7 +235,7 @@ export function DrawingToolbar({
                   {t("clearAll.yes")}
                 </Button>
               </div>
-            </Popover.Popup>
+            </MotionPopoverPopup>
           </Popover.Positioner>
         </Popover.Portal>
       </Popover.Root>

@@ -2,6 +2,7 @@
 
 import { useId, useMemo } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { fieldClass } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FilterChoiceList, FilterMenu, FilterPanelSection, type FilterOption } from "@/components/ui/filter-bar";
@@ -34,9 +35,7 @@ const PRESETS: RangePreset[] = [
 ];
 const STATUSES: StatusFilter[] = ["all", "upcoming", "released"];
 
-// 16 px below md: iOS zooms the page into any smaller field it focuses (as the query bar).
-const dateInput =
-  "h-9 w-full min-w-0 rounded-md border border-input bg-card px-2 font-mono text-base tabular-nums text-foreground outline-none transition-colors hover:border-foreground/30 focus:border-ring md:text-xs [color-scheme:light] dark:[color-scheme:dark] pointer-coarse:h-11";
+const dateInput = fieldClass("md", "px-2 font-mono tabular-nums md:text-xs [color-scheme:light] dark:[color-scheme:dark]");
 
 /**
  * TARİH in the filter bar: the presets, then the range itself (from / to fields,

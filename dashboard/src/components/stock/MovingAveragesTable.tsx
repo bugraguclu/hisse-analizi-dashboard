@@ -71,8 +71,8 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
                 {rows.map((row) => {
                   const distance = price != null && row.sma ? (price / row.sma - 1) * 100 : null;
                   return (
-                    <tr key={row.period} className="group border-b border-border/20 transition-colors hover:bg-muted/20">
-                      <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-card py-2 pl-4 pr-3 text-left font-medium text-foreground group-hover:bg-[color-mix(in_oklab,var(--color-muted)_20%,var(--color-card))]">
+                    <tr key={row.period} className="group border-b border-border/20 transition-colors hover:bg-row-hover">
+                      <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-card py-2 pl-4 pr-3 text-left font-medium text-foreground group-hover:bg-row-hover">
                         {t("ma.days", { count: row.period })}
                       </th>
                       <td className="whitespace-nowrap px-2 py-2 @md:px-3 text-right font-mono tabular-nums text-foreground">{formatPrice(row.sma)}</td>

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { formatChangePercent, formatCompact, formatNumber, trendTone, TREND_TEXT_CLASS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { formatChartChange } from "./format";
@@ -34,15 +35,17 @@ function Item({ label, value, className }: { label: ReactNode; value: ReactNode;
 
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon-2xs"
+      touch={null}
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="relative inline-flex h-4 w-4 items-center justify-center self-center rounded-sm text-muted-foreground opacity-0 outline-none transition-opacity motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60 group-hover:opacity-100 pointer-coarse:ml-1 pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-3.5"
+      className="relative size-4 self-center opacity-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:ml-1 pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-3.5"
     >
-      <X className="h-3 w-3" />
-    </button>
+      <X aria-hidden />
+    </Button>
   );
 }
 

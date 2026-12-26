@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, it } from "node:test";
+
+/**
+ * One look for the whole app: fields, floating surfaces, dialogs, focus rings, row highlights and
+ * motion each come from one place. These patterns are how a second version of one of them starts.
+ */
+const SRC = path.resolve(import.meta.dirname, "../..");
+
+const RULES: { pattern: RegExp; instead: string; allowed?: string[] }[] = [
+  { pattern: /border-input/, instead: "Input, Select, Textarea, SearchField or fieldClass() (ui/input.tsx)", allowed: ["components/ui/input.tsx"] },
+  { pattern: /focus-visible:ring-/, instead: "FOCUS_RING or FOCUS_RING_INSET (ui/button.tsx)", allowed: ["components/widgets/WidgetFrame.tsx"] },
+  { pattern: /<(Popover|Menu)\.Popup/, instead: "MotionPopoverPopup or MotionMenuPopup (ui/motion-surface.tsx)", allowed: ["components/ui/motion-surface.tsx"] },
+  { pattern: /bg-black\/|backdrop:/, instead: "dialog-backdrop (globals.css); a native <dialog> has it already" },
+  { pattern: /shadow-(\[var\(--shadow|(xs|sm|md|lg|xl|2xl)\b)/, instead: "popover-surface or dialog-surface (globals.css)" },
+  { pattern: /close-icon-btn/, instead: 'variant "close" (ui/button.tsx)', allowed: ["components/ui/button.tsx"] },
+  { pattern: /hover:bg-(muted|surface)\/|hover:bg-surface\b/, instead: "hover:bg-row-hover, or hover:bg-muted inside a popup" },
+  { pattern: /rounded-\[(?![12]px\])/, instead: "rounded-sm (tags), -md (controls), -lg (popups), -2xl (cards, dialogs)" },
+  { pattern: /\bduration-|\bease-|\banimate-/, instead: "the motion-* classes (globals.css) and tokens (lib/motion.ts)" },
+  { pattern: /transition-transform|transition-all/, instead: "motion-turn (globals.css)" },
+  { pattern: /transition-colors[^"`]*motion-press|motion-press[^"`]*transition-colors/, instead: "motion-press(-subtle) alone: it moves the colours too" },
+];
+
+const files = fs
+  .readdirSync(SRC, { recursive: true, encoding: "utf8" })
+  .map((file) => file.split(path.sep).join("/"))
+  .filter((file) => file.endsWith(".tsx") && file !== "app/global-error.tsx");
+
+const withoutComments = (source: string) =>
+  source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, "")).replace(/^\s*\/\/.*$/gm, "");
+
+describe("shared design", () => {
+  for (const { pattern, instead, allowed = [] } of RULES) {
+    it(`${pattern.source} → ${instead}`, () => {
+      const found = files
+        .filter((file) => !allowed.includes(file))
+        .flatMap((file) =>
+          withoutComments(fs.readFileSync(path.join(SRC, file), "utf8"))
+            .split("\n")
+            .flatMap((line, index) => (pattern.test(line) ? [`${file}:${index + 1}`] : [])),
+        );
+      assert.deepEqual(found, []);
+    });
+  }
+});

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
+import { fieldClass } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useDismissOnLeave } from "@/components/shared/search/use-dismiss";
 import { useListNav } from "@/components/shared/search/use-list-nav";
@@ -344,12 +345,7 @@ export function QueryBar({
           setPurpose(true);
         }}
         onKeyDown={onKeyDown}
-        className={cn(
-          // 16 px below md: iOS zooms the page into any smaller field it focuses.
-          "h-9 w-full min-w-0 rounded-md border border-input bg-card pl-9 pr-9 text-base text-foreground outline-none transition-colors md:text-ui pointer-coarse:h-11 pointer-coarse:pr-11",
-          // Same focus signal as the stock search: the border, no ring on a click.
-          "placeholder:text-muted-foreground focus:border-ring",
-        )}
+        className={fieldClass("md", "pl-9 pr-9 pointer-coarse:pr-11")}
       />
       {draft && (
         <Button
@@ -376,7 +372,7 @@ export function QueryBar({
       </span>
 
       {panel && (
-        <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--shadow-popover)]">
+        <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden popover-surface motion-drop">
           {!query && (
             <div id={headingId} className="px-3 pb-1 pt-2.5 text-2xs font-medium text-muted-foreground">
               {tt("groupPopular")}

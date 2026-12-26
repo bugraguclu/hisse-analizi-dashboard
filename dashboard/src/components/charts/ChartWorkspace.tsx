@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEven
 import { createPortal } from "react-dom";
 import { Hourglass, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState } from "@/components/shared/ErrorState";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -452,15 +453,10 @@ export function ChartWorkspace({
         </div>
         {/* The card's toolbar has no zoom buttons: a zoomed or panned card offers the way back here. */}
         {mode === "card" && view !== null && !view.isDefault && !busy ? (
-          <button
-            type="button"
-            onClick={() => chartRef.current?.reset()}
-            title={t("action.reset")}
-            className="absolute right-0 top-0 z-[5] inline-flex items-center gap-1 rounded-md border border-border bg-card/95 px-2 py-0.5 text-2xs font-medium text-muted-foreground outline-none motion-press-subtle hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-3"
-          >
-            <RotateCcw aria-hidden className="h-3 w-3" />
+          <Button variant="outline" size="xs" onClick={() => chartRef.current?.reset()} title={t("action.reset")} className="absolute right-0 top-0 z-[5] text-muted-foreground hover:text-foreground">
+            <RotateCcw aria-hidden />
             {t("action.resetShort")}
-          </button>
+          </Button>
         ) : null}
         {busy ? (
           <span
@@ -650,7 +646,7 @@ export function ChartWorkspace({
                     href="https://www.tradingview.com/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-w-0 truncate rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+                    className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                   >
                     {t("attribution")}
                   </a>
@@ -690,7 +686,7 @@ export function ChartAttribution({ className }: { className?: string }) {
       href="https://www.tradingview.com/"
       target="_blank"
       rel="noopener noreferrer"
-      className={cn("rounded-sm underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/60", className)}
+      className={cn("rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", className)}
     >
       {t("attribution")}
     </a>

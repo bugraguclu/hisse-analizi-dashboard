@@ -2,6 +2,15 @@
 
 ## Yayımlanmamış
 
+### Ortak tasarım: tek buton, tek alan, tek pencere, tek hareket
+
+- **Butonlar:** grafik, haber, hisse ve kart düzenleme ekranlarında elle yazılmış son butonlar da ortak `Button` bileşenine geçti; geçiş bekleyen dosya kalmadı.
+- **Alanlar:** arama kutuları, seçim listeleri ve metin alanları tek bileşenden gelir (`ui/input.tsx`). Odak her yerde kenarlıkla gösterilir. Kart ayarları ve sayfa adı alanları iPhone'da sayfayı yakınlaştırmıyor.
+- **Kartlar:** hisse, makro, ana sayfa, tarama ve not kartlarının başlık satırı aynı ölçüde (`ui/card.tsx`). Hata ve boş durum görünümü de tek.
+- **Hareket:** makro açıklamaları, hisse seçici, sayfa menüsü ve çizim silme onayı diğer menüler gibi açılır. Yasal uyarı, yedekleme ve alarm pencereleri birden belirmek yerine yumuşak açılıp kapanır. Renk geçişleri tek süreyi kullanır; "hareketi azalt" ayarında kayma ve dönme olmaz.
+- **Satır vurgusu ve odak halkası:** sekiz ayrı ton ve dört ayrı halka yerine birer tane.
+- **Koruma:** `design-usage.test.ts` bu parçaların ikinci bir kopyası yazılırsa hata verir; `e2e/motion.spec.ts` açılış ve kapanış hareketini tarayıcıda ölçer. Görsel karşılaştırma masaüstünü sessizce atlıyordu, düzeltildi.
+
 ### Fiyat grafiği baştan sona denetlendi
 
 - **Rakamlar:** karşılaştırılan hisse ya da endeks, işlem günleri farklı olsa da doğru güne oturur; önceden çubukları kaydırabiliyordu. İmleç etiketi ortalama çizgilerine değil fiyata yapışır. "Endeksin önünde / gerisinde" uzun dönemde puan yerine kat ya da oran gösterir.

@@ -159,7 +159,7 @@ export const EventRow = memo(function EventRow({
         // overflow-hidden: the sr-only notes in the truncated meta line are positioned
         // against this row (not the truncating <p>), so without it they widen the page.
         "group relative overflow-hidden transition-colors",
-        selected ? "bg-muted/70" : "hover:bg-muted/40",
+        selected ? "bg-muted/70" : "hover:bg-row-hover",
         "has-[button:active]:bg-muted/70",
       )}
     >

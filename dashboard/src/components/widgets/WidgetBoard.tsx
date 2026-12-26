@@ -16,6 +16,7 @@ import {
 } from "react";
 import { Inbox, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { ChartHeightContext, MIN_CARD_CHART_HEIGHT } from "@/components/charts/chart-height";
 import { useMediaQuery } from "@/components/charts/use-coarse-pointer";
 import { DEFAULT_TICKER } from "@/components/layout/nav";
@@ -1019,7 +1020,7 @@ export function WidgetBoard({
           onKeyDown={(event) => onColumnKey(event, column)}
           className="group/handle absolute -right-[14px] bottom-0 top-0 z-20 flex w-3 cursor-col-resize touch-none items-center justify-center outline-none"
         >
-          <span className="h-12 w-1 rounded-full bg-primary/35 transition-colors group-hover/handle:h-20 group-hover/handle:bg-primary group-focus-visible/handle:h-20 group-focus-visible/handle:bg-primary" />
+          <span className="h-12 w-1 rounded-full bg-primary/35 transition-[height,background-color] motion-reduce:transition-colors group-hover/handle:h-20 group-hover/handle:bg-primary group-focus-visible/handle:h-20 group-focus-visible/handle:bg-primary" />
         </div>
         {resize?.kind === "width" && resize.columnId === column.id ? (
           <span className="pointer-events-none absolute right-3 top-1/2 z-30 -translate-y-1/2 rounded-md bg-foreground px-2 py-0.5 font-mono text-2xs font-medium tabular-nums text-background">
@@ -1126,7 +1127,7 @@ export function WidgetBoard({
             onKeyDown={(event) => onHeightKey(event, widget)}
             className="group/handle absolute inset-x-0 -bottom-[14px] z-20 flex h-3 cursor-row-resize touch-none items-center justify-center outline-none"
           >
-            <span className="h-1 w-12 rounded-full bg-primary/35 transition-colors group-hover/handle:w-20 group-hover/handle:bg-primary group-focus-visible/handle:w-20 group-focus-visible/handle:bg-primary" />
+            <span className="h-1 w-12 rounded-full bg-primary/35 transition-[width,background-color] motion-reduce:transition-colors group-hover/handle:w-20 group-hover/handle:bg-primary group-focus-visible/handle:w-20 group-focus-visible/handle:bg-primary" />
             {resize?.kind === "height" && resize.widgetId === widget.id ? (
               <span className="absolute -top-8 rounded-md bg-foreground px-2 py-0.5 font-mono text-2xs font-medium tabular-nums text-background">
                 {t("height.px", { px: resize.height })}
@@ -1193,18 +1194,15 @@ export function WidgetBoard({
           </div>
 
           {interactive && free >= MIN_WIDTH ? (
-            <button
-              type="button"
+            <Button
+              variant="add"
               style={{ ...spanStyle(free), "--start": main.width + rail.width + 1 } as CSSProperties}
               onClick={() => openGallery({ kind: "column", rowId: row.id, beforeColumnId: null }, free, scopes?.[rowIndex] ?? "all")}
-              className={cn(
-                "flex min-h-24 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-                RAIL_FREE_CLASS[stackBelow],
-              )}
+              className={RAIL_FREE_CLASS[stackBelow]}
             >
-              <Plus aria-hidden className="size-4" />
+              <Plus aria-hidden />
               {t("slot.add")}
-            </button>
+            </Button>
           ) : null}
         </div>
       );
@@ -1243,18 +1241,15 @@ export function WidgetBoard({
         })}
 
         {interactive && free >= MIN_WIDTH ? (
-          <button
-            type="button"
+          <Button
+            variant="add"
             style={spanStyle(free)}
             onClick={() => openGallery({ kind: "column", rowId: row.id, beforeColumnId: null }, free, scopes?.[rowIndex] ?? "all")}
-            className={cn(
-              "flex min-h-24 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-              SPAN_CLASS[stackBelow],
-            )}
+            className={SPAN_CLASS[stackBelow]}
           >
-            <Plus aria-hidden className="size-4" />
+            <Plus aria-hidden />
             {t("slot.add")}
-          </button>
+          </Button>
         ) : null}
       </div>
     );
@@ -1276,17 +1271,17 @@ export function WidgetBoard({
                   </h2>
                   {renderRows(rows)}
                   {editing || rows.length === 0 ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="add"
                       onClick={() => {
                         editor.setEditing(true);
                         openGallery(null, null, scope);
                       }}
-                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-7 text-ui font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      className="w-full"
                     >
-                      <Plus aria-hidden className="size-4" />
+                      <Plus aria-hidden />
                       {t(`scope.${scope}Add`)}
-                    </button>
+                    </Button>
                   ) : null}
                 </Fragment>
               );
@@ -1307,14 +1302,14 @@ export function WidgetBoard({
         ) : null}
 
         {!scopeSections && editing ? (
-          <button
-            type="button"
+          <Button
+            variant="add"
             onClick={() => openGallery()}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-7 text-ui font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="w-full"
           >
-            <Plus aria-hidden className="size-4" />
+            <Plus aria-hidden />
             {shown.rows.length === 0 ? t("board.emptyHint") : t("edit.add")}
-          </button>
+          </Button>
         ) : null}
 
         {drag?.hit ? <DropIndicator hit={drag.hit} origin={drag.origin} label={t("drop.newRow")} /> : null}

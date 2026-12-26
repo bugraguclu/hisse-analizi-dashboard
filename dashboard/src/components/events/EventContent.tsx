@@ -114,7 +114,7 @@ function AttachmentText({ attachment, open, kapLink }: { attachment: Attachment;
         {attachment.pages ? (
           <span className="shrink-0 text-xs text-muted-foreground">{tp("drawer.attachment.pages", attachment.pages)}</span>
         ) : null}
-        <ChevronDown aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        <ChevronDown aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground motion-turn group-open:rotate-180" />
       </summary>
       <div className="space-y-2 border-t border-border px-3 py-2">
         <p className="text-xs text-muted-foreground">
@@ -124,7 +124,7 @@ function AttachmentText({ attachment, open, kapLink }: { attachment: Attachment;
           role="region"
           aria-label={t("drawer.attachment.textLabel", { name: attachment.name })}
           tabIndex={0}
-          className="max-h-[28rem] overflow-auto whitespace-pre rounded bg-surface p-2 font-mono text-2xs leading-snug text-foreground scrollbar-thin focus-visible:outline-2 focus-visible:outline-ring"
+          className="max-h-[28rem] overflow-auto whitespace-pre rounded-sm bg-surface p-2 font-mono text-2xs leading-snug text-foreground scrollbar-thin focus-visible:outline-2 focus-visible:outline-ring"
         >
           {attachment.text}
         </pre>

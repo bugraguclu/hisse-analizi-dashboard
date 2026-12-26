@@ -2,6 +2,8 @@
 
 import { useCallback, useId, useState, useSyncExternalStore } from "react";
 import { Wallet, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { parseDecimal } from "@/components/tarama/model";
 import { formatNumber } from "@/lib/format";
 import { WORKSPACE_STORAGE_EVENT } from "@/lib/local-store/storage";
@@ -78,7 +80,7 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
       <label htmlFor={inputId} className="text-muted-foreground">
         {t("cost.prompt")}
       </label>
-      <input
+      <Input
         id={inputId}
         autoFocus
         inputMode="decimal"
@@ -90,25 +92,22 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
           setText(event.target.value);
           setInvalid(false);
         }}
-        className="h-6 w-24 rounded-sm border border-border bg-transparent px-1.5 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-[invalid=true]:border-destructive"
+        className="h-6 w-24 px-1.5 font-mono md:text-xs"
       />
-      <button
-        type="submit"
-        className="h-6 rounded-md border border-border px-2 font-medium text-foreground outline-none motion-press hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-3"
-      >
+      <Button type="submit" variant="outline" size="xs">
         {t("cost.save")}
-      </button>
+      </Button>
       {cost !== null ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={() => {
             onSave(null);
             onClose();
           }}
-          className="h-6 rounded-md px-2 text-muted-foreground outline-none motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-3"
         >
           {t("cost.clear")}
-        </button>
+        </Button>
       ) : null}
       {invalid ? (
         <span id={`${inputId}-error`} role="alert" className="text-2xs text-destructive">
@@ -117,14 +116,9 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
       ) : (
         <span className="text-2xs text-muted-foreground">{t("cost.note")}</span>
       )}
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={t("cost.close")}
-        className="relative ml-auto inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground outline-none motion-press-subtle hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
+      <Button variant="ghost" size="icon-xs" touch="area" onClick={onClose} aria-label={t("cost.close")} className="ml-auto">
+        <X aria-hidden />
+      </Button>
     </form>
   );
 }

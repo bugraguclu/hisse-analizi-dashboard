@@ -93,7 +93,7 @@ export function AlertQuickAction({
           setNotice(null);
         }}
         {...({ closedby: "any" } as Record<string, string>)}
-        className="card-surface m-auto w-[calc(100%-1.5rem)] max-w-lg p-0 text-left text-foreground backdrop:bg-black/45"
+        className="dialog-surface m-auto w-[calc(100%-1.5rem)] max-w-lg p-0 text-left motion-dialog"
       >
         <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
           <h2 id={titleId} className="text-base font-semibold">

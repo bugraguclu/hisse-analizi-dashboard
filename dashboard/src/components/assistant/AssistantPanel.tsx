@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowUp, ExternalLink, Hourglass, RotateCcw, Sparkles, Square, X } from "lucide-react";
+import { Textarea } from "@/components/ui/input";
 import { useShell } from "@/components/layout/shell-context";
 import { tickerFromPath } from "@/components/layout/nav";
 import { Button, FOCUS_RING, buttonVariants } from "@/components/ui/button";
@@ -131,7 +132,7 @@ function Inline({
             citation={citation}
             onNavigate={onNavigate}
             label={t("assistant.sourceLabel", { n: token.id, title: citation.title })}
-            className={cn(chip, "hover:border-foreground/40 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5")}
+            className={cn(chip, "hover:border-foreground/30 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5")}
           >
             {token.id}
           </SourceLink>
@@ -460,7 +461,7 @@ export function AssistantPanel() {
   return (
     <Dialog.Root open={assistantOpen} onOpenChange={(next) => (next ? undefined : closeAssistant())}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40 motion-panel" />
+        <Dialog.Backdrop className="dialog-backdrop motion-panel" />
         <Dialog.Popup
           initialFocus={inputRef}
           finalFocus={finalFocus}
@@ -591,7 +592,7 @@ export function AssistantPanel() {
               {t("assistant.inputLabel")}
             </label>
             <div className="flex items-end gap-2">
-              <textarea
+              <Textarea
                 ref={inputRef}
                 id={inputId}
                 value={input}
@@ -603,7 +604,7 @@ export function AssistantPanel() {
                 placeholder={t("assistant.placeholder")}
                 aria-describedby={hintId}
                 enterKeyHint="send"
-                className="max-h-40 min-h-[2.75rem] flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-ring disabled:opacity-50 md:text-ui"
+                className="max-h-40 min-h-[2.75rem] flex-1 resize-none px-3 leading-normal"
               />
               {streaming ? (
                 <Button variant="outline" size="icon" onClick={stop} className="size-9" aria-label={t("assistant.stop")} title={t("assistant.stop")}>

@@ -28,7 +28,7 @@ export default defineConfig({
     ["./e2e/support/visual-reporter.ts"],
   ],
   use: { ...base.use, trace: "off", screenshot: "off" },
-  projects: base.projects?.map((project) => ({ ...project, testMatch: /visual\.spec\.ts/ })),
+  projects: base.projects?.map((project) => ({ ...project, testMatch: /visual\.spec\.ts/, testIgnore: [] })),
   // A server left from another run would show the wrong build.
   webServer: [base.webServer ?? []].flat().map((server) => ({ ...server, reuseExistingServer: false })),
 });

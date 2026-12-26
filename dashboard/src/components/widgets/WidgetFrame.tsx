@@ -3,6 +3,7 @@
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Copy, Ellipsis, GripVertical, MoveVertical, Settings2, StretchHorizontal, Trash2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { MENU_ITEM_CLASS, POPUP_CLASS, RadioMark } from "@/components/charts/controls";
 import { MotionMenuPopup, ReleaseMenu } from "@/components/ui/motion-surface";
 import { cn } from "@/lib/utils";
@@ -22,8 +23,8 @@ const MOVES: ReadonlyArray<{ direction: MoveDirection; label: WidgetKey; icon: t
   { direction: "right", label: "move.right", icon: ArrowRight },
 ];
 
-const TOOL_BUTTON =
-  "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px] motion-press-subtle text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[popup-open]:bg-muted data-[popup-open]:text-foreground pointer-coarse:h-11 pointer-coarse:w-11 [&_svg]:size-4";
+/** The frame clips what sticks out: the ring goes inside. */
+const TOOL = "focus-visible:-outline-offset-2 [&_svg]:size-4";
 
 function MenuPopup({ children, side = "bottom" }: { children: ReactNode; side?: "bottom" | "inline-end" }) {
   return (
@@ -132,7 +133,7 @@ export function WidgetFrame({
       data-widget-frame={widgetId}
       onPointerDown={interactive ? onPointerDownSurface : undefined}
       className={cn(
-        "absolute inset-0 z-10 rounded-2xl ring-inset transition-[box-shadow,background-color] duration-150",
+        "absolute inset-0 z-10 rounded-2xl ring-inset transition-[box-shadow,background-color]",
         interactive && "cursor-grab active:cursor-grabbing",
         dragging
           ? "bg-background/60 ring-2 ring-dashed ring-primary/50"
@@ -143,39 +144,41 @@ export function WidgetFrame({
     >
       <div
         onPointerDown={(event) => event.stopPropagation()}
-        className="absolute right-2 top-2 flex max-w-[calc(100%-1rem)] cursor-default items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 text-popover-foreground shadow-[var(--shadow-popover)] pointer-coarse:gap-1"
+        className="absolute right-2 top-2 flex max-w-[calc(100%-1rem)] cursor-default items-center gap-0.5 popover-surface p-0.5 pointer-coarse:gap-1"
       >
         {interactive ? (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-sm"
             data-grip={widgetId}
             aria-label={t("widget.drag", { name })}
             title={t("widget.drag", { name })}
             onPointerDown={onPointerDownGrip}
             onKeyDown={onGripKeyDown}
-            className={cn(TOOL_BUTTON, "cursor-grab touch-none active:cursor-grabbing")}
+            className={cn(TOOL, "cursor-grab touch-none active:cursor-grabbing")}
           >
             <GripVertical aria-hidden />
-          </button>
+          </Button>
         ) : (
           ([-1, 1] as const).map((step) => {
             const label = t(step < 0 ? "widget.moveUp" : "widget.moveDown", { name });
             const Icon = step < 0 ? ArrowUp : ArrowDown;
             return (
               // aria-disabled, not disabled: at the end of the page the button keeps the focus.
-              <button
+              <Button
                 key={step}
-                type="button"
+                variant="ghost"
+                size="icon-sm"
                 data-grip={widgetId}
                 data-step={step}
                 aria-label={label}
                 title={label}
                 aria-disabled={!canStep(step)}
                 onClick={() => canStep(step) && onStep(step)}
-                className={cn(TOOL_BUTTON, "aria-disabled:opacity-35")}
+                className={cn(TOOL, "aria-disabled:opacity-40")}
               >
                 <Icon aria-hidden />
-              </button>
+              </Button>
             );
           })
         )}
@@ -187,9 +190,9 @@ export function WidgetFrame({
         </span>
         <ReleaseMenu
           trigger={
-            <button type="button" aria-label={t("widget.menu", { name })} title={t("widget.menu", { name })} className={TOOL_BUTTON}>
+            <Button aria-label={t("widget.menu", { name })} title={t("widget.menu", { name })} variant="ghost" size="icon-sm" className={TOOL}>
               <Ellipsis aria-hidden />
-            </button>
+            </Button>
           }
         >
           <MenuPopup>
@@ -242,9 +245,9 @@ export function WidgetFrame({
             </Menu.Item>
           </MenuPopup>
         </ReleaseMenu>
-        <button type="button" aria-label={t("widget.removeNamed", { name })} title={t("widget.remove")} onClick={onRemove} className={cn(TOOL_BUTTON, "hover:text-destructive")}>
+        <Button aria-label={t("widget.removeNamed", { name })} title={t("widget.remove")} onClick={onRemove} variant="ghost" size="icon-sm" className={cn(TOOL, "hover:text-destructive")}>
           <X aria-hidden />
-        </button>
+        </Button>
       </div>
     </div>
   );

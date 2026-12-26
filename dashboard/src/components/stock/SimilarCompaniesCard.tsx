@@ -155,7 +155,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
     return (
       <tbody key={peer.symbol} className="group">
         <tr>
-          <th scope="row" className={cn(STICKY, "bg-card font-normal transition-colors group-hover:bg-surface")}>
+          <th scope="row" className={cn(STICKY, "bg-card font-normal transition-colors group-hover:bg-row-hover")}>
             <Link
               href={`/hisse/${encodeURIComponent(peer.symbol)}`}
               className="block min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
@@ -163,17 +163,17 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
               {nameBlock(peer.symbol, peer.name, false)}
             </Link>
           </th>
-          <td className={cn(CELL, "font-semibold text-foreground transition-colors group-hover:bg-surface")}>
+          <td className={cn(CELL, "font-semibold text-foreground transition-colors group-hover:bg-row-hover")}>
             {comparable ? formatNumber(peer.score, 0) : <span className="font-normal text-muted-foreground/70">{EMPTY_VALUE}</span>}
           </td>
           {columns.map((column) => (
-            <td key={column.metric} className={cn(CELL, "text-foreground transition-colors group-hover:bg-surface")}>
+            <td key={column.metric} className={cn(CELL, "text-foreground transition-colors group-hover:bg-row-hover")}>
               {cell(peer.values, peer.loss, column)}
             </td>
           ))}
         </tr>
         <tr>
-          <td colSpan={columns.length + 2} className="border-b border-border px-4 pb-2 text-left transition-colors group-hover:bg-surface">
+          <td colSpan={columns.length + 2} className="border-b border-border px-4 pb-2 text-left transition-colors group-hover:bg-row-hover">
             <p
               className="sticky left-4 w-[100cqw] whitespace-normal text-2xs leading-snug text-muted-foreground"
               title={t("similar.reasonTitle", { ticker })}

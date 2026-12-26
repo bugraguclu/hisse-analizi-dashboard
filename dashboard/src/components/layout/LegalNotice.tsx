@@ -51,7 +51,7 @@ export function LegalNotice() {
       aria-describedby="legal-notice-body"
       // Fires for the button and for Escape alike.
       onClose={rememberDismissal}
-      className="card-surface m-auto w-[calc(100%-2rem)] max-w-md p-5 text-foreground backdrop:bg-black/40 md:p-6"
+      className="dialog-surface m-auto w-[calc(100%-2rem)] max-w-md p-5 motion-dialog md:p-6"
     >
       <h2 id="legal-notice-title" className="font-display text-xl font-semibold leading-tight tracking-[-0.012em]">
         {t("legal.title")}

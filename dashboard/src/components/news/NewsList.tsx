@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { formatMarketDate, parseDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { groupByDay, type NewsCopy, type NewsItem } from "./model";
@@ -50,19 +51,20 @@ function NewsRow({ item, labels, hideTicker }: { item: NewsItem; labels: NewsLis
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-muted-foreground">
           {item.source ? <span className="max-w-[12rem] truncate" title={item.source}>{item.source}</span> : null}
           {item.also.length > 0 ? (
-            <button
-              type="button"
+            <Button
+              variant="text"
+              touch="area"
               aria-expanded={open}
               aria-label={labels.moreSourcesLabel(item.also.length)}
               onClick={() => setOpen((value) => !value)}
-              className={cn("inline-flex items-center gap-0.5 rounded-sm font-medium text-foreground/80 hover:text-foreground pointer-coarse:min-h-11", FOCUS)}
+              className="gap-0.5 font-medium no-underline"
             >
               {labels.moreSources(item.also.length)}
-              <ChevronDown aria-hidden className={cn("h-3 w-3 transition-transform", open && "rotate-180")} />
-            </button>
+              <ChevronDown aria-hidden className={cn("h-3 w-3 motion-turn", open && "rotate-180")} />
+            </Button>
           ) : null}
           {tickers.map((ticker) => (
-            <Link key={ticker} href={`/hisse/${encodeURIComponent(ticker)}`} className={cn("rounded-sm bg-muted px-1.5 py-px font-mono text-2xs font-semibold text-foreground hover:bg-muted/70", FOCUS)}>
+            <Link key={ticker} href={`/hisse/${encodeURIComponent(ticker)}`} className={cn("rounded-sm bg-muted px-1.5 py-px font-mono text-2xs font-semibold text-foreground hover:bg-border", FOCUS)}>
               {ticker}
             </Link>
           ))}

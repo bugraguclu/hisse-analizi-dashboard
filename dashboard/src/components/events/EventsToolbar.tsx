@@ -2,7 +2,8 @@
 
 import { useId, useMemo, type RefObject } from "react";
 import { Star } from "lucide-react";
-import { Button, FOCUS_RING } from "@/components/ui/button";
+import { fieldClass } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   FilterBar,
@@ -99,10 +100,7 @@ function CustomRangeFields({ state, today, onChange }: { state: EventsUrlState; 
     }, PICK);
   }
 
-  const dateInput = cn(
-    "h-9 w-full min-w-0 rounded-md border border-border bg-card px-2 font-mono text-base text-foreground transition-colors hover:border-foreground/30 [color-scheme:light] dark:[color-scheme:dark] sm:text-xs pointer-coarse:h-11",
-    FOCUS_RING,
-  );
+  const dateInput = fieldClass("md", "px-2 font-mono tabular-nums md:text-xs [color-scheme:light] dark:[color-scheme:dark]");
 
   return (
     <FilterPanelSection label={t("date.customRange")}>

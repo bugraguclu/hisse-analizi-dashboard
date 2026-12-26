@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { seg } from "@/lib/api";
@@ -205,13 +206,13 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
                   // Rule above every row but the first (the header draws that one); stronger above totals.
                   const rule = cn("border-t group-first:border-t-0", emphasis ? "border-border/60" : "border-border/20");
                   return (
-                    <tr key={`${row.label}-${index}`} className="group transition-colors hover:bg-muted/20">
+                    <tr key={`${row.label}-${index}`} className="group transition-colors hover:bg-row-hover">
                       <th
                         scope="row"
                         title={row.label}
                         className={cn(
                           // Opaque hover tint: the sticky label cell must hide figures scrolling under it.
-                          "sticky left-0 z-10 max-w-[18rem] bg-card py-2 pr-3 text-left font-normal group-hover:bg-[color-mix(in_oklab,var(--color-muted)_20%,var(--color-card))]",
+                          "sticky left-0 z-10 max-w-[18rem] bg-card py-2 pr-3 text-left font-normal group-hover:bg-row-hover",
                           rule,
                           tier.indent,
                           emphasis ? "font-semibold text-foreground" : "text-muted-foreground",
@@ -238,14 +239,9 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
             </table>
           </div>
           {kind === "cashflow" && summaryRows.length > 0 && summaryRows.length < allRows.length ? (
-            <button
-              type="button"
-              onClick={() => setShowAll((v) => !v)}
-              aria-pressed={showAll}
-              className="mt-3 inline-flex items-center rounded-sm text-2xs font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-            >
+            <Button variant="link" onClick={() => setShowAll((v) => !v)} aria-pressed={showAll} className="mt-3 text-xs">
               {showAll ? t("fin.showSummary") : t("fin.showAll")}
-            </button>
+            </Button>
           ) : null}
         </>
       )}

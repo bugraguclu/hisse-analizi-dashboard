@@ -65,7 +65,7 @@ function WebsiteLinks({ raw }: { raw: string }) {
           target="_blank"
           rel="noopener noreferrer"
           title={url}
-          className="rounded-sm text-primary [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="rounded-sm text-primary [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           {hostnameOf(url)}
           <span className="sr-only"> {t("common.opensInNewTab")}</span>

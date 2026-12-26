@@ -54,7 +54,7 @@ export interface TooltipRow {
 /** Crosshair readout: title (date), then one row per series — value strong, name muted. */
 export function ChartTooltipBox({ title, rows }: { title: string; rows: TooltipRow[] }) {
   return (
-    <div className="min-w-36 rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-[var(--shadow-popover)]">
+    <div className="popover-surface min-w-36 px-3 py-2 text-xs">
       <p className="mb-1 text-2xs text-muted-foreground">{title}</p>
       <ul className="space-y-0.5">
         {rows.map((row) => (
@@ -114,7 +114,7 @@ export function ChartTable({
       role="region"
       aria-label={caption}
       tabIndex={0}
-      className="overflow-auto scrollbar-thin outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="overflow-auto scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       style={{ maxHeight: height }}
     >
       <table className="w-full text-xs">

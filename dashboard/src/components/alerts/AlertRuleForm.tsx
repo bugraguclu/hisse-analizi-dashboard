@@ -3,7 +3,7 @@
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { foldTr } from "@/components/shared/search/fold";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { formatChangePercent, formatPercent, formatPrice } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
@@ -22,8 +22,6 @@ import {
 } from "@/lib/alerts/model";
 import { useAlertStock } from "./use-alerts";
 
-const SELECT_CLASS =
-  "h-8 w-full rounded-md border border-input bg-card px-2 text-base outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 md:text-ui pointer-coarse:h-11";
 const LABEL_CLASS = "text-xs font-medium text-foreground";
 
 /**
@@ -120,7 +118,7 @@ export function AlertRuleForm({
               aria-describedby={error === "ticker" ? errorId : `${id}-company`}
               list={`${id}-tickers`}
               placeholder="THYAO"
-              className="font-mono uppercase placeholder:normal-case pointer-coarse:h-11"
+              className="font-mono uppercase placeholder:normal-case"
             />
             {values.ticker.length > 0 ? (
               <datalist id={`${id}-tickers`}>
@@ -142,13 +140,13 @@ export function AlertRuleForm({
           <label htmlFor={`${id}-kind`} className={LABEL_CLASS}>
             {t("alerts.fieldKind")}
           </label>
-          <select id={`${id}-kind`} value={values.kind} onChange={(event) => set("kind", event.target.value as AlertKind)} className={SELECT_CLASS}>
+          <Select id={`${id}-kind`} value={values.kind} onChange={(event) => set("kind", event.target.value as AlertKind)}>
             {ALERT_KINDS.map((kind) => (
               <option key={kind} value={kind}>
                 {t(`alerts.kind.${kind}`)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -166,7 +164,7 @@ export function AlertRuleForm({
               onChange={(event) => set("threshold", event.target.value)}
               aria-invalid={error === "threshold-price" || error === "threshold-change" || undefined}
               aria-describedby={[error && error !== "ticker" ? errorId : null, `${id}-hint`, position?.beyond ? `${id}-beyond` : null].filter(Boolean).join(" ")}
-              className="font-mono pointer-coarse:h-11"
+              className="font-mono"
             />
             {error && error !== "ticker" ? errorLine : null}
             {presets.length > 0 ? (
@@ -200,18 +198,17 @@ export function AlertRuleForm({
               <label htmlFor={`${id}-direction`} className={LABEL_CLASS}>
                 {t("alerts.fieldDirection")}
               </label>
-              <select
+              <Select
                 id={`${id}-direction`}
                 value={values.direction}
                 onChange={(event) => set("direction", event.target.value as AlertDirection)}
-                className={SELECT_CLASS}
               >
                 {(["both", "up", "down"] as const).map((direction) => (
                   <option key={direction} value={direction}>
                     {t(`alerts.direction.${direction}`)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           ) : (
             <div className="flex items-start gap-2 sm:pt-6">
@@ -239,18 +236,17 @@ export function AlertRuleForm({
           <label htmlFor={`${id}-severity`} className={LABEL_CLASS}>
             {t("alerts.fieldSeverity")}
           </label>
-          <select
+          <Select
             id={`${id}-severity`}
             value={values.minSeverity}
             onChange={(event) => set("minSeverity", event.target.value as AlertFormValues["minSeverity"])}
-            className={SELECT_CLASS}
           >
             {(["ALL", "WATCH", "HIGH"] as const).map((severity) => (
               <option key={severity} value={severity}>
                 {t(`alerts.severity.${severity}`)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       )}
 

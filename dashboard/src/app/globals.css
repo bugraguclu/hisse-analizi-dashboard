@@ -64,6 +64,8 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
   --color-skeleton: color-mix(in oklab, var(--foreground) 16%, var(--card));
+  /* A row, option or card under the pointer. Opaque, so a sticky cell can use it too. */
+  --color-row-hover: color-mix(in oklab, var(--muted) 60%, var(--card));
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -112,6 +114,9 @@
   --text-xl--line-height: calc(1.75 / 1.375);
   --text-title: clamp(1.75rem, 1.35rem + 0.9vw, 2rem); /* 28px on phones, 32px on desktop: page titles, index level */
   --text-title--line-height: 1.15;
+  /* Every transition-* class runs on the press token (lib/motion.ts) unless it names its own. */
+  --default-transition-duration: var(--motion-press);
+  --default-transition-timing-function: var(--motion-ease-out);
 }
 
 :root {
@@ -227,6 +232,7 @@
     overscroll-behavior: contain;
   }
   dialog::backdrop {
+    background-color: rgb(0 0 0 / 0.4);
     overflow: hidden;
     overscroll-behavior: contain;
   }
@@ -359,6 +365,25 @@ html[data-keyboard] .close-icon-btn:focus-visible {
   transition-duration: var(--motion-surface-exit);
   pointer-events: none;
 }
+/* The same fade for a native <dialog>: it leaves the top layer only once it has faded out. */
+dialog.motion-dialog,
+dialog.motion-dialog::backdrop {
+  opacity: 0;
+  transition: opacity var(--motion-fade-exit) var(--motion-ease-out),
+    overlay var(--motion-fade-exit) allow-discrete,
+    display var(--motion-fade-exit) allow-discrete;
+}
+dialog.motion-dialog[open],
+dialog.motion-dialog[open]::backdrop {
+  opacity: 1;
+  transition-duration: var(--motion-fade);
+}
+@starting-style {
+  dialog.motion-dialog[open],
+  dialog.motion-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
 .motion-panel-slide {
   transition-property: opacity, translate;
 }
@@ -472,6 +497,53 @@ html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast][data
   border-radius: var(--radius-2xl);
   border: 1px solid var(--border);
   background-color: var(--card);
+}
+
+/* Menus, popovers and suggestion lists: the one floating surface. */
+@utility popover-surface {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-popover);
+  outline: none;
+}
+
+/* Centred dialogs: a card lifted off the page. */
+@utility dialog-surface {
+  border-radius: var(--radius-2xl);
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-dialog);
+  outline: none;
+}
+
+/* What lies behind a dialog or drawer (a native <dialog> gets the same from ::backdrop). */
+@utility dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background-color: rgb(0 0 0 / 0.4);
+}
+
+/* A panel that drops out of its own trigger (filter bar, suggestion list): fades in as it shows. */
+@utility motion-drop {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: opacity var(--motion-popover) var(--motion-ease-out);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+/* A disclosure arrow or a nudged arrow: turns with the press token, jumps under reduced motion. */
+@utility motion-turn {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: rotate var(--motion-press) var(--motion-ease-out),
+      translate var(--motion-press) var(--motion-ease-out),
+      color var(--motion-press) var(--motion-ease-out);
+  }
 }
 
 /* Horizontal scrollers (tab bars, segmented controls, wide tables) without a visible bar. */

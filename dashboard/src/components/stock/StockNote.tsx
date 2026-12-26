@@ -4,6 +4,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { NotebookPen } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Textarea } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useDeviceKey } from "@/hooks/use-device-key";
 import { useOutbox } from "@/hooks/use-outbox";
@@ -96,14 +97,13 @@ export function StockNote({ ticker, editing, setEditing }: { ticker: string; edi
         <label htmlFor={`${id}-note`} className="text-xs font-medium text-foreground">
           {t("notes.label", { ticker })}
         </label>
-        <textarea
+        <Textarea
           id={`${id}-note`}
           value={draft}
           maxLength={MAX_NOTE_LENGTH}
           rows={4}
           onChange={(event) => setDraft(event.target.value)}
           aria-describedby={`${id}-hint`}
-          className="block w-full resize-y rounded-md border border-input bg-card px-2.5 py-2 text-base leading-relaxed outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 md:text-ui"
         />
         <p id={`${id}-hint`} className="text-2xs text-muted-foreground">
           {t("notes.hint")} · {draft.length}/{MAX_NOTE_LENGTH}

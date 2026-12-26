@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
 import { AlertCircle, Inbox, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isApiError } from "@/lib/api";
@@ -11,7 +11,7 @@ function RetryButton({ onRetry }: { onRetry: () => void }) {
   const { t } = useLocale();
   return (
     <Button variant="outline" size="sm" onClick={onRetry} className="mt-1">
-      <RefreshCw className="size-3" aria-hidden="true" />
+      <RefreshCw aria-hidden="true" />
       {t("common.retry")}
     </Button>
   );
@@ -66,11 +66,14 @@ export function StaleNotice({
 export function ErrorState({
   message,
   error,
+  detail,
   onRetry,
   compact = false,
   className,
 }: {
   message?: string;
+  /** A second line, e.g. the server's own explanation. */
+  detail?: string | null;
   /** The failed request; says "no connection" or "too slow" instead of the general message. */
   error?: unknown;
   onRetry?: () => void;
@@ -86,10 +89,11 @@ export function ErrorState({
       data-transient=""
       className={cn("flex flex-col items-center justify-center gap-2 px-4 text-center", compact ? "py-6" : "py-10", className)}
     >
-      <span className="inline-flex items-center gap-1.5 text-ui text-foreground">
-        <AlertCircle className="h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
+      <span className="inline-flex items-start gap-1.5 text-ui leading-5 text-foreground">
+        <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
         {errorText(error, message)}
       </span>
+      {detail ? <p className="max-w-md break-words text-xs text-muted-foreground">{detail}</p> : null}
       {onRetry && <RetryButton onRetry={onRetry} />}
     </div>
   );
@@ -98,11 +102,14 @@ export function ErrorState({
 /** Successful request without data. `message` defaults to a localized "no data found". */
 export function EmptyState({
   message,
+  hint,
   onRetry,
   compact = false,
   className,
 }: {
   message?: string;
+  /** What to do about it, on a second line. */
+  hint?: ReactNode;
   onRetry?: () => void;
   compact?: boolean;
   className?: string;
@@ -116,10 +123,11 @@ export function EmptyState({
         className,
       )}
     >
-      <span className="inline-flex items-center gap-1.5 text-ui">
-        <Inbox className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+      <span className="inline-flex items-start gap-1.5 text-ui leading-5">
+        <Inbox className="mt-0.5 size-4 shrink-0 opacity-70" aria-hidden="true" />
         {message ?? t("common.noData")}
       </span>
+      {hint ? <div className="max-w-sm text-xs">{hint}</div> : null}
       {onRetry && <RetryButton onRetry={onRetry} />}
     </div>
   );

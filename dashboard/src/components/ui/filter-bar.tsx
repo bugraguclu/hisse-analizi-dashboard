@@ -566,14 +566,14 @@ export function FilterFacet<V extends string>({
                 className={cn(
                   // relative: the visually hidden input is positioned against the chip, not
                   // against a distant ancestor it would otherwise widen the page from.
-                  "relative inline-flex min-h-11 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-md border px-3.5 py-2 text-sm transition-colors motion-press-subtle",
+                  "relative inline-flex min-h-11 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-md border px-3.5 py-2 text-sm motion-press-subtle",
                   "sm:text-ui pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:py-2 pointer-fine:sm:min-h-0 pointer-fine:sm:px-[11px] pointer-fine:sm:py-[5px]",
                   "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
                   on
                     ? "border-foreground bg-muted font-semibold text-foreground"
                     : dimmed
                       ? "cursor-default border-border text-foreground/75 opacity-35"
-                      : "cursor-pointer border-border text-foreground/75 hover:border-foreground/40 hover:text-foreground",
+                      : "cursor-pointer border-border text-foreground/75 hover:border-foreground/30 hover:text-foreground",
                 )}
               >
                 <input type="checkbox" className="sr-only" checked={on} disabled={dimmed} onChange={() => toggle(option.value)} />
@@ -761,7 +761,7 @@ export function FilterMenu({
             bar.toggle(id);
           }}
           className={cn(
-            "relative flex h-full min-h-11 cursor-pointer list-none items-center gap-[0.35rem] whitespace-nowrap py-[9px] pr-1.5 transition-colors motion-press-subtle [&::-webkit-details-marker]:hidden",
+            "relative flex h-full min-h-11 cursor-pointer list-none items-center gap-[0.35rem] whitespace-nowrap py-[9px] pr-1.5 motion-press-subtle [&::-webkit-details-marker]:hidden",
             "text-2xs font-semibold uppercase tracking-[0.14em] sm:min-h-12 sm:gap-[0.55rem] sm:py-3.5 sm:pr-3 sm:tracking-[0.18em]",
             rightColumn ? "pl-3" : "pl-0",
             index > 0 ? "sm:pl-4" : "sm:pl-0",
@@ -787,9 +787,7 @@ export function FilterMenu({
           data-fb-panel=""
           hidden={!open}
           className={cn(
-            "absolute inset-x-0 top-full z-30 border border-border bg-popover text-popover-foreground",
-            // Two-layer shadow: one layer disappeared over the rows it covers.
-            "shadow-[var(--shadow-popover)]",
+            "absolute inset-x-0 top-full z-30 popover-surface motion-drop",
             anchorRight ? "sm:left-auto sm:right-0" : "sm:left-0 sm:right-auto",
             variant === "list" ? "sm:w-[max(100%,250px)]" : "sm:w-[max(100%,280px)]",
             open
@@ -858,10 +856,10 @@ export function FilterChoiceList<V extends string>({
             key={option.value}
             title={option.title}
             className={cn(
-              "relative flex min-h-11 items-center gap-[0.6rem] px-[18px] py-2.5 text-sm transition-colors motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-2 pointer-fine:sm:text-ui",
+              "relative flex min-h-11 items-center gap-[0.6rem] px-[18px] py-2.5 text-sm motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-2 pointer-fine:sm:text-ui",
               "has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
               on ? "font-semibold text-foreground" : "text-foreground/70",
-              dimmed ? "cursor-default opacity-35" : "cursor-pointer hover:bg-muted/60 hover:text-foreground",
+              dimmed ? "cursor-default opacity-35" : "cursor-pointer hover:bg-muted hover:text-foreground",
               described && DESCRIBED_ROW,
             )}
           >
@@ -977,10 +975,10 @@ function OptionRows<V extends string>({ group }: { group: FilterGroupSpec<V> }) 
   };
   const rowClass = (on: boolean, dimmed: boolean) =>
     cn(
-      "relative flex min-h-11 items-center gap-[0.6rem] px-[18px] py-2.5 text-sm transition-colors motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-2 pointer-fine:sm:text-ui",
+      "relative flex min-h-11 items-center gap-[0.6rem] px-[18px] py-2.5 text-sm motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-2 pointer-fine:sm:text-ui",
       "has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
       on ? "font-semibold text-foreground" : "text-foreground/70",
-      dimmed ? "cursor-default opacity-35" : "cursor-pointer hover:bg-muted/60 hover:text-foreground",
+      dimmed ? "cursor-default opacity-35" : "cursor-pointer hover:bg-muted hover:text-foreground",
     );
 
   return (
@@ -989,9 +987,9 @@ function OptionRows<V extends string>({ group }: { group: FilterGroupSpec<V> }) 
         // Text first, box last, at the row's right end: it drives the values, it is not one of them.
         <label
           className={cn(
-            "relative flex min-h-11 items-center gap-[0.6rem] border-b border-border/60 px-[18px] py-2.5 text-ui leading-[18px] transition-colors motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-[5px] pointer-fine:sm:text-xs",
+            "relative flex min-h-11 items-center gap-[0.6rem] border-b border-border/60 px-[18px] py-2.5 text-ui leading-[18px] motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-[5px] pointer-fine:sm:text-xs",
             "has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
-            allState === "on" && minSelected > 0 ? "cursor-default" : "cursor-pointer hover:bg-muted/60",
+            allState === "on" && minSelected > 0 ? "cursor-default" : "cursor-pointer hover:bg-muted",
           )}
         >
           <input
@@ -1088,7 +1086,7 @@ function GroupSection<V extends string>({
         }}
         className={cn(
           // Sticky while its list scrolls under it; opaque so the rows do not show through.
-          "sticky top-0 z-[1] flex min-h-11 cursor-pointer list-none items-center gap-2 bg-popover px-[18px] transition-colors motion-press-subtle pointer-fine:sm:min-h-0 [&::-webkit-details-marker]:hidden",
+          "sticky top-0 z-[1] flex min-h-11 cursor-pointer list-none items-center gap-2 bg-popover px-[18px] motion-press-subtle pointer-fine:sm:min-h-0 [&::-webkit-details-marker]:hidden",
           MICRO,
           "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
           folded

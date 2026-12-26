@@ -54,7 +54,7 @@ function QuoteRow({ quote, selected, onSelect }: { quote: MarketQuote; selected:
           "grid w-full grid-cols-[minmax(0,1fr)_auto_4.75rem] items-center gap-3 px-3 py-1.5 text-left motion-press-subtle pointer-coarse:min-h-11",
           FOCUS_RING,
           "focus-visible:-outline-offset-2",
-          selected ? "bg-muted" : "hover:bg-muted/40",
+          selected ? "bg-muted" : "hover:bg-row-hover",
         )}
       >
         <span className="min-w-0">

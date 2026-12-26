@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   FilterBar,
   FilterChoiceList,
@@ -14,8 +12,7 @@ import {
   type FilterGroupSpec,
   type FilterOption,
 } from "@/components/ui/filter-bar";
-import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { Input, SearchField, Select } from "@/components/ui/input";
 import type { ScreenerUniverseOut } from "@/types";
 import { boundInputText, presetRule, rangeChipLabel } from "./display";
 import { hasTaramaKey, indexLabel, screenerSectorLabel, useTaramaI18n, type TaramaKey } from "./i18n";
@@ -46,9 +43,6 @@ import {
 
 const SEARCH_DEBOUNCE_MS = 250;
 const RANGE_DEBOUNCE_MS = 500;
-
-const selectClass =
-  "h-8 w-full min-w-0 rounded-md border border-input bg-card px-2 text-ui text-foreground outline-none transition-colors focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Filter updates are functions of the latest state, so debounced edits never overwrite newer ones. */
 export type StateUpdate = (
@@ -206,7 +200,7 @@ export function ScreenerFilters({
 
   return (
     <section aria-label={t("filters.title")} className="space-y-3">
-      <SearchField value={state.q} onCommit={(q) => onChange((prev) => withFilters(prev, { q }))} />
+      <ScreenerSearch value={state.q} onCommit={(q) => onChange((prev) => withFilters(prev, { q }))} />
 
       <FilterBar label={t("filters.title")}>
         <FilterMenu label={t("filters.universe")} value={state.index ? indexLabel(state.index, locale) : t("filters.all")} icon="list">
@@ -280,9 +274,8 @@ export function ScreenerFilters({
 // Search
 // ---------------------------------------------------------------------------
 
-function SearchField({ value, onCommit }: { value: string; onCommit: (q: string) => void }) {
+function ScreenerSearch({ value, onCommit }: { value: string; onCommit: (q: string) => void }) {
   const { t } = useTaramaI18n();
-  const id = useId();
   const [draft, setDraft] = useState(value);
   const syncedRef = useRef(value);
   const draftRef = useRef(draft);
@@ -321,24 +314,19 @@ function SearchField({ value, onCommit }: { value: string; onCommit: (q: string)
     setDraft("");
     clearTimeout(timer.current);
     onCommit("");
-    document.getElementById(id)?.focus(); // the ✕ that had the focus is gone
   }
 
   return (
-    <div className="relative" data-keyboard-field="">
-      <label htmlFor={id} className="sr-only">
-        {t("filters.searchLabel")}
-      </label>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-      <Input
-        id={id}
-        type="search"
+    <div data-keyboard-field="">
+      <SearchField
         value={draft}
+        onValueChange={(value) => (value ? update(value) : clear())}
+        label={t("filters.searchLabel")}
+        clearLabel={t("filters.clearSearch")}
+        placeholder={t("filters.search")}
         maxLength={40}
         autoComplete="off"
         spellCheck={false}
-        placeholder={t("filters.search")}
-        onChange={(event) => update(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Escape" && draft) {
             event.preventDefault();
@@ -348,20 +336,7 @@ function SearchField({ value, onCommit }: { value: string; onCommit: (q: string)
             onCommit(draft.trim());
           }
         }}
-        className="h-9 pl-9 pr-9 pointer-coarse:h-11 pointer-coarse:pr-11 [&::-webkit-search-cancel-button]:hidden"
       />
-      {draft && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          touch="area"
-          onClick={clear}
-          aria-label={t("filters.clearSearch")}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2"
-        >
-          <X aria-hidden="true" />
-        </Button>
-      )}
     </div>
   );
 }
@@ -388,14 +363,14 @@ function ChoiceField<T extends string>({
       <label htmlFor={id} className="text-pretty text-xs leading-snug text-foreground">
         {label}
       </label>
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value as T)} className={cn(selectClass, "h-9 text-base pointer-coarse:h-11 pointer-fine:sm:h-7 sm:text-xs")}>
+      <Select id={id} size="md" value={value} onChange={(event) => onChange(event.target.value as T)} className="pointer-fine:sm:h-7 sm:text-xs">
         <option value="">{t("filters.any")}</option>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }

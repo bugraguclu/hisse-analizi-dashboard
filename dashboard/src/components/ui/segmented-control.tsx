@@ -247,7 +247,7 @@ export function SegmentedControl<T extends string | number>({
         } as CSSProperties}
         className={cn(
           "pointer-events-none absolute left-0 top-0 z-0 will-change-transform",
-          pill ? "rounded-[calc(var(--radius)-1px)] bg-muted" : "bg-foreground",
+          pill ? "rounded-sm bg-muted" : "bg-foreground",
         )}
       />
       {options.map((option, index) => {
@@ -270,7 +270,7 @@ export function SegmentedControl<T extends string | number>({
               "relative z-[1] inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-medium motion-press-subtle",
               "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40",
               SIZE_CLASS[size],
-              pill ? "rounded-[3px]" : "rounded-t-sm",
+              pill ? "rounded-sm" : "rounded-t-sm",
               active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >

@@ -134,7 +134,7 @@ export function CalendarTable(props: TableProps) {
       role="region"
       aria-label={tt("tableCaption", { n: rows.length })}
       tabIndex={0}
-      className="relative max-h-[min(72vh,780px)] overflow-auto overscroll-contain scrollbar-thin outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="relative max-h-[min(72vh,780px)] overflow-auto overscroll-contain scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <table className="w-full border-separate border-spacing-0 text-xs">
         <caption className="sr-only">{tt("tableCaption", { n: rows.length })}</caption>
@@ -328,7 +328,7 @@ function CalendarRowView({
       <tr
         data-row-id={row.id}
         className={cn(
-          "group transition-colors [&>td]:border-b [&>td]:border-border hover:bg-muted/40",
+          "group transition-colors [&>td]:border-b [&>td]:border-border hover:bg-row-hover",
           expanded && "bg-muted/40",
         )}
       >
@@ -435,7 +435,7 @@ function CalendarRowView({
             aria-controls={expanded ? detailId : undefined}
             aria-label={`${row.title} — ${tt("colDetails")}`}
           >
-            <ChevronDown className={cn("transition-transform", expanded && "rotate-180 text-foreground")} aria-hidden="true" />
+            <ChevronDown className={cn("motion-turn", expanded && "rotate-180 text-foreground")} aria-hidden="true" />
           </Button>
         </td>
       </tr>

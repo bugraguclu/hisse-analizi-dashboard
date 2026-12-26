@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, BarChart3, Compass, Filter, Globe, Layers } from "lucide-react";
+import { CARD_LINK } from "@/components/ui/card";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import {
   ATLAS_CATEGORY_LABELS,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/atlas";
 import type { Locale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
+import { cn } from "@/lib/utils";
 
 const ACTION_ICON: Record<AtlasActionKind, typeof Filter> = {
   screener: Filter,
@@ -199,7 +201,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
               <Link
                 key={action.href}
                 href={action.href}
-                className="group card-surface flex items-center justify-between gap-4 p-4 transition-colors hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className={cn(CARD_LINK, "flex items-center justify-between gap-4 p-4")}
               >
                 <div className="min-w-0 space-y-1">
                   <span className="inline-flex items-center gap-1.5 text-2xs font-medium text-primary">
@@ -213,7 +215,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
                 </div>
                 <span className="hidden shrink-0 items-center gap-1 text-xs font-medium text-primary sm:inline-flex">
                   {copy.openAction}
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform motion-reduce:transform-none group-hover:translate-x-0.5" aria-hidden="true" />
+                  <ArrowRight className="h-3.5 w-3.5 motion-turn group-hover:translate-x-0.5" aria-hidden="true" />
                 </span>
               </Link>
             );
@@ -232,7 +234,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
               <Link
                 key={item.slug}
                 href={atlasHref(item.slug)}
-                className="group card-surface flex flex-col justify-between gap-2 p-4 transition-colors hover:border-foreground/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className={cn(CARD_LINK, "flex flex-col justify-between gap-2 p-4")}
               >
                 <div className="space-y-1">
                   <span className="inline-block rounded-sm bg-surface px-1.5 py-0.5 font-mono text-2xs font-semibold text-foreground">
@@ -252,7 +254,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
         {prev ? (
           <Link
             href={atlasHref(prev.slug)}
-            className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+            className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
@@ -270,7 +272,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
         {next ? (
           <Link
             href={atlasHref(next.slug)}
-            className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-right text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+            className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-right text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
           >
             <span>
               <span className="block text-2xs text-muted-foreground">{copy.next}</span>

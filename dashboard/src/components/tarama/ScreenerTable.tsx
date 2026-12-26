@@ -330,7 +330,7 @@ export function ScreenerTable({
       role="region"
       aria-label={t("results.caption")}
       tabIndex={0}
-      className="overflow-x-auto overflow-y-hidden scrollbar-thin outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="overflow-x-auto overflow-y-hidden scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <table className="w-full border-separate border-spacing-0 text-ui">
         <caption className="sr-only">{t("results.caption")}</caption>
@@ -348,7 +348,7 @@ export function ScreenerTable({
               <tr key={row.symbol} className="group">
                 <th
                   scope="row"
-                  className="sticky left-0 z-10 border-b border-border bg-card py-2 pl-2 pr-3 text-left font-normal transition-colors group-hover:bg-surface max-lg:border-r"
+                  className="sticky left-0 z-10 border-b border-border bg-card py-2 pl-2 pr-3 text-left font-normal transition-colors group-hover:bg-row-hover max-lg:border-r"
                 >
                   <div className="flex items-center gap-1.5">
                     <Button
@@ -365,7 +365,7 @@ export function ScreenerTable({
                     </Button>
                     <Link
                       href={`/hisse/${encodeURIComponent(row.symbol)}`}
-                      className="min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
+                      className="min-w-0 rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
                     >
                       <span className="block font-mono text-ui font-semibold text-foreground group-hover:text-primary">{row.symbol}</span>
                       {row.name && <span className="block max-w-[11rem] truncate text-2xs text-muted-foreground sm:max-w-[14rem]">{row.name}</span>}
@@ -378,7 +378,7 @@ export function ScreenerTable({
                     <td
                       key={key}
                       className={cn(
-                        "whitespace-nowrap border-b border-border px-3 py-2 font-mono tabular-nums text-foreground transition-colors group-hover:bg-surface",
+                        "whitespace-nowrap border-b border-border px-3 py-2 font-mono tabular-nums text-foreground transition-colors group-hover:bg-row-hover",
                         spec.align === "right" ? "text-right" : "text-left",
                         spec.className,
                       )}

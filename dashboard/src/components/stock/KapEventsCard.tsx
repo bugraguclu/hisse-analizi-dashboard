@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowRight, ArrowUpRight, Paperclip, X } from "lucide-react";
 import { categoryKeys, severityKeys, toCategoryKey, toSeverity, type SeverityKey } from "@/components/shared/SeverityBadge";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { formatMarketDate, formatRelativeTime, parseDate } from "@/lib/format";
@@ -118,13 +119,13 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
   return (
     <Dialog.Root open={eventId !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 motion-dialog" />
-        <Dialog.Popup className="card-surface fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden shadow-[var(--shadow-dialog)] outline-none motion-dialog">
+        <Dialog.Backdrop className="dialog-backdrop motion-dialog" />
+        <Dialog.Popup className="dialog-surface fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden motion-dialog">
           <div className="flex items-center justify-between gap-3 border-b border-border py-2 pl-5 pr-3">
             <Dialog.Title className="text-ui font-semibold text-foreground">{t("kap.detailTitle")}</Dialog.Title>
             <Dialog.Close
               aria-label={t("common.close")}
-              className="close-icon-btn"
+              className={buttonVariants({ variant: "close" })}
             >
               <X aria-hidden className="h-4 w-4" strokeWidth={1.75} />
             </Dialog.Close>
@@ -226,7 +227,7 @@ function KapRow({ item, now, onOpen }: { item: KapItem; now: number | null; onOp
 
   const rowClass = "group relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left";
   const interactiveClass =
-    "transition-colors motion-press-subtle hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+    "motion-press-subtle hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
 
   if (item.id) {
     const id = item.id;

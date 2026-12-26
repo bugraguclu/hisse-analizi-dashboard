@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Search, X } from "lucide-react";
+import { fieldClass } from "@/components/ui/input";
 import { useDismissOnLeave } from "@/components/shared/search/use-dismiss";
 import { useListNav } from "@/components/shared/search/use-list-nav";
 import { Button } from "@/components/ui/button";
@@ -198,12 +199,7 @@ export function EventsSearchBox({
           if (searchable) setOpen(true);
         }}
         onKeyDown={handleKeyDown}
-        className={cn(
-          "h-9 w-full min-w-0 rounded-md border border-input bg-card pl-8 pr-9 text-base text-foreground transition-colors sm:text-sm pointer-coarse:h-11 pointer-coarse:pr-11",
-          "placeholder:text-muted-foreground hover:border-foreground/25",
-          // Same focus signal as the stock search: the border, no ring on a click.
-          "focus:border-ring focus:outline-none",
-        )}
+        className={fieldClass("md", "pl-8 pr-9 pointer-coarse:pr-11")}
       />
       <span id={hintId} className="sr-only">
         {t("search.shortcut")}
@@ -237,7 +233,7 @@ export function EventsSearchBox({
       </span>
 
       {expanded ? (
-        <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-[var(--shadow-popover)]">
+        <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden popover-surface motion-drop">
           {matches.length > 0 ? (
             <ul
               id={listboxId}

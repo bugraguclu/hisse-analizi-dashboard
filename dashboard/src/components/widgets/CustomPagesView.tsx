@@ -7,6 +7,9 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
 import { ArrowLeft, ArrowRight, BarChart3, ChartCandlestick, Coins, Copy, Ellipsis, Globe, LayoutDashboard, Pencil, Plus, Scale, SquarePlus, Trash2, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
+import { OPTION_CARD } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { MotionMenuPopup } from "@/components/ui/motion-surface";
 import { MENU_ITEM_CLASS, POPUP_CLASS } from "@/components/charts/controls";
 import { DEFAULT_TICKER } from "@/components/layout/nav";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -123,7 +126,7 @@ function StartOptions({ pages, onCreate, ticker }: { pages: readonly CustomPage[
         type="button"
         disabled={full}
         onClick={() => start(uniqueName(pages, (attempt) => t("pages.defaultName", { n: pages.length + 1 + attempt })), EMPTY_LAYOUT)}
-        className="group flex w-full items-center gap-4 rounded-xl border border-dashed border-foreground/25 bg-card p-5 text-left transition-colors hover:border-primary hover:bg-primary/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
+        className={cn(OPTION_CARD, "items-center gap-4 rounded-2xl border-dashed p-5")}
       >
         <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
           <SquarePlus className="size-5" />
@@ -144,7 +147,7 @@ function StartOptions({ pages, onCreate, ticker }: { pages: readonly CustomPage[
                 type="button"
                 disabled={full}
                 onClick={() => start(uniqueName(pages, (attempt) => (attempt === 0 ? label : `${label} ${attempt + 1}`)), template.layout)}
-                className="flex w-full items-center gap-3 rounded-lg border border-border bg-card p-3 text-left transition-colors hover:border-foreground/30 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
+                className={cn(OPTION_CARD, "items-center")}
               >
                 <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">
                   <Icon className="size-4" />
@@ -240,12 +243,12 @@ function PageScreen({ page, pages, onCreate, initialEditing }: { page: CustomPag
             ) : null}
             <EditLayoutButton editor={editor} />
             <Menu.Root>
-              <Menu.Trigger aria-label={t("pages.menu")} title={t("pages.menu")} className={cn(buttonVariants({ variant: "outline", size: "md" }), "w-8 px-0")}>
+              <Menu.Trigger aria-label={t("pages.menu")} title={t("pages.menu")} className={cn(buttonVariants({ variant: "outline", size: "icon" }))}>
                 <Ellipsis aria-hidden />
               </Menu.Trigger>
               <Menu.Portal>
                 <Menu.Positioner side="bottom" align="end" sideOffset={6} collisionPadding={12} className="z-[90]">
-                  <Menu.Popup className={cn(POPUP_CLASS, "min-w-48 p-1")}>
+                  <MotionMenuPopup className={cn(POPUP_CLASS, "min-w-48 p-1")}>
                     <Menu.Item className={MENU_ITEM_CLASS} onClick={() => setDialog("rename")}>
                       <Pencil aria-hidden className="size-4 text-muted-foreground" />
                       {t("pages.rename")}
@@ -271,7 +274,7 @@ function PageScreen({ page, pages, onCreate, initialEditing }: { page: CustomPag
                       <Trash2 aria-hidden className="size-4" />
                       {t("pages.delete")}
                     </Menu.Item>
-                  </Menu.Popup>
+                  </MotionMenuPopup>
                 </Menu.Positioner>
               </Menu.Portal>
             </Menu.Root>
@@ -361,14 +364,10 @@ function PageTabs({ pages, active, onNew }: { pages: readonly CustomPage[]; acti
           );
         })}
         <li className="shrink-0">
-          <button
-            type="button"
-            onClick={onNew}
-            className="flex h-10 items-center gap-1 rounded-sm px-2.5 text-ui font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-          >
+          <Button variant="tab" touch={null} onClick={onNew} className="mb-0 h-10 gap-1 px-2.5 py-0 text-ui">
             <Plus aria-hidden className="size-4" />
             {t("pages.new")}
-          </button>
+          </Button>
         </li>
       </ul>
     </nav>
@@ -385,20 +384,17 @@ function PageDialog({ open, title, onClose, wide = false, children }: { open: bo
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40 transition-opacity duration-(--motion-fade) data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Backdrop className="dialog-backdrop motion-dialog" />
         <Dialog.Popup
           className={cn(
-            "fixed left-1/2 top-[10dvh] z-50 max-h-[80dvh] -translate-x-1/2 overflow-y-auto rounded-lg border border-border bg-card text-foreground shadow-[var(--shadow-dialog)] outline-none motion-popover",
+            "fixed left-1/2 top-[10dvh] z-50 max-h-[80dvh] -translate-x-1/2 overflow-y-auto dialog-surface motion-popover",
             wide ? "w-[min(44rem,calc(100vw-2rem))]" : "w-[min(26rem,calc(100vw-2rem))]",
           )}
         >
           <div className="flex items-center gap-2 border-b border-border py-2 pl-5 pr-2">
             <Dialog.Title className="min-w-0 grow truncate text-base font-semibold">{title}</Dialog.Title>
-            <Dialog.Close
-              aria-label={t("settings.close")}
-              className="close-icon-btn"
-            >
-              <X aria-hidden className="size-4" strokeWidth={1.75} />
+            <Dialog.Close aria-label={t("settings.close")} className={buttonVariants({ variant: "close" })}>
+              <X aria-hidden strokeWidth={1.75} />
             </Dialog.Close>
           </div>
           <div className="p-5">{children}</div>
@@ -428,14 +424,14 @@ function RenameForm({ name, onSave, onCancel }: { name: string; onSave: (name: s
         <label htmlFor={id} className="block text-2xs font-medium text-muted-foreground">
           {t("pages.name")}
         </label>
-        <input
+        <Input
           ref={setInput}
           id={id}
           type="text"
           maxLength={60}
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-ui outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+          size="md"
         />
       </div>
       <div className="flex justify-end gap-2">

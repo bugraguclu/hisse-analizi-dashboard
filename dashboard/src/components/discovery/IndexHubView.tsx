@@ -171,7 +171,7 @@ export function IndexHubView() {
                 const metrics = metricsByCode.get(item.code);
                 const known = metrics && metrics.count > 0 ? metrics : null;
                 return (
-                  <tr key={item.slug} className="group relative border-b border-border/60 transition-colors last:border-b-0 hover:bg-muted/40">
+                  <tr key={item.slug} className="group relative border-b border-border/60 transition-colors last:border-b-0 hover:bg-row-hover">
                     <th scope="row" className={HUB_ROW_HEAD}>
                       <HubRowLink href={indexPageHref(item.slug)}>{item.name[locale]}</HubRowLink>
                       <span className="block font-mono text-2xs text-muted-foreground">

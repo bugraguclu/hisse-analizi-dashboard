@@ -204,6 +204,7 @@ const dict = {
   "gallery.title": { tr: "Widget ekle", en: "Add a widget", fr: "Ajouter un widget" },
   "gallery.subtitle": { tr: "Bir karta tıklayın; sayfaya eklenir. İstediğiniz kadar ekleyip sayfaya dönün, sonra sürükleyip boyutlandırabilirsiniz.", en: "Click a card to add it to the page. Add as many as you like, then go back to drag and resize them.", fr: "Cliquez sur une carte pour l'ajouter à la page. Ajoutez-en autant que vous voulez, puis revenez les déplacer et les redimensionner." },
   "gallery.search": { tr: "Widget ara…", en: "Search widgets…", fr: "Rechercher un widget…" },
+  "gallery.clearSearch": { tr: "Aramayı temizle", en: "Clear search", fr: "Effacer la recherche" },
   "gallery.empty": { tr: "Eşleşen widget yok", en: "No matching widget", fr: "Aucun widget correspondant" },
   "gallery.onPage": { tr: "Sayfada ×{count}", en: "On page ×{count}", fr: "Sur la page ×{count}" },
   "gallery.added": { tr: "{name} eklendi", en: "{name} added", fr: "{name} ajouté" },

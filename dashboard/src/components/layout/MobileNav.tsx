@@ -85,7 +85,7 @@ export function MobileNav() {
   return (
     <div className={cn("fixed inset-0 z-50 xl:hidden", !mobileNavOpen && "pointer-events-none")} inert={!mobileNavOpen} aria-hidden={!mobileNavOpen || undefined}>
       <div
-        className="motion-panel absolute inset-0 overscroll-contain bg-black/40"
+        className="motion-panel dialog-backdrop absolute z-auto overscroll-contain"
         data-presence=""
         data-ending-style={ending}
         onClick={closeMobileNav}
@@ -123,8 +123,8 @@ export function MobileNav() {
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "relative flex min-h-11 items-center rounded-md px-3 py-2.5 text-base transition-colors",
-                      "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-                      active ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                      "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                      active ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
                     )}
                   >
                     {t(item.shortLabelKey)}

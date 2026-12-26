@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { SearchField, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -111,7 +112,6 @@ export function SectorHubView() {
   const copy = COPY[locale];
   const [query, setQuery] = useViewMemory("sektor:query", "");
   const [sort, setSort] = useViewMemory<SectorSort>("sektor:sort", { key: "cap", dir: "desc" });
-  const searchRef = useRef<HTMLInputElement>(null);
 
   const universeQ = useQuery({
     queryKey: ["screenerUniverse"],
@@ -183,33 +183,14 @@ export function SectorHubView() {
         />
       </div>
 
-      <div className="relative w-full sm:w-72">
-        <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-        <input
-          ref={searchRef}
-          type="search"
+      <SearchField
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onValueChange={setQuery}
+          label={copy.searchLabel}
+          clearLabel={copy.clear}
           placeholder={copy.searchPlaceholder}
-          aria-label={copy.searchLabel}
-          className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-8 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring sm:text-ui pointer-coarse:h-11 pointer-coarse:pr-11 [&::-webkit-search-cancel-button]:hidden"
+          className="w-full sm:w-72"
         />
-        {query && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            touch="area"
-            onClick={() => {
-              setQuery("");
-              searchRef.current?.focus();
-            }}
-            aria-label={copy.clear}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2"
-          >
-            <X aria-hidden="true" />
-          </Button>
-        )}
-      </div>
 
       {universeQ.isError && !rows ? <ErrorState compact error={universeQ.error} onRetry={() => void universeQ.refetch()} /> : null}
 
@@ -220,13 +201,14 @@ export function SectorHubView() {
           {/* Phones hide the company and market value columns, so their order is picked here. */}
           <label className="flex items-center gap-2 text-xs text-muted-foreground md:hidden">
             <span className="shrink-0">{copy.sortBy}</span>
-            <select
+            <Select
+              size="md"
               value={`${sort.key}:${sort.dir}`}
               onChange={(event) => {
                 const [key, dir] = event.target.value.split(":") as [SectorSort["key"], SectorSort["dir"]];
                 setSort({ key, dir });
               }}
-              className="h-9 min-w-0 flex-1 rounded-md border border-input bg-card px-2 text-base text-foreground outline-none focus:border-ring sm:text-ui pointer-coarse:h-11"
+              className="min-w-0 flex-1"
             >
               {columns.flatMap((column) =>
                 (column.key === "label" ? (["asc", "desc"] as const) : (["desc", "asc"] as const)).map((dir) => (
@@ -235,7 +217,7 @@ export function SectorHubView() {
                   </option>
                 )),
               )}
-            </select>
+            </Select>
           </label>
           <div className="card-surface overflow-x-auto overflow-y-hidden scrollbar-thin">
             <table className="w-full text-xs">
@@ -268,7 +250,7 @@ export function SectorHubView() {
               </thead>
               <tbody>
                 {sectors.map((sector) => (
-                  <tr key={sector.key} className="group relative border-b border-border/60 transition-colors last:border-b-0 hover:bg-muted/40">
+                  <tr key={sector.key} className="group relative border-b border-border/60 transition-colors last:border-b-0 hover:bg-row-hover">
                     <th scope="row" className={HUB_ROW_HEAD}>
                       <HubRowLink href={sectorPageHref(sector.key)}>{sector.label}</HubRowLink>
                       {sector.size !== null ? (

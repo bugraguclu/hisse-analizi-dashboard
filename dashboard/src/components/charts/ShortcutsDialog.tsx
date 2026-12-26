@@ -2,6 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { useChartI18n, type ChartKey } from "./i18n";
 import { isApplePlatform } from "./use-coarse-pointer";
 
@@ -47,8 +48,8 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-[95] bg-black/40 motion-dialog" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[96] max-h-[calc(100dvh-2rem)] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-popover p-5 text-popover-foreground shadow-[var(--shadow-dialog)] outline-none motion-dialog">
+        <Dialog.Backdrop className="dialog-backdrop z-[95] motion-dialog" />
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[96] max-h-[calc(100dvh-2rem)] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto dialog-surface p-5 motion-dialog">
           <div className="flex items-start justify-between gap-4">
             <div>
               <Dialog.Title className="text-base font-semibold text-foreground">{t("keys.title")}</Dialog.Title>
@@ -56,7 +57,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
             </div>
             <Dialog.Close
               aria-label={t("event.close")}
-              className="close-icon-btn -mr-1.5 -mt-1 shrink-0"
+              className={buttonVariants({ variant: "close", className: "-mr-1.5 -mt-1 shrink-0" })}
             >
               <X className="h-4 w-4" strokeWidth={1.75} />
             </Dialog.Close>
@@ -71,7 +72,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
                       <dt className="text-foreground">{t(label)}</dt>
                       <dd className="flex shrink-0 flex-wrap justify-end gap-1">
                         {keys.map((key) => (
-                          <kbd key={key} className="rounded-[3px] border border-border bg-muted/60 px-1.5 py-px font-mono text-2xs text-foreground">
+                          <kbd key={key} className="rounded-sm border border-border bg-muted/60 px-1.5 py-px font-mono text-2xs text-foreground">
                             {key}
                           </kbd>
                         ))}

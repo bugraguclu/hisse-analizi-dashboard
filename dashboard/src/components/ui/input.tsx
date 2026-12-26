@@ -1,20 +1,93 @@
-import * as React from "react"
-import { Input as InputPrimitive } from "@base-ui/react/input"
+"use client";
 
-import { cn } from "@/lib/utils"
+import { useImperativeHandle, useRef, type ComponentProps, type Ref } from "react";
+import { Input as InputPrimitive } from "@base-ui/react/input";
+import { Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
-  return (
-    <InputPrimitive
-      type={type}
-      data-slot="input"
-      className={cn(
-        "h-8 w-full min-w-0 rounded-md border border-input bg-card px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 md:text-ui dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
-        className
-      )}
-      {...props}
-    />
-  )
+/**
+ * Every text field, select and text area of the app. Focus shows on the border alone, for pointer
+ * and keyboard alike: a text field matches :focus-visible on a click too, so a ring would flash.
+ * 16px below md, because iOS zooms the page into any smaller field it focuses.
+ */
+export const FIELD =
+  "w-full min-w-0 rounded-md border border-input bg-card px-2.5 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-foreground/30 focus:border-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive md:text-ui";
+
+/** sm 32px (inside forms and cards), md 36px (a page's own search and filters); 44px under a finger. */
+const HEIGHT = { sm: "h-8 pointer-coarse:h-11", md: "h-9 pointer-coarse:h-11" } as const;
+
+export type FieldSize = keyof typeof HEIGHT;
+
+export function fieldClass(size: FieldSize = "sm", className?: string): string {
+  return cn(FIELD, HEIGHT[size], className);
 }
 
-export { Input }
+type Sized<T> = Omit<T, "size"> & { size?: FieldSize };
+
+export function Input({ className, size, ...props }: Sized<ComponentProps<"input">>) {
+  return <InputPrimitive data-slot="input" className={fieldClass(size, className)} {...props} />;
+}
+
+/** The browser's own select, in the look of the other fields. */
+export function Select({ className, size, ...props }: Sized<ComponentProps<"select">>) {
+  return <select className={fieldClass(size, cn("px-2", className))} {...props} />;
+}
+
+export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
+  return <textarea className={cn(FIELD, "block resize-y py-2 leading-relaxed", className)} {...props} />;
+}
+
+/** Search field with its magnifier and a clear button that gives the focus back. */
+export function SearchField({
+  value,
+  onValueChange,
+  label,
+  clearLabel,
+  size = "md",
+  className,
+  inputClassName,
+  ref,
+  ...props
+}: Omit<ComponentProps<"input">, "size" | "value" | "onChange" | "type"> & {
+  value: string;
+  onValueChange: (value: string) => void;
+  /** Accessible name of the field. */
+  label: string;
+  clearLabel: string;
+  size?: FieldSize;
+  inputClassName?: string;
+  ref?: Ref<HTMLInputElement>;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useImperativeHandle(ref, () => input.current as HTMLInputElement, []);
+  return (
+    <div className={cn("relative", className)}>
+      <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+      <input
+        ref={input}
+        type="search"
+        value={value}
+        onChange={(event) => onValueChange(event.target.value)}
+        aria-label={label}
+        className={fieldClass(size, cn("pl-8 pr-8 pointer-coarse:pr-11 [&::-webkit-search-cancel-button]:hidden", inputClassName))}
+        {...props}
+      />
+      {value ? (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          touch="area"
+          onClick={() => {
+            onValueChange("");
+            input.current?.focus();
+          }}
+          aria-label={clearLabel}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-coarse:right-2.5"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      ) : null}
+    </div>
+  );
+}

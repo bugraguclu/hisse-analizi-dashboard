@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { RATIO_FORMULA_KEY, useMiniChartI18n } from "@/components/charts/mini";
 import { inflationQuery } from "@/components/makro/queries";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
@@ -398,16 +399,16 @@ export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
             ))}
           </div>
           {card.financial ? <p className="mt-3 text-2xs leading-relaxed text-muted-foreground">{t("score.financialNote")}</p> : null}
-          <button
-            type="button"
+          <Button
+            variant="link"
             aria-expanded={showMethod}
             aria-controls={methodId}
             onClick={() => setShowMethod((open) => !open)}
-            className="mt-3 inline-flex items-center gap-1 rounded-sm text-2xs font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+            className="mt-3 text-xs"
           >
             {t("score.howCalculated")}
-            <ChevronDown aria-hidden className={cn("h-3.5 w-3.5", showMethod && "rotate-180")} />
-          </button>
+            <ChevronDown aria-hidden className={cn("size-3.5 motion-turn", showMethod && "rotate-180")} />
+          </Button>
           <div id={methodId}>{showMethod ? <Method card={card} /> : null}</div>
         </>
       )}

@@ -1,12 +1,11 @@
 "use client";
 
-import { MotionPopoverPopup } from "@/components/ui/motion-surface";
 import { useId, type ReactNode } from "react";
-import { Popover } from "@base-ui/react/popover";
-import { AlertCircle, Inbox, Info, RefreshCw } from "lucide-react";
 import { SegmentBar } from "@/components/charts/mini";
 import { PANEL_CONTENT, TRANSIENT, usePanel, usePanelBody } from "@/components/workspace/panel";
-import { buttonVariants } from "@/components/ui/button";
+import { EmptyState, ErrorState } from "@/components/shared/ErrorState";
+import { Button } from "@/components/ui/button";
+import { CARD_NOTE, CardHeader } from "@/components/ui/card";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/lib/api";
@@ -55,14 +54,14 @@ export function SectionCard({
   stretch?: boolean;
 }) {
   const headingId = useId();
-  const Heading = useSectionHeadingLevel() === 3 ? "h3" : "h2";
+  const headingLevel = useSectionHeadingLevel();
   const { fill } = usePanel();
   const bodyRef = usePanelBody();
   const scrolls = fill && !stretch;
   const note = footer ? (
     <footer
       className={cn(
-        "shrink-0 border-t border-border px-4 py-2.5 text-2xs leading-relaxed text-muted-foreground",
+        CARD_NOTE,
         scrolls && "mt-auto",
         // A short chart card gives the small print's room to the plot.
         fill && stretch && "slot-short:hidden",
@@ -73,13 +72,7 @@ export function SectionCard({
   ) : null;
   return (
     <section aria-labelledby={headingId} className={cn("card-surface flex min-w-0 flex-col overflow-hidden", fill && "min-h-0", className)}>
-      <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
-        <Heading id={headingId} className="min-w-0 text-ui font-semibold leading-5 text-foreground">
-          {title}
-        </Heading>
-        {/* Beside the title they end the row; wrapped under it they start at the title's edge. */}
-        {actions ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
-      </header>
+      <CardHeader id={headingId} title={title} actions={actions} level={headingLevel} />
       <div
         ref={stretch ? undefined : bodyRef}
         className={cn("flex min-w-0 grow flex-col", fill && "min-h-0 basis-0", scrolls && "overflow-x-hidden overflow-y-auto scrollbar-thin")}
@@ -185,72 +178,17 @@ export function SectionError({
   const { t } = useStockI18n();
   const detail = showDetail && isApiError(error) && error.status !== null ? error.detail : null;
   return (
-    <div {...TRANSIENT} role="alert" className={cn("flex flex-col items-center justify-center gap-2 px-4 text-center", compact ? "py-4" : "py-8")}>
-      <p className="flex items-start gap-1.5 text-ui leading-5 text-foreground">
-        <AlertCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-        <span>{message ?? t(errorKey(error))}</span>
-      </p>
-      {detail ? <p className="max-w-md break-words text-xs text-muted-foreground">{detail}</p> : null}
-      {onRetry ? (
-        <button type="button" onClick={onRetry} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-1 pointer-coarse:min-h-11")}>
-          <RefreshCw aria-hidden />
-          {t("state.retry")}
-        </button>
-      ) : null}
-    </div>
+    <ErrorState compact={compact} message={message ?? t(errorKey(error))} detail={detail} onRetry={onRetry} />
   );
 }
 
 export function SectionEmpty({ message, hint, compact = false }: { message: string; hint?: ReactNode; compact?: boolean }) {
-  return (
-    <div className={cn("flex flex-col items-center justify-center gap-1.5 px-4 text-center", compact ? "py-4" : "py-8")}>
-      <p className="flex items-start gap-1.5 text-ui leading-5 text-muted-foreground">
-        <Inbox aria-hidden className="mt-0.5 h-4 w-4 shrink-0 opacity-70" />
-        <span>{message}</span>
-      </p>
-      {hint ? <div className="max-w-sm text-xs text-muted-foreground">{hint}</div> : null}
-    </div>
-  );
+  return <EmptyState compact={compact} message={message} hint={hint} />;
 }
 
 // ---------------------------------------------------------------------------
 // Small building blocks
 // ---------------------------------------------------------------------------
-
-/** Click/tap popover with explanatory content (keyboard + screen-reader accessible). */
-export function InfoPopover({
-  label,
-  children,
-  trigger,
-  triggerClassName,
-}: {
-  label: string;
-  children: ReactNode;
-  trigger?: ReactNode;
-  triggerClassName?: string;
-}) {
-  return (
-    <Popover.Root>
-      <Popover.Trigger
-        aria-label={trigger ? undefined : label}
-        className={cn(
-          "inline-flex items-center justify-center rounded-md text-muted-foreground motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[popup-open]:bg-muted data-[popup-open]:text-foreground",
-          trigger ? "gap-1.5" : "relative h-6 w-6 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5",
-          triggerClassName,
-        )}
-      >
-        {trigger ?? <Info aria-hidden className="h-3.5 w-3.5" />}
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner sideOffset={6} collisionPadding={12} className="z-50">
-          <MotionPopoverPopup className="max-w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-popover p-3 text-xs leading-relaxed text-popover-foreground shadow-[var(--shadow-popover)] outline-none">
-            {children}
-          </MotionPopoverPopup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-}
 
 const SIGNAL_LABEL: Record<SignalLevel, StockKey> = {
   strongBuy: "signal.strongBuy",
@@ -267,17 +205,9 @@ export const TABLE_SCROLLER = "relative -mx-4 overflow-x-auto overflow-y-hidden 
 export function ShowAllButton({ expanded, count, onToggle, className }: { expanded: boolean; count: number; onToggle: () => void; className?: string }) {
   const { t } = useStockI18n();
   return (
-    <button
-      type="button"
-      aria-expanded={expanded}
-      onClick={onToggle}
-      className={cn(
-        "inline-flex items-center rounded-sm text-2xs font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-        className,
-      )}
-    >
+    <Button variant="link" aria-expanded={expanded} onClick={onToggle} className={cn("text-xs", className)}>
       {expanded ? t("common.showLess") : t("common.showAllCount", { count })}
-    </button>
+    </Button>
   );
 }
 

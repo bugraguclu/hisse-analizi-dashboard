@@ -119,13 +119,13 @@ function EditBar({
               aria-pressed={current}
               onClick={() => onColor(color)}
               className={cn(
-                "inline-flex items-center justify-center rounded-md outline-none motion-press-subtle hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/60",
+                "inline-flex items-center justify-center rounded-md motion-press-subtle hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 coarse ? "h-11 w-11" : "h-7 w-6",
               )}
             >
               <span
                 aria-hidden
-                className={cn("h-3.5 w-3.5 rounded-[3px]", current && "ring-1 ring-foreground/70 ring-offset-1 ring-offset-popover")}
+                className={cn("h-3.5 w-3.5 rounded-sm", current && "ring-1 ring-foreground/70 ring-offset-1 ring-offset-popover")}
                 style={{ background: swatchColor(color) }}
               />
             </button>

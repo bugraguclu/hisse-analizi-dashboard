@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { ChevronDown } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { MotionPopoverPopup } from "@/components/ui/motion-surface";
 import { POPUP_CLASS } from "@/components/charts/controls";
 import { TickerSearch } from "@/components/shared/TickerSearch";
 import { normalizeTicker } from "@/components/stock/ticker";
@@ -39,10 +41,7 @@ export function TickerPicker({
     >
       <Popover.Trigger
         aria-label={`${label}: ${value}`}
-        className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-ui text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring data-[popup-open]:bg-muted",
-          className,
-        )}
+        className={buttonVariants({ variant: "outline", className: cn("px-2.5 font-normal", className) })}
       >
         {children}
         <span className="font-mono font-semibold">{value}</span>
@@ -50,7 +49,7 @@ export function TickerPicker({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[95]">
-          <Popover.Popup className={cn(POPUP_CLASS, "w-[min(22rem,calc(100vw-2rem))] p-2")}>
+          <MotionPopoverPopup className={cn(POPUP_CLASS, "w-[min(22rem,calc(100vw-2rem))] p-2")}>
             <TickerSearch
               variant="overlay"
               autoFocus
@@ -82,7 +81,7 @@ export function TickerPicker({
                 {error}
               </p>
             ) : null}
-          </Popover.Popup>
+          </MotionPopoverPopup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>

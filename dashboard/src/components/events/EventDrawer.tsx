@@ -360,7 +360,7 @@ export function EventDrawer({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40 motion-panel" />
+        <Dialog.Backdrop className="dialog-backdrop motion-panel" />
         <Dialog.Popup
           initialFocus={bodyRef}
           finalFocus={finalFocus}

@@ -61,7 +61,7 @@ function StockTabs({ ticker, active }: { ticker: string; active: StockView }) {
                 href={tab.href(ticker)}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "relative flex h-10 items-center whitespace-nowrap rounded-sm px-1.5 text-xs font-medium transition-colors motion-press-subtle pointer-coarse:h-11 sm:px-2.5 sm:text-ui",
+                  "relative flex h-10 items-center whitespace-nowrap rounded-sm px-1.5 text-xs font-medium motion-press-subtle pointer-coarse:h-11 sm:px-2.5 sm:text-ui",
                   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                   current ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}

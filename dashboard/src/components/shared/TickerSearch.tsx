@@ -4,6 +4,7 @@ import { Fragment, useEffect, useId, useImperativeHandle, useMemo, useRef, useSt
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Hourglass, Search, X } from "lucide-react";
+import { FIELD } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { atlasHref, searchAtlasConcepts } from "@/lib/atlas";
 import { isFeatureEnabled } from "@/lib/demo";
@@ -498,10 +499,7 @@ export function TickerSearch({
           enterKeyHint="search"
           maxLength={60}
           className={cn(
-            "w-full min-w-0 rounded-md border border-input bg-card text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground",
-            // One focus signal for pointer and keyboard alike: the border takes the focus
-            // colour. No ring — a text field matches :focus-visible on a click too.
-            "focus:border-ring",
+            FIELD,
             overlay ? "h-11 pl-10 pr-12" : cn("h-8 pointer-coarse:h-11 pl-8 pr-8 md:text-ui", shortcutHint && "lg:pr-14"),
           )}
         />
@@ -535,10 +533,10 @@ export function TickerSearch({
       {(showRows || showStatus) && (
         <div
           className={cn(
-            "overflow-hidden border border-border bg-popover text-popover-foreground",
+            "overflow-hidden popover-surface motion-drop",
             overlay
-              ? "mt-2 rounded-md"
-              : "absolute right-0 top-full z-50 mt-1 w-full min-w-80 rounded-md shadow-[var(--shadow-popover)]",
+              ? "mt-2 shadow-none"
+              : "absolute right-0 top-full z-50 mt-1 w-full min-w-80",
           )}
         >
           {showRows ? (

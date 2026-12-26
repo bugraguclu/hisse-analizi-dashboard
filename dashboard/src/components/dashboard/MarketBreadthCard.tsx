@@ -116,7 +116,7 @@ function MoverList({ title, empty, movers, href }: { title: string; empty: strin
               <Link
                 href={`/hisse/${mover.ticker}`}
                 title={mover.name || undefined}
-                className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto_4.25rem] items-center gap-x-3 px-4 py-[5px] transition-colors motion-press-subtle hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring pointer-coarse:min-h-11"
+                className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto_4.25rem] items-center gap-x-3 px-4 py-[5px] motion-press-subtle hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
               >
                 <span className="font-mono text-xs font-semibold text-foreground">{mover.ticker}</span>
                 <span className="truncate text-2xs text-muted-foreground">{mover.name}</span>
@@ -181,7 +181,7 @@ export function MarketBreadthCard({ className }: { className?: string }) {
               aria-label={`${breadth.up} ${t("dashboard.advancers")}`}
               tabIndex={0}
               className={cn(
-                "rounded-sm outline-none motion-fade focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+                "rounded-sm motion-fade focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 "text-up",
                 highlight != null && highlight !== "up" && "opacity-50",
               )}
@@ -197,7 +197,7 @@ export function MarketBreadthCard({ className }: { className?: string }) {
               aria-label={`${breadth.flat} ${t("dashboard.unchanged")}`}
               tabIndex={0}
               className={cn(
-                "rounded-sm outline-none motion-fade focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+                "rounded-sm motion-fade focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 "text-muted-foreground",
                 highlight != null && highlight !== "flat" && "opacity-50",
               )}
@@ -213,7 +213,7 @@ export function MarketBreadthCard({ className }: { className?: string }) {
               aria-label={`${breadth.down} ${t("dashboard.decliners")}`}
               tabIndex={0}
               className={cn(
-                "rounded-sm outline-none motion-fade focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+                "rounded-sm motion-fade focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 "text-down",
                 highlight != null && highlight !== "down" && "opacity-50",
               )}

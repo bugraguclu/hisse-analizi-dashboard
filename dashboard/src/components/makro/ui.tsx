@@ -1,15 +1,15 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
-import { Popover } from "@base-ui/react/popover";
-import { ArrowDownRight, ArrowUpRight, Info, Minus, RefreshCw } from "lucide-react";
-import { useErrorText } from "@/components/shared/ErrorState";
+import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
+import { EmptyState, ErrorState } from "@/components/shared/ErrorState";
 import { formatChangePercent, TREND_TEXT_CLASS, trendTone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { TRANSIENT, usePanel } from "@/components/workspace/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { CARD_NOTE, CardHeader } from "@/components/ui/card";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { useMakroI18n, type MakroKey } from "./i18n";
 
 /**
@@ -39,18 +39,10 @@ export function Panel({
   const { fill } = usePanel();
   return (
     <section aria-labelledby={headingId} className={cn("card-surface flex min-w-0 flex-col overflow-hidden", fill && "min-h-0", className)}>
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3">
-        <div className="min-w-0">
-          <h3 id={headingId} className="text-ui font-semibold text-foreground">
-            {title}
-          </h3>
-          {subtitle ? <p className="mt-0.5 text-2xs text-muted-foreground">{subtitle}</p> : null}
-        </div>
-        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
-      </header>
+      <CardHeader id={headingId} title={title} subtitle={subtitle} actions={actions} level={3} />
       <div className={cn("flex-1 px-4 py-3", fill && "min-h-0 overflow-y-auto scrollbar-thin", bodyClassName)}>{children}</div>
       {footer ? (
-        <footer className={cn("shrink-0 border-t border-border px-4 py-2.5 text-2xs leading-relaxed text-muted-foreground", fill && "slot-short:hidden")}>
+        <footer className={cn(CARD_NOTE, fill && "slot-short:hidden")}>
           {footer}
         </footer>
       ) : null}
@@ -111,23 +103,12 @@ export function PanelError({
   className?: string;
 }) {
   const { t } = useMakroI18n();
-  const errorText = useErrorText();
-  return (
-    <div {...TRANSIENT} role="alert" className={cn("flex flex-col items-center justify-center gap-2 py-8 text-center", className)}>
-      <p className="text-ui text-foreground">{errorText(error, message ?? t("common.loadError"))}</p>
-      {onRetry ? (
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          <RefreshCw className="size-3" aria-hidden="true" />
-          {t("common.retry")}
-        </Button>
-      ) : null}
-    </div>
-  );
+  return <ErrorState compact error={error} message={message ?? t("common.loadError")} onRetry={onRetry} className={className} />;
 }
 
 export function PanelEmpty({ message, className }: { message?: string; className?: string }) {
   const { t } = useMakroI18n();
-  return <p className={cn("py-8 text-center text-ui text-muted-foreground", className)}>{message ?? t("common.noData")}</p>;
+  return <EmptyState compact message={message ?? t("common.noData")} className={className} />;
 }
 
 /**
@@ -291,26 +272,5 @@ export function ViewToggle({ value, onChange }: { value: ChartView; onChange: (v
         { value: "table", label: t("common.table") },
       ]}
     />
-  );
-}
-
-/** Click/tap popover with an explanation (keyboard and screen-reader accessible). */
-export function InfoPopover({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return (
-    <Popover.Root>
-      <Popover.Trigger
-        aria-label={label}
-        className={buttonVariants({ variant: "ghost", size: "icon-xs", touch: "area", className: cn("size-5", className) })}
-      >
-        <Info aria-hidden />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner sideOffset={6} className="z-50">
-          <Popover.Popup className="max-w-[min(22rem,calc(100vw-2rem))] rounded-md border border-border bg-popover p-3 text-xs leading-relaxed text-popover-foreground shadow-[var(--shadow-popover)] outline-none">
-            {children}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
   );
 }

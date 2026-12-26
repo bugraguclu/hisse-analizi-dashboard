@@ -18,12 +18,14 @@ import { cn } from "@/lib/utils";
  *   tab       underlined tab (aria-selected or aria-pressed)
  *   link      an action written as a link: "show all"
  *   text      an underlined word inside muted text; keeps the size and weight around it
+ *   add       a dashed empty place that takes something new: "add a card"
  *   sort      a table heading that sorts; darker while its <th> has aria-sort (right-aligned
  *             column: add "justify-end")
  *
- * size      xs 24px, sm 28px, md 32px (default), lg 36px; icon 32px, icon-sm 28px, icon-xs 24px
+ * size      xs 24px, sm 28px, md 32px (default), lg 36px; icon 32px, icon-sm 28px, icon-xs 24px, icon-2xs 20px
  *           (icon only: give it an aria-label); inline has no box of its own. chip and toggle
- *           start at sm; tab, link, text, sort and close bring their own size.
+ *           start at sm; tab, link, text, sort, add and
+ *           close bring their own size.
  *           Icons are sized here; write `size-…` on the icon only when it must differ.
  *
  * touch     what happens under a finger (44px target): "grow" (default) enlarges the button,
@@ -35,6 +37,9 @@ import { cn } from "@/lib/utils";
  * <button> with FOCUS_RING; button-usage.test.ts lists them with the reason.
  */
 export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** The same ring drawn inside: rows, cells and controls in a scroller or popup that would clip it. */
+export const FOCUS_RING_INSET = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 
 const BOX = "shrink-0 whitespace-nowrap font-medium";
 
@@ -51,23 +56,26 @@ const styles = cva(
         icon: "size-8 shrink-0 [&_svg:not([class*='size-'])]:size-4",
         "icon-sm": "size-7 shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-xs": "size-6 shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "icon-2xs": "size-5 shrink-0 rounded-sm [&_svg:not([class*='size-'])]:size-3",
+        tile: "min-h-24 gap-2 px-4 py-6 text-ui font-medium [&_svg:not([class*='size-'])]:size-4",
         tab: `${BOX} px-3 py-2 text-xs [&_svg:not([class*='size-'])]:size-3.5`,
         inline: "gap-1 rounded-sm [&_svg:not([class*='size-'])]:size-3",
       },
       variant: {
         default: "bg-foreground text-background motion-press hover:bg-foreground/85",
-        outline: "border border-border bg-card text-foreground motion-press hover:bg-muted",
+        outline: "border border-border bg-card text-foreground motion-press hover:bg-muted data-popup-open:bg-muted",
         ghost:
           "text-muted-foreground motion-press-subtle hover:bg-muted hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground",
         danger: "text-destructive motion-press-subtle hover:bg-destructive/10",
         close: "close-icon-btn",
-        chip: "border border-border bg-card text-muted-foreground motion-press-subtle hover:text-foreground aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background aria-[current=page]:border-foreground aria-[current=page]:bg-foreground aria-[current=page]:text-background",
+        chip: "border border-border bg-card text-muted-foreground motion-press-subtle hover:border-foreground/30 hover:text-foreground aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background aria-[current=page]:border-foreground aria-[current=page]:bg-foreground aria-[current=page]:text-background",
         toggle:
-          "border border-border bg-card text-muted-foreground motion-press-subtle hover:text-foreground aria-pressed:border-foreground/30 aria-pressed:bg-muted aria-pressed:text-foreground aria-[current=page]:border-foreground/30 aria-[current=page]:bg-muted aria-[current=page]:text-foreground",
+          "border border-border bg-card text-muted-foreground motion-press-subtle hover:border-foreground/30 hover:text-foreground data-popup-open:border-foreground/30 data-popup-open:bg-muted data-popup-open:text-foreground aria-pressed:border-foreground/30 aria-pressed:bg-muted aria-pressed:text-foreground aria-[current=page]:border-foreground/30 aria-[current=page]:bg-muted aria-[current=page]:text-foreground",
         // The ring goes inside: tab rows scroll sideways and would clip it.
         tab: "-mb-px rounded-t-sm rounded-b-none border-b-2 border-transparent text-muted-foreground motion-press-subtle hover:text-foreground focus-visible:-outline-offset-2 aria-pressed:border-foreground aria-pressed:text-foreground aria-selected:border-foreground aria-selected:text-foreground",
         link: "font-medium text-primary underline-offset-4 motion-press-subtle hover:underline",
         text: "underline underline-offset-2 motion-press-subtle hover:text-foreground",
+        add: "rounded-2xl border border-dashed border-border text-muted-foreground motion-press-subtle hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground",
         sort: "justify-start motion-press-subtle hover:text-foreground in-aria-[sort=ascending]:text-foreground in-aria-[sort=descending]:text-foreground",
       },
       touch: {
@@ -88,6 +96,7 @@ const OWN_SIZE: Partial<Record<NonNullable<ButtonVariantProps["variant"]>, Butto
   link: "inline",
   text: "inline",
   sort: "inline",
+  add: "tile",
   close: "icon",
 };
 

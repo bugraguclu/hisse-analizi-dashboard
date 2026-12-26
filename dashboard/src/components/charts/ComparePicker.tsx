@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { MotionPopoverPopup } from "@/components/ui/motion-surface";
 import { useId, useMemo, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
@@ -177,23 +178,20 @@ export function ComparePicker({
                     const selected = active.get(choice.symbol);
                     return (
                       <li key={choice.symbol}>
-                        <button
-                          type="button"
+                        <Button
+                          variant="toggle"
                           onClick={() => toggle(choice)}
                           disabled={!selected && full}
                           aria-pressed={selected !== undefined}
                           title={choice.name}
-                          className={cn(
-                            "inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-2xs outline-none transition-colors motion-press-subtle focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 pointer-coarse:min-h-11",
-                            selected ? "border-border bg-muted text-foreground" : "border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                          )}
+                          className="px-2 text-2xs"
                         >
                           {selected ? (
                             <span aria-hidden className="h-2 w-2 rounded-[2px]" style={{ background: SERIES_CSS_VAR[selected.color % 5] }} />
                           ) : null}
                           <span className="font-mono font-medium text-foreground">{choice.label}</span>
                           {choice.hint ? <span className="text-2xs text-muted-foreground">{choice.hint}</span> : null}
-                        </button>
+                        </Button>
                       </li>
                     );
                   })}
@@ -205,13 +203,9 @@ export function ComparePicker({
               <div className="border-b border-border px-3 py-2">
                 <div className="flex items-center justify-between">
                   <h3 className="text-2xs font-medium text-muted-foreground">{t("compare.active")}</h3>
-                  <button
-                    type="button"
-                    onClick={onClear}
-                    className="rounded-sm px-1 text-2xs font-medium text-muted-foreground outline-none motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-2"
-                  >
+                  <Button variant="ghost" size="xs" onClick={onClear}>
                     {t("compare.clear")}
-                  </button>
+                  </Button>
                 </div>
                 <ul className="mt-1 flex flex-wrap gap-1 pointer-coarse:gap-3">
                   {items.map((item) => (
@@ -219,14 +213,9 @@ export function ComparePicker({
                       <span className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border pl-2 pr-0.5 font-mono text-2xs text-foreground pointer-coarse:h-9">
                         <span aria-hidden className="h-0 w-3 border-t-2" style={{ borderColor: SERIES_CSS_VAR[item.color % 5] }} />
                         {item.label}
-                        <button
-                          type="button"
-                          onClick={() => onRemove(item.symbol)}
-                          aria-label={t("compare.remove", { symbol: item.label })}
-                          className="relative inline-flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground outline-none motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:h-8 pointer-coarse:w-8 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
+                        <Button variant="ghost" size="icon-2xs" touch={null} onClick={() => onRemove(item.symbol)} aria-label={t("compare.remove", { symbol: item.label })} className="relative pointer-coarse:size-8 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5">
+                          <X aria-hidden />
+                        </Button>
                       </span>
                     </li>
                   ))}

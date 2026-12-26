@@ -3,7 +3,8 @@
 import { useMemo, useRef } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { SearchField, Select } from "@/components/ui/input";
 import {
   EMPTY_VALUE,
   formatChangePercent,
@@ -138,7 +139,6 @@ export function DiscoveryStockTable({
   const [sortKey, setSortKey] = useViewMemory<SortKey>(`${page}:sort`, "market_cap");
   const [sortDir, setSortDir] = useViewMemory<SortDir>(`${page}:dir`, "desc");
   const [showAll, setShowAll] = useViewMemory(`${page}:all`, false);
-  const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLDivElement>(null);
 
   const visibleCols = useMemo(
@@ -179,50 +179,29 @@ export function DiscoveryStockTable({
         <p role="status" className="font-mono tabular-nums text-xs text-muted-foreground">
           {copy.showing(displayed.length, rows.length)}
         </p>
-        <div className="relative w-full sm:w-64">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-          />
-          <input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={copy.searchPlaceholder}
-            aria-label={copy.searchLabel}
-            className="h-8 pointer-coarse:h-11 w-full rounded-md border border-input bg-card pl-8 pr-7 pointer-coarse:pr-9 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              touch="area"
-              onClick={() => {
-                setQuery("");
-                searchRef.current?.focus();
-              }}
-              aria-label={copy.clear}
-              className="absolute right-1 top-1/2 -translate-y-1/2"
-            >
-              <X aria-hidden="true" />
-            </Button>
-          )}
-        </div>
+        <SearchField
+          value={query}
+          onValueChange={setQuery}
+          label={copy.searchLabel}
+          clearLabel={copy.clear}
+          placeholder={copy.searchPlaceholder}
+          size="sm"
+          className="w-full sm:w-64"
+        />
       </div>
 
       {/* On narrow screens the table becomes stacked cards and its header row (with the sort
           buttons) is hidden, so offer the same sorting as a select. */}
       <label className="flex items-center gap-2 text-xs text-muted-foreground sm:hidden">
         <span>{copy.sortLabel}</span>
-        <select
+        <Select
           value={`${sortKey}:${sortDir}`}
           onChange={(event) => {
             const [key, dir] = event.target.value.split(":") as [SortKey, SortDir];
             setSortKey(key);
             setSortDir(dir);
           }}
-          className="h-8 pointer-coarse:min-h-11 flex-1 rounded-md border border-input bg-card px-2 text-xs text-foreground"
+          className="flex-1"
         >
           {[{ key: "symbol" as SortKey, label: copy.stockCol }, ...visibleCols.map((col) => ({ key: col.key as SortKey, label: col.label[locale] }))].flatMap(
             (option) =>
@@ -232,7 +211,7 @@ export function DiscoveryStockTable({
                 </option>
               )),
           )}
-        </select>
+        </Select>
       </label>
 
       <div
@@ -309,11 +288,11 @@ export function DiscoveryStockTable({
                 </tr>
               )}
               {displayed.map((row) => (
-                <tr role="row" key={row.symbol} className="group transition-colors hover:bg-surface/50">
+                <tr role="row" key={row.symbol} className="group transition-colors hover:bg-row-hover">
                   <th
                     scope="row"
                     role="rowheader"
-                    className="border-b border-border bg-card py-2.5 pl-4 pr-3 text-left font-normal transition-colors group-hover:bg-surface/80"
+                    className="border-b border-border bg-card py-2.5 pl-4 pr-3 text-left font-normal transition-colors group-hover:bg-row-hover"
                   >
                     <Link
                       href={`/hisse/${encodeURIComponent(row.symbol)}`}

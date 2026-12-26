@@ -2,8 +2,10 @@
 
 import { useId, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Plus, Search, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Plus, X } from "lucide-react";
+import { OPTION_CARD } from "@/components/ui/card";
+import { SearchField } from "@/components/ui/input";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { foldTr } from "@/components/shared/search/fold";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
@@ -85,13 +87,13 @@ export function WidgetGallery({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40 transition-opacity duration-(--motion-fade) data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Backdrop className="dialog-backdrop motion-dialog" />
         <Dialog.Popup
           initialFocus={searchRef}
           className={cn(
-            "fixed inset-x-0 bottom-0 top-12 z-50 flex flex-col rounded-t-lg border border-border bg-card text-foreground shadow-[var(--shadow-dialog)] outline-none",
+            "fixed inset-x-0 bottom-0 top-12 z-50 flex flex-col dialog-surface rounded-b-none",
             "motion-panel motion-panel-slide [--motion-panel-offset:0_1.5rem]",
-            "md:inset-x-auto md:bottom-auto md:left-1/2 md:top-[8dvh] md:max-h-[84dvh] md:w-[min(56rem,calc(100vw-3rem))] md:transform-[translateX(-50%)] md:rounded-lg",
+            "md:inset-x-auto md:bottom-auto md:left-1/2 md:top-[8dvh] md:max-h-[84dvh] md:w-[min(56rem,calc(100vw-3rem))] md:transform-[translateX(-50%)] md:rounded-2xl",
           )}
         >
           <div className="flex items-start gap-3 border-b border-border px-5 pb-3 pt-4">
@@ -99,27 +101,21 @@ export function WidgetGallery({
               <Dialog.Title className="text-lg font-semibold">{t("gallery.title")}</Dialog.Title>
               <Dialog.Description className="sr-only">{t("gallery.subtitle")}</Dialog.Description>
             </div>
-            <Dialog.Close
-              aria-label={t("settings.close")}
-              className="close-icon-btn -mr-2 shrink-0"
-            >
-              <X aria-hidden className="size-4" strokeWidth={1.75} />
+            <Dialog.Close aria-label={t("settings.close")} className={buttonVariants({ variant: "close", className: "-mr-2 shrink-0" })}>
+              <X aria-hidden strokeWidth={1.75} />
             </Dialog.Close>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3">
-            <label className="relative min-w-48 grow">
-              <span className="sr-only">{t("gallery.search")}</span>
-              <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                ref={searchRef}
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("gallery.search")}
-                className="h-9 w-full rounded-md border border-input bg-background pl-8 pr-3 text-ui outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              />
-            </label>
+            <SearchField
+              ref={searchRef}
+              value={query}
+              onValueChange={setQuery}
+              label={t("gallery.search")}
+              clearLabel={t("gallery.clearSearch")}
+              placeholder={t("gallery.search")}
+              className="min-w-48 grow"
+            />
             <SegmentedControl
               label={t("scope.label")}
               size="sm"
@@ -164,7 +160,7 @@ export function WidgetGallery({
                         <button
                           type="button"
                           onClick={() => onPick(meta.type)}
-                          className="group flex w-full items-start gap-3 rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-foreground/30 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                          className={OPTION_CARD}
                         >
                           <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground [&_svg]:size-4">
                             <Icon />

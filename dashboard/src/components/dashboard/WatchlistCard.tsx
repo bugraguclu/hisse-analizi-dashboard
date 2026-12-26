@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Archive, Plus, Trash2, WifiOff, X } from "lucide-react";
 import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { useLocale } from "@/lib/locale-context";
 import { formatMarketDate, formatNumber } from "@/lib/format";
@@ -21,9 +22,6 @@ import { useIsDisconnected, useOfflineSummary } from "@/hooks/use-network-status
 import { DEFAULT_WATCHLIST_ID, MAX_LISTS, MAX_TICKERS, useWatchlists, useWatchlistsUnsaved, type Watchlist, type WatchlistUndoReceipt } from "@/hooks/use-watchlists";
 import { useCompanies } from "./queries";
 import { CardBody, CardHeading, ChangePill, DashboardCard } from "./ui";
-
-const NAME_INPUT =
-  "h-8 w-full min-w-0 rounded-md border border-input bg-card px-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40 focus:ring-2 focus:ring-ring/25 md:text-xs pointer-coarse:min-h-11";
 
 export function WatchlistCard({ className }: { className?: string }) {
   const headingId = useId();
@@ -209,7 +207,7 @@ export function WatchlistCard({ className }: { className?: string }) {
             <label htmlFor={`${headingId}-name`} className="mb-1.5 block text-2xs text-muted-foreground">
               {t("watchlist.renameLabel")}
             </label>
-            <input
+            <Input
               // Remount per list: the field shows the picked list's own name.
               key={activeList.id}
               id={`${headingId}-name`}
@@ -225,7 +223,6 @@ export function WatchlistCard({ className }: { className?: string }) {
               onKeyDown={(event) => {
                 if (event.key === "Enter") event.currentTarget.blur();
               }}
-              className={NAME_INPUT}
             />
           </div>
           <form
@@ -235,14 +232,14 @@ export function WatchlistCard({ className }: { className?: string }) {
               handleCreate();
             }}
           >
-            <input
+            <Input
               type="text"
               value={newListName}
               onChange={(event) => setNewListName(event.target.value)}
               placeholder={t("watchlist.listName")}
               aria-label={t("watchlist.listName")}
               maxLength={40}
-              className={cn(NAME_INPUT, "flex-1")}
+              className="flex-1"
             />
             <Button type="submit" disabled={!newListName.trim()}>
               <Plus aria-hidden="true" />
@@ -307,7 +304,7 @@ export function WatchlistCard({ className }: { className?: string }) {
                 return (
                   <li
                     key={ticker}
-                    className="flex items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-b-0 hover:bg-muted/40 slot-wide:last:border-b"
+                    className="flex items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-b-0 hover:bg-row-hover slot-wide:last:border-b"
                   >
                     <Link
                       href={`/hisse/${ticker}`}

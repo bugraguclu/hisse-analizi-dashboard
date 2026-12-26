@@ -3,7 +3,7 @@
 import { isFeatureEnabled } from "@/lib/demo";
 import type { ReactNode } from "react";
 import { Info, Minus, TrendingDown, TrendingUp } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMarketStatus } from "@/hooks/use-market-status";
 import { useNow } from "@/hooks/use-now";
@@ -24,7 +24,8 @@ import { useStockI18n } from "./i18n";
 import { PriceChangeCue } from "./PriceChangeCue";
 import { SectorLink } from "./sector-ui";
 import { ShareButton } from "./ShareButton";
-import { InfoPopover, SignalBadge, VoteBar } from "./ui";
+import { InfoPopover } from "@/components/ui/info-popover";
+import { SignalBadge, VoteBar } from "./ui";
 import { WatchlistToggle } from "./WatchlistToggle";
 
 const TREND_ICON = { up: TrendingUp, down: TrendingDown, flat: Minus } as const;
@@ -162,9 +163,9 @@ export function StockHeader({ ticker, identity, actions }: { ticker: string; ide
         ) : isError ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground md:justify-end">
             <span>{t("header.quoteUnavailable")}</span>
-            <button type="button" onClick={refetch} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:min-h-11")}>
+            <Button variant="outline" size="sm" onClick={refetch}>
               {t("state.retry")}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>

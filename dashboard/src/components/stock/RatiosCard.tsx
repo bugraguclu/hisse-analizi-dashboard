@@ -209,7 +209,7 @@ export function RatiosCard({ ticker }: { ticker: string }) {
                       key={row.key}
                       {...trigger}
                       className={cn(
-                        "col-span-full -mx-1.5 grid min-h-7 grid-cols-subgrid items-center rounded-sm px-1.5 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/60",
+                        "col-span-full -mx-1.5 grid min-h-7 grid-cols-subgrid items-center rounded-sm px-1.5 transition-colors hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                         withSector && "gap-y-1.5 py-1.5 @sm:gap-y-0 @sm:py-0",
                       )}
                     >

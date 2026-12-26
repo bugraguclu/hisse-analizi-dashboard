@@ -111,7 +111,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         className={cn(
           STICKY,
           "font-normal transition-colors",
-          isSelf ? "bg-muted" : "bg-card group-hover:bg-surface",
+          isSelf ? "bg-muted" : "bg-card group-hover:bg-row-hover",
         )}
       >
         {isSelf ? (
@@ -130,7 +130,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         )}
       </th>
       {columns.map((column) => (
-        <td key={column.metric} className={cn(CELL, "text-foreground transition-colors", isSelf ? "bg-muted" : "group-hover:bg-surface")}>
+        <td key={column.metric} className={cn(CELL, "text-foreground transition-colors", isSelf ? "bg-muted" : "group-hover:bg-row-hover")}>
           {value(peer, column)}
         </td>
       ))}

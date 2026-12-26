@@ -1,5 +1,6 @@
 "use client";
 
+import { CardHeader } from "@/components/ui/card";
 import { useSectionHeadingLevel } from "@/components/stock/heading-level";
 import { cn } from "@/lib/utils";
 import { useWidgetI18n } from "./i18n";
@@ -46,12 +47,10 @@ export function NoteWidget({ options }: { options: Record<string, OptionValue> }
   const { t } = useWidgetI18n();
   const title = text(options.title) || t("note.title");
   const body = text(options.text);
-  const Heading = useSectionHeadingLevel() === 3 ? "h3" : "h2";
+  const level = useSectionHeadingLevel();
   return (
     <section className="card-surface flex min-w-0 flex-col overflow-hidden">
-      <header className="flex min-h-12 items-center border-b border-border px-4 py-2">
-        <Heading className="min-w-0 truncate text-ui font-semibold leading-5 text-foreground">{title}</Heading>
-      </header>
+      <CardHeader title={title} level={level} />
       <div className={cn("grow whitespace-pre-wrap break-words p-4 text-ui leading-relaxed", body ? "text-foreground" : "text-muted-foreground")}>
         {body || t("note.empty")}
       </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { OPTION_CARD } from "@/components/ui/card";
 import { MotionPopoverPopup } from "@/components/ui/motion-surface";
 import { useId, useMemo, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
@@ -180,17 +182,18 @@ export function IndicatorMenu({
                 className="h-10 min-w-0 flex-1 bg-transparent text-ui text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
               />
               {query ? (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  touch="area"
                   onClick={() => {
                     setQuery("");
                     inputRef.current?.focus();
                   }}
                   aria-label={t("event.close")}
-                  className="relative inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground outline-none motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
                 >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                  <X aria-hidden />
+                </Button>
               ) : null}
             </div>
 
@@ -208,7 +211,7 @@ export function IndicatorMenu({
                           type="button"
                           disabled={disabled}
                           onClick={() => onChange(template.build())}
-                          className="flex flex-col items-start rounded-md border border-border px-2 py-1.5 text-left outline-none transition-colors motion-press-subtle hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 pointer-coarse:min-h-11"
+                          className={cn(OPTION_CARD, "flex-col gap-0 rounded-md px-2 py-1.5 pointer-coarse:min-h-11")}
                         >
                           <span className="text-xs font-medium text-foreground">{t(template.key)}</span>
                           <span className="font-mono text-2xs text-muted-foreground">{template.hint}</span>
@@ -229,14 +232,9 @@ export function IndicatorMenu({
                           <span className={cn("font-mono tabular-nums", config.hidden ? "text-muted-foreground line-through" : "text-foreground")}>
                             {indicatorLabel(config)}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => onChange(indicators.filter((item) => item.id !== config.id))}
-                            aria-label={t("ind.removeNamed", { name: indicatorLabel(config) })}
-                            className="relative inline-flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground outline-none motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:h-8 pointer-coarse:w-8 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
+                          <Button variant="ghost" size="icon-2xs" touch={null} onClick={() => onChange(indicators.filter((item) => item.id !== config.id))} aria-label={t("ind.removeNamed", { name: indicatorLabel(config) })} className="relative pointer-coarse:size-8 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5">
+                            <X aria-hidden />
+                          </Button>
                         </span>
                       </li>
                     ))}
@@ -316,13 +314,9 @@ export function IndicatorMenu({
               </label>
               {full ? <span className="text-muted-foreground">{t("ind.limit", { n: MAX_INDICATORS })}</span> : null}
               {indicators.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => onChange([])}
-                  className="ml-auto rounded-sm px-1.5 py-0.5 font-medium text-muted-foreground outline-none motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-2"
-                >
+                <Button variant="ghost" size="xs" onClick={() => onChange([])} className="ml-auto">
                   {t("ind.removeAll")}
-                </button>
+                </Button>
               ) : null}
             </div>
           </MotionPopoverPopup>

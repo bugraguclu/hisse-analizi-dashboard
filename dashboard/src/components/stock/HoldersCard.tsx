@@ -60,7 +60,7 @@ export function HoldersCard({ ticker }: { ticker: string }) {
                   key={holder.name}
                   tabIndex={0}
                   className={cn(
-                    "-mx-1.5 grid min-h-7 grid-cols-[minmax(0,1fr)_5rem_3.5rem] items-center gap-3 rounded-sm px-1.5 outline-none transition-opacity hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/60",
+                    "-mx-1.5 grid min-h-7 grid-cols-[minmax(0,1fr)_5rem_3.5rem] items-center gap-3 rounded-sm px-1.5 transition hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                     dimmed && "opacity-60",
                   )}
                   // Pointer events like the bar's tooltip, so moving between a row and a segment

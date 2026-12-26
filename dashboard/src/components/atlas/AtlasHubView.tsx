@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
-import { Search, X } from "lucide-react";
+import { SearchField } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { HubLinks } from "@/components/discovery/hub-ui";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
@@ -87,7 +87,6 @@ export function AtlasHubView() {
   const copy = COPY[locale];
   const [category, setCategory] = useViewMemory<AtlasCategory | "all">("atlas.category", "all");
   const [query, setQuery] = useViewMemory("atlas.query", "");
-  const searchRef = useRef<HTMLInputElement>(null);
 
   const { shown: concepts, elsewhere } = useMemo(() => {
     const trimmed = query.trim();
@@ -145,36 +144,14 @@ export function AtlasHubView() {
           })}
         </div>
 
-        <div className="relative w-full shrink-0 sm:w-64">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-          />
-          <input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={copy.searchPlaceholder}
-            aria-label={copy.searchLabel}
-            className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-8 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring sm:text-ui pointer-coarse:h-11 pointer-coarse:pr-11 [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              touch="area"
-              onClick={() => {
-                setQuery("");
-                searchRef.current?.focus();
-              }}
-              aria-label={copy.clearSearch}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-coarse:right-2.5"
-            >
-              <X aria-hidden="true" />
-            </Button>
-          )}
-        </div>
+        <SearchField
+          value={query}
+          onValueChange={setQuery}
+          label={copy.searchLabel}
+          clearLabel={copy.clearSearch}
+          placeholder={copy.searchPlaceholder}
+          className="w-full shrink-0 sm:w-64"
+        />
       </div>
 
       <p className="sr-only" role="status">
@@ -203,7 +180,7 @@ export function AtlasHubView() {
                     <li key={concept.slug}>
                       <Link
                         href={atlasHref(concept.slug)}
-                        className="group grid gap-x-6 gap-y-1 px-4 py-3.5 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:grid-cols-[16rem_minmax(0,1fr)]"
+                        className="group grid gap-x-6 gap-y-1 px-4 py-3.5 transition-colors hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:grid-cols-[16rem_minmax(0,1fr)]"
                       >
                         <h3 className="text-sm font-medium leading-snug text-foreground group-hover:text-primary">{concept.title[locale]}</h3>
                         <p className="text-ui leading-relaxed text-muted-foreground">{concept.cardDesc[locale]}</p>
@@ -231,7 +208,7 @@ export function AtlasHubView() {
         <div className="divide-y divide-border card-surface">
           {ATLAS_FAQS.map((faq, idx) => (
             <details key={idx} className="group">
-              <summary className="flex items-center gap-2.5 px-5 py-4 text-sm font-medium text-foreground transition-colors hover:bg-surface/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+              <summary className="flex items-center gap-2.5 px-5 py-4 text-sm font-medium text-foreground transition-colors hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                 <span>{faq.question[locale]}</span>
               </summary>
               <div className="px-5 pb-4 pl-9 text-ui leading-relaxed text-muted-foreground">
