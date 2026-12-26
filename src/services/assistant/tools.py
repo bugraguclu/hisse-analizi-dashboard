@@ -24,7 +24,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.adapters.economic_calendar import get_economic_calendar
-from src.adapters.fundamentals import get_fast_info, get_live_news
+from src.adapters.fundamentals import get_fast_info
+from src.adapters.fundamentals_reference import fetch_live_news_strict
 from src.adapters.fundamentals_statements import _kap_unit
 from src.adapters.macro import get_inflation, get_policy_rate
 from src.adapters.macro_markets import get_market_snapshot
@@ -48,7 +49,8 @@ logger = structlog.get_logger(__name__)
 IST = ZoneInfo("Europe/Istanbul")
 MAX_RESULT_CHARS = 7000
 MAX_EVENT_TICKERS = 40
-MAX_LIVE_EVENT_TICKERS = 10  # database down: live KAP lists fetched per company
+MAX_LIVE_EVENT_TICKERS = 10  # live KAP lists fetched per company
+LIVE_LIST_ROWS = 20  # what KAP's company page lists (newest first)
 SEARCH_DEFAULT_DAYS = 365
 SEARCH_MAX_RESULTS = 20
 READ_MAX_CHARS = 4500  # one part of a disclosure's full text (escaping must fit MAX_RESULT_CHARS)
@@ -607,27 +609,47 @@ async def get_kap_disclosures(args: dict[str, Any], ctx: ToolContext) -> dict[st
     query = f"range=custom&since={since_day.isoformat()}&until={until_day.isoformat()}"
     if tickers:
         query = f"ticker={quote(','.join(tickers), safe=',')}&{query}"
-    filters = EventFilters(
-        tickers=tickers,
-        since=datetime.combine(since_day, time.min, IST),
-        until=datetime.combine(until_day, time.max, IST),
-    )
     rows: list[dict[str, Any]] = []
     total = 0
     unread: list[str] = []
+    partial: list[str] = []
+    unknown: list[str] = []
+    live = tickers
     served_from = "store"
     try:
         async with ctx.session_factory() as session:
-            repo = NormalizedEventRepository(session)
-            events = await repo.get_page(filters, limit=limit)
-            total = await repo.count(filters) if len(events) >= limit else len(events)
-            rows = [_event_row(EventOut.model_validate(e), ctx, tickers) for e in events]
+            tiers = await _tracking_tiers(session, tickers)
+            unknown = [t for t in tickers if t not in tiers]
+            if unknown and len(unknown) == len(tickers):
+                raise ToolError(f"Bu kodla kayıtlı hisse yok: {', '.join(unknown)}. Kodu kontrol et.")
+            stored = [t for t in tickers if tiers.get(t) == "core"]
+            if stored or not tickers:
+                filters = EventFilters(
+                    tickers=stored,
+                    since=datetime.combine(since_day, time.min, IST),
+                    until=datetime.combine(until_day, time.max, IST),
+                )
+                repo = NormalizedEventRepository(session)
+                events = await repo.get_page(filters, limit=limit)
+                total = await repo.count(filters) if len(events) >= limit else len(events)
+                rows = [_event_row(EventOut.model_validate(e), ctx, tickers) for e in events]
+            live = [t for t in tickers if tiers.get(t, "core") != "core"]
     except (OSError, SQLAlchemyError, TimeoutError) as e:  # database unavailable: live KAP lists per company
         logger.warning("assistant_events_store_unavailable", error=type(e).__name__)
         if not tickers or len(tickers) > MAX_LIVE_EVENT_TICKERS:
             raise ToolError("KAP bildirim veritabanına şu an ulaşılamıyor.") from e
-        served_from = "live"
-        rows, total, unread = await _live_disclosures(tickers, since_day, until_day, limit, ctx)
+        rows, total, unknown = [], 0, []
+    if live:
+        # Disclosures are stored for BIST 100 companies only; the others are read from KAP.
+        served_from = "live" if len(live) + len(unknown) == len(tickers) else "store+live"
+        asked, unread = live[:MAX_LIVE_EVENT_TICKERS], live[MAX_LIVE_EVENT_TICKERS:]
+        found = await _live_disclosures(asked, since_day, until_day, limit, ctx)
+        if len(found.unread) == len(asked) and served_from == "live":
+            raise ToolError("KAP bildirimleri şu an alınamadı.")
+        rows = sorted([*rows, *found.rows], key=lambda row: row["published_at"] or "", reverse=True)[:limit]
+        total += found.total
+        unread = [*found.unread, *unread]
+        partial = found.partial
 
     # Registered only after a successful lookup: a failed tool must leave no citable source.
     feed_ref = ctx.registry.add(ctx.title("kap_feed"), f"/events?{query}", "page")
@@ -639,6 +661,8 @@ async def get_kap_disclosures(args: dict[str, Any], ctx: ToolContext) -> dict[st
         "listed": len(rows),
         "served_from": served_from,
         **({"unavailable_tickers": unread} if unread else {}),
+        **({"unknown_tickers": unknown} if unknown else {}),
+        **({"partial_tickers": partial} if partial else {}),
         "disclosures": rows,
         "note": (
             "total_in_window aralıktaki toplam bildirim sayısıdır; 'kaç bildirim var' sorusunda bunu söyle. listed yalnızca "
@@ -647,6 +671,12 @@ async def get_kap_disclosures(args: dict[str, Any], ctx: ToolContext) -> dict[st
             "birçok şirketi kapsayan borsa/SPK duyurularıdır: şirketleri tek tek sayma, duyuruyu bir kez an. "
             "Bir bildirimin ayrıntısı için read_kap_disclosure kullan."
             + (" unavailable_tickers şirketlerinin listesi alınamadı: onlar için 'bildirim yok' deme." if unread else "")
+            + (" unknown_tickers bu sitede kayıtlı olmayan kodlardır: onlar için 'bildirim yok' deme." if unknown else "")
+            + (
+                f" partial_tickers şirketlerinde KAP'ın yalnızca son {LIVE_LIST_ROWS} bildirimi görüldü: toplam daha fazla olabilir, bunu belirt."
+                if partial else ""
+            )
+            + ("" if tickers else " Bu liste yalnızca BIST 100 şirketlerini kapsar: tüm borsanın toplamı gibi sunma.")
         ),
     }
 
@@ -668,6 +698,7 @@ async def search_kap(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     sort: Literal["relevance", "newest"] = "newest" if args.get("sort") == "newest" else "relevance"
     try:
         async with ctx.session_factory() as session:
+            tiers = await _tracking_tiers(session, tickers)
             found = await kap_search.search_disclosures(
                 session,
                 terms,
@@ -694,6 +725,7 @@ async def search_kap(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     listed = [(hit.event.ticker or "", row(hit)) for hit in found.hits]  # (grouping company, row)
     other = dict(found.other_companies)
     more = dict(found.more_by_ticker)
+    uncovered = [t for t in tickers if tiers.get(t) != "core"]
     result: dict[str, Any] = {
         "query_terms": list(terms.terms),
         "match": match,
@@ -702,6 +734,7 @@ async def search_kap(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         "window_days": (until_day - since_day).days,
         "matched_disclosures": found.total,
         "matched_companies": found.companies,
+        **({"uncovered_tickers": uncovered} if uncovered else {}),
     }
     if found.market_wide:
         result["market_wide_notices"] = [row(hit, wide=True) for hit in found.market_wide]
@@ -748,7 +781,12 @@ async def search_kap(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         "rapor) geçtiği şirketlerin sayısıdır: onları sayma, yalnızca sayısını söyleyebilirsin. "
         "market_wide_notices birçok şirketi kapsayan borsa/SPK duyurularıdır: şirketlerini tek tek sayma. "
         "Bir bildirimin tamamı (tutar, adet, fiyat, taraf) için read_kap_disclosure kullan. Sonuç yoksa eş anlamlı "
-        "isimlerle (ör. 'geri alım' / 'geri satın alım') ya da match='any' ile yeniden ara."
+        "isimlerle (ör. 'geri alım' / 'geri satın alım') ya da match='any' ile yeniden ara. "
+        "Arama yalnızca BIST 100 şirketlerinin bildirimlerini kapsar."
+        + (
+            " uncovered_tickers bu kapsamın dışındadır: onlar için 'bildirim yok' deme, get_kap_disclosures ile başlıklarına bak."
+            if uncovered else ""
+        )
     )
     return final
 
@@ -814,25 +852,46 @@ async def read_kap_disclosure(args: dict[str, Any], ctx: ToolContext) -> dict[st
     return result
 
 
+async def _tracking_tiers(session: AsyncSession, tickers: Sequence[str]) -> dict[str, str]:
+    """``{ticker: tracking_tier}`` of the companies the site knows; ``core`` ones have their disclosures stored."""
+    if not tickers:
+        return {}
+    result = await session.execute(select(Company.ticker, Company.tracking_tier).where(Company.ticker.in_(tickers)))
+    return {ticker: tier for ticker, tier in result.all()}
+
+
+@dataclass(frozen=True)
+class LiveDisclosures:
+    rows: list[dict[str, Any]]
+    total: int  # in the window
+    unread: list[str]  # companies whose list could not be read
+    partial: list[str]  # companies whose list ends inside the window
+
+
 async def _live_disclosures(
     tickers: Sequence[str], since: date, until: date, limit: int, ctx: ToolContext
-) -> tuple[list[dict[str, Any]], int, list[str]]:
-    """Fallback without the database: each company's live KAP list (newest first), how many are
-    in the window, and the companies whose list could not be read."""
-    payloads = await asyncio.gather(*(get_live_news(t) for t in tickers), return_exceptions=True)
+) -> LiveDisclosures:
+    """Each company's own list on KAP (newest first), for companies or times the store does not cover."""
+    payloads = await asyncio.gather(*(fetch_live_news_strict(t, LIVE_LIST_ROWS) for t in tickers), return_exceptions=True)
     usable = [(t, p) for t, p in zip(tickers, payloads, strict=True) if isinstance(p, dict) and not upstream_failure(p)]
-    if not usable:
-        raise ToolError("KAP bildirimleri şu an alınamadı.")
     found: list[tuple[datetime, str, Mapping[str, Any]]] = []
+    partial: list[str] = []
     for ticker, payload in usable:
-        for item in payload.get("news") or []:
+        items = payload.get("news") or []
+        oldest: datetime | None = None
+        for item in items:
             published_raw = item.get("published_at")
             try:
                 published = datetime.fromisoformat(str(published_raw)).astimezone(IST) if published_raw else None
             except ValueError:
                 published = None
-            if published is not None and since <= published.date() <= until:
+            if published is None:
+                continue
+            oldest = min(oldest or published, published)
+            if since <= published.date() <= until:
                 found.append((published, ticker, item))
+        if len(items) >= LIVE_LIST_ROWS and oldest is not None and oldest.date() >= since:
+            partial.append(ticker)
     found.sort(key=lambda row: row[0], reverse=True)
     rows: list[dict[str, Any]] = []
     for published, ticker, item in found[:limit]:
@@ -844,7 +903,7 @@ async def _live_disclosures(
             "title_data": untrusted(item.get("Title"), 160),
         })
     read = {ticker for ticker, _ in usable}
-    return rows, len(found), [t for t in tickers if t not in read]
+    return LiveDisclosures(rows, len(found), [t for t in tickers if t not in read], partial)
 
 
 async def get_news(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
