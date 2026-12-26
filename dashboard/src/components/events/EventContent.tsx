@@ -108,7 +108,7 @@ function AttachmentText({ attachment, open, kapLink }: { attachment: Attachment;
   const { t, tp } = useEventsI18n();
   return (
     <details open={open} className="group rounded-md border border-border">
-      <summary className="flex cursor-pointer list-none items-start gap-2 px-3 py-2 text-ui text-foreground [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-start gap-2 px-3 py-2 pointer-coarse:py-3 text-ui text-foreground [&::-webkit-details-marker]:hidden">
         <Paperclip aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 break-all font-medium">{attachment.name}</span>
         {attachment.pages ? (

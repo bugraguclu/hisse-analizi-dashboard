@@ -272,11 +272,11 @@ const dict = {
   "col.net_margin.title": { tr: "Net kâr / hasılat (son 12 ay)", en: "Net income / revenue (trailing 12 months)", fr: "Résultat net / chiffre d'affaires (12 mois)" },
   "col.rsi": { tr: "RSI", en: "RSI", fr: "RSI" },
   "col.rsi.title": { tr: "14 günlük göreli güç endeksi (30 altı aşırı satım, 70 üstü aşırı alım)", en: "14-day relative strength index (below 30 oversold, above 70 overbought)", fr: "RSI sur 14 jours (< 30 survente, > 70 surachat)" },
-  "col.sma50_dist": { tr: "SMA 50", en: "SMA 50", fr: "MM 50" },
+  "col.sma50_dist": { tr: "SMA 50 farkı", en: "vs SMA 50", fr: "Écart MM 50" },
   "col.sma50_dist.title": { tr: "Fiyatın 50 günlük ortalamaya uzaklığı (%)", en: "Price vs. 50-day moving average (%)", fr: "Écart du cours à la moyenne mobile 50 jours (%)" },
-  "col.sma200_dist": { tr: "SMA 200", en: "SMA 200", fr: "MM 200" },
+  "col.sma200_dist": { tr: "SMA 200 farkı", en: "vs SMA 200", fr: "Écart MM 200" },
   "col.sma200_dist.title": { tr: "Fiyatın 200 günlük ortalamaya uzaklığı (%)", en: "Price vs. 200-day moving average (%)", fr: "Écart du cours à la moyenne mobile 200 jours (%)" },
-  "col.high_52w_dist": { tr: "52H zirve", en: "52w high", fr: "+ haut 52 s." },
+  "col.high_52w_dist": { tr: "52H zirveye fark", en: "vs 52w high", fr: "Écart + haut 52 s." },
   "col.high_52w_dist.title": { tr: "52 haftalık zirveye uzaklık (%)", en: "Distance to the 52-week high (%)", fr: "Écart au plus haut sur 52 semaines (%)" },
   "col.low_52w_dist": { tr: "52H dip", en: "52w low", fr: "+ bas 52 s." },
   "col.low_52w_dist.title": { tr: "52 haftalık dibe uzaklık (%)", en: "Distance to the 52-week low (%)", fr: "Écart au plus bas sur 52 semaines (%)" },
@@ -363,6 +363,7 @@ const dict = {
   "watch.remove": { tr: "{ticker} hissesini favorilerden çıkar", en: "Remove {ticker} from favorites", fr: "Retirer {ticker} des favoris" },
   "watch.added": { tr: "{ticker} favorilere eklendi", en: "{ticker} added to favorites", fr: "{ticker} ajouté aux favoris" },
   "watch.removed": { tr: "{ticker} favorilerden çıkarıldı", en: "{ticker} removed from favorites", fr: "{ticker} retiré des favoris" },
+  "watch.undo": { tr: "Geri al", en: "Undo", fr: "Annuler" },
   "watch.full": { tr: "Favori listesi dolu (en fazla 40 hisse)", en: "The favorites list is full (40 stocks max)", fr: "La liste des favoris est pleine (40 actions max.)" },
 
   // Status, warnings, errors

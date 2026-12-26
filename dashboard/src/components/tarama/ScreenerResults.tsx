@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RowSkeleton } from "@/components/dashboard/ui";
-import { ErrorState } from "@/components/shared/ErrorState";
+import { ErrorState, StaleNotice } from "@/components/shared/ErrorState";
 import { useLocale } from "@/lib/locale-context";
 import type { ScreenerUniverseOut } from "@/types";
 import { columnLabel, ScreenerTable, type PinnedRow, type TableContext } from "./ScreenerTable";
@@ -19,7 +19,7 @@ export function ScreenerResults({
   state,
   data,
   status,
-  errorMessage,
+  error,
   onRetry,
   isRefreshing,
   slice,
@@ -39,7 +39,8 @@ export function ScreenerResults({
   state: ScreenerState;
   data: ScreenerUniverseOut | undefined;
   status: "loading" | "error" | "ready";
-  errorMessage?: string;
+  /** The last failed request; with data on screen it only failed to refresh. */
+  error: unknown;
   onRetry: () => void;
   isRefreshing: boolean;
   slice: PageSlice<Row>;
@@ -89,6 +90,11 @@ export function ScreenerResults({
           </p>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
+          {hasFilters && slice.total > 0 ? (
+            <Button variant="ghost" size="sm" onClick={onClearFilters}>
+              {t("filters.clearAll")}
+            </Button>
+          ) : null}
           <SegmentedControl<ViewKey>
             label={t("view.label")}
             value={state.view}
@@ -107,6 +113,8 @@ export function ScreenerResults({
           </Button>
         </div>
       </div>
+
+      {error && status === "ready" ? <StaleNotice error={error} onRetry={onRetry} className="border-b border-border px-4 py-2" /> : null}
 
       {data?.warnings.map((warning) =>
         warning === "analyst" || warning === "indices" || warning === "sectors" ? (
@@ -134,7 +142,7 @@ export function ScreenerResults({
       {status === "loading" ? (
         <RowSkeleton rows={10} />
       ) : status === "error" ? (
-        <ErrorState message={errorMessage || t("error.load")} onRetry={onRetry} />
+        <ErrorState message={t("error.load")} error={error} onRetry={onRetry} />
       ) : slice.total === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
           <Inbox className="h-6 w-6 text-muted-foreground/60" aria-hidden="true" />

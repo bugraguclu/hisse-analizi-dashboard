@@ -19,7 +19,6 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { ChangePill } from "@/components/dashboard/ui";
 import { useShell, type WorkspaceManagerTab } from "@/components/layout/shell-context";
 import { Button } from "@/components/ui/button";
@@ -30,6 +29,8 @@ import { formatMarketDate, formatNumber, formatRelativeTime, parseDate } from "@
 import type { TranslationKey } from "@/lib/i18n";
 import {
   BackupValidationError,
+  KEEP_MANUAL_RESTORE_POINTS,
+  KEEP_PRE_RESTORE,
   createLocalRestorePoint,
   deleteRestorePoint,
   exportWorkspaceBackup,
@@ -39,6 +40,7 @@ import {
   restoreFromArchive,
   summarizeWorkspaceData,
   validateWorkspaceBackup,
+  writeRestorePoint,
   type BackupPreview,
   type BackupValidationErrorCode,
 } from "@/lib/local-store/backup";
@@ -95,6 +97,21 @@ function downloadJsonFile(contents: string, fileName: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+interface DialogNotice {
+  text: string;
+  tone?: "error";
+  action?: { label: string; onClick: () => void };
+}
+
+const SITE_PAGE_LABELS: Record<string, TranslationKey> = {
+  home: "nav.dashboard",
+  macro: "nav.macroEconomy",
+  "stock.overview": "nav.stockAnalysis",
+  "stock.fundamental": "nav.fundamentalAnalysis",
+  "stock.technical": "nav.technicalAnalysis",
+  "stock.combined": "nav.combinedAnalysis",
+};
+
 /**
  * Native modal <dialog> for:
  * 1. Validated personal workspace backup, preview, restore and pre-restore rollback (Work #03).
@@ -124,6 +141,10 @@ export function WorkspaceBackupDialog() {
   const [busy, setBusy] = useState(false);
   const [selectedListId, setSelectedListId] = useState<string>(DEFAULT_WATCHLIST_ID);
 
+  // Said inside the dialog: the page's toasts lie under a modal <dialog>, out of reach of a click.
+  const [notice, setNotice] = useState<DialogNotice | null>(null);
+  const say = useCallback((text: string, extra?: Pick<DialogNotice, "tone" | "action">) => setNotice({ text, ...extra }), []);
+
   const refreshLocalMeta = useCallback(async () => {
     const storage = createBrowserStorage();
     if (storage) {
@@ -139,6 +160,7 @@ export function WorkspaceBackupDialog() {
       setActiveTab(workspaceManagerTab);
       setPendingImport(null);
       setValidationError(null);
+      setNotice(null);
       void refreshLocalMeta();
     }
   }, [workspaceManagerOpen, workspaceManagerTab, refreshLocalMeta]);
@@ -204,25 +226,28 @@ export function WorkspaceBackupDialog() {
 
   const handleExportDownload = useCallback(() => {
     const storage = createBrowserStorage();
-    if (!storage) return;
+    if (!storage) {
+      say(t("workspace.localActionFailed"), { tone: "error" });
+      return;
+    }
     const exported = exportWorkspaceBackup(storage, { appVersion: "1.1.0" });
     downloadJsonFile(exported.json, exported.fileName);
-    toast.success(t("workspace.exportedToast"));
-  }, [t]);
+    say(t("workspace.exportedToast"));
+  }, [say, t]);
 
   const handleSaveRestorePoint = useCallback(async () => {
     setBusy(true);
     try {
       await createLocalRestorePoint({ appVersion: "1.1.0" });
       await refreshLocalMeta();
-      toast.success(t("workspace.localPointSaved"));
+      say(t("workspace.localPointSaved"));
     } catch {
       // e.g. Safari private mode or storage blocked by policy.
-      toast.error(t("workspace.localActionFailed"));
+      say(t("workspace.localActionFailed"), { tone: "error" });
     } finally {
       setBusy(false);
     }
-  }, [refreshLocalMeta, t]);
+  }, [refreshLocalMeta, say, t]);
 
   const handleFileChange = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
@@ -260,15 +285,15 @@ export function WorkspaceBackupDialog() {
         });
         if (result.ok) {
           await refreshLocalMeta();
-          toast.success(t("workspace.undoneToast"));
+          say(t("workspace.undoneToast"));
         } else {
-          toast.error(t("workspace.restoreFailed"));
+          say(t("workspace.restoreFailed"), { tone: "error" });
         }
       } catch {
-        toast.error(t("workspace.restoreFailed"));
+        say(t("workspace.restoreFailed"), { tone: "error" });
       }
     },
-    [refreshLocalMeta, setLocale, setTheme, t],
+    [refreshLocalMeta, setLocale, setTheme, say, t],
   );
 
   const handleConfirmImport = useCallback(async () => {
@@ -282,13 +307,13 @@ export function WorkspaceBackupDialog() {
         appVersion: "1.1.0",
       });
       if (!result.ok) {
-        toast.error(t("workspace.restoreFailed"));
+        say(t("workspace.restoreFailed"), { tone: "error" });
         return;
       }
       setPendingImport(null);
       await refreshLocalMeta();
       const rollbackId = result.preRestoreId;
-      toast.success(t("workspace.restoredToast"), {
+      say(t("workspace.restoredToast"), {
         action: rollbackId
           ? {
               label: t("workspace.undoRestore"),
@@ -302,12 +327,12 @@ export function WorkspaceBackupDialog() {
       if (error instanceof BackupValidationError) {
         setValidationError(t(errorTranslationKey(error.reason)));
       } else {
-        toast.error(t("workspace.restoreFailed"));
+        say(t("workspace.restoreFailed"), { tone: "error" });
       }
     } finally {
       setBusy(false);
     }
-  }, [pendingImport, refreshLocalMeta, runUndoRestore, setLocale, setTheme, t]);
+  }, [pendingImport, refreshLocalMeta, runUndoRestore, setLocale, setTheme, say, t]);
 
   const handleRestoreFromHistory = useCallback(
     async (id: string) => {
@@ -318,12 +343,12 @@ export function WorkspaceBackupDialog() {
           onApplyTheme: setTheme,
         });
         if (!result.ok) {
-          toast.error(t("workspace.restoreFailed"));
+          say(t("workspace.restoreFailed"), { tone: "error" });
           return;
         }
         await refreshLocalMeta();
         const rollbackId = result.preRestoreId;
-        toast.success(t("workspace.restoredToast"), {
+        say(t("workspace.restoredToast"), {
           action: rollbackId
             ? {
                 label: t("workspace.undoRestore"),
@@ -334,34 +359,54 @@ export function WorkspaceBackupDialog() {
             : undefined,
         });
       } catch {
-        toast.error(t("workspace.restoreFailed"));
+        say(t("workspace.restoreFailed"), { tone: "error" });
       } finally {
         setBusy(false);
       }
     },
-    [refreshLocalMeta, runUndoRestore, setLocale, setTheme, t],
+    [refreshLocalMeta, runUndoRestore, setLocale, setTheme, say, t],
   );
 
   const handleDownloadHistory = useCallback(async (id: string) => {
     try {
       const record = await readRestorePoint(id);
-      if (!record) return;
+      if (!record) {
+        say(t("workspace.localActionFailed"), { tone: "error" });
+        return;
+      }
       downloadJsonFile(record.contents, record.name.endsWith(".json") ? record.name : `${record.name}.json`);
     } catch {
-      toast.error(t("workspace.localActionFailed"));
+      say(t("workspace.localActionFailed"), { tone: "error" });
     }
-  }, [t]);
+  }, [say, t]);
 
   const handleDeleteHistory = useCallback(
     async (id: string) => {
       try {
+        const record = await readRestorePoint(id);
         await deleteRestorePoint(id);
         await refreshLocalMeta();
+        say(t("workspace.deletedPoint"), {
+          action: record
+            ? {
+                label: t("watchlist.undo"),
+                onClick: () => {
+                  void writeRestorePoint(record).then(
+                    () => {
+                      setNotice(null);
+                      void refreshLocalMeta();
+                    },
+                    () => say(t("workspace.localActionFailed"), { tone: "error" }),
+                  );
+                },
+              }
+            : undefined,
+        });
       } catch {
-        toast.error(t("workspace.localActionFailed"));
+        say(t("workspace.localActionFailed"), { tone: "error" });
       }
     },
-    [refreshLocalMeta, t],
+    [refreshLocalMeta, say, t],
   );
 
   const handleRefreshOnline = useCallback(() => {
@@ -370,8 +415,8 @@ export function WorkspaceBackupDialog() {
 
   const handleClearOfflineCache = useCallback(() => {
     clearOfflineSummary();
-    toast.success(t("offline.cacheCleared"));
-  }, [t]);
+    say(t("offline.cacheCleared"));
+  }, [say, t]);
 
   const freshness = useMemo(
     () => (now !== null ? evaluateOfflineFreshness(offlineSummary, now, !disconnected) : null),
@@ -419,12 +464,38 @@ export function WorkspaceBackupDialog() {
               role="tab"
               aria-selected={selected}
               aria-controls={`${tabBaseId}-panel-${tab}`}
+              tabIndex={selected ? 0 : -1}
               onClick={() => setActiveTab(tab)}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                event.preventDefault();
+                const other = tab === "backup" ? "offline" : "backup";
+                setActiveTab(other);
+                document.getElementById(`${tabBaseId}-${other}`)?.focus();
+              }}
             >
               {tab === "backup" ? t("workspace.tabBackup") : t("workspace.tabOffline")}
             </Button>
           );
         })}
+      </div>
+
+      <div role="status">
+        {notice ? (
+          <div className="flex items-center justify-between gap-3 border-b border-border bg-muted/60 px-5 py-2 text-xs">
+            <p className={cn("min-w-0", notice.tone === "error" ? "text-destructive" : "text-foreground")}>{notice.text}</p>
+            <div className="flex shrink-0 items-center gap-2">
+              {notice.action ? (
+                <Button size="sm" variant="outline" onClick={notice.action.onClick}>
+                  {notice.action.label}
+                </Button>
+              ) : null}
+              <Button size="icon-sm" variant="ghost" onClick={() => setNotice(null)} aria-label={t("common.close")}>
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* Body */}
@@ -593,7 +664,7 @@ export function WorkspaceBackupDialog() {
 
                   {pendingImport.preview.layoutPages.length > 0 && (
                     <p className="text-2xs text-muted-foreground">
-                      {t("workspace.previewLayouts", { pages: pendingImport.preview.layoutPages.join(", ") })}
+                      {t("workspace.previewLayouts", { pages: pendingImport.preview.layoutPages.map((page) => (SITE_PAGE_LABELS[page] ? t(SITE_PAGE_LABELS[page]) : page)).join(", ") })}
                     </p>
                   )}
 
@@ -625,7 +696,12 @@ export function WorkspaceBackupDialog() {
 
             {/* Pre-restore Rollback Copies & Local Restore Points */}
             <section className="space-y-2.5">
-              <h3 className="text-xs font-semibold text-foreground">{t("workspace.historyTitle")}</h3>
+              <div>
+                <h3 className="text-xs font-semibold text-foreground">{t("workspace.historyTitle")}</h3>
+                <p className="mt-0.5 text-2xs text-muted-foreground">
+                  {t("workspace.historyLimit", { manual: KEEP_MANUAL_RESTORE_POINTS, auto: KEEP_PRE_RESTORE })}
+                </p>
+              </div>
               {restorePoints.length === 0 ? (
                 <p className="rounded-md border border-dashed border-border px-3.5 py-4 text-xs text-muted-foreground">
                   {t("workspace.historyEmpty")}

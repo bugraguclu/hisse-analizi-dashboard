@@ -295,12 +295,13 @@ export function EventDrawer({
     [rows, onNavigate, t],
   );
 
+  // Not the arrow keys: they scroll the open disclosure.
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
-    if ((event.key === "j" || event.key === "ArrowDown") && nextId) {
+    if (event.key === "j" && nextId) {
       event.preventDefault();
       go(nextId);
-    } else if ((event.key === "k" || event.key === "ArrowUp") && prevId) {
+    } else if (event.key === "k" && prevId) {
       event.preventDefault();
       go(prevId);
     }

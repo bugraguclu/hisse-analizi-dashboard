@@ -1,11 +1,14 @@
 "use client";
 
 import { EMPTY_VALUE, formatChangePercent, formatMarketDate, formatPercent } from "@/lib/format";
+import { StaleNotice } from "@/components/shared/ErrorState";
+import { useNow } from "@/hooks/use-now";
+import { istanbulClock } from "@/lib/market-hours";
 import { useMakroI18n } from "./i18n";
 import { useIndicators, useInflation, useMarkets, usePolicyRate, useTcmbCalendar } from "./queries";
 import { formatBp, formatBpValue, formatMarketValue, formatPeriod, formatPp, monthEnd, monthKey } from "./format";
+import { changeFromMeeting, heldAtMeeting } from "./meetings";
 import { policyAt } from "./series";
-import { changeFromMeeting } from "./MonetaryPolicy";
 import { NeutralChange, PriceChange, StatTile, TileGrid } from "./ui";
 
 function round2(value: number): number {
@@ -14,6 +17,7 @@ function round2(value: number): number {
 
 export function KpiStrip() {
   const { t, locale } = useMakroI18n();
+  const now = useNow();
   const policyQ = usePolicyRate();
   const inflationQ = useInflation();
   const marketsQ = useMarkets();
@@ -57,12 +61,17 @@ export function KpiStrip() {
   const policyMeta = meetingChange && lastMeeting
     ? formatMarketDate(lastMeeting.date, "dayMonth")
     : lastMeeting
-      ? t("kpi.lastMpcHold", { date: formatMarketDate(lastMeeting.date, "dayMonth") })
+      ? t(heldAtMeeting(changes, lastMeeting.date, now !== null ? istanbulClock(now).dateKey : null) ? "kpi.lastMpcHold" : "kpi.lastMpc", {
+          date: formatMarketDate(lastMeeting.date, "dayMonth"),
+        })
       : lastChange
         ? t("kpi.sinceChange", { date: formatMarketDate(lastChange.date, "date") })
         : undefined;
 
-  return (
+  // A dash alone reads as "there is no value": say that the request failed.
+  const failed = [policyQ, inflationQ, marketsQ, indicatorsQ].filter((query) => query.isError && !query.data);
+
+  const tiles = (
     <TileGrid label={t("kpi.label")} className="grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
       <StatTile
         size="lg"
@@ -133,5 +142,16 @@ export function KpiStrip() {
         hint={gdpQoq ? t("kpi.qoq", { value: formatPercent(gdpQoq.value, 1) }) : undefined}
       />
     </TileGrid>
+  );
+  if (failed.length === 0) return tiles;
+  return (
+    <div className="space-y-2">
+      {tiles}
+      <StaleNotice
+        message={t("kpi.someFailed")}
+        error={failed[0].error}
+        onRetry={() => failed.forEach((query) => void query.refetch())}
+      />
+    </div>
   );
 }

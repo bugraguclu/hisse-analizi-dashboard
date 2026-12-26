@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
+import { foldTr } from "@/components/shared/search/fold";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatPrice } from "@/lib/format";
@@ -14,9 +15,10 @@ import {
   type AlertKind,
   type AlertRuleInput,
 } from "@/lib/alerts/model";
+import { useAlertStock } from "./use-alerts";
 
 const SELECT_CLASS =
-  "h-8 w-full rounded-md border border-input bg-card px-2 text-base outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 md:text-ui";
+  "h-8 w-full rounded-md border border-input bg-card px-2 text-base outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 md:text-ui pointer-coarse:h-11";
 const LABEL_CLASS = "text-xs font-medium text-foreground";
 
 /**
@@ -38,11 +40,14 @@ export function AlertRuleForm({
   onSubmit: (input: AlertRuleInput) => Promise<void>;
   onCancel?: () => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const id = useId();
   const [values, setValues] = useState<AlertFormValues>(initial);
   const [error, setError] = useState<AlertFormError | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const stock = useAlertStock(values.ticker, !lockTicker || currentPrice === null);
+  const lastPrice = currentPrice ?? stock.price;
 
   const set = <K extends keyof AlertFormValues>(key: K, value: AlertFormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
@@ -51,10 +56,12 @@ export function AlertRuleForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const parsed = alertInputFromForm(values);
-    if (!parsed.ok) {
-      setError(parsed.error);
-      document.getElementById(`${id}-${parsed.error === "ticker" ? "ticker" : "threshold"}`)?.focus();
+    const parsed = alertInputFromForm(values, locale !== "en");
+    // A code BIST does not have would be saved and never fire.
+    const problem = !parsed.ok ? parsed.error : !lockTicker && stock.unknown ? "ticker" : null;
+    if (!parsed.ok || problem) {
+      setError(problem);
+      document.getElementById(`${id}-${problem === "ticker" ? "ticker" : "threshold"}`)?.focus();
       return;
     }
     setBusy(true);
@@ -67,6 +74,18 @@ export function AlertRuleForm({
 
   const isPrice = values.kind === "price_above" || values.kind === "price_below";
   const errorId = `${id}-error`;
+  const errorLine = error ? (
+    <p id={errorId} role="alert" className="text-xs text-destructive">
+      {t(`alerts.error.${error}`)}
+    </p>
+  ) : null;
+  const suggestions = useMemo(() => {
+    const typed = foldTr(values.ticker);
+    if (!typed || !stock.companies) return [];
+    const byCode = stock.companies.filter((item) => item.symbol.toLowerCase().startsWith(typed));
+    const byName = stock.companies.filter((item) => !byCode.includes(item) && foldTr(item.name ?? "").includes(typed));
+    return [...byCode, ...byName].slice(0, 12);
+  }, [stock.companies, values.ticker]);
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
@@ -85,9 +104,25 @@ export function AlertRuleForm({
             maxLength={10}
             onChange={(event) => set("ticker", event.target.value.toUpperCase())}
             aria-invalid={error === "ticker" || undefined}
-            aria-describedby={error === "ticker" ? errorId : undefined}
-            className="font-mono uppercase"
+            aria-describedby={error === "ticker" ? errorId : `${id}-company`}
+            list={lockTicker ? undefined : `${id}-tickers`}
+            placeholder={lockTicker ? undefined : "THYAO"}
+            className="font-mono uppercase placeholder:normal-case pointer-coarse:h-11"
           />
+          {!lockTicker && values.ticker.length > 0 ? (
+            <datalist id={`${id}-tickers`}>
+              {suggestions.map((item) => (
+                <option key={item.symbol} value={item.symbol}>
+                  {item.name}
+                </option>
+              ))}
+            </datalist>
+          ) : null}
+          {error === "ticker" ? errorLine : (
+            <p id={`${id}-company`} className="min-h-4 truncate text-2xs text-muted-foreground">
+              {stock.company?.name ?? ""}
+            </p>
+          )}
         </div>
         <div className="space-y-1">
           <label htmlFor={`${id}-kind`} className={LABEL_CLASS}>
@@ -117,11 +152,12 @@ export function AlertRuleForm({
               onChange={(event) => set("threshold", event.target.value)}
               aria-invalid={error === "threshold-price" || error === "threshold-change" || undefined}
               aria-describedby={[error && error !== "ticker" ? errorId : null, isPrice ? `${id}-price-hint` : null].filter(Boolean).join(" ") || undefined}
-              className="font-mono"
+              className="font-mono pointer-coarse:h-11"
             />
+            {error && error !== "ticker" ? errorLine : null}
             {isPrice ? (
               <p id={`${id}-price-hint`} className="text-2xs leading-snug text-muted-foreground">
-                {currentPrice !== null ? `${t("alerts.currentPrice", { price: formatPrice(currentPrice) })} ` : null}
+                {lastPrice !== null ? <span className="block text-foreground">{t("alerts.currentPrice", { price: formatPrice(lastPrice) })}</span> : null}
                 {t("alerts.crossingHint")}
               </p>
             ) : null}
@@ -197,12 +233,6 @@ export function AlertRuleForm({
           {t("alerts.fieldEnabled")}
         </label>
       </div>
-
-      {error ? (
-        <p id={errorId} role="alert" className="text-xs text-destructive">
-          {t(`alerts.error.${error}`)}
-        </p>
-      ) : null}
 
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>

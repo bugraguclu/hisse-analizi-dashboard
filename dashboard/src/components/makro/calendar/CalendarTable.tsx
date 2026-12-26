@@ -15,6 +15,7 @@ import {
   Landmark,
   Minus,
 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants, FOCUS_RING } from "@/components/ui/button";
 import { EMPTY_VALUE } from "@/lib/format";
@@ -42,6 +43,13 @@ import {
 /** Rows rendered per "show more" step — keeps month-wide, all-country views fast. */
 export const PAGE_SIZE = 150;
 const SOON_MS = 60 * 60_000;
+
+/** Header of today, else of the closest day listed (nothing may be scheduled today). */
+function nearestDay(container: HTMLElement, today: string): HTMLElement | null {
+  const distance = (header: HTMLElement) => Math.abs(Date.parse(header.dataset.dayHeader ?? "") - Date.parse(today));
+  const headers = [...container.querySelectorAll<HTMLElement>("[data-day-header]")];
+  return headers.reduce<HTMLElement | null>((best, header) => (best && distance(best) <= distance(header) ? best : header), null);
+}
 
 interface TableProps {
   rows: CalendarRow[];
@@ -101,8 +109,7 @@ export function CalendarTable(props: TableProps) {
     if (!scrollTarget) return;
     const container = scrollRef.current;
     const selector = scrollTarget === "now" ? "[data-now-marker]" : `[data-row-id="${CSS.escape(scrollTarget)}"]`;
-    const target = container?.querySelector<HTMLElement>(selector) ??
-      (scrollTarget === "now" && today ? container?.querySelector<HTMLElement>(`[data-day-header="${today}"]`) : null);
+    const target = container?.querySelector<HTMLElement>(selector) ?? (scrollTarget === "now" && today && container ? nearestDay(container, today) : null);
     if (container && target) {
       const offset = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
       container.scrollTo({ top: Math.max(0, offset - 76), behavior: motionScrollBehavior() });
@@ -139,7 +146,7 @@ export function CalendarTable(props: TableProps) {
             <SortHeader sortKey="event" label={tt("colEvent")} {...{ sort, dir, onSort, tt, locale }} />
             <th scope="col" className="hidden h-8 px-2 text-right text-2xs font-medium text-muted-foreground sm:table-cell">{tt("colActual")}</th>
             {showForecast && (
-              <th scope="col" className="hidden h-8 px-2 text-right text-2xs font-medium text-muted-foreground md:table-cell">{tt("colForecast")}</th>
+              <th scope="col" className="hidden h-8 px-2 text-right text-2xs font-medium text-muted-foreground sm:table-cell">{tt("colForecast")}</th>
             )}
             <th scope="col" className="hidden h-8 px-2 text-right text-2xs font-medium text-muted-foreground sm:table-cell">{tt("colPrevious")}</th>
             <th scope="col" className="h-8 w-8 pr-3"><span className="sr-only">{tt("colDetails")}</span></th>
@@ -412,7 +419,7 @@ function CalendarRowView({
           )}
         </td>
         {showForecast && (
-          <td className="hidden whitespace-nowrap px-2 py-2 text-right align-top font-mono text-xs tabular-nums text-muted-foreground md:table-cell">
+          <td className="hidden whitespace-nowrap px-2 py-2 text-right align-top font-mono text-xs tabular-nums text-muted-foreground sm:table-cell">
             {formatValue(row.forecast, locale, row.unit)}
           </td>
         )}
@@ -525,7 +532,8 @@ function EventDetail({
       await navigator.clipboard.writeText(lines.join("\n"));
       setCopied(true);
     } catch {
-      // Clipboard can be blocked (permissions / insecure context); nothing to recover.
+      // Blocked (permissions, insecure context).
+      toast.error(tt("copyFailed"));
     }
   };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef } from "react";
 import Link from "next/link";
 import { Search, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -17,6 +17,7 @@ import {
   type AtlasCategory,
 } from "@/lib/atlas";
 import type { Locale } from "@/lib/i18n";
+import { useViewMemory } from "@/hooks/use-view-memory";
 import { useLocale } from "@/lib/locale-context";
 import { AtlasAskFallback } from "./AtlasAsk";
 
@@ -29,6 +30,7 @@ const COPY: Record<
     searchPlaceholder: string;
     searchLabel: string;
     clearSearch: string;
+    elsewhere: (n: number) => string;
     noMatches: string;
     resultCount: (n: number) => string;
     faqHeading: string;
@@ -43,6 +45,7 @@ const COPY: Record<
     searchPlaceholder: "Kavram ara",
     searchLabel: "Kavram atlasında ara",
     clearSearch: "Aramayı temizle",
+    elsewhere: (n) => `Diğer kategorilerdeki ${n} kavramı göster`,
     noMatches: "Aramanızla eşleşen kavram bulunamadı.",
     resultCount: (n) => `${n} kavram`,
     faqHeading: "Sık sorulan sorular",
@@ -56,6 +59,7 @@ const COPY: Record<
     searchPlaceholder: "Search concepts",
     searchLabel: "Search concept atlas",
     clearSearch: "Clear search",
+    elsewhere: (n) => (n === 1 ? "Show 1 concept from another category" : `Show ${n} concepts from other categories`),
     noMatches: "No concepts match your search.",
     resultCount: (n) => (n === 1 ? "1 concept" : `${n} concepts`),
     faqHeading: "Frequently asked questions",
@@ -69,6 +73,7 @@ const COPY: Record<
     searchPlaceholder: "Rechercher un concept",
     searchLabel: "Rechercher dans l'atlas",
     clearSearch: "Effacer la recherche",
+    elsewhere: (n) => (n === 1 ? "Afficher 1 concept d'une autre catégorie" : `Afficher ${n} concepts d'autres catégories`),
     noMatches: "Aucun concept ne correspond à votre recherche.",
     resultCount: (n) => (n === 1 ? "1 concept" : `${n} concepts`),
     faqHeading: "Questions fréquentes",
@@ -80,14 +85,16 @@ const COPY: Record<
 export function AtlasHubView() {
   const { locale, t } = useLocale();
   const copy = COPY[locale];
-  const [category, setCategory] = useState<AtlasCategory | "all">("all");
-  const [query, setQuery] = useState("");
+  const [category, setCategory] = useViewMemory<AtlasCategory | "all">("atlas.category", "all");
+  const [query, setQuery] = useViewMemory("atlas.query", "");
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const concepts = useMemo(() => {
+  const { shown: concepts, elsewhere } = useMemo(() => {
     const trimmed = query.trim();
     const base = trimmed ? searchAtlasConcepts(trimmed, locale, ATLAS_CONCEPTS.length) : ATLAS_CONCEPTS;
-    if (category === "all") return base;
-    return base.filter((item) => item.category === category);
+    if (category === "all") return { shown: base, elsewhere: 0 };
+    const shown = base.filter((item) => item.category === category);
+    return { shown, elsewhere: trimmed ? base.length - shown.length : 0 };
   }, [category, locale, query]);
 
   // The full list reads as chapters (one per category); a search or a category filter is a flat list.
@@ -144,6 +151,7 @@ export function AtlasHubView() {
             className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
           />
           <input
+            ref={searchRef}
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -156,7 +164,10 @@ export function AtlasHubView() {
               variant="ghost"
               size="icon-xs"
               touch="area"
-              onClick={() => setQuery("")}
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}
               aria-label={copy.clearSearch}
               className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-coarse:right-2.5"
             >
@@ -172,7 +183,13 @@ export function AtlasHubView() {
       {concepts.length === 0 ? (
         <div className="card-surface flex flex-col items-center p-8 text-center text-sm text-muted-foreground">
           <p>{copy.noMatches}</p>
-          <AtlasAskFallback query={query} />
+          {elsewhere > 0 ? (
+            <Button variant="outline" size="sm" onClick={() => setCategory("all")} className="mt-3">
+              {copy.elsewhere(elsewhere)}
+            </Button>
+          ) : (
+            <AtlasAskFallback query={query} />
+          )}
         </div>
       ) : (
         <div className="space-y-6">
@@ -197,6 +214,12 @@ export function AtlasHubView() {
               </section>
             );
           })}
+          {/* A search inside one category must not look like the whole answer. */}
+          {elsewhere > 0 && (
+            <Button variant="link" onClick={() => setCategory("all")} className="text-xs">
+              {copy.elsewhere(elsewhere)}
+            </Button>
+          )}
         </div>
       )}
 

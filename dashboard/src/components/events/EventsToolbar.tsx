@@ -166,7 +166,8 @@ function WatchlistToggle({ watchlist, tickers, onChange }: { watchlist: Watchlis
       variant="toggle"
       size="lg"
       aria-pressed={active}
-      onClick={() => onChange({ tickers: active ? [] : listTickers }, active ? CLEAR : PICK)}
+      // It replaces hand-picked stocks, so Back must bring them back.
+      onClick={() => onChange({ tickers: active ? [] : listTickers }, CLEAR)}
       title={t("watchlist.hint", { count: listTickers.length })}
       className="px-2.5 text-xs"
     >

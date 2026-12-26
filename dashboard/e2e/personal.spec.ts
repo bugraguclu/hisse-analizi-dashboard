@@ -2,7 +2,6 @@ import { expect, test } from "./support/test";
 
 test.describe("alerts", () => {
   test("create, edit and delete", async ({ page }) => {
-    page.on("dialog", (dialog) => void dialog.accept());
     await page.goto("/alarmlar");
     const list = page.getByRole("region", { name: "Alarmlarınız" });
     const form = page.locator("form");
@@ -49,6 +48,30 @@ test.describe("alerts", () => {
     await expect(list).toContainText("400");
   });
 
+  test("a deleted alert comes back, a paused one says so, the same one is not added twice", async ({ page }) => {
+    await page.goto("/alarmlar");
+    const list = page.getByRole("region", { name: "Alarmlarınız" });
+    const form = page.locator("form");
+    const add = async () => {
+      await form.getByLabel("Hisse kodu").fill("THYAO");
+      await form.getByLabel("Eşik fiyat (TL)").fill("1.250");
+      await form.getByRole("button", { name: "Alarm kur" }).click();
+    };
+    await add();
+    await expect(list).toContainText("1.250");
+    await add();
+    await expect(page.getByText("THYAO için aynı alarm zaten var.")).toBeVisible();
+
+    await list.getByRole("button", { name: /^Durdur/ }).click();
+    await expect(list.getByRole("button", { name: /^Etkinleştir/ })).toBeVisible();
+
+    await list.getByRole("button", { name: "Sil: THYAO" }).click();
+    await expect(list.getByText("THYAO")).toHaveCount(0);
+    await page.getByRole("button", { name: "Geri al" }).click();
+    await expect(list).toContainText("1.250");
+    await expect(list.getByRole("button", { name: /^Etkinleştir/ })).toBeVisible();
+  });
+
   test("a wrong price is explained at its field", async ({ page }) => {
     await page.goto("/alarmlar");
     const form = page.locator("form");
@@ -69,6 +92,20 @@ test.describe("assistant", () => {
     await panel.getByRole("button", { name: "Gönder" }).click();
     await expect(panel).toContainText("sektör medyanının altında");
     await expect(panel.getByRole("link", { name: /THYAO temel veriler/ }).first()).toHaveAttribute("href", "/temel/THYAO");
+  });
+
+  test("a new chat can be taken back and keeps the text being written", async ({ page }) => {
+    await page.goto("/hisse/THYAO");
+    await page.getByRole("button", { name: "Asistana sor" }).first().click();
+    const panel = page.getByRole("dialog", { name: "Veri asistanı" });
+    await panel.getByRole("textbox").fill("F/K oranı nasıl?");
+    await panel.getByRole("button", { name: "Gönder" }).click();
+    await expect(panel.getByRole("button", { name: "Yanıtı kopyala" })).toBeVisible();
+    await panel.getByRole("textbox").fill("yarım kalan soru");
+    await panel.getByRole("button", { name: "Yeni sohbet" }).click();
+    await expect(panel.getByRole("textbox")).toHaveValue("yarım kalan soru");
+    await panel.getByRole("button", { name: "Önceki sohbeti geri getir" }).click();
+    await expect(panel).toContainText("sektör medyanının altında");
   });
 
   test("an answer can be stopped", async ({ page }) => {
@@ -93,6 +130,20 @@ test.describe("assistant", () => {
       await panel.getByRole("button", { name: "Gönder" }).click();
       await expect(panel.getByRole("alert").or(panel.getByText(/dakika|saniye|sınır/i)).first()).toBeVisible();
     });
+  });
+});
+
+test.describe("backup", () => {
+  test("a deleted restore point can be taken back inside the dialog", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("contentinfo").getByRole("button", { name: /Yedek|yedek/ }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Çalışma Alanı ve Yerel Veri" });
+    await dialog.getByRole("button", { name: "Yerel Geri Dönüş Noktası Al" }).click();
+    await expect(dialog.getByRole("status")).toContainText("kaydedildi");
+    await dialog.getByRole("button", { name: "Sil", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Sil", exact: true })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Geri al" }).click();
+    await expect(dialog.getByRole("button", { name: "Sil", exact: true })).toHaveCount(1);
   });
 });
 

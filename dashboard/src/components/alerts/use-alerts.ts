@@ -2,6 +2,9 @@
 
 import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { useLocale } from "@/lib/locale-context";
+import { STALE_TIME } from "@/lib/queryClient";
 import { ensureDeviceKey, useDeviceKey } from "@/hooks/use-device-key";
 import { useOutbox } from "@/hooks/use-outbox";
 import type { AlertDelivery, AlertRule, AlertRuleInput } from "@/lib/alerts/model";
@@ -72,6 +75,43 @@ export function useAlertDeliveries() {
 
 export function usePushConfig() {
   return useQuery({ queryKey: ["push", "config"], queryFn: fetchPushConfig, staleTime: 10 * 60_000 });
+}
+
+/** What went wrong with a change, in the user's language. */
+export function useAlertErrorText() {
+  const { t } = useLocale();
+  return useCallback(
+    (error: unknown): string => {
+      const message = error instanceof Error ? error.message : String(error);
+      return message === "storage-unavailable" ? t("alerts.storageError") : message;
+    },
+    [t],
+  );
+}
+
+/** The BIST list behind the form's suggestions, and the picked stock's name and last price. */
+export function useAlertStock(ticker: string, enabled: boolean) {
+  const companies = useQuery({
+    queryKey: ["market-companies-all"],
+    queryFn: ({ signal }) => api.allCompanies(signal),
+    staleTime: STALE_TIME.reference,
+    enabled,
+  });
+  const all = companies.data?.companies;
+  const company = useMemo(() => all?.find((item) => item.symbol === ticker) ?? null, [all, ticker]);
+  const quote = useQuery({
+    queryKey: ["snapshot", ticker],
+    queryFn: ({ signal }) => api.snapshot([ticker], signal),
+    staleTime: STALE_TIME.live,
+    enabled: enabled && company !== null,
+  });
+  return {
+    companies: all,
+    company,
+    /** True only when the whole list is loaded and the code is not in it. */
+    unknown: enabled && Boolean(all?.length) && company === null,
+    price: quote.data?.snapshot[ticker]?.last_price ?? null,
+  };
 }
 
 /**

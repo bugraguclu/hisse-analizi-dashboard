@@ -11,7 +11,7 @@ import { useLocale } from "@/lib/locale-context";
 
 /** Theme and rise/fall colours behind one header button, so the bar gains no extra control. */
 export function AppearanceMenu({ className }: { className?: string }) {
-  const { resolvedTheme, setTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const { t } = useLocale();
 
   return (
@@ -33,11 +33,12 @@ export function AppearanceMenu({ className }: { className?: string }) {
               <span className="text-xs text-muted-foreground">{t("shell.theme")}</span>
               <SegmentedControl
                 label={t("shell.theme")}
-                value={resolvedTheme === "light" ? "light" : "dark"}
+                value={theme === "light" || theme === "system" ? theme : "dark"}
                 onChange={setTheme}
                 options={[
                   { value: "light", label: t("theme.light") },
                   { value: "dark", label: t("theme.dark") },
+                  { value: "system", label: t("theme.system") },
                 ]}
               />
             </div>

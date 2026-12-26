@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RefreshCw, WifiOff } from "lucide-react";
+import { RefreshCw, Wifi, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SECTION_LABELS, tickerFromPath } from "@/components/layout/nav";
 import { useShell } from "@/components/layout/shell-context";
 import { useOnlineStatus } from "@/hooks/use-network-status";
+import { ATLAS_CONCEPTS } from "@/lib/atlas";
+import { resolveIndexSlug, resolveSectorSlug } from "@/lib/discovery";
+import type { Locale, TranslationKey } from "@/lib/i18n";
+import { sectorLabel } from "@/lib/sectors";
 import { useLocale } from "@/lib/locale-context";
 
 const PAGES_CACHE_PREFIX = "hisse-pages-";
@@ -32,8 +37,25 @@ async function listSavedPages(): Promise<string[] | null> {
   }
 }
 
+/** "THYAO · Hisse Analizi" for /hisse/THYAO; the path itself where the site has no name for it. */
+function pageName(path: string, t: (key: TranslationKey) => string, locale: Locale): string {
+  const [pathname, search] = path.split("?");
+  if (pathname === "/") return t("nav.dashboard");
+  const [, section, item] = pathname.split("/");
+  const key = SECTION_LABELS[section];
+  if (!key) return path;
+  if (!item) return search ? `${t(key)} (${t("pwa.offlineFiltered")})` : t(key);
+  const slug = decodeURIComponent(item);
+  const name =
+    tickerFromPath(pathname) ??
+    (section === "atlas" ? ATLAS_CONCEPTS.find((concept) => concept.slug === slug)?.title[locale] : null) ??
+    (section === "endeks" ? resolveIndexSlug(slug)?.entry.name[locale] : null) ??
+    (section === "sektor" ? sectorLabel(resolveSectorSlug(slug)?.key ?? slug, locale) : null);
+  return name ? `${name} · ${t(key)}` : path;
+}
+
 export function OfflineView() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const online = useOnlineStatus();
   const { openWorkspaceManager } = useShell();
   const [requested, setRequested] = useState<string | null>(null);
@@ -56,7 +78,7 @@ export function OfflineView() {
     <section className="mx-auto max-w-7xl py-10 md:py-16" aria-labelledby="offline-title">
       <div className="max-w-xl">
         <p className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-          <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+          {online && !requested ? <Wifi className="h-3.5 w-3.5" aria-hidden="true" /> : <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />}
           {/* Served by the worker = the server was unreachable, even if the OS reports a network. */}
           {online && !requested ? t("offline.statusOnline") : t("offline.statusOffline")}
         </p>
@@ -93,9 +115,10 @@ export function OfflineView() {
                 {/* A full navigation, so the service worker answers from its page cache. */}
                 <a
                   href={path}
-                  className="block break-all py-2 font-mono text-ui text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  title={path}
+                  className="flex min-h-9 items-center break-words py-2 text-ui text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
                 >
-                  {path}
+                  {pageName(path, t, locale)}
                 </a>
               </li>
             ))}

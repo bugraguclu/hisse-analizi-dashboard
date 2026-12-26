@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef } from "react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import type { Locale } from "@/lib/i18n";
+import { useViewMemory } from "@/hooks/use-view-memory";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
 import {
@@ -131,10 +133,13 @@ export function DiscoveryStockTable({
 }) {
   const { locale } = useLocale();
   const copy = COPY[locale];
-  const [query, setQuery] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("market_cap");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [showAll, setShowAll] = useState(false);
+  const page = usePathname();
+  const [query, setQuery] = useViewMemory(`${page}:query`, "");
+  const [sortKey, setSortKey] = useViewMemory<SortKey>(`${page}:sort`, "market_cap");
+  const [sortDir, setSortDir] = useViewMemory<SortDir>(`${page}:dir`, "desc");
+  const [showAll, setShowAll] = useViewMemory(`${page}:all`, false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
 
   const visibleCols = useMemo(
     () =>
@@ -171,8 +176,8 @@ export function DiscoveryStockTable({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-mono tabular-nums text-xs text-muted-foreground">
-          {copy.showing(displayed.length, filtered.length)}
+        <p role="status" className="font-mono tabular-nums text-xs text-muted-foreground">
+          {copy.showing(displayed.length, rows.length)}
         </p>
         <div className="relative w-full sm:w-64">
           <Search
@@ -180,6 +185,7 @@ export function DiscoveryStockTable({
             className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
           />
           <input
+            ref={searchRef}
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -192,7 +198,10 @@ export function DiscoveryStockTable({
               variant="ghost"
               size="icon-xs"
               touch="area"
-              onClick={() => setQuery("")}
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}
               aria-label={copy.clear}
               className="absolute right-1 top-1/2 -translate-y-1/2"
             >
@@ -227,6 +236,7 @@ export function DiscoveryStockTable({
       </label>
 
       <div
+        ref={tableRef}
         tabIndex={0}
         role="region"
         aria-labelledby={headingId}
@@ -351,7 +361,13 @@ export function DiscoveryStockTable({
 
       {!showAll && !query.trim() && filtered.length > INITIAL_LIMIT && (
         <div className="flex justify-center">
-          <Button variant="outline" onClick={() => setShowAll(true)}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setShowAll(true);
+              tableRef.current?.focus({ preventScroll: true });
+            }}
+          >
             {copy.showAll(filtered.length)}
           </Button>
         </div>

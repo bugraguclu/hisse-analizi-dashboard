@@ -119,7 +119,7 @@ function TapeItem({ entry, clone }: { entry: TapeEntry; clone: boolean }) {
           title={entry.title}
           // The tape stops under the pointer; the item lights up. The negative margin keeps the
           // padded highlight from moving the tape.
-          className="group -mx-1.5 flex items-baseline gap-2 whitespace-nowrap rounded-sm px-1.5 py-0.5 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="group -mx-1.5 flex items-baseline gap-2 whitespace-nowrap rounded-sm px-1.5 py-0.5 pointer-coarse:py-2 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {content}
         </Link>
@@ -237,6 +237,10 @@ export function MarketStrip() {
   const bondEntries = marketEntries(STRIP_BONDS, true);
   if (bondEntries.length > 0) groups.push({ id: "bonds", label: t("shell.tapeBonds"), entries: bondEntries });
 
+  // Nothing came back and nothing is saved: an empty bar would not say why.
+  const failed = groups.length === 0 && (quotesQ.isError || marketsQ.isError);
+  const retrying = quotesQ.isFetching || marketsQ.isFetching;
+
   return (
     <div className="border-b border-border bg-card/40 px-4 md:px-6">
       <div className="mx-auto flex h-9 max-w-7xl items-center gap-3.5 text-xs">
@@ -258,6 +262,22 @@ export function MarketStrip() {
           </div>
         </div>
 
+        {failed ? (
+          <p role="status" className="flex shrink-0 items-center gap-2 text-muted-foreground">
+            {t("shell.tapeFailed")}
+            <Button
+              variant="text"
+              touch="area"
+              disabled={retrying}
+              onClick={() => {
+                void quotesQ.refetch();
+                void marketsQ.refetch();
+              }}
+            >
+              {retrying ? t("common.retrying") : t("common.retry")}
+            </Button>
+          </p>
+        ) : null}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -271,12 +291,14 @@ export function MarketStrip() {
         </Button>
 
         {status && (
-          <p className="hidden shrink-0 items-center gap-2 text-muted-foreground sm:flex" title={t("dashboard.sessionHours")}>
+          <p className="flex shrink-0 items-center gap-2 text-muted-foreground" title={t("dashboard.sessionHours")}>
             <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", status.isOpen ? "bg-up" : "bg-muted-foreground/60")} />
+            {/* A phone has room for one word next to the tape. */}
+            <span className={cn("sm:hidden", status.isOpen && "text-foreground")}>{t(status.isOpen ? "shell.openShort" : "shell.closedShort")}</span>
             {status.isOpen ? (
-              <span className="text-foreground">{t("dashboard.marketOpen")}</span>
+              <span className="hidden text-foreground sm:inline">{t("dashboard.marketOpen")}</span>
             ) : (
-              <span>{hintKey ? t(hintKey) : t("dashboard.marketClosed")}</span>
+              <span className="hidden sm:inline">{hintKey ? t(hintKey) : t("dashboard.marketClosed")}</span>
             )}
           </p>
         )}

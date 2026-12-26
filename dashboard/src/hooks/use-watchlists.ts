@@ -36,8 +36,8 @@ const LOCAL_OWNER_ID = "local";
 const STORAGE_KEY = "watchlists";
 /** Same rule as the backend's normalize_symbol: one invalid symbol makes /market/snapshot reject the whole list. */
 const TICKER_RE = /^[A-Z0-9]{2,10}$/;
-const MAX_LISTS = 12;
-const MAX_TICKERS = 40;
+export const MAX_LISTS = 12;
+export const MAX_TICKERS = 40;
 const MAX_NAME_LENGTH = 40;
 
 const DEFAULT_WATCHLISTS: readonly Watchlist[] = Object.freeze([
@@ -168,6 +168,8 @@ function nextReceiptId(): string {
 
 export interface WatchlistActions {
   createList: (name: string) => string | null;
+  /** Renames a list; the built-in one goes back to the localized "Favorites" when the name is empty. */
+  renameList: (id: string, name: string) => void;
   deleteList: (id: string) => WatchlistUndoReceipt | null;
   addTicker: (listId: string, ticker: string) => "added" | "duplicate" | "invalid" | "full";
   removeTicker: (listId: string, ticker: string) => WatchlistUndoReceipt | null;
@@ -181,6 +183,12 @@ const actions: WatchlistActions = {
     const id = `list-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     update((lists) => [...lists, { id, name: label, tickers: [], rev: 1 }]);
     return id;
+  },
+  renameList(id, name) {
+    const label = name.trim().slice(0, MAX_NAME_LENGTH);
+    const target = getSnapshot().find((list) => list.id === id);
+    if (!target || target.name === label || (!label && id !== DEFAULT_WATCHLIST_ID)) return;
+    update((lists) => lists.map((list) => (list.id === id ? { ...list, name: label, rev: list.rev + 1 } : list)));
   },
   deleteList(id) {
     const before = getSnapshot();
@@ -272,6 +280,11 @@ const actions: WatchlistActions = {
     return "undone";
   },
 };
+
+/** True while the browser refuses to store the lists: changes last until the page closes. */
+export function useWatchlistsUnsaved(): boolean {
+  return useSyncExternalStore(subscribe, () => memoryLists !== null, () => false);
+}
 
 export function useWatchlists(): { lists: readonly Watchlist[] } & WatchlistActions {
   const lists = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);

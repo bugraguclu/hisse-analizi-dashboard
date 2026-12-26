@@ -92,11 +92,14 @@ export function useEventsUrlState() {
     }
   }, [navigate, router]);
 
-  /** Show only `ticker` (drawer action): replaces the drawer's history entry. */
+  /** All of `ticker`'s disclosures (drawer action), whatever was filtered: replaces the drawer's history entry. */
   const focusTicker = useCallback(
     (ticker: string) => {
       pushedEvent.current = false;
-      navigate({ ...latest.current, tickers: [ticker], page: 1, event: null }, "replace");
+      navigate(
+        { ...latest.current, q: "", tickers: [ticker], categories: [], severities: [], range: "all", since: null, until: null, page: 1, event: null },
+        "replace",
+      );
     },
     [navigate],
   );

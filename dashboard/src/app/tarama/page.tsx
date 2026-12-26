@@ -31,7 +31,7 @@ import {
   type SortKey,
   type ViewKey,
 } from "@/components/tarama/model";
-import { api, isApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { formatMarketDate } from "@/lib/format";
 import { STALE_TIME } from "@/lib/queryClient";
 import { useLiveRefetchInterval } from "@/hooks/use-market-status";
@@ -74,19 +74,19 @@ function Screener() {
   }, [state]);
 
   const navigate = useCallback(
-    (next: ScreenerState) => {
+    (next: ScreenerState, mode: "push" | "replace" = "replace") => {
       latest.current = next;
       const query = serializeState(next);
-      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+      router[mode](query ? `${pathname}?${query}` : pathname, { scroll: false });
     },
     [router, pathname],
   );
 
   const update = useCallback<StateUpdate>(
-    (change) => {
+    (change, mode) => {
       const previous = latest.current;
       const next = change(previous);
-      if (serializeState(next) !== serializeState(previous)) navigate(next);
+      if (serializeState(next) !== serializeState(previous)) navigate(next, mode);
     },
     [navigate],
   );
@@ -131,22 +131,25 @@ function Screener() {
     };
   }, [state.sector, data, sectorName, t]);
 
-  const { lists, addTicker, removeTicker } = useWatchlists();
+  const { lists, addTicker, removeTicker, undoChange } = useWatchlists();
   const favoritesList = lists.find((list) => list.id === DEFAULT_WATCHLIST_ID) ?? lists[0];
   const favorites = useMemo(() => new Set(favoritesList?.tickers ?? []), [favoritesList]);
   const toggleFavorite = useCallback(
     (ticker: string) => {
       if (!favoritesList) return;
       if (favorites.has(ticker)) {
-        removeTicker(favoritesList.id, ticker);
-        toast(t("watch.removed", { ticker }));
+        const receipt = removeTicker(favoritesList.id, ticker);
+        toast(
+          t("watch.removed", { ticker }),
+          receipt ? { action: { label: t("watch.undo"), onClick: () => undoChange(receipt) } } : undefined,
+        );
         return;
       }
       const result = addTicker(favoritesList.id, ticker);
       if (result === "added") toast.success(t("watch.added", { ticker }));
       else if (result === "full") toast.error(t("watch.full"));
     },
-    [favoritesList, favorites, addTicker, removeTicker, t],
+    [favoritesList, favorites, addTicker, removeTicker, undoChange, t],
   );
 
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -177,8 +180,6 @@ function Screener() {
     setTimeout(() => URL.revokeObjectURL(url), 1_000);
   }
 
-  const errorMessage = isApiError(universeQ.error) ? universeQ.error.detail : undefined;
-
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <Header asOf={data?.as_of} />
@@ -190,7 +191,7 @@ function Screener() {
           state={state}
           data={data}
           status={status}
-          errorMessage={errorMessage}
+          error={universeQ.error}
           onRetry={() => void universeQ.refetch()}
           isRefreshing={universeQ.isFetching && !universeQ.isPending}
           slice={slice}
@@ -211,7 +212,7 @@ function Screener() {
           onResetSort={() => update((prev) => ({ ...prev, sort: DEFAULT_STATE.sort, dir: DEFAULT_STATE.dir, page: 1 }))}
           onPage={goToPage}
           onToggleFavorite={toggleFavorite}
-          onClearFilters={() => update(clearFilters)}
+          onClearFilters={() => update(clearFilters, "push")}
           onExport={exportCsv}
         />
       </div>

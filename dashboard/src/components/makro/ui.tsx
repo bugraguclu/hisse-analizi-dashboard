@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { ArrowDownRight, ArrowUpRight, Info, Minus, RefreshCw } from "lucide-react";
-import { isApiError } from "@/lib/api";
+import { useErrorText } from "@/components/shared/ErrorState";
 import { formatChangePercent, TREND_TEXT_CLASS, trendTone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -99,15 +99,22 @@ export function SourceLine({ source, parts }: { source?: string | null; parts?: 
 // States
 // ---------------------------------------------------------------------------
 
-function errorMessage(error: unknown, fallback: string): string {
-  return isApiError(error) && error.detail ? error.detail : fallback;
-}
-
-export function PanelError({ error, onRetry, className }: { error: unknown; onRetry?: () => void; className?: string }) {
+export function PanelError({
+  error,
+  message,
+  onRetry,
+  className,
+}: {
+  error: unknown;
+  message?: string;
+  onRetry?: () => void;
+  className?: string;
+}) {
   const { t } = useMakroI18n();
+  const errorText = useErrorText();
   return (
     <div {...TRANSIENT} role="alert" className={cn("flex flex-col items-center justify-center gap-2 py-8 text-center", className)}>
-      <p className="text-ui text-foreground">{errorMessage(error, t("common.loadError"))}</p>
+      <p className="text-ui text-foreground">{errorText(error, message ?? t("common.loadError"))}</p>
       {onRetry ? (
         <Button variant="outline" size="sm" onClick={onRetry}>
           <RefreshCw className="size-3" aria-hidden="true" />

@@ -42,6 +42,7 @@ import { DiscoveryStockTable } from "./DiscoveryStockTable";
 const COPY: Record<
   Locale,
   {
+    membershipDown: string;
     eyebrow: string;
     openInScreener: string;
     peBelowSector: string;
@@ -66,6 +67,7 @@ const COPY: Record<
   }
 > = {
   tr: {
+    membershipDown: "Şirketlerin KAP sektörleri şu an alınamıyor",
     eyebrow: "KAP sektörü",
     openInScreener: "Hisse Tarama'da aç",
     peBelowSector: "F/K medyan altı",
@@ -90,6 +92,7 @@ const COPY: Record<
     noCompanies: "Bu sektörde şu an listelenen şirket verisi bulunamadı.",
   },
   en: {
+    membershipDown: "The companies' KAP sectors are unavailable right now",
     eyebrow: "KAP sector",
     openInScreener: "Open in Screener",
     peBelowSector: "P/E below median",
@@ -114,6 +117,7 @@ const COPY: Record<
     noCompanies: "No listed companies are currently available for this sector.",
   },
   fr: {
+    membershipDown: "Les secteurs KAP des sociétés sont indisponibles",
     eyebrow: "Secteur KAP",
     openInScreener: "Ouvrir dans le filtre",
     peBelowSector: "PER sous la médiane",
@@ -158,6 +162,8 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
     [sectorKey, universeQ.data?.rows],
   );
   const metrics = useMemo(() => computeGroupMetrics(companies), [companies]);
+  // The screener answered but could not say who belongs here: that is an outage, not "0 companies".
+  const membershipDown = companies.length === 0 && (universeQ.data?.warnings.includes("sectors") ?? false);
 
   const linkedIndex = sectorIndexOf(sectorKey);
   const canonicalIndex = linkedIndex ? indexByCode(linkedIndex.symbol) : null;
@@ -240,7 +246,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
             <Compass className="h-4 w-4 text-primary" aria-hidden="true" />
             <span className="text-muted-foreground">{copy.trackedIndex}:</span>
             <span className="font-mono font-semibold text-foreground">{linkedIndex.symbol}</span>
-            <span className="font-medium text-foreground">{linkedIndex.name}</span>
+            {canonicalIndex ? null : <span className="font-medium text-foreground">{linkedIndex.name}</span>}
             {linkedIndexQuote && linkedIndexQuote.last !== null && linkedIndexQuote.last > 0 && (
               <span className="inline-flex items-baseline gap-1.5 font-mono tabular-nums">
                 <span className="font-semibold text-foreground">{formatNumber(linkedIndexQuote.last)}</span>
@@ -276,8 +282,10 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
               </div>
             ))}
           </div>
-        ) : universeQ.isError ? (
-          <ErrorState message={universeQ.error.message} onRetry={() => void universeQ.refetch()} />
+        ) : universeQ.isError && !universeQ.data ? (
+          <ErrorState error={universeQ.error} onRetry={() => void universeQ.refetch()} />
+        ) : membershipDown ? (
+          <ErrorState message={copy.membershipDown} onRetry={() => void universeQ.refetch()} />
         ) : (
           <dl className="card-surface grid grid-cols-2 gap-x-5 gap-y-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
             <div className="min-w-0">
@@ -352,9 +360,9 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
               <Skeleton key={i} className="h-8 w-full" />
             ))}
           </div>
-        ) : universeQ.isError ? (
-          <ErrorState message={universeQ.error.message} onRetry={() => void universeQ.refetch()} />
-        ) : companies.length === 0 ? (
+        ) : universeQ.isError && !universeQ.data ? (
+          <ErrorState error={universeQ.error} onRetry={() => void universeQ.refetch()} />
+        ) : membershipDown || companies.length === 0 ? (
           <div className="card-surface p-6 text-sm text-muted-foreground">{copy.noCompanies}</div>
         ) : (
           <DiscoveryStockTable

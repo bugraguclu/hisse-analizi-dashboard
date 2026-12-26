@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useMemo, useState, type JSX, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { AlertTriangle, CalendarPlus, Crosshair, Download, Hourglass, Info, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatMarketDate } from "@/lib/format";
@@ -9,6 +10,7 @@ import { useLocale } from "@/lib/locale-context";
 import { istanbulClock } from "@/lib/market-hours";
 import { useNow } from "@/hooks/use-now";
 import { Button, FOCUS_RING } from "@/components/ui/button";
+import { StaleNotice } from "@/components/shared/ErrorState";
 import { cn } from "@/lib/utils";
 import { MACRO_QUERY_ROOT } from "@/components/makro/queries";
 import { PanelEmpty, PanelError, Shimmer } from "@/components/makro/ui";
@@ -19,7 +21,7 @@ import { isNarrowed, toggleIn, useCalendarFilters } from "./calendar/hooks";
 import { countryLabel, useCalendarText } from "./calendar/i18n";
 import { CountryCodeBadge } from "./calendar/parts";
 import { QueryBar } from "./calendar/QueryBar";
-import type { CalendarRow, CalendarTag, SortKey } from "./calendar/types";
+import { IMPORTANCE_LEVELS, type CalendarRow, type CalendarTag, type SortKey } from "./calendar/types";
 import {
   DEFAULT_SORT_DIR,
   downloadFile,
@@ -186,7 +188,11 @@ function CalendarBody() {
     const index = sorted.findIndex((item) => item.id === row.id);
     if (index === -1) {
       // Hidden by the current filters: show that day with everything else cleared.
+      const before = filters;
       update({ q: "", event: null, tags: [], status: "all", importance: [], range: "custom", from: row.date, to: row.date, sort: "time", dir: "asc" });
+      toast(tt("filtersReplaced", { date: formatDay(row.date, locale, { day: "numeric", month: "long" }) }), {
+        action: { label: tt("undoFilters"), onClick: () => update(before) },
+      });
     } else if (index >= limit) {
       setLimitState({ key: listKey, limit: index + PAGE_SIZE });
     }
@@ -209,7 +215,8 @@ function CalendarBody() {
     );
 
   const toggleTag = (tag: CalendarTag) => update((current) => ({ tags: toggleIn(current.tags, tag) }));
-  const pickEvent = (key: string) => update({ event: key, q: "", range: "all" });
+  // Everything else goes: a release the importance filter hides would answer the pick with nothing.
+  const pickEvent = (key: string) => update({ event: key, q: "", importance: [], tags: [], status: "all", range: "all" });
 
   const upcomingVisible = useMemo(
     () => (now ? sorted.filter((row) => isUpcoming(row, now, today)).slice(0, ICS_LIMIT) : []),
@@ -218,7 +225,21 @@ function CalendarBody() {
   const fileStem = `ekonomik-takvim_${range ? `${range.from}_${range.to}` : "tum"}`;
 
   if (query.isPending) return <CalendarSkeleton />;
-  if (query.isError && !data) return <PanelError error={query.error} onRetry={() => void query.refetch()} />;
+  if (query.isError && !data) {
+    return (
+      <>
+        <PanelError error={query.error} onRetry={() => void query.refetch()} className="pb-3" />
+        {/* The filter bar needs the data: without this a failed month has no way back. */}
+        {requested && (
+          <p className="pb-8 text-center">
+            <Button variant="link" onClick={() => update({ range: "thisWeek" })}>
+              {tt("backToThisWeek")}
+            </Button>
+          </p>
+        )}
+      </>
+    );
+  }
   if (!data) return null;
 
   const failed = data.failedCountries.filter((code) => selectedSet.has(code));
@@ -236,7 +257,7 @@ function CalendarBody() {
   // A window the user asked for keeps the filter bar even when empty, or there would be no way back.
   if (!data.available && loadingCountries.length === 0 && !requested) {
     return failed.length > 0 ? (
-      <PanelError error={new Error(tt("sourceDown"))} onRetry={() => void query.refetch()} />
+      <PanelError error={null} message={tt("sourceDown")} onRetry={() => void query.refetch()} />
     ) : (
       <PanelEmpty message={tt("noCalendar")} />
     );
@@ -320,6 +341,9 @@ function CalendarBody() {
         onChange={update}
       />
 
+      {query.isError && (
+        <StaleNotice error={query.error} onRetry={() => void query.refetch()} className="border-b border-border px-4 py-2" />
+      )}
       {(failed.length > 0 || data.unavailableMonths.length > 0) && (
         <p role="status" className="flex flex-wrap items-center gap-2 border-b border-border bg-warn/10 px-4 py-2 text-2xs text-warn">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -379,13 +403,25 @@ function CalendarBody() {
         </Button>
       </div>
 
-      {sorted.length === 0 ? (
+      {sorted.length === 0 && query.isPlaceholderData ? (
+        // Another window is on its way: "no match" would be about the old one.
+        <div className="space-y-3 p-4 skeleton-rows" aria-busy="true">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Shimmer key={i} className="h-10 w-full" />
+          ))}
+        </div>
+      ) : sorted.length === 0 ? (
         <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
           <p className="text-ui text-muted-foreground">{tt("noMatch")}</p>
           <div className="flex flex-wrap justify-center gap-2">
             {narrowed && (
               <Button variant="outline" size="sm" onClick={reset}>
                 {tt("clearFilters")}
+              </Button>
+            )}
+            {filters.importance.length > 0 && filters.importance.length < IMPORTANCE_LEVELS.length && (
+              <Button variant="outline" size="sm" onClick={() => update({ importance: [] })}>
+                {tt("anyImportance")}
               </Button>
             )}
             {filters.range !== "all" && (

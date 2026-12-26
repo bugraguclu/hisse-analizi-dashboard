@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, WifiOff } from "lucide-react";
 import { useIsDisconnected, useOfflineSummary } from "@/hooks/use-network-status";
 import { useNow } from "@/hooks/use-now";
@@ -23,6 +23,7 @@ export function OfflineBanner() {
   const { t } = useLocale();
   const { openWorkspaceManager } = useShell();
   const queryClient = useQueryClient();
+  const retrying = useIsFetching() > 0;
 
   const freshness = useMemo(
     () => (now !== null ? evaluateOfflineFreshness(offlineSummary, now, !disconnected) : null),
@@ -57,9 +58,16 @@ export function OfflineBanner() {
           <Button variant="link" touch="area" onClick={() => openWorkspaceManager("offline")}>
             {t("offline.openSummary")}
           </Button>
-          <Button variant="outline" size="xs" touch="area" onClick={() => void queryClient.invalidateQueries({ refetchType: "active" })}>
+          <Button
+            variant="outline"
+            size="xs"
+            touch="area"
+            disabled={retrying}
+            aria-busy={retrying}
+            onClick={() => void queryClient.invalidateQueries({ refetchType: "active" })}
+          >
             <RefreshCw aria-hidden="true" />
-            {t("common.retry")}
+            {retrying ? t("common.retrying") : t("common.retry")}
           </Button>
         </div>
       </div>

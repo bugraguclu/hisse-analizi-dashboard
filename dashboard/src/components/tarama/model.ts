@@ -181,6 +181,16 @@ export function parseDecimal(raw: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/**
+ * A number typed into a field: "1.000" means a thousand where the comma is the decimal mark
+ * (tr, fr), "1,000" where the point is (en). URLs keep using parseDecimal.
+ */
+export function parseTypedDecimal(raw: string, decimalComma: boolean): number | null {
+  const compact = raw.replace(/\s+/g, "");
+  const thousands = decimalComma ? /^[-+%\u2212]*[1-9]\d{0,2}(\.\d{3})+%?$/ : /^[-+%\u2212]*[1-9]\d{0,2}(,\d{3})+%?$/;
+  return parseDecimal(thousands.test(compact) ? compact.replace(/[.,]/g, "") : raw);
+}
+
 function readBound(params: URLSearchParams, name: string): number | undefined {
   const raw = params.get(name);
   if (raw === null) return undefined;

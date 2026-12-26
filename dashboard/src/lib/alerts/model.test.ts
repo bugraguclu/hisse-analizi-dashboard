@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { alertInputFromForm, emptyAlertForm, formFromRule, parseDecimalInput, provisionalRule, type AlertRule } from "./model.ts";
+import { alertInputFromForm, emptyAlertForm, formFromRule, inputFromRule, parseDecimalInput, provisionalRule, sameAlert, type AlertRule } from "./model.ts";
 import { deviceRequest, DeviceApiError } from "../device/device-api.ts";
 import { generateDeviceKey, getOrCreateDeviceKey, isValidDeviceKey, DEVICE_KEY_STORAGE_KEY } from "../device/device-key.ts";
 import { createMemoryStorage } from "../local-store/storage.ts";
@@ -11,6 +11,12 @@ describe("alert form", () => {
     assert.equal(parseDecimalInput("1.234,5"), 1234.5);
     assert.equal(parseDecimalInput("312.5"), 312.5);
     assert.equal(parseDecimalInput(" 1 234,5 "), 1234.5);
+    assert.equal(parseDecimalInput("1.250"), 1250, "a lone dot before three digits groups thousands in Turkish");
+    assert.equal(parseDecimalInput("0.125"), 0.125);
+    assert.equal(parseDecimalInput("12.50"), 12.5);
+    assert.equal(parseDecimalInput("1,250", false), 1250);
+    assert.equal(parseDecimalInput("1,250.75", false), 1250.75);
+    assert.equal(parseDecimalInput("1.250", false), 1.25);
     assert.equal(parseDecimalInput("12a"), null);
     assert.equal(parseDecimalInput(""), null);
   });
@@ -41,6 +47,28 @@ describe("alert form", () => {
     const copy = provisionalRule("r1", parsed.input, rule, "2026-11-02T00:00:00Z");
     assert.equal(copy.version, 3, "keeps the base version until the server answers");
     assert.equal(copy.state, "pending");
+  });
+});
+
+describe("alert list actions", () => {
+  const input = (threshold: string, kind: "price_above" | "price_below" | "change_pct" | "kap" = "price_above") => {
+    const parsed = alertInputFromForm({ ...emptyAlertForm("THYAO", kind), threshold });
+    assert.ok(parsed.ok);
+    return parsed.input;
+  };
+
+  test("a deleted rule is recreated as it was", () => {
+    const original = { ...input("300"), repeat: "rearm" as const, enabled: false };
+    assert.deepEqual(inputFromRule(provisionalRule("r1", original, null, "2026-11-02T00:00:00Z")), original);
+  });
+
+  test("only alerts that notify about the same thing are duplicates", () => {
+    assert.ok(sameAlert(input("300"), { ...input("300"), repeat: "rearm" }));
+    assert.ok(!sameAlert(input("300"), input("301")));
+    assert.ok(!sameAlert(input("300"), input("300", "price_below")));
+    assert.ok(!sameAlert(input("5", "change_pct"), { ...input("5", "change_pct"), direction: "up" }));
+    assert.ok(sameAlert(input("", "kap"), input("", "kap")));
+    assert.ok(!sameAlert(input("", "kap"), { ...input("", "kap"), min_severity: "HIGH" }));
   });
 });
 

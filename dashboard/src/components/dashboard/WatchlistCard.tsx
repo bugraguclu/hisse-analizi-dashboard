@@ -18,16 +18,19 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLiveRefetchInterval } from "@/hooks/use-market-status";
 import { useIsDisconnected, useOfflineSummary } from "@/hooks/use-network-status";
-import { DEFAULT_WATCHLIST_ID, useWatchlists, type Watchlist, type WatchlistUndoReceipt } from "@/hooks/use-watchlists";
+import { DEFAULT_WATCHLIST_ID, MAX_LISTS, MAX_TICKERS, useWatchlists, useWatchlistsUnsaved, type Watchlist, type WatchlistUndoReceipt } from "@/hooks/use-watchlists";
 import { useCompanies } from "./queries";
 import { CardBody, CardHeading, ChangePill, DashboardCard } from "./ui";
 
+const NAME_INPUT =
+  "h-8 w-full min-w-0 rounded-md border border-input bg-card px-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40 focus:ring-2 focus:ring-ring/25 md:text-xs pointer-coarse:min-h-11";
 
 export function WatchlistCard({ className }: { className?: string }) {
   const headingId = useId();
   const { t } = useLocale();
   const { openWorkspaceManager } = useShell();
-  const { lists, createList, deleteList, addTicker, removeTicker, undoChange } = useWatchlists();
+  const { lists, createList, renameList, deleteList, addTicker, removeTicker, undoChange } = useWatchlists();
+  const unsaved = useWatchlistsUnsaved();
   const disconnected = useIsDisconnected();
   const offlineSummary = useOfflineSummary();
   const [selectedId, setSelectedId] = useState<string>(DEFAULT_WATCHLIST_ID);
@@ -96,7 +99,9 @@ export function WatchlistCard({ className }: { className?: string }) {
 
   function handleCreate() {
     const id = createList(newListName);
+    if (!id && lists.length >= MAX_LISTS) setNotice(t("watchlist.tooManyLists", { max: MAX_LISTS }));
     if (id) {
+      setNotice(null);
       setSelectedId(id);
       setNewListName("");
     }
@@ -104,7 +109,15 @@ export function WatchlistCard({ className }: { className?: string }) {
 
   function handleAdd(ticker: string) {
     const result = addTicker(activeList.id, ticker);
-    setNotice(result === "duplicate" ? t("watchlist.alreadyInList", { ticker }) : null);
+    setNotice(
+      result === "duplicate"
+        ? t("watchlist.alreadyInList", { ticker })
+        : result === "full"
+          ? t("watchlist.full", { max: MAX_TICKERS })
+          : result === "added"
+            ? t("watchlist.added", { ticker })
+            : null,
+    );
   }
 
   function offerUndo(message: string, receipt: WatchlistUndoReceipt | null, onRestored?: () => void) {
@@ -187,10 +200,33 @@ export function WatchlistCard({ className }: { className?: string }) {
             <p className="mb-1.5 text-2xs text-muted-foreground">{t("watchlist.addHint")}</p>
             <TickerSearch onSelect={handleAdd} />
             {notice && (
-              <p role="status" className="mt-1.5 text-2xs text-warn">
+              <p role="status" className="mt-1.5 text-2xs text-foreground">
                 {notice}
               </p>
             )}
+          </div>
+          <div>
+            <label htmlFor={`${headingId}-name`} className="mb-1.5 block text-2xs text-muted-foreground">
+              {t("watchlist.renameLabel")}
+            </label>
+            <input
+              // Remount per list: the field shows the picked list's own name.
+              key={activeList.id}
+              id={`${headingId}-name`}
+              type="text"
+              defaultValue={activeList.name}
+              placeholder={listLabel(activeList)}
+              maxLength={40}
+              autoComplete="off"
+              onBlur={(event) => {
+                renameList(activeList.id, event.target.value);
+                if (!event.target.value.trim()) event.target.value = activeList.name;
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              className={NAME_INPUT}
+            />
           </div>
           <form
             className="flex gap-2"
@@ -206,7 +242,7 @@ export function WatchlistCard({ className }: { className?: string }) {
               placeholder={t("watchlist.listName")}
               aria-label={t("watchlist.listName")}
               maxLength={40}
-              className="h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40 focus:ring-2 focus:ring-ring/25 md:text-xs pointer-coarse:min-h-11"
+              className={cn(NAME_INPUT, "flex-1")}
             />
             <Button type="submit" disabled={!newListName.trim()}>
               <Plus aria-hidden="true" />
@@ -232,9 +268,23 @@ export function WatchlistCard({ className }: { className?: string }) {
         </div>
       )}
 
+      {unsaved && (
+        <p role="alert" className="border-b border-border px-4 py-2 text-2xs text-warn">
+          {t("watchlist.unsaved")}
+        </p>
+      )}
+
       <CardBody>
         {tickers.length === 0 ? (
-          <p className="px-4 py-8 text-center text-xs text-muted-foreground">{t("watchlist.emptyList")}</p>
+          <div className="flex flex-col items-center gap-3 px-4 py-8 text-center text-xs text-muted-foreground">
+            <p>{t("watchlist.emptyList")}</p>
+            {!editing && (
+              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                <Plus aria-hidden="true" />
+                {t("watchlist.addStock")}
+              </Button>
+            )}
+          </div>
         ) : (
           <>
             {usingOfflineCache && offlineWatchlist && (

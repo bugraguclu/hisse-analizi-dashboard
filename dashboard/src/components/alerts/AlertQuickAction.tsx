@@ -6,11 +6,10 @@ import { useRouter } from "next/navigation";
 import { BellPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { DeviceApiError } from "@/lib/device/device-api";
 import { emptyAlertForm, type AlertRuleInput } from "@/lib/alerts/model";
 import { useLocale } from "@/lib/locale-context";
 import { AlertRuleForm } from "./AlertRuleForm";
-import { useAlertMutations } from "./use-alerts";
+import { useAlertErrorText, useAlertMutations } from "./use-alerts";
 
 /** "Alarm kur" on the stock page: a small dialog with the rule form, ticker fixed. */
 export function AlertQuickAction({ ticker, currentPrice }: { ticker: string; currentPrice: number | null }) {
@@ -20,6 +19,7 @@ export function AlertQuickAction({ ticker, currentPrice }: { ticker: string; cur
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const { create } = useAlertMutations();
+  const errorText = useAlertErrorText();
   const router = useRouter();
 
   const show = () => {
@@ -37,7 +37,7 @@ export function AlertQuickAction({ ticker, currentPrice }: { ticker: string; cur
       });
       close();
     } catch (error) {
-      toast.error(error instanceof DeviceApiError || error instanceof Error ? error.message : String(error));
+      toast.error(errorText(error));
     }
   };
 

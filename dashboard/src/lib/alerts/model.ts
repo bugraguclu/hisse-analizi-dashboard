@@ -70,12 +70,19 @@ export type AlertFormError = "ticker" | "threshold-price" | "threshold-change";
 
 const TICKER_RE = /^[A-Z0-9]{2,10}$/;
 
-/** "1.234,50" / "1234.5" / "1 234,5" → number; null when it is not a plain decimal. */
-export function parseDecimalInput(raw: string): number | null {
+/**
+ * "1.234,50" / "1234.5" / "1 234,5" → number; null when it is not a plain decimal. "1.250" is
+ * one thousand two hundred and fifty where the comma is the decimal mark, "1,250" where it is not.
+ */
+export function parseDecimalInput(raw: string, decimalComma = true): number | null {
   const compact = raw.trim().replace(/[\s ]/g, "");
   if (!compact) return null;
   let normalized = compact;
-  if (compact.includes(",")) normalized = compact.replace(/\./g, "").replace(",", ".");
+  if (/^[1-9]\d{0,2}([.,]\d{3})+$/.test(compact) && compact.includes(decimalComma ? "." : ",") && !compact.includes(decimalComma ? "," : ".")) {
+    normalized = compact.replace(/[.,]/g, "");
+  } else if (!decimalComma && /^\d{1,3}(,\d{3})+\.\d+$/.test(compact)) {
+    normalized = compact.replace(/,/g, "");
+  } else if (compact.includes(",")) normalized = compact.replace(/\./g, "").replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
   const value = Number(normalized);
   return Number.isFinite(value) ? value : null;
@@ -98,13 +105,26 @@ export function formFromRule(rule: AlertRule, decimalComma = true): AlertFormVal
   };
 }
 
+/** The API body that recreates a rule: pausing it, or bringing a deleted one back. */
+export function inputFromRule(rule: AlertRule): AlertRuleInput {
+  const { ticker, kind, threshold, direction, repeat, hysteresis_pct, min_severity, enabled } = rule;
+  return { ticker, kind, threshold, direction, repeat, hysteresis_pct, min_severity, enabled };
+}
+
+/** Two rules that would notify about exactly the same thing. */
+export function sameAlert(a: AlertRuleInput, b: AlertRuleInput): boolean {
+  if (a.ticker !== b.ticker || a.kind !== b.kind) return false;
+  if (a.kind === "kap") return (a.min_severity ?? "INFO") === (b.min_severity ?? "INFO");
+  return a.threshold === b.threshold && (a.kind !== "change_pct" || (a.direction ?? "both") === (b.direction ?? "both"));
+}
+
 /** Validated API body, or the first field error (the server validates again). */
-export function alertInputFromForm(values: AlertFormValues): { ok: true; input: AlertRuleInput } | { ok: false; error: AlertFormError } {
+export function alertInputFromForm(values: AlertFormValues, decimalComma = true): { ok: true; input: AlertRuleInput } | { ok: false; error: AlertFormError } {
   const ticker = values.ticker.trim().toLocaleUpperCase("tr-TR").replace(/İ/g, "I");
   if (!TICKER_RE.test(ticker)) return { ok: false, error: "ticker" };
   const base = { ticker, kind: values.kind, hysteresis_pct: 1, enabled: values.enabled };
   if (values.kind === "price_above" || values.kind === "price_below") {
-    const threshold = parseDecimalInput(values.threshold);
+    const threshold = parseDecimalInput(values.threshold, decimalComma);
     if (threshold === null || threshold <= 0 || threshold >= 1_000_000) return { ok: false, error: "threshold-price" };
     return {
       ok: true,
@@ -112,7 +132,7 @@ export function alertInputFromForm(values: AlertFormValues): { ok: true; input: 
     };
   }
   if (values.kind === "change_pct") {
-    const threshold = parseDecimalInput(values.threshold);
+    const threshold = parseDecimalInput(values.threshold, decimalComma);
     if (threshold === null || threshold < 0.1 || threshold > 50) return { ok: false, error: "threshold-change" };
     return { ok: true, input: { ...base, threshold, direction: values.direction, repeat: "rearm", min_severity: null } };
   }

@@ -29,6 +29,8 @@ const CODES = DISCOVERY_INDICES.map((item) => item.code);
 const COPY: Record<
   Locale,
   {
+    companyDataError: string;
+    breadthShort: (up: number, down: number) => string;
     title: string;
     lead: string;
     index: string;
@@ -42,6 +44,8 @@ const COPY: Record<
   }
 > = {
   tr: {
+    companyDataError: "Endekslerdeki şirketlerin verileri yüklenemedi",
+    breadthShort: (up, down) => `${up} yükselen, ${down} düşen`,
     title: "BIST Endeksleri",
     lead: "Endekslerin son değeri, günlük değişimi ve içindeki şirketlerin durumu.",
     index: "Endeks",
@@ -54,6 +58,8 @@ const COPY: Record<
     openScreener: "Hisse Tarama",
   },
   en: {
+    companyDataError: "Could not load the data of the companies in the indices",
+    breadthShort: (up, down) => `${up} up, ${down} down`,
     title: "BIST Indices",
     lead: "Latest level, daily change and how the companies in each index are doing.",
     index: "Index",
@@ -66,6 +72,8 @@ const COPY: Record<
     openScreener: "Stock Screener",
   },
   fr: {
+    companyDataError: "Impossible de charger les données des sociétés des indices",
+    breadthShort: (up, down) => `${up} en hausse, ${down} en baisse`,
     title: "Indices BIST",
     lead: "Dernier niveau, variation du jour et situation des sociétés de chaque indice.",
     index: "Indice",
@@ -129,7 +137,11 @@ export function IndexHubView() {
       </div>
 
       {quotesQ.isError && !quotesQ.data ? (
-        <ErrorState compact message={quotesQ.error.message} onRetry={() => void quotesQ.refetch()} />
+        <ErrorState compact error={quotesQ.error} onRetry={() => void quotesQ.refetch()} />
+      ) : null}
+
+      {universeQ.isError && !universeQ.data ? (
+        <ErrorState compact message={copy.companyDataError} onRetry={() => void universeQ.refetch()} />
       ) : null}
 
       <div className="card-surface overflow-x-auto overflow-y-hidden scrollbar-thin">
@@ -162,7 +174,15 @@ export function IndexHubView() {
                   <tr key={item.slug} className="group relative border-b border-border/60 transition-colors last:border-b-0 hover:bg-muted/40">
                     <th scope="row" className={HUB_ROW_HEAD}>
                       <HubRowLink href={indexPageHref(item.slug)}>{item.name[locale]}</HubRowLink>
-                      <span className="block font-mono text-2xs text-muted-foreground">{item.code}</span>
+                      <span className="block font-mono text-2xs text-muted-foreground">
+                        {item.code}
+                        {known ? (
+                          <span className="font-sans sm:hidden">
+                            {" · "}
+                            {copy.breadthShort(known.breadth.up, known.breadth.down)}
+                          </span>
+                        ) : null}
+                      </span>
                     </th>
                     <td className={HUB_CELL}>{quotesQ.isPending ? pendingCell : last ? formatNumber(last) : EMPTY_VALUE}</td>
                     <td className={cn(HUB_CELL, "max-sm:pr-4", TREND_TEXT_CLASS[trendTone(change)])}>

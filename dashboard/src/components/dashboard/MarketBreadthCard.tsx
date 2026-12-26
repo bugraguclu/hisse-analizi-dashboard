@@ -100,7 +100,7 @@ export function computeBreadth(rows: readonly ScreenerRow[], companies: readonly
 }
 
 /** `href` opens the whole list on /tarama; an empty list has nothing more to show there. */
-function MoverList({ title, movers, href }: { title: string; movers: Mover[]; href: string }) {
+function MoverList({ title, empty, movers, href }: { title: string; empty: string; movers: Mover[]; href: string }) {
   const { t } = useLocale();
   return (
     <div className="border-t border-border pb-2">
@@ -108,7 +108,7 @@ function MoverList({ title, movers, href }: { title: string; movers: Mover[]; hr
         {title}
       </GroupLabel>
       {movers.length === 0 ? (
-        <p className="px-4 py-2 text-xs text-muted-foreground">{t("common.noData")}</p>
+        <p className="px-4 py-2 text-xs text-muted-foreground">{empty}</p>
       ) : (
         <ul>
           {movers.map((mover) => (
@@ -238,8 +238,8 @@ export function MarketBreadthCard({ className }: { className?: string }) {
           />
         </div>
         <div className={cn(wide && "grid grid-cols-2 divide-x divide-border")}>
-          <MoverList title={t("dashboard.topGainers")} movers={breadth.gainers.slice(0, moverCount)} href={presetHref("top_gainers", screenerIndex)} />
-          <MoverList title={t("dashboard.topLosers")} movers={breadth.losers.slice(0, moverCount)} href={presetHref("top_losers", screenerIndex)} />
+          <MoverList title={t("dashboard.topGainers")} empty={t("dashboard.noGainers")} movers={breadth.gainers.slice(0, moverCount)} href={presetHref("top_gainers", screenerIndex)} />
+          <MoverList title={t("dashboard.topLosers")} empty={t("dashboard.noLosers")} movers={breadth.losers.slice(0, moverCount)} href={presetHref("top_losers", screenerIndex)} />
         </div>
       </>
     );

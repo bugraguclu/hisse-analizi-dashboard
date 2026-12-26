@@ -15,3 +15,10 @@ test("the menu opens, closes with Escape and gives focus back", async ({ page, i
   await expect(page).toHaveURL(/\/tarama/);
   await expect(menu).toBeHidden();
 });
+
+test("choosing a rate on the macro page brings its chart into view", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "phone layout only");
+  await page.goto("/makro");
+  await page.getByRole("main").getByRole("button", { name: /^Gram altın/ }).click();
+  await expect(page.getByRole("heading", { name: /Gram altın/ }).first()).toBeInViewport();
+});

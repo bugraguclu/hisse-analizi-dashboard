@@ -49,7 +49,7 @@ function QuoteRow({ quote, selected, onSelect }: { quote: MarketQuote; selected:
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        aria-label={t("mk.select", { name })}
+        title={t("mk.select", { name })}
         className={cn(
           "grid w-full grid-cols-[minmax(0,1fr)_auto_4.75rem] items-center gap-3 px-3 py-1.5 text-left motion-press-subtle pointer-coarse:min-h-11",
           FOCUS_RING,
@@ -338,12 +338,20 @@ export function MarketsSection({ bulletin = true }: { bulletin?: boolean }) {
     chartRef.current?.scrollIntoView({ behavior: motionScrollBehavior(), block: "nearest" });
   };
 
+  /** On a phone the chart is far below the board: without this a tap seems to do nothing. */
+  const selectFromBoard = (key: string) => {
+    setSelected(key);
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      chartRef.current?.scrollIntoView({ behavior: motionScrollBehavior(), block: "start" });
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Board on the left; chart and curve stacked on the right, the chart taking up
           whatever height the board leaves so both columns end together. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <QuoteBoard selected={selected} onSelect={setSelected} />
+        <QuoteBoard selected={selected} onSelect={selectFromBoard} />
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <div ref={chartRef} className="flex min-w-0 flex-1 scroll-mt-24 flex-col">
             <MarketChartPanel selectedKey={selected} className="flex-1" />

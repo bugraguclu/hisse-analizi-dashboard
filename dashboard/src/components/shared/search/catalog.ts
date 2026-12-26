@@ -341,7 +341,7 @@ const TOOL_SPECS: readonly ToolSpec[] = [
     title: { tr: "Gram Altın ve Emtia", en: "Gold & Commodities", fr: "Or et matières premières" },
     subtitle: { tr: "Gram altın, ons altın ve Brent petrol · Makro Ekonomi", en: "Gram gold, ounce gold and Brent crude · Macroeconomy", fr: "Or/g, or/once et pétrole Brent · Macro" },
     aliases: ["altin", "gram altin", "ons altin", "gold", "xau", "emtia", "brent", "petrol"],
-    buildTarget: () => makeTarget("/makro", { params: { piyasa: "gram_altin" }, href: marketHref("gram_altin") }),
+    buildTarget: () => makeTarget("/makro", { params: { piyasa: "gram_gold" }, href: marketHref("gram_gold") }),
   },
 
   // Technical indicator shortcuts (open current/default ticker's technical analysis)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { allCanonicalSectorKeys, sectorPageHref } from "@/lib/discovery";
 import { EMPTY_VALUE, formatCompact, formatNumber, formatPercent } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
+import { useViewMemory } from "@/hooks/use-view-memory";
 import { useLocale } from "@/lib/locale-context";
 import { STALE_TIME } from "@/lib/queryClient";
 import { sectorLabel } from "@/lib/sectors";
@@ -23,6 +24,10 @@ import { nextSort, sortSectors, type SectorSort, type SectorSortKey } from "./se
 const COPY: Record<
   Locale,
   {
+    sortBy: string;
+    asc: string;
+    desc: string;
+    companyCount: (n: number) => string;
     title: string;
     lead: string;
     searchPlaceholder: string;
@@ -40,6 +45,10 @@ const COPY: Record<
   }
 > = {
   tr: {
+    sortBy: "Sırala",
+    asc: "artan",
+    desc: "azalan",
+    companyCount: (n) => `${n} şirket`,
     title: "KAP Sektörleri",
     lead: "Borsadaki şirketler KAP sektörlerine göre. Sütun başlığına tıklayarak sıralayabilirsiniz.",
     searchPlaceholder: "Sektör ara",
@@ -56,6 +65,10 @@ const COPY: Record<
     medianNote: "F/K, PD/DD ve ROE sektör medyanıdır; en az 3 şirketin verisi yoksa gösterilmez.",
   },
   en: {
+    sortBy: "Sort by",
+    asc: "ascending",
+    desc: "descending",
+    companyCount: (n) => (n === 1 ? "1 company" : `${n} companies`),
     title: "KAP Sectors",
     lead: "Listed companies grouped by KAP sector. Select a column heading to sort.",
     searchPlaceholder: "Search sectors",
@@ -72,6 +85,10 @@ const COPY: Record<
     medianNote: "P/E, P/B and ROE are sector medians; hidden when fewer than 3 companies have data.",
   },
   fr: {
+    sortBy: "Trier par",
+    asc: "croissant",
+    desc: "décroissant",
+    companyCount: (n) => (n === 1 ? "1 société" : `${n} sociétés`),
     title: "Secteurs KAP",
     lead: "Les sociétés cotées par secteur KAP. Cliquez sur un en-tête pour trier.",
     searchPlaceholder: "Rechercher un secteur",
@@ -92,8 +109,9 @@ const COPY: Record<
 export function SectorHubView() {
   const { locale, t } = useLocale();
   const copy = COPY[locale];
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SectorSort>({ key: "cap", dir: "desc" });
+  const [query, setQuery] = useViewMemory("sektor:query", "");
+  const [sort, setSort] = useViewMemory<SectorSort>("sektor:sort", { key: "cap", dir: "desc" });
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const universeQ = useQuery({
     queryKey: ["screenerUniverse"],
@@ -168,6 +186,7 @@ export function SectorHubView() {
       <div className="relative w-full sm:w-72">
         <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
         <input
+          ref={searchRef}
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -180,7 +199,10 @@ export function SectorHubView() {
             variant="ghost"
             size="icon-xs"
             touch="area"
-            onClick={() => setQuery("")}
+            onClick={() => {
+              setQuery("");
+              searchRef.current?.focus();
+            }}
             aria-label={copy.clear}
             className="absolute right-1.5 top-1/2 -translate-y-1/2"
           >
@@ -189,12 +211,32 @@ export function SectorHubView() {
         )}
       </div>
 
-      {universeQ.isError && !rows ? <ErrorState compact message={universeQ.error.message} onRetry={() => void universeQ.refetch()} /> : null}
+      {universeQ.isError && !rows ? <ErrorState compact error={universeQ.error} onRetry={() => void universeQ.refetch()} /> : null}
 
       {sectors.length === 0 ? (
         <div className="card-surface p-8 text-center text-sm text-muted-foreground">{copy.empty}</div>
       ) : (
         <div className="space-y-2">
+          {/* Phones hide the company and market value columns, so their order is picked here. */}
+          <label className="flex items-center gap-2 text-xs text-muted-foreground md:hidden">
+            <span className="shrink-0">{copy.sortBy}</span>
+            <select
+              value={`${sort.key}:${sort.dir}`}
+              onChange={(event) => {
+                const [key, dir] = event.target.value.split(":") as [SectorSort["key"], SectorSort["dir"]];
+                setSort({ key, dir });
+              }}
+              className="h-9 min-w-0 flex-1 rounded-md border border-input bg-card px-2 text-base text-foreground outline-none focus:border-ring sm:text-ui pointer-coarse:h-11"
+            >
+              {columns.flatMap((column) =>
+                (column.key === "label" ? (["asc", "desc"] as const) : (["desc", "asc"] as const)).map((dir) => (
+                  <option key={`${column.key}:${dir}`} value={`${column.key}:${dir}`}>
+                    {column.label} ({dir === "asc" ? copy.asc : copy.desc})
+                  </option>
+                )),
+              )}
+            </select>
+          </label>
           <div className="card-surface overflow-x-auto overflow-y-hidden scrollbar-thin">
             <table className="w-full text-xs">
               <caption className="sr-only">{copy.title}</caption>
@@ -229,6 +271,12 @@ export function SectorHubView() {
                   <tr key={sector.key} className="group relative border-b border-border/60 transition-colors last:border-b-0 hover:bg-muted/40">
                     <th scope="row" className={HUB_ROW_HEAD}>
                       <HubRowLink href={sectorPageHref(sector.key)}>{sector.label}</HubRowLink>
+                      {sector.size !== null ? (
+                        <span className="mt-0.5 block text-2xs text-muted-foreground md:hidden">
+                          <span className="sm:hidden">{copy.companyCount(sector.size)} · </span>
+                          {sector.cap ? `${formatCompact(sector.cap)} ₺` : EMPTY_VALUE}
+                        </span>
+                      ) : null}
                     </th>
                     <td className={cn(HUB_CELL, "hidden sm:table-cell")}>{cell(sector.size === null ? EMPTY_VALUE : String(sector.size))}</td>
                     <td className={cn(HUB_CELL, "hidden md:table-cell")}>{cell(formatCompact(sector.cap))}</td>

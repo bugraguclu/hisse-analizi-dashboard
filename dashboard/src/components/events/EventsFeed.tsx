@@ -3,7 +3,7 @@
 import { forwardRef, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
-import { ErrorState } from "@/components/shared/ErrorState";
+import { ErrorState, StaleNotice } from "@/components/shared/ErrorState";
 import { isApiError } from "@/lib/api";
 import { formatNumber, getIntlLocale } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -243,7 +243,9 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
         <FeedMessage title={t("feed.empty")} />
       );
   } else if (groups) {
-    body = groups.map((group) => {
+    body = groups.map((group, groupIndex) => {
+      // A day cut by the page edge would show this page's share as if it were the whole day.
+      const whole = (groupIndex > 0 || page === 1) && (groupIndex < groups.length - 1 || page >= pages);
       const headingId = `events-day-${group.key}`;
       const label =
         group.key === "unknown"
@@ -260,10 +262,12 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
             <h2 id={headingId} className="text-xs font-semibold text-foreground first-letter:uppercase">
               {label}
             </h2>
-            <span className="font-mono text-2xs text-muted-foreground">
-              <span aria-hidden="true">{formatNumber(group.events.length, 0)}</span>
-              <span className="sr-only">{tp("feed.count", group.events.length, { count: group.events.length })}</span>
-            </span>
+            {whole ? (
+              <span className="font-mono text-2xs text-muted-foreground">
+                <span aria-hidden="true">{formatNumber(group.events.length, 0)}</span>
+                <span className="sr-only">{tp("feed.count", group.events.length, { count: group.events.length })}</span>
+              </span>
+            ) : null}
           </div>
           <ul className="divide-y divide-border">{group.events.map(renderRow)}</ul>
         </section>
@@ -290,6 +294,11 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
             <Skeleton as="span" className="inline-block h-3.5 w-24 origin-left translate-y-0.5" />
           ) : null}
         </p>
+        {filtersActive && items && items.length > 0 ? (
+          <Button variant="link" touch="area" className="text-xs" onClick={onClearFilters}>
+            {t("active.clearAll")}
+          </Button>
+        ) : null}
         {/* Refetch with data on screen: a hairline progress cue instead of a skeleton flash. */}
         {isFetching && !isPending ? (
           <span aria-hidden="true" className="absolute inset-x-0 -bottom-px h-0.5 overflow-hidden">
@@ -297,6 +306,10 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
           </span>
         ) : null}
       </div>
+
+      {error !== null && items ? (
+        <StaleNotice error={error} onRetry={onRetry} className="border-b border-border px-4 py-2 sm:px-5" />
+      ) : null}
 
       <div aria-busy={isFetching} className={cn("motion-fade", isPlaceholder && "opacity-60")}>
         {body}
@@ -308,6 +321,9 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
             {t("pagination.range", { from: formatNumber(from, 0), to: formatNumber(to, 0), total: formatNumber(total, 0) })}
           </p>
           {pages > 1 ? <Pagination page={page} pages={pages} pageHref={pageHref} /> : null}
+          {page === pages && total > pages * size ? (
+            <p className="w-full text-xs text-muted-foreground">{t("pagination.older")}</p>
+          ) : null}
         </div>
       ) : null}
     </section>

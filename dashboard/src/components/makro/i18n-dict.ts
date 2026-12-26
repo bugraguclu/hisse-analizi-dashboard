@@ -38,6 +38,9 @@ const dict = {
   "common.showLess": { tr: "Daha az göster", en: "Show less", fr: "Afficher moins" },
   "common.noData": { tr: "Veri yok", en: "No data", fr: "Pas de données" },
   "common.loadError": { tr: "Veri yüklenemedi", en: "Could not load data", fr: "Impossible de charger les données" },
+  "page.refreshFailed": { tr: "Bazı veriler güncellenemedi; en son alınanlar gösteriliyor.", en: "Some data could not be refreshed; the last received values are shown.", fr: "Certaines données n'ont pas pu être actualisées ; les dernières reçues sont affichées." },
+  "page.marketsRemoved": { tr: "Bu grafik “Döviz, altın ve tahvil” kartında; kart bu sayfadan kaldırılmış.", en: "This chart is on the “FX, gold and bonds” card, which was removed from this page.", fr: "Ce graphique est sur la carte « Change, or et obligations », retirée de cette page." },
+  "page.addBack": { tr: "Kartı ekle", en: "Add the card", fr: "Ajouter la carte" },
   "common.retry": { tr: "Tekrar dene", en: "Retry", fr: "Réessayer" },
   "common.info": { tr: "Açıklama", en: "Explanation", fr: "Explication" },
   "common.today": { tr: "bugün", en: "today", fr: "aujourd'hui" },
@@ -53,9 +56,9 @@ const dict = {
   "common.periodStart": { tr: "Dönem başı", en: "Period start", fr: "Début de période" },
 
   // Source names as the API reports them (Turkish), localised for display
-  "src.tcmb": { tr: "TCMB", en: "CBRT", fr: "CBRT" },
+  "src.tcmb": { tr: "TCMB", en: "CBRT", fr: "BCRT" },
   "src.tuik": { tr: "TÜİK", en: "TurkStat", fr: "TurkStat" },
-  "src.tuikTable": { tr: "TÜİK (TCMB veri tablosu)", en: "TurkStat (CBRT data table)", fr: "TurkStat (tableau de la CBRT)" },
+  "src.tuikTable": { tr: "TÜİK (TCMB veri tablosu)", en: "TurkStat (CBRT data table)", fr: "TurkStat (tableau de la BCRT)" },
   "src.tvEconomics": { tr: "TradingView ekonomik veri", en: "TradingView economic data", fr: "Données économiques TradingView" },
 
   // Ranges (chart range pickers)
@@ -94,6 +97,8 @@ const dict = {
   "kpi.gdp": { tr: "Büyüme (yıllık)", en: "GDP growth (YoY)", fr: "Croissance (sur un an)" },
   "kpi.unemployment": { tr: "İşsizlik", en: "Unemployment", fr: "Chômage" },
   "kpi.sinceChange": { tr: "{date} kararından beri", en: "since the {date} decision", fr: "depuis la décision du {date}" },
+  "kpi.lastMpc": { tr: "Son PPK {date}", en: "Last MPC {date}", fr: "Dernier comité {date}" },
+  "kpi.someFailed": { tr: "Bazı göstergeler alınamadı.", en: "Some indicators could not be loaded.", fr: "Certains indicateurs n'ont pas pu être chargés." },
   "kpi.lastMpcHold": { tr: "Son PPK ({date}): sabit", en: "Last MPC ({date}): hold", fr: "Dernier comité ({date}) : maintien" },
   "kpi.monthly": { tr: "Aylık {value}", en: "Monthly {value}", fr: "Mensuel {value}" },
   "kpi.realRateSub": { tr: "Politika faizi − yıllık TÜFE", en: "Policy rate − annual CPI", fr: "Taux directeur − IPC annuel" },
@@ -107,7 +112,7 @@ const dict = {
   },
 
   // Monetary policy
-  "mp.corridor": { tr: "TCMB faiz koridoru", en: "CBRT rate corridor", fr: "Corridor de taux de la CBRT" },
+  "mp.corridor": { tr: "TCMB faiz koridoru", en: "CBRT rate corridor", fr: "Corridor de taux de la BCRT" },
   "mp.corridorDesc": { tr: "Yürürlükteki oranlar", en: "Rates in force", fr: "Taux en vigueur" },
   "mp.policy": { tr: "Politika faizi (1 hafta repo)", en: "Policy rate (1-week repo)", fr: "Taux directeur (repo 1 semaine)" },
   "mp.policyShort": { tr: "Politika faizi", en: "Policy rate", fr: "Taux directeur" },
@@ -126,13 +131,14 @@ const dict = {
   "mp.lastMeeting": { tr: "Son PPK kararı", en: "Last MPC decision", fr: "Dernière décision du comité" },
   "mp.nextMeeting": { tr: "Sıradaki PPK", en: "Next MPC meeting", fr: "Prochain comité" },
   "mp.lastChange": { tr: "Son faiz değişikliği", en: "Last rate change", fr: "Dernière variation de taux" },
+  "mp.outcomePending": { tr: "karar henüz TCMB tablosuna girmedi", en: "the decision is not in the CBRT table yet", fr: "la décision ne figure pas encore dans le tableau de la BCRT" },
   "mp.hold": { tr: "Faiz sabit bırakıldı ({rate})", en: "Rate held at {rate}", fr: "Taux maintenu à {rate}" },
   "mp.moved": { tr: "{from} → {to} ({change})", en: "{from} → {to} ({change})", fr: "{from} → {to} ({change})" },
   "mp.at": { tr: "{date}, {time}", en: "{date}, {time}", fr: "{date}, {time}" },
   "mp.inDays": { tr: "{days} gün sonra", en: "in {days} days", fr: "dans {days} jours" },
   "mp.tomorrow": { tr: "yarın", en: "tomorrow", fr: "demain" },
   "mp.todayAt": { tr: "bugün {time}", en: "today at {time}", fr: "aujourd'hui à {time}" },
-  "mp.upcoming": { tr: "Yaklaşan TCMB yayınları", en: "Upcoming CBRT publications", fr: "Prochaines publications de la CBRT" },
+  "mp.upcoming": { tr: "Yaklaşan TCMB yayınları", en: "Upcoming CBRT publications", fr: "Prochaines publications de la BCRT" },
   "mp.event.mpc_decision": { tr: "PPK faiz kararı", en: "MPC rate decision", fr: "Décision de taux du comité" },
   "mp.event.mpc_summary": { tr: "PPK toplantı özeti", en: "MPC meeting summary", fr: "Compte rendu du comité" },
   "mp.event.inflation_report": { tr: "Enflasyon Raporu", en: "Inflation Report", fr: "Rapport sur l'inflation" },
@@ -162,7 +168,7 @@ const dict = {
   "mp.noteEffective": {
     tr: "TCMB tablosu yalnızca faizin değiştiği günleri (kararın ertesi iş günü yürürlük) listeler; faizin sabit tutulduğu toplantılar TCMB takviminden izlenir.",
     en: "The CBRT table lists only the days the rate changed (effective the business day after the decision); hold decisions are tracked from the CBRT calendar.",
-    fr: "Le tableau de la CBRT ne liste que les jours de changement (effet le jour ouvré suivant la décision) ; les maintiens sont suivis via le calendrier de la CBRT.",
+    fr: "Le tableau de la BCRT ne liste que les jours de changement (effet le jour ouvré suivant la décision) ; les maintiens sont suivis via le calendrier de la BCRT.",
   },
 
   // Inflation
@@ -210,7 +216,7 @@ const dict = {
   "ind.exports": { tr: "İhracat", en: "Exports", fr: "Exportations" },
   "ind.imports": { tr: "İthalat", en: "Imports", fr: "Importations" },
   "ind.fdi": { tr: "Doğrudan yabancı yatırım", en: "Foreign direct investment", fr: "Investissements directs étrangers" },
-  "ind.fx_reserves": { tr: "TCMB döviz rezervleri", en: "CBRT FX reserves", fr: "Réserves de change de la CBRT" },
+  "ind.fx_reserves": { tr: "TCMB döviz rezervleri", en: "CBRT FX reserves", fr: "Réserves de change de la BCRT" },
   "ind.gold_reserves": { tr: "Altın rezervleri", en: "Gold reserves", fr: "Réserves d'or" },
   "ind.budget_balance": { tr: "Bütçe dengesi (aylık)", en: "Budget balance (monthly)", fr: "Solde budgétaire (mensuel)" },
   "ind.government_debt_gdp": { tr: "Kamu borcu / GSYH", en: "Government debt / GDP", fr: "Dette publique / PIB" },
@@ -303,7 +309,7 @@ const dict = {
   "yc.years": { tr: "{n} yıl", en: "{n}Y", fr: "{n} ans" },
 
   // TCMB bulletin
-  "fx.title": { tr: "TCMB gösterge kurları", en: "CBRT indicative rates", fr: "Cours indicatifs de la CBRT" },
+  "fx.title": { tr: "TCMB gösterge kurları", en: "CBRT indicative rates", fr: "Cours indicatifs de la BCRT" },
   "fx.desc": { tr: "{date} bülteni · 15:30'da açıklanır", en: "{date} bulletin · published at 15:30", fr: "Bulletin du {date} · publié à 15h30" },
   "fx.currency": { tr: "Döviz", en: "Currency", fr: "Devise" },
   "fx.forexBuying": { tr: "Döviz alış", en: "Forex buying", fr: "Achat devises" },
@@ -314,7 +320,7 @@ const dict = {
   "fx.note": {
     tr: "Resmî işlemlerde ve muhasebede esas alınan TCMB kurlarıdır; piyasa kurundan farklı olabilir. Değişim bir önceki bültenin döviz satış kuruna göredir.",
     en: "Official CBRT rates used for accounting and official transactions; they can differ from market rates. Change is vs the previous bulletin's forex selling rate.",
-    fr: "Cours officiels de la CBRT utilisés en comptabilité ; ils peuvent différer du marché. Variation par rapport au cours vendeur du bulletin précédent.",
+    fr: "Cours officiels de la BCRT utilisés en comptabilité ; ils peuvent différer du marché. Variation par rapport au cours vendeur du bulletin précédent.",
   },
 } satisfies Record<string, Entry>;
 

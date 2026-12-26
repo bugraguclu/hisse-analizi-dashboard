@@ -2,6 +2,20 @@
 
 ## Yayımlanmamış
 
+### Sitenin geri kalanı: kaybolan işler, sessiz hatalar ve telefonda kullanım
+
+Yeni sayfa eklenmedi; düzenleme ekranındaki özen bütün sayfalara taşındı.
+
+- **Silinen geri gelir:** alarm, taramadaki yıldız, yerel yedek, gönderilemeyen değişiklik ve asistandaki "Yeni sohbet" artık geri alınabilir. Alarm silerken çıkan tarayıcı onayı kalktı.
+- **Alarmlar:** her alarm tek dokunuşla durdurulup açılır; "Düzenle" formu ekrana getirir; aynı alarm ikinci kez kurulmaz; kaydedilen alarm, sunucuya gönderilirken listeden bir an kaybolmaz; bilinmeyen hisse kodu reddedilir; formda şirket adı ve son fiyat görünür. "1.250" yazınca 1,25 TL değil 1.250 TL anlaşılır.
+- **Favori listeleri** yeniden adlandırılır; hisse eklenemediğinde nedeni yazar.
+- **Hisse Tarama, KAP, endeks ve sektör:** bütün filtreler tek düğmeyle temizlenir; bir hisseye girip dönünce arama ve sıralama yerinde durur; Türkçe yazılan "1.000" bin olarak okunur; sektör listesi telefonda da sıralanır.
+- **Makro Ekonomi:** Merkez Bankası'nın son toplantısı için, karar tabloya girmeden "faiz sabit" yazılmaz. Telefonda bir kura dokununca grafiği ekrana gelir. Ekonomik takvimde seçilen olay artık filtreye takılıp kaybolmaz; başka tarih yüklenirken "olay yok" denmez; "Bugüne git" bugün olay yoksa en yakın güne gider. Sitedeki aramadan "Gram altın" doğru grafiği açar.
+- **Hatalar kendini söyler:** bağlantı yoksa, sunucu yavaşsa ya da yenileme başarısızsa nedeni sayfanın dilinde yazar; eski veri gösteriliyorsa belirtilir. Tek bir veri kaynağının arızası bütün siteyi "Çevrimdışı" göstermez.
+- **Yedek penceresi:** iletiler pencerenin içinde çıkar; önceden arkasında kaldığı için "geri al" düğmesine basılamıyordu.
+- **Asistan:** yanıt kaynaklarıyla kopyalanır, yazılmakta olan metin silinmez, pencere yeniden açılınca sohbetin sonu görünür.
+- **Tema:** "Cihaz" seçeneği eklendi. Piyasanın açık ya da kapalı olduğu telefonda da görünür.
+
 ### Paylaşım, renk seçeneği, gizlilik sayfası ve hata kaydı
 
 - **Paylaş düğmesi:** hisse sayfasında; telefonda sistemin paylaşım penceresini açar, bilgisayarda bağlantıyı kopyalar.

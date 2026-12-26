@@ -71,7 +71,7 @@ export function FxBulletinPanel({ className }: { className?: string }) {
               <caption className="sr-only">{t("fx.title")}</caption>
               <thead className="sticky top-0 z-10 bg-card">
                 <tr className="border-b border-border text-2xs text-muted-foreground">
-                  <th scope="col" className="py-1.5 pr-3 text-left font-medium">{t("fx.currency")}</th>
+                  <th scope="col" className="sticky left-0 bg-card py-1.5 pr-3 text-left font-medium">{t("fx.currency")}</th>
                   <th scope="col" className="py-1.5 pr-3 text-right font-medium">{t("fx.forexBuying")}</th>
                   <th scope="col" className="py-1.5 pr-3 text-right font-medium">{t("fx.forexSelling")}</th>
                   <th scope="col" className="py-1.5 pr-3 text-right font-medium">{t("fx.banknoteBuying")}</th>
@@ -82,7 +82,7 @@ export function FxBulletinPanel({ className }: { className?: string }) {
               <tbody className="divide-y divide-border/60">
                 {shown.map((rate) => (
                   <tr key={rate.currency}>
-                    <th scope="row" className="py-1.5 pr-3 text-left font-normal">
+                    <th scope="row" className="sticky left-0 bg-card py-1.5 pr-3 text-left font-normal">
                       <span className="font-mono font-medium tabular-nums text-foreground">
                         {rate.quoted_unit > 1 ? `${rate.quoted_unit} ` : ""}
                         {rate.currency}

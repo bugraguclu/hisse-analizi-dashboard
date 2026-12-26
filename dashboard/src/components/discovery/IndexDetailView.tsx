@@ -30,6 +30,7 @@ import { DiscoveryStockTable } from "./DiscoveryStockTable";
 const COPY: Record<
   Locale,
   {
+    membershipDown: string;
     openInScreener: string;
     otherIndices: string;
     summaryHeading: string;
@@ -48,6 +49,7 @@ const COPY: Record<
   }
 > = {
   tr: {
+    membershipDown: "Endekste hangi şirketlerin olduğu şu an alınamıyor",
     openInScreener: "Hisse Tarama'da aç",
     otherIndices: "Diğer BIST endeksleri",
     summaryHeading: "Bileşen özeti ve medyan oranlar",
@@ -65,6 +67,7 @@ const COPY: Record<
     noConstituents: "Bu endeks için bileşen listesi şu an alınamadı.",
   },
   en: {
+    membershipDown: "The list of companies in this index is unavailable right now",
     openInScreener: "Open in Screener",
     otherIndices: "Other BIST indices",
     summaryHeading: "Constituent summary & median ratios",
@@ -82,6 +85,7 @@ const COPY: Record<
     noConstituents: "Constituent list is currently unavailable for this index.",
   },
   fr: {
+    membershipDown: "La liste des sociétés de cet indice est indisponible",
     openInScreener: "Ouvrir dans le filtre",
     otherIndices: "Autres indices BIST",
     summaryHeading: "Synthèse et médianes des composants",
@@ -116,6 +120,8 @@ export function IndexDetailView({ entry }: { entry: DiscoveryIndex }) {
     [entry.code, universeQ.data?.rows],
   );
   const metrics = useMemo(() => computeGroupMetrics(constituents), [constituents]);
+  // The screener answered but could not say who belongs here: that is an outage, not "0 companies".
+  const membershipDown = constituents.length === 0 && (universeQ.data?.warnings.includes("indices") ?? false);
   const atlasItems = useMemo(
     () => entry.relatedAtlasSlugs.map(getAtlasConcept).filter((c): c is AtlasConcept => c !== null),
     [entry.relatedAtlasSlugs],
@@ -188,8 +194,10 @@ export function IndexDetailView({ entry }: { entry: DiscoveryIndex }) {
               </div>
             ))}
           </div>
-        ) : universeQ.isError ? (
-          <ErrorState message={universeQ.error.message} onRetry={() => void universeQ.refetch()} />
+        ) : universeQ.isError && !universeQ.data ? (
+          <ErrorState error={universeQ.error} onRetry={() => void universeQ.refetch()} />
+        ) : membershipDown ? (
+          <ErrorState message={copy.membershipDown} onRetry={() => void universeQ.refetch()} />
         ) : (
           <dl className="card-surface grid grid-cols-2 gap-x-5 gap-y-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
             <div className="min-w-0">

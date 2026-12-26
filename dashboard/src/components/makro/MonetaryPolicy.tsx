@@ -12,6 +12,7 @@ import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { useMakroI18n, type MakroKey } from "./i18n";
 import { usePolicyRate, useInflation, useTcmbCalendar, useTcmbRates } from "./queries";
 import { daysUntil, formatBpValue, formatPp } from "./format";
+import { changeFromMeeting, heldAtMeeting } from "./meetings";
 import { inflationSeries, lastMonths, policyInflationSeries, type PolicyInflationPoint } from "./series";
 import {
   AXIS_TICK,
@@ -26,7 +27,7 @@ import {
   signedAxis,
 } from "./chart-kit";
 import { DataLabel, Panel, PanelEmpty, PanelError, RangePicker, SourceLine, ViewToggle, Shimmer, type ChartView } from "./ui";
-import type { PolicyRateChange, TcmbEvent, TcmbEventType, TcmbRateRow } from "./types";
+import type { TcmbEvent, TcmbEventType, TcmbRateRow } from "./types";
 
 // ---------------------------------------------------------------------------
 // Corridor + meetings + decisions
@@ -35,18 +36,6 @@ import type { PolicyRateChange, TcmbEvent, TcmbEventType, TcmbRateRow } from "./
 function rateOf(rows: readonly TcmbRateRow[] | undefined, type: string, side: "borrowing" | "lending"): number | null {
   const value = rows?.find((row) => row.type === type)?.[side];
   return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-/** The change that the given MPC meeting produced (effective within a few days after it), if any. */
-export function changeFromMeeting(changes: readonly PolicyRateChange[] | undefined, meetingDay: string | undefined): PolicyRateChange | null {
-  if (!changes || !meetingDay) return null;
-  const start = Date.parse(`${meetingDay}T00:00:00Z`);
-  return (
-    changes.find((change) => {
-      const at = Date.parse(`${change.date}T00:00:00Z`);
-      return at >= start && at - start <= 5 * 86_400_000;
-    }) ?? null
-  );
 }
 
 function CorridorTrack({ floor, policy, ceiling, late }: { floor: number; policy: number; ceiling: number; late: number | null }) {
@@ -133,6 +122,20 @@ export function CorridorPanel({ className }: { className?: string }) {
   const lastMeeting = calendarQ.data?.last?.mpc_decision;
   const nextMeeting = calendarQ.data?.next?.mpc_decision;
   const meetingChange = changeFromMeeting(changes, lastMeeting?.date);
+  const held = heldAtMeeting(changes, lastMeeting?.date, now !== null ? istanbulClock(now).dateKey : null);
+  // Null while the rate table is loading or down: the date stands alone rather than claim a hold.
+  let outcome: string | null = null;
+  if (meetingChange && meetingChange.previous !== null) {
+    outcome = t("mp.moved", {
+      from: formatPercent(meetingChange.previous),
+      to: formatPercent(meetingChange.rate),
+      change: formatBpValue(meetingChange.change_bp, locale),
+    });
+  } else if (held) {
+    outcome = policy !== null ? t("mp.hold", { rate: formatPercent(policy) }) : null;
+  } else if (!meetingChange && changes && now !== null) {
+    outcome = t("mp.outcomePending");
+  }
   const publications = PUBLICATION_ORDER.map((type) => calendarQ.data?.next?.[type])
     .filter((event): event is TcmbEvent => Boolean(event))
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -184,16 +187,7 @@ export function CorridorPanel({ className }: { className?: string }) {
                 <dt className="text-muted-foreground">{t("mp.lastMeeting")}</dt>
                 <dd className="text-foreground">
                   <span className="font-medium">{formatMarketDate(lastMeeting.date, "date")}</span>
-                  {" — "}
-                  {meetingChange && meetingChange.previous !== null
-                    ? t("mp.moved", {
-                        from: formatPercent(meetingChange.previous),
-                        to: formatPercent(meetingChange.rate),
-                        change: formatBpValue(meetingChange.change_bp, locale),
-                      })
-                    : policy !== null
-                      ? t("mp.hold", { rate: formatPercent(policy) })
-                      : EMPTY_VALUE}
+                  {outcome ? ` — ${outcome}` : null}
                 </dd>
               </div>
             ) : null}
@@ -248,6 +242,8 @@ export function CorridorPanel({ className }: { className?: string }) {
         </div>
         {policyQ.isPending ? (
           <Shimmer className="h-28" />
+        ) : policyQ.isError && !policyQ.data ? (
+          <PanelError error={policyQ.error} onRetry={() => void policyQ.refetch()} className="py-4" />
         ) : decisions.length === 0 ? (
           <PanelEmpty className="py-4" />
         ) : (

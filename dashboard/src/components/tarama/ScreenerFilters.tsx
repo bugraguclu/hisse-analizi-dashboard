@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +31,7 @@ import {
   filterRows,
   foldText,
   isPresetActive,
-  parseDecimal,
+  parseTypedDecimal,
   togglePreset,
   updateRange,
   withFilters,
@@ -51,7 +51,11 @@ const selectClass =
   "h-8 w-full min-w-0 rounded-md border border-input bg-card px-2 text-ui text-foreground outline-none transition-colors focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Filter updates are functions of the latest state, so debounced edits never overwrite newer ones. */
-export type StateUpdate = (update: (prev: ScreenerState) => ScreenerState) => void;
+export type StateUpdate = (
+  update: (prev: ScreenerState) => ScreenerState,
+  /** "push" for clearing several filters at once: Back brings them back. */
+  mode?: "push" | "replace",
+) => void;
 
 /** Everything the criteria panel owns: bounds, the SMA cross and the analyst rating. */
 function criteriaCount(state: ScreenerState, group?: FilterGroup): number {
@@ -138,9 +142,8 @@ export function ScreenerFilters({
         return {
           value: preset.id,
           label: t(`preset.${preset.id}` as TaramaKey),
-          // The rule itself is on screen (touch has no tooltips); the tooltip adds the why.
-          description: presetRule(preset, locale),
-          title: hasTaramaKey(note) ? t(note) : undefined,
+          // Touch has no tooltips: the rule and its note are both on screen.
+          description: [presetRule(preset, locale), hasTaramaKey(note) ? t(note) : null].filter(Boolean).join(" · "),
           exclusive: EXCLUSIVE_PRESETS.has(preset.id),
           count: counts?.preset.get(preset.id) ?? null,
         };
@@ -244,7 +247,7 @@ export function ScreenerFilters({
           value={summarizePicks(activePresets.map((preset) => t(`preset.${preset.id}` as TaramaKey)), text)}
           groups={presetGroups}
           // Clears the screens only; the typed criteria are the KRİTERLER panel's.
-          onClear={() => onChange((prev) => withFilters(prev, { presets: [] }))}
+          onClear={() => onChange((prev) => withFilters(prev, { presets: [] }), "push")}
           clearDisabled={activePresets.length === 0}
           applyLabel={applyLabel}
           empty={shown === 0}
@@ -259,7 +262,7 @@ export function ScreenerFilters({
           value={summarizePicks(criteriaLabels, text)}
           groups={criteriaGroups}
           // Clears the typed criteria only; the quick screens stay.
-          onClear={() => onChange((prev) => withFilters(prev, { ranges: {}, cross: "", rec: "" }))}
+          onClear={() => onChange((prev) => withFilters(prev, { ranges: {}, cross: "", rec: "" }), "push")}
           clearDisabled={criteriaCount(state) === 0}
           applyLabel={applyLabel}
           empty={shown === 0}
@@ -318,6 +321,7 @@ function SearchField({ value, onCommit }: { value: string; onCommit: (q: string)
     setDraft("");
     clearTimeout(timer.current);
     onCommit("");
+    document.getElementById(id)?.focus(); // the ✕ that had the focus is gone
   }
 
   return (
@@ -397,7 +401,8 @@ function ChoiceField<T extends string>({
 }
 
 function RangeField({ rangeKey, bounds, onCommit }: { rangeKey: RangeKey; bounds: Bounds | undefined; onCommit: (bounds: Bounds) => void }) {
-  const { t } = useTaramaI18n();
+  const { t, locale } = useTaramaI18n();
+  const parse = useCallback((text: string) => parseTypedDecimal(text, locale !== "en"), [locale]);
   const baseId = useId();
   const label = t(`range.${rangeKey}` as TaramaKey);
   const min = bounds?.min;
@@ -417,8 +422,8 @@ function RangeField({ rangeKey, bounds, onCommit }: { rangeKey: RangeKey; bounds
     if (syncedRef.current[0] === min && syncedRef.current[1] === max) return;
     const current = draftRef.current;
     const next: [string, string] = [
-      (parseDecimal(current[0]) ?? undefined) === min ? current[0] : boundInputText(min),
-      (parseDecimal(current[1]) ?? undefined) === max ? current[1] : boundInputText(max),
+      (parse(current[0]) ?? undefined) === min ? current[0] : boundInputText(min),
+      (parse(current[1]) ?? undefined) === max ? current[1] : boundInputText(max),
     ];
     if (next[0] === current[0] && next[1] === current[1]) {
       syncedRef.current = [min, max];
@@ -433,15 +438,15 @@ function RangeField({ rangeKey, bounds, onCommit }: { rangeKey: RangeKey; bounds
     return () => {
       cancelled = true;
     };
-  }, [min, max]);
+  }, [min, max, parse]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const parsed = draft.map((text) => (text.trim() ? parseDecimal(text) : null)) as [number | null, number | null];
+  const parsed = draft.map((text) => (text.trim() ? parse(text) : null)) as [number | null, number | null];
   const invalid = draft.map((text, i) => text.trim() !== "" && parsed[i] === null) as [boolean, boolean];
   const inverted = parsed[0] !== null && parsed[1] !== null && parsed[0] > parsed[1];
 
   function commit(next: [string, string]) {
-    const values = next.map((text) => (text.trim() ? parseDecimal(text) : null));
+    const values = next.map((text) => (text.trim() ? parse(text) : null));
     // Leave the committed filter alone while a field holds something unparseable.
     if (next.some((text, i) => text.trim() !== "" && values[i] === null)) return;
     onCommit({ min: values[0] ?? undefined, max: values[1] ?? undefined });

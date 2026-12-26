@@ -36,6 +36,12 @@ function GuideContent() {
   const searchParams = useSearchParams();
   const focusedId = searchParams.get("konu")?.trim() ?? "";
   const [category, setCategory] = useState<"all" | GuideCategory>("all");
+  // A link to one topic wins over a category that would hide it.
+  const [shownId, setShownId] = useState(focusedId);
+  if (shownId !== focusedId) {
+    setShownId(focusedId);
+    if (focusedId) setCategory("all");
+  }
 
   const entries = useMemo(() => {
     if (category === "all") return GUIDE_ENTRIES;

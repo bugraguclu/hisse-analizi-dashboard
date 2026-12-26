@@ -34,12 +34,12 @@ const ShellContext = createContext<ShellContextValue | null>(null);
 
 export function ShellProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  // The drawer belongs to the page it was opened on, so any navigation
+  // The drawer, the assistant and the backup dialog belong to the page they were opened on, so any navigation
   // (link, back/forward) closes it without an effect.
   const [openedOn, setOpenedOn] = useState<string | null>(null);
-  const [workspaceManagerOpen, setWorkspaceManagerOpen] = useState(false);
+  const [managerOpenedOn, setManagerOpenedOn] = useState<string | null>(null);
   const [workspaceManagerTab, setWorkspaceManagerTab] = useState<WorkspaceManagerTab>("backup");
-  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantOpenedOn, setAssistantOpenedOn] = useState<string | null>(null);
   const [assistantSeed, setAssistantSeed] = useState<{ question: string; nonce: number } | null>(null);
   const mobileNavTriggerRef = useRef<HTMLButtonElement>(null);
   const legalNoticeRef = useRef<HTMLDialogElement>(null);
@@ -48,10 +48,10 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const closeMobileNav = useCallback(() => setOpenedOn(null), []);
   const openWorkspaceManager = useCallback((tab: WorkspaceManagerTab = "backup") => {
     setWorkspaceManagerTab(tab);
-    setWorkspaceManagerOpen(true);
-  }, []);
+    setManagerOpenedOn(pathname);
+  }, [pathname]);
   const closeWorkspaceManager = useCallback(() => {
-    setWorkspaceManagerOpen(false);
+    setManagerOpenedOn(null);
   }, []);
   const openAssistant = useCallback((question?: string) => {
     // Focus returns here when the sheet closes (it is not opened by a Dialog.Trigger).
@@ -59,10 +59,12 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     const trimmed = question?.trim();
     if (trimmed) setAssistantSeed((previous) => ({ question: trimmed, nonce: (previous?.nonce ?? 0) + 1 }));
     setOpenedOn(null);
-    setAssistantOpen(true);
-  }, []);
-  const closeAssistant = useCallback(() => setAssistantOpen(false), []);
+    setAssistantOpenedOn(pathname);
+  }, [pathname]);
+  const closeAssistant = useCallback(() => setAssistantOpenedOn(null), []);
   const clearAssistantSeed = useCallback(() => setAssistantSeed(null), []);
+  const assistantOpen = assistantOpenedOn !== null && assistantOpenedOn === pathname;
+  const workspaceManagerOpen = managerOpenedOn !== null && managerOpenedOn === pathname;
   const mobileNavOpen = openedOn !== null && openedOn === pathname;
   const value = useMemo(
     () => ({

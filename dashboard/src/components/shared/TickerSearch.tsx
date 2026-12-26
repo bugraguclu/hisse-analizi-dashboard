@@ -134,7 +134,8 @@ export function TickerSearch({
   });
   const index = indexQ.data;
   const indexReady = !!index && index.length > 0;
-  const indexFailed = indexQ.isError || (indexQ.isSuccess && !indexReady);
+  // Offline the request waits for the connection instead of failing: "searching" would never end.
+  const indexFailed = indexQ.isError || (indexQ.isSuccess && !indexReady) || (indexQ.isPending && indexQ.fetchStatus === "paused");
 
   // Same query key as the home page's movers, so it is usually already cached.
   const popularQ = useQuery({
@@ -239,7 +240,7 @@ export function TickerSearch({
 
   let settled: boolean;
   if (!hasQuery || localStocks.length > 0 || exploreRows.length > 0) settled = true;
-  else if (needServer) settled = serverCurrent && !serverQ.isFetching;
+  else if (needServer) settled = serverCurrent && serverQ.fetchStatus !== "fetching";
   else settled = indexReady || indexFailed;
   const pending = hasQuery && !settled && localUnified.length === 0 && exploreRows.length === 0;
 
@@ -416,7 +417,7 @@ export function TickerSearch({
   let status = "";
   if (showStatus) {
     if (pending) status = t("common.searching");
-    else if (!unified && indexFailed && (!needServer || serverQ.isError)) status = t("search.unavailable");
+    else if (indexFailed && (!needServer || serverQ.isError || serverQ.fetchStatus === "paused")) status = t("search.unavailable");
     else status = t("search.noResultsFor", { q: trimmed });
     // The static demo has no upstream symbol search (lib/demo.ts).
     if (!pending && !isFeatureEnabled("serverSearch")) status = `${status} · ${t("demo.searchLimited")}`;

@@ -169,8 +169,8 @@ export function DatePicker({ value, min, max, today, onChange, className, ...pro
         <div className={styles.caption}>
           <button type="button" className={styles.arrow} aria-label={text.prev} disabled={!previous} onClick={() => move(-1)}><ChevronLeft size={18} aria-hidden="true" /></button>
           <div className={styles.heading} aria-live="polite">
-            <button type="button" className={styles.month} aria-label={text.month} aria-pressed={view === "months"} onClick={() => setView(view === "months" ? "days" : "months")}>{months[month]}</button>
-            <button type="button" aria-label={text.year} aria-pressed={view === "years"} onClick={() => setView(view === "years" ? "days" : "years")}>{year}</button>
+            <button type="button" className={styles.month} aria-label={`${text.month}: ${months[month]}`} aria-pressed={view === "months"} onClick={() => setView(view === "months" ? "days" : "months")}>{months[month]}</button>
+            <button type="button" aria-label={`${text.year}: ${year}`} aria-pressed={view === "years"} onClick={() => setView(view === "years" ? "days" : "years")}>{year}</button>
           </div>
           <button type="button" className={styles.arrow} aria-label={text.next} disabled={!next} onClick={() => move(1)}><ChevronRight size={18} aria-hidden="true" /></button>
           <button type="button" className={styles.today} disabled={!today || !allowed(today)} onClick={() => today && select(today)}>{text.today}</button>

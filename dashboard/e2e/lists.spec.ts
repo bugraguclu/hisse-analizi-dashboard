@@ -71,3 +71,28 @@ test("the macro page switches the exchange rate period", async ({ page }) => {
   await group.getByRole("radio").nth(1).click();
   await expect(group.getByRole("radio").nth(1)).toBeChecked();
 });
+
+test("the atlas search is still there after reading a concept, and says what other categories hold", async ({ page }) => {
+  await page.goto("/atlas");
+  const search = page.getByRole("searchbox", { name: "Kavram atlasında ara" });
+  await search.fill("temettü");
+  await page.getByRole("main").getByRole("link", { name: /Temettü/ }).first().click();
+  await expect(page).toHaveURL(/\/atlas\/.+/);
+  await page.goBack();
+  await expect(search).toHaveValue("temettü");
+
+  await page.getByRole("group", { name: "Yatırım Kavram Atlası" }).getByRole("button", { name: /Teknik/ }).click();
+  await page.getByRole("button", { name: /^Diğer kategorilerdeki/ }).click();
+  await expect(page.getByRole("main").getByRole("link", { name: /Temettü/ }).first()).toBeVisible();
+});
+
+test("the macro page offers the markets card back when a link needs it", async ({ page }) => {
+  await page.goto("/makro");
+  await page.evaluate(() => {
+    const row = (type: string) => ({ id: `r-${type}`, columns: [{ id: `c-${type}`, width: 12, widgets: [{ id: `w-${type}`, type }] }] });
+    localStorage.setItem("hisse.layouts.v1", JSON.stringify({ macro: { rows: [row("macro.kpis")] } }));
+  });
+  await page.goto("/makro?piyasa=gram_gold");
+  await page.getByRole("button", { name: "Kartı ekle" }).click();
+  await expect(page.getByRole("heading", { name: /Gram altın/ }).first()).toBeInViewport();
+});
