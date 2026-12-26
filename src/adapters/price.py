@@ -677,7 +677,7 @@ class PriceAdapter(BasePriceAdapter):
 
             yf_ticker = f"{self.ticker}.IS"
             ticker = await run_sync(yf.Ticker, yf_ticker)
-            df = await run_sync(lambda: ticker.history(period=period))
+            df = await run_sync(lambda: ticker.history(period=period, auto_adjust=False))
 
             if df is None or df.empty:
                 logger.info("yfinance_price_no_data", ticker=self.ticker)

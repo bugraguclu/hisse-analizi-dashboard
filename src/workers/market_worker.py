@@ -1667,9 +1667,7 @@ async def _quotes_loop(stop: asyncio.Event) -> None:
         first = False
         cycle_started = _time.monotonic()
         try:
-            await run_quotes(now=now)
-            if not ms.in_quote_window(now) and price.is_session_final(now.date(), now):
-                last_final_run = now.date()
+            result = await run_quotes(now=now)
         except Exception as e:
             logger.error("market_quotes_cycle_failed", error=f"{type(e).__name__}: {e}")
             await sleep_or_stop(stop, ERROR_RETRY_SECONDS)
@@ -1678,6 +1676,12 @@ async def _quotes_loop(stop: asyncio.Event) -> None:
         if ms.in_quote_window(now):
             elapsed = _time.monotonic() - cycle_started
             await sleep_or_stop(stop, max(1.0, settings.market_quote_interval_seconds - elapsed))
+        elif price.is_session_final(now.date(), now):
+            if result.get("skipped") or result.get("scanner_error"):
+                # At most the fallback symbols have their closing price: the run is not done yet.
+                await sleep_or_stop(stop, ERROR_RETRY_SECONDS)
+            else:
+                last_final_run = now.date()
 
 
 async def evaluate_price_alerts(now: datetime) -> dict[str, int] | None:

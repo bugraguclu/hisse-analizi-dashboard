@@ -290,6 +290,35 @@ async def test_quote_loop_runs_a_cycle_then_sleeps_until_stopped(monkeypatch):
     assert 0 < sleeps[0] <= mw.settings.market_quote_interval_seconds
 
 
+@pytest.mark.parametrize("incomplete", [{"skipped": "locked"}, {"scanner_error": "MarketDataError: 503"}])
+async def test_closing_quote_run_that_did_not_complete_is_repeated(monkeypatch, incomplete):
+    import asyncio
+
+    stop = asyncio.Event()
+    results = [incomplete, {"items_ok": 621}]
+    sleeps: list[float] = []
+
+    async def fake_run_quotes(symbols=None, *, now=None):
+        return results.pop(0)
+
+    async def fake_alerts(now):
+        return None
+
+    async def fake_sleep(event, seconds):
+        sleeps.append(seconds)
+        if not results or len(sleeps) > 3:
+            event.set()
+
+    monkeypatch.setattr(mw, "run_quotes", fake_run_quotes)
+    monkeypatch.setattr(mw, "evaluate_price_alerts", fake_alerts)
+    monkeypatch.setattr(mw, "sleep_or_stop", fake_sleep)
+    monkeypatch.setattr(mw.price, "now_istanbul", lambda: WED_1900)
+    await asyncio.wait_for(mw._quotes_loop(stop), timeout=5)
+
+    assert results == []  # the closing prices were fetched by the second run
+    assert sleeps[0] == mw.ERROR_RETRY_SECONDS
+
+
 async def test_market_loop_returns_when_stopped():
     import asyncio
 

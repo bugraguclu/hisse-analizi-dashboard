@@ -98,12 +98,16 @@ class TTLCache:
     Does NOT cache errors — only successful (non-None) results.
     Entries beyond max_size evict expired entries first, then the least
     recently used live key, so the cache cannot grow without bound and expired
-    entries never push out fresh values.
+    entries never push out fresh values. Expired entries are also dropped once a
+    minute: chart payloads are large and most keys are never asked for again.
     """
+
+    _SWEEP_SECONDS = 60.0
 
     def __init__(self, max_size: int = 1000):
         self._store: OrderedDict[str, tuple[float, Any]] = OrderedDict()
         self._max_size = max(1, max_size)
+        self._next_sweep = 0.0
 
     def get(self, key: str) -> tuple[bool, Any]:
         """Returns (hit, value). hit=False means cache miss or expired."""
@@ -122,7 +126,8 @@ class TTLCache:
         if key in self._store:
             self._store.move_to_end(key)
         self._store[key] = (now + ttl_seconds, value)
-        if len(self._store) > self._max_size:
+        if len(self._store) > self._max_size or now >= self._next_sweep:
+            self._next_sweep = now + self._SWEEP_SECONDS
             expired = [k for k, (exp, _) in self._store.items() if now > exp]
             for k in expired:
                 del self._store[k]

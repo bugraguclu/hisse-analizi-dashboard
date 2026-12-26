@@ -77,7 +77,8 @@ async def search_symbol(query: str) -> dict:
         return {"query": query, "results": [], **error_payload(e, "Sembol araması yapılamadı")}
 
 
-@cached(TTL_COMPANY_LIST, "companies_list")
+# borsapy answers an İş Yatırım outage with an empty table: that is not a company list to keep for hours.
+@cached(TTL_COMPANY_LIST, "companies_list", cache_if=lambda payload: bool(payload.get("companies")))
 async def list_companies() -> dict:
     """List the BIST equity universe, excluding non-traded KAP members."""
     try:

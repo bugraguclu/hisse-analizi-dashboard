@@ -108,3 +108,23 @@ def test_price_adapter_records_from_frame_localizes_naive_and_converts_utc():
     assert len(rec_utc) == 1 and rec_utc[0].trading_date == date(2026, 9, 23)
     # Naive `now` in is_session_final does not raise TypeError
     assert price.is_session_final(date(2026, 9, 24), datetime(2026, 9, 24, 18, 35)) is True
+
+
+async def test_yahoo_fallback_asks_for_closes_without_dividend_adjustment(monkeypatch):
+    import yfinance
+
+    from src.adapters.price import PriceAdapter
+
+    asked: dict = {}
+
+    class FakeTicker:
+        def __init__(self, symbol):
+            pass
+
+        def history(self, **kwargs):
+            asked.update(kwargs)
+            return None
+
+    monkeypatch.setattr(yfinance, "Ticker", FakeTicker)
+    assert await PriceAdapter("THYAO")._fetch_via_yfinance(30) == []
+    assert asked["auto_adjust"] is False  # yfinance adjusts by default; price_bars holds split-adjusted closes only

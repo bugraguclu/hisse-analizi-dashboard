@@ -52,6 +52,18 @@ class TestTTLCache:
         hit, value = cache.get("key1")
         assert value == "new"
 
+    def test_expired_entries_are_released_before_the_cache_is_full(self, monkeypatch):
+        clock = [1000.0]
+        monkeypatch.setattr("src.adapters.utils.time.monotonic", lambda: clock[0])
+        cache = TTLCache(max_size=1000)
+        for i in range(500):  # e.g. a crawler opening every stock page once
+            cache.set(f"chart{i}", "payload", ttl_seconds=30)
+        cache.set("reference", "kept", ttl_seconds=3600)
+        clock[0] += 120
+        cache.set("next", "payload", ttl_seconds=30)
+        assert cache.size == 2
+        assert cache.get("reference") == (True, "kept")
+
 
 async def test_cached_coalesces_concurrent_identical_requests():
     adapter_cache.clear()
