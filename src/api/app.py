@@ -9,10 +9,13 @@ from fastapi.exception_handlers import http_exception_handler as fastapi_http_ex
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.api.limiter import RATE_LIMIT_DETAIL, enforce_default_rate_limit, limiter
 from src.api.middleware import INTERNAL_ERROR_DETAIL, REQUEST_ID_HEADER, RequestContextMiddleware
+from src.api.response_cache import ResponseCacheMiddleware
 from src.core.device import DEVICE_KEY_HEADER
 from src.core.mutations import IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAY_HEADER
 from src.api.routers import admin_router, router
@@ -32,6 +35,9 @@ from src.core.version import get_version
 from src.db.session import dispose_engine
 
 logger = structlog.get_logger(__name__)
+
+DATABASE_BUSY_DETAIL = "Sunucu şu an yoğun. Lütfen birkaç saniye sonra tekrar deneyin."
+_QUERY_CANCELED = "57014"  # PostgreSQL: statement timeout
 
 # Default Starlette/FastAPI error phrases -> Turkish (custom details are kept as-is).
 _DEFAULT_DETAIL_TR = {
@@ -109,12 +115,27 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     return JSONResponse({"detail": INTERNAL_ERROR_DETAIL}, status_code=500, headers=headers)
 
 
+async def database_busy_handler(request: Request, exc: Exception) -> JSONResponse:
+    """No free connection within DB_POOL_TIMEOUT_SECONDS, or a statement over DB_STATEMENT_TIMEOUT_MS:
+    a short 503 the client may retry, instead of a 500."""
+    if isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) != _QUERY_CANCELED:
+        raise exc
+    logger.warning("database_busy", path=request.url.path, error=type(exc).__name__)
+    return JSONResponse(
+        {"detail": DATABASE_BUSY_DETAIL, "code": "database_busy"}, status_code=503, headers={"Retry-After": "5"}
+    )
+
+
+app.add_exception_handler(PoolTimeoutError, database_busy_handler)
+app.add_exception_handler(DBAPIError, database_busy_handler)
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # Middleware order: the last added is the outermost. CORS wraps the request context
-# middleware so that even the generic 500 response carries CORS headers.
+# middleware so that even the generic 500 response carries CORS headers. The response
+# cache is innermost: cached answers are logged and get their own X-Request-ID.
+app.add_middleware(ResponseCacheMiddleware)
 app.add_middleware(RequestContextMiddleware)
 app.add_middleware(
     CORSMiddleware,

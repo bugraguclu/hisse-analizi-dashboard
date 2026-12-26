@@ -5,6 +5,16 @@
 # The ACME account is registered without a contact address: Let's Encrypt no
 # longer sends expiry e-mails and Caddy renews certificates on its own.
 
+{
+	servers {
+		# X-Forwarded-For is believed only when the connection comes from these
+		# addresses (a load balancer / tunnel in front of Caddy). Strict: read from
+		# the right, so a visitor cannot invent the leftmost entry.
+		trusted_proxies static {$FRONT_PROXY_CIDRS:127.0.0.1/32}
+		trusted_proxies_strict
+	}
+}
+
 {$DOMAIN} {
 	# Security headers Next.js does not already set itself (see
 	# dashboard/next.config.ts for X-Content-Type-Options / X-Frame-Options /
@@ -33,7 +43,20 @@
 
 	encode zstd gzip
 
-	reverse_proxy dashboard:3000 {
+	reverse_proxy {
+		# Every dashboard container (docker compose up --scale dashboard=N): the DNS
+		# name resolves to all of them and is re-read, so replicas come and go freely.
+		dynamic a {
+			name dashboard
+			port 3000
+			refresh 5s
+		}
+		# A replica that just stopped: try another one instead of answering 502.
+		lb_try_duration 3s
+
+		# One entry, the real client: the dashboard forwards it to the API's rate limiter.
+		header_up X-Forwarded-For {client_ip}
+
 		transport http {
 			dial_timeout  5s
 			read_timeout  60s

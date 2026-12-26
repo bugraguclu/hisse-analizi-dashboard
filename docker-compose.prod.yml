@@ -80,8 +80,9 @@ services:
 
   dashboard:
     environment:
-      # Caddy replaces X-Forwarded-For from untrusted clients with the real
-      # client IP, so exactly one hop (Caddy itself) is trustworthy.
+      # Caddy sends the client address as a single X-Forwarded-For entry (also when
+      # another proxy sits in front of it, see FRONT_PROXY_CIDRS), so exactly one hop
+      # (Caddy itself) is trustworthy.
       TRUSTED_PROXY_HOPS: "1"
     ports: !reset []
     restart: always
@@ -93,6 +94,9 @@ services:
     image: caddy:2-alpine
     environment:
       DOMAIN: ${DOMAIN:?DOMAIN must be set in production (e.g. hisse.example.com)}
+      # Address(es) of a proxy in FRONT of Caddy, space separated (none by default). Without
+      # it every visitor behind that proxy shares one rate limit — see docs/olcekleme.md.
+      FRONT_PROXY_CIDRS: ${FRONT_PROXY_CIDRS:-127.0.0.1/32}
     ports:
       - "80:80"
       - "443:443"

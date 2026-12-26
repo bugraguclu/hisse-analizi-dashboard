@@ -362,6 +362,7 @@ async def get_tcmb_store_first(session: AsyncSession) -> dict[str, Any]:
                 served_from="store",
             ),
         )
+    await session.commit()  # end the read transaction: no connection held while waiting
     live = await _call_live(macro_adapter.get_tcmb_rates(), _MSG_TCMB)
     if upstream_failure(live) is None:
         await _write_through_tcmb_rates(session, live)
@@ -460,6 +461,7 @@ async def get_policy_rate_store_first(session: AsyncSession) -> dict[str, Any]:
                 source="tcmb", source_url=payload["source_url"], as_of=payload["as_of"], fetched_at=rows[-1].fetched_at, served_from="store"
             ),
         )
+    await session.commit()  # end the read transaction: no connection held while waiting
     live = await _call_live(macro_adapter.get_policy_rate(), _MSG_TCMB)
     if upstream_failure(live) is None:
         await _write_through_policy_rate(session, live)
@@ -568,6 +570,7 @@ async def get_inflation_store_first(session: AsyncSession) -> dict[str, Any]:
                 source="tuik", source_url=payload["source_url"], as_of=payload["as_of"], fetched_at=oldest_fetched_at, served_from="store"
             ),
         )
+    await session.commit()  # end the read transaction: no connection held while waiting
     live = await _call_live(macro_adapter.get_inflation(), _MSG_INFLATION)
     if upstream_failure(live) is None:
         await _write_through_inflation(session, live)
@@ -675,6 +678,7 @@ async def get_fx_store_first(session: AsyncSession, currency: str = "USD") -> di
             DataMeta(source="tcmb", source_url=TCMB_FX_PAGE_URL, as_of=payload["as_of"], fetched_at=latest_row.fetched_at, served_from="store"),
         )
 
+    await session.commit()  # end the read transaction: no connection held while waiting
     live = await _call_live(macro_adapter.get_fx_rates(code), _MSG_FX)
     if upstream_failure(live) is None:
         is_official = live.get("rate_type") == "forex_selling" and live.get("source") == "TCMB"

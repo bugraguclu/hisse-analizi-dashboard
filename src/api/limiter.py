@@ -17,12 +17,15 @@ import time
 from functools import lru_cache
 from typing import TypeAlias
 
+import structlog
 from fastapi import HTTPException, status
 from limits import RateLimitItem, parse
 from slowapi import Limiter
 from starlette.requests import Request
 
 from src.core.config import settings, split_csv
+
+logger = structlog.get_logger(__name__)
 
 IPNetwork: TypeAlias = ipaddress.IPv4Network | ipaddress.IPv6Network
 IPAddress: TypeAlias = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -81,7 +84,22 @@ def client_ip_key(request: Request) -> str:
     """slowapi key function: the real client IP behind trusted reverse proxies."""
     peer = request.client.host if request.client else None
     forwarded_for = request.headers.getlist("x-forwarded-for")
-    return resolve_client_ip(peer, forwarded_for, parse_trusted_networks(settings.trusted_proxies))
+    networks = parse_trusted_networks(settings.trusted_proxies)
+    client = resolve_client_ip(peer, forwarded_for, networks)
+    if settings.is_production and forwarded_for and _is_trusted(_parse_ip(client), networks):
+        _warn_shared_client_address(client)
+    return client
+
+
+@lru_cache(maxsize=1)  # once per process
+def _warn_shared_client_address(client: str) -> None:
+    """Visitors that reach us under a proxy's own address share ONE rate-limit bucket."""
+    logger.warning(
+        "client_address_is_a_proxy",
+        client=client,
+        hint="A proxy in front of Caddy hides the visitors' addresses, so they all share one rate limit. "
+        "Set FRONT_PROXY_CIDRS (docs/olcekleme.md).",
+    )
 
 
 # Site-wide default limit. slowapi's middleware cannot locate route handlers inside
@@ -101,16 +119,25 @@ def _parse_limit(value: str) -> RateLimitItem:
     return parse(value)
 
 
+def retry_after_if_limited(request: Request, limit: str, scope: str) -> int | None:
+    """Count one request of this client; seconds to wait when ``limit`` is exhausted, else ``None``."""
+    if not limiter.enabled:
+        return None
+    item = _parse_limit(limit)
+    client = client_ip_key(request)
+    if limiter.limiter.hit(item, scope, client):
+        return None
+    reset_at, _remaining = limiter.limiter.get_window_stats(item, scope, client)
+    return max(1, int(reset_at - time.time()) + 1)
+
+
 async def enforce_default_rate_limit(request: Request) -> None:
     """Global dependency: per-client RATE_LIMIT_DEFAULT on every API route (health exempt)."""
-    if not limiter.enabled or request.url.path in _DEFAULT_LIMIT_EXEMPT_PATHS:
+    if request.url.path in _DEFAULT_LIMIT_EXEMPT_PATHS:
         return
-    item = _parse_limit(settings.rate_limit_default)
-    client = client_ip_key(request)
-    if limiter.limiter.hit(item, "default", client):
+    retry_after = retry_after_if_limited(request, settings.rate_limit_default, "default")
+    if retry_after is None:
         return
-    reset_at, _remaining = limiter.limiter.get_window_stats(item, "default", client)
-    retry_after = max(1, int(reset_at - time.time()) + 1)
     raise HTTPException(
         status_code=status.HTTP_429_TOO_MANY_REQUESTS,
         detail=RATE_LIMIT_DETAIL,

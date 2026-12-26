@@ -170,6 +170,18 @@ class _Store:
             await self._rollback()
             return False
 
+    async def release(self) -> None:
+        """End the read transaction before a provider call: no pooled connection is held meanwhile
+        (a slow provider would otherwise exhaust the pool for every other endpoint)."""
+        if not self.available:
+            return
+        try:
+            await self.session.commit()
+        except (SQLAlchemyError, OSError) as e:
+            logger.warning("reference_store_release_failed", error=f"{type(e).__name__}: {e}")
+            self.available = False
+            await self._rollback()
+
     async def _rollback(self) -> None:
         try:
             await self.session.rollback()
@@ -268,6 +280,7 @@ async def get_dividends(
 
     if stored is not None and utcnow() - stored[1] <= (max_age or _max_age()):
         return body(stored[0]), _meta(SOURCE_ISYATIRIM, stored[1], "store", source_url=url)
+    await store.release()
     try:
         await _ensure_listed(company, ticker)
         bundle = await fetch_sermaye(ticker)
@@ -307,6 +320,7 @@ async def get_recommendations(
 
     if stored is not None and utcnow() - stored[1] <= (max_age or _max_age()):
         return respond(stored[0], stored[1], "store")
+    await store.release()
     try:
         await _ensure_listed(company, ticker)
         bundle = await fetch_sermaye(ticker)
@@ -342,6 +356,7 @@ async def get_holders(
 
     if stored is not None and utcnow() - stored[1] <= (max_age or _holders_max_age()):
         return body(stored[0]), _meta(SOURCE_ISYATIRIM, stored[1], "store", source_url=url)
+    await store.release()
     try:
         await _ensure_listed(company, ticker)
         records = await fetch_holders(ticker)
@@ -390,7 +405,9 @@ async def get_price_targets(
         return body, _meta(SOURCE_HEDEFFIYAT, fetched, served, source_url=HEDEFFIYAT_URL, notes=notes)
 
     if stored is not None and utcnow() - stored[1] <= (max_age or _max_age()):
+        await store.release()
         return await respond(stored[0], stored[1], "store", await _price_or_none(ticker))
+    await store.release()
     try:
         await _ensure_listed(company, ticker)
         record = await fetch_price_targets(ticker)
@@ -432,6 +449,7 @@ async def get_earnings_dates(
 
     if stored is not None and utcnow() - stored[1] <= (max_age or _max_age()):
         return body(stored[0]), _meta(SOURCE_KAP, stored[1], "store", source_url=url)
+    await store.release()
     try:
         await _ensure_listed(company, ticker)  # unknown symbol → 404 (legacy contract)
     except MarketDataError:

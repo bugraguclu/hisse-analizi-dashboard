@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     # Used by Alembic migrations (sync driver, psycopg2).
     database_url_sync: str = "postgresql://hisse:hisse@localhost:5432/hisse_analizi"
     db_echo: bool = False  # log every SQL statement (very noisy; debugging only)
+    # Connection pool, per process. API + worker together must stay below PostgreSQL's
+    # max_connections (default 100).
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
+    # How long a request waits for a free connection, and how long one statement may run
+    # (0 = unlimited). docker-compose sets short values for the API, so an overload answers
+    # 503 quickly instead of piling up; the worker's bulk jobs keep these defaults.
+    db_pool_timeout_seconds: float = 30.0
+    db_statement_timeout_ms: int = 0
 
     tz: str = "Europe/Istanbul"
     default_poll_interval_seconds: int = 30
@@ -64,6 +73,16 @@ class Settings(BaseSettings):
     # Rate limiting (slowapi syntax, e.g. "60/minute")
     rate_limit_default: str = "300/minute"  # per client; one page view fans out ~20 API calls
     rate_limit_admin: str = "20/minute"
+    # Answers from the shared response cache cost almost nothing, so they get a generous limit
+    # of their own (mobile carriers and offices put many visitors behind one address).
+    rate_limit_cached: str = "1500/minute"
+
+    # Shared response cache of the public read endpoints (src/api/response_cache.py)
+    response_cache_enabled: bool = True
+    response_cache_max_mb: float = 64.0
+    # Entries of the adapter TTL cache (src/adapters/utils.py). One stock page fills ~25, so the
+    # API needs a few thousand to hold the pages people actually open; an entry is up to ~150 KB.
+    adapter_cache_max_entries: int = 1000
 
     # SMTP
     smtp_host: str = ""
@@ -101,6 +120,7 @@ class Settings(BaseSettings):
     push_ttl_kap_seconds: int = 86400
     push_timeout_seconds: float = 10.0
     push_batch_size: int = 20
+    push_concurrency: int = 5  # batches sent in parallel (each lane uses one pooled connection briefly)
     push_max_attempts: int = 5  # failed sends before a delivery is dead-lettered
     push_retention_days: int = 30  # finished deliveries older than this are purged
     alerts_max_rules_per_device: int = 50
@@ -315,7 +335,7 @@ class Settings(BaseSettings):
                 raise ValueError(f"TRUSTED_PROXIES entry {item!r} is not an IP address or CIDR network") from exc
         return value
 
-    @field_validator("rate_limit_default", "rate_limit_admin", "assistant_rate_limit", "rate_limit_device_write", "rate_limit_push_test")
+    @field_validator("rate_limit_default", "rate_limit_cached", "rate_limit_admin", "assistant_rate_limit", "rate_limit_device_write", "rate_limit_push_test")
     @classmethod
     def _validate_rate_limit(cls, value: str) -> str:
         try:

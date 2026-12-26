@@ -134,7 +134,7 @@ class TTLCache:
 
 
 # Module-level cache instance shared by all adapters
-adapter_cache = TTLCache()
+adapter_cache = TTLCache(max_size=settings.adapter_cache_max_entries)
 _inflight_requests: dict[str, asyncio.Task[Any]] = {}
 
 # TTL constants (seconds)
