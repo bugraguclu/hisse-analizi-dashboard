@@ -53,7 +53,7 @@ _TYPE_LABELS = {
     EventType.OFFICIAL_NEWS: "Resmî haber",
     EventType.OFFICIAL_IR_UPDATE: "Yatırımcı ilişkileri duyurusu",
 }
-_SEVERITY_LABELS = {Severity.HIGH: "Yüksek", Severity.WATCH: "İzle", Severity.INFO: "Bilgi"}
+_SEVERITY_LABELS = {Severity.HIGH: "Yüksek", Severity.WATCH: "Orta", Severity.INFO: "Bilgi"}
 
 
 def _sanitize_header(value: str) -> str:
