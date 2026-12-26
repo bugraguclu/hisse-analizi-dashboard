@@ -107,5 +107,5 @@ async def get_snapshot(symbols: list[str]) -> dict:
             **market_service.meta_dict(meta),
         }
     except Exception as e:
-        logger.error("snapshot_error", symbols=symbols, error=str(e))
+        logger.error("snapshot_error", symbols=len(symbols), error=str(e))
         return {"symbols": symbols, "snapshot": {}, **error_payload(e, "Fiyat snapshot'ı alınamadı")}

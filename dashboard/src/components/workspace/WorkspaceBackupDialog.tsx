@@ -461,6 +461,7 @@ export function WorkspaceBackupDialog() {
               key={tab}
               id={`${tabBaseId}-${tab}`}
               variant="tab"
+              className="shrink whitespace-normal"
               role="tab"
               aria-selected={selected}
               aria-controls={`${tabBaseId}-panel-${tab}`}

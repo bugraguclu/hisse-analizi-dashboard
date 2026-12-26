@@ -220,7 +220,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
                   <Link
                     href={sectorPageHref(key)}
                     aria-current={current ? "page" : undefined}
-                    className={buttonVariants({ variant: "chip" })}
+                    className={buttonVariants({ variant: "chip", className: "h-auto min-h-7 max-w-full whitespace-normal py-1 text-left" })}
                   >
                     {sectorLabel(key, locale)}
                   </Link>

@@ -7,7 +7,7 @@ for (const { path, heading } of PAGES) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
     // Loading placeholders must give way to content, and nothing may push the page sideways.
     await expect(page.locator("main .skeleton, main [aria-busy='true']")).toHaveCount(0);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
   });
 }

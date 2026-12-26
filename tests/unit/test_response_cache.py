@@ -9,6 +9,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
+from structlog.testing import capture_logs
 
 from src.api import response_cache
 from src.api.app import app as real_app
@@ -96,6 +97,17 @@ async def test_failed_refresh_keeps_the_stale_answer_and_backs_off(client, backe
     assert backend.calls == 2  # one failed refresh, then a pause
     _age(monkeypatch, 60)
     assert (await client.get("/events")).status_code == 503  # too old to pretend
+
+
+async def test_failed_refresh_does_not_log_what_was_searched(client, backend, monkeypatch):
+    await client.get("/events?search=ahmet+yilmaz")
+    backend.status = 503
+    _age(monkeypatch, 15)
+    with capture_logs() as logs:
+        await client.get("/events?search=ahmet+yilmaz")
+        await asyncio.sleep(0.05)
+    assert [entry["path"] for entry in logs if entry["event"] == "response_cache_refresh_failed"] == ["/events"]
+    assert "yilmaz" not in str(logs)
 
 
 async def test_an_expired_answer_is_not_served(client, backend, monkeypatch):

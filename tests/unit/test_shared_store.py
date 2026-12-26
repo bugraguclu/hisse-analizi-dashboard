@@ -256,6 +256,22 @@ async def test_slots_without_redis_fall_back_to_each_replica(redis_server, new_s
     assert a.used == 0
 
 
+async def test_slots_released_during_an_outage_are_free_again_after_it(redis_server, new_store, monkeypatch):
+    monkeypatch.setattr(settings, "assistant_max_concurrent", 1)
+    monkeypatch.setattr(store_module, "RETRY_SECONDS", 0.02)
+    monkeypatch.setattr(routers_assistant, "RETRY_SECONDS", 0.02)
+    slots = routers_assistant._Slots(new_store())
+    slot = await slots.acquire()
+    assert slot
+    redis_server.connected = False
+    slot.release()
+    await asyncio.sleep(0.1)
+    redis_server.connected = True
+    async with asyncio.timeout(5):
+        await _settle(slots.store)
+    assert await slots.acquire()
+
+
 async def test_a_client_that_leaves_while_asking_keeps_no_slot(monkeypatch):
     monkeypatch.setattr(settings, "assistant_max_concurrent", 1)
     slots = routers_assistant._Slots(SharedStore(connect=lambda: SimpleNamespace(eval=lambda *_: asyncio.sleep(60))))

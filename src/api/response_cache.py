@@ -313,7 +313,7 @@ class ResponseCacheMiddleware:
         entry = self.store.get(key)
         if failed and entry is not None:
             entry.refresh_after = _now() + REFRESH_RETRY_SECONDS
-            logger.warning("response_cache_refresh_failed", key=key[:200])
+            logger.warning("response_cache_refresh_failed", path=key.split("?", 1)[0])  # no search text in the log
 
     async def _produce(
         self, key: str, scope: Scope, policy: Policy, stale: CachedResponse | None

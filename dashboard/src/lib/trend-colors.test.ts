@@ -116,6 +116,7 @@ describe("rise/fall palettes", () => {
         ["up", "chart-2", 15],
         ["down", "chart-1", 15],
         ["down", "chart-2", 8],
+        ["down", "warn", 8],
         ["chart-1", "chart-2", 15],
       ];
       for (const [a, b, minimum] of pairs) {

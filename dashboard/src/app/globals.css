@@ -201,11 +201,14 @@ html[data-trend-colors="blue-orange"] {
   --up: oklch(0.48 0.17 258);
   --down: oklch(0.505 0.135 46);
   --chart-1: oklch(0.34 0.04 255);
+  /* The default ochre would sit on the down colour here. */
+  --warn: oklch(0.38 0.08 80);
 }
 html.dark[data-trend-colors="blue-orange"] {
   --up: oklch(0.68 0.16 257);
   --down: oklch(0.71 0.165 47);
   --chart-1: oklch(0.87 0.045 240);
+  --warn: oklch(0.8 0.12 80);
 }
 
 @layer base {

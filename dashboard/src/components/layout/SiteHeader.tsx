@@ -76,9 +76,15 @@ function useDocumentTitle(pathname: string) {
     if (IS_DEMO || titledLocale.current === locale) return;
     titledLocale.current = locale;
     // After the provider's own effect, which may still be writing the cookie the server reads.
-    // Offline, a refresh would reload the page; the next page opened gets the right title anyway.
+    // A failed refresh would replace the page with an error, so ask first whether the server answers;
+    // without it the title stays as it is until the next page. HEAD: a saved page cannot answer it.
     queueMicrotask(() => {
-      if (navigator.onLine) router.refresh();
+      fetch(window.location.href, { method: "HEAD", cache: "no-store" }).then(
+        (response) => {
+          if (response.ok) router.refresh();
+        },
+        () => {},
+      );
     });
   }, [locale, router]);
 }

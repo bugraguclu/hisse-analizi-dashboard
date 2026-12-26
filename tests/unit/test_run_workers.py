@@ -7,6 +7,7 @@ import json
 import uuid
 from datetime import datetime, timezone
 
+import asyncpg
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -152,6 +153,29 @@ async def test_worker_takes_its_lock_back_after_a_lost_connection(lock_engine):
     await _kill_session(lock_engine, lock)
     await asyncio.sleep(0.5)
     assert not guard.done() and await other.try_acquire() is False
+    stop.set()
+    await asyncio.wait_for(guard, timeout=5)
+    await lock.release()
+
+
+async def test_worker_survives_a_database_that_is_still_starting(lock_engine, monkeypatch):
+    lock, stop, attempts, real = rw.WorkerLock(), asyncio.Event(), 0, rw.WorkerLock.try_acquire
+    assert await lock.wait(stop)
+
+    async def starting(self) -> bool:
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:  # asyncpg's own error, which SQLAlchemy passes on as it is
+            raise asyncpg.exceptions.CannotConnectNowError("the database system is starting up")
+        return await real(self)
+
+    monkeypatch.setattr(rw.WorkerLock, "try_acquire", starting)
+    guard = asyncio.create_task(lock.guard(stop))
+    await _kill_session(lock_engine, lock)
+    async with asyncio.timeout(5):
+        while attempts < 3 and not guard.done():
+            await asyncio.sleep(0.02)
+    assert not guard.done()
     stop.set()
     await asyncio.wait_for(guard, timeout=5)
     await lock.release()

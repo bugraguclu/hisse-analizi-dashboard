@@ -293,7 +293,7 @@ export function CorridorPanel({ className }: { className?: string }) {
 type PolicyRange = "1y" | "3y" | "5y" | "10y" | "all";
 const POLICY_RANGES: Record<PolicyRange, number | null> = { "1y": 12, "3y": 36, "5y": 60, "10y": 120, all: null };
 const MAIN_HEIGHT = 230;
-const REAL_HEIGHT = 92;
+const REAL_HEIGHT = 112;
 const Y_WIDTH = 46;
 
 export function PolicyInflationPanel({ className }: { className?: string }) {

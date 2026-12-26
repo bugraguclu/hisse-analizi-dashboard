@@ -1,5 +1,6 @@
 """Sembol arama adaptoru — BIST hisse arama ve sirket evreni."""
 
+import logging
 from typing import Any
 
 import structlog
@@ -16,6 +17,8 @@ from src.adapters.utils import (
 )
 
 logger = structlog.get_logger(__name__)
+# Its messages carry the request address, and with it what a visitor searched for.
+logging.getLogger("borsapy._providers.tradingview_search").setLevel(logging.CRITICAL)
 
 SEARCH_MIN_LENGTH = 2
 SEARCH_MAX_LENGTH = 50
@@ -70,7 +73,7 @@ async def search_symbol(query: str) -> dict:
         ]
         return {"query": query, "source": "TradingView BIST symbol search (borsapy)", "results": data}
     except Exception as e:
-        logger.error("search_error", query=query, error=str(e))
+        logger.error("search_error", query_length=len(query), error=type(e).__name__)
         return {"query": query, "results": [], **error_payload(e, "Sembol araması yapılamadı")}
 
 

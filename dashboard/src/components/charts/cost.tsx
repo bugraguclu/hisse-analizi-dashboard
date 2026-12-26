@@ -90,7 +90,7 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
           setText(event.target.value);
           setInvalid(false);
         }}
-        className="h-6 w-24 rounded-sm border border-border bg-transparent px-1.5 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-[invalid=true]:border-down"
+        className="h-6 w-24 rounded-sm border border-border bg-transparent px-1.5 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-[invalid=true]:border-destructive"
       />
       <button
         type="submit"
@@ -111,7 +111,7 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
         </button>
       ) : null}
       {invalid ? (
-        <span id={`${inputId}-error`} role="alert" className="text-2xs text-down">
+        <span id={`${inputId}-error`} role="alert" className="text-2xs text-destructive">
           {t("cost.invalid")}
         </span>
       ) : (
