@@ -19,6 +19,9 @@ if _REPO_ROOT not in sys.path:
 
 DEFAULT_E2E_DATABASE_URL = "postgresql+asyncpg://hisse:hisse@localhost:5432/hisse_analizi_e2e"
 E2E_DATABASE_URL = os.environ.get("E2E_DATABASE_URL", DEFAULT_E2E_DATABASE_URL)
+if os.environ.get("PYTEST_XDIST_WORKER"):
+    # Worker locks are database-wide advisory locks: parallel test processes need their own database.
+    E2E_DATABASE_URL += f"_{os.environ['PYTEST_XDIST_WORKER']}"
 
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("SKIP_NETWORK_TESTS", "1")
@@ -95,6 +98,10 @@ def _reset_in_process_state() -> None:
     from src.adapters import fundamentals_common, fundamentals_statements, kap, tradingview_chart, utils
     from src.api.limiter import limiter
     from src.services import fundamentals_service, market_service, sector_service
+    from src.workers import news_worker
+
+    news_worker._polled.clear()  # a company seen before is only asked for the last 3 days
+    news_worker._universe_cursor = 0
 
     utils.adapter_cache.clear()
     utils._inflight_requests.clear()

@@ -38,7 +38,7 @@ import structlog
 from bs4 import BeautifulSoup
 from dateutil import parser as date_parser
 
-from src.adapters.utils import get_http_client
+from src.adapters.utils import get_http_client, request_with_retry
 from src.core.config import settings
 
 logger = structlog.get_logger(__name__)
@@ -448,6 +448,7 @@ class NewsRateLimited(Exception):
 
 
 _RETRY_PAUSE_MAX = 60.0  # şirket başına zaman aşımının (120 sn) altında kalır
+_TRANSIENT_STATUSES = frozenset({500, 502, 503, 504})
 _pace_state: dict = {"loop": None, "lock": None, "last": 0.0}
 
 
@@ -498,7 +499,10 @@ async def fetch_news(
     for attempt in (1, 2):
         await _pace()
         try:
-            resp = await get_http_client().get(url)
+            # Geçici 5xx/bağlantı hatası burada bir kez yinelenir; 429'un kendi molası aşağıda.
+            resp = await request_with_retry(
+                get_http_client(), "GET", url, max_attempts=2, retry_statuses=_TRANSIENT_STATUSES
+            )
         except httpx.HTTPError as e:
             logger.warning("news_rss_fetch_error", ticker=ticker, error=f"{type(e).__name__}: {e}")
             raise

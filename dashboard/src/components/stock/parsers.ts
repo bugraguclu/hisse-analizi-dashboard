@@ -865,4 +865,4 @@ export function mergeKapItems(dbItems: KapItem[], liveItems: KapItem[], limit = 
   return merged.sort((a, b) => b.time - a.time).slice(0, limit);
 }
 
-export { parseNews } from "@/components/news/model";
+export { parseNews } from "../news/model.ts";

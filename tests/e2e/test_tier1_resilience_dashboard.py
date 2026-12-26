@@ -108,7 +108,7 @@ async def test_t1_f8_news_propagates_upstream_error_while_worker_isolates_failur
     # Contract (PROJECT.md F9 & M2↔M3): news.fetch_news propagates upstream HTTP errors;
     # news_worker marks total failure as failed (raising for loop backoff) and isolates partial per-company failures.
     from src.adapters import news as news_adapter
-    from src.db.models import IngestionRun, NewsItem
+    from src.db.models import IngestionRun, NewsArticle
     from src.workers import news_worker
 
     await seed_company("THYAO", name="Türk Hava Yolları A.O.")
@@ -136,7 +136,7 @@ async def test_t1_f8_news_propagates_upstream_error_while_worker_isolates_failur
         )
     ).scalars().all()
     assert runs_after[0].status == "partial"
-    assert (await e2e_db.execute(select(NewsItem))).scalars().all()
+    assert (await e2e_db.execute(select(NewsArticle))).scalars().all()
 
 
 @pytest.mark.asyncio

@@ -4,7 +4,9 @@ pytest ve unittest ile çalışır: ``python -m unittest tests.unit.test_news_ra
 """
 
 import asyncio
+import contextlib
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 from src.adapters import news
@@ -82,8 +84,11 @@ class FetchNewsTest(unittest.TestCase):
             self._fetch(client)
         self.assertEqual(cm.exception.retry_after, 120.0)
 
-    def test_other_http_errors_still_return_empty(self):
-        self.assertEqual(self._fetch(Client([Resp(503)])), [])
+    def test_other_http_errors_are_raised_for_the_job_record(self):
+        client = Client([Resp(503), Resp(503)])  # retried once, then reported
+        with self.assertRaisesRegex(RuntimeError, "HTTP 503"):
+            self._fetch(client)
+        self.assertEqual(client.calls, 2)
 
     def test_requests_are_spaced(self):
         clock = [100.0]
@@ -130,13 +135,28 @@ class WorkerRateLimitTest(unittest.TestCase):
                 raise news.NewsRateLimited(90.0)
             return 1
 
+        recorded = SimpleNamespace(items_total=0, items_ok=0, items_failed=0, details=None)
+
+        @contextlib.asynccontextmanager
+        async def lock(job):
+            yield True
+
+        @contextlib.asynccontextmanager
+        async def record(job, scope=None):
+            yield recorded
+
         with mock.patch.object(news_worker, "async_session_factory", lambda: _Session(companies)), \
+                mock.patch.object(news_worker, "source_lock", lock), \
+                mock.patch.object(news_worker, "run_job", record), \
                 mock.patch.object(news_worker.news_service, "ingest_for_company", ingest), \
                 mock.patch.object(settings, "news_fetch_concurrency", 1):
             with self.assertRaises(news.NewsRateLimited) as cm:
                 run(news_worker._poll_once())
         self.assertEqual(calls, ["T0", "T1"])
         self.assertEqual(cm.exception.retry_after, 90.0)
+        # The run is recorded as partial, not as a crash: one company done, five not reached.
+        self.assertEqual((recorded.items_total, recorded.items_ok, recorded.items_failed), (6, 1, 5))
+        self.assertEqual(recorded.details["skipped_rate_limited"], 5)
 
     def test_cooldown_doubles_and_caps(self):
         with mock.patch.object(news_worker.random, "uniform", lambda a, b: 1.0), \

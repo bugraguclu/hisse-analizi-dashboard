@@ -19,11 +19,12 @@ from src.db.models import (
     AuditLog,
     DataSnapshot,
     IdempotencyReceipt,
-    NewsItem,
+    NewsArticle,
     NormalizedEvent,
     Quote,
     RawEvent,
 )
+from src.services.news_service import url_hash
 from tests.e2e.conftest import FakeNetworkHarness, age_dt, find_node_binary, parse_x_data_meta
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -314,6 +315,7 @@ async def test_t4_scenario_5_cold_start_quality_audit_housekeeping_and_manifest_
 
     # Event purge is opt-in (default 0 keeps the KAP archive); exercise the opt-in path.
     monkeypatch.setattr(settings, "quality_events_retention_days", 365)
+    monkeypatch.setattr(settings, "quality_news_retention_days", 90)
     from src.core.enums import EventCategory, EventType, Severity
     from src.workers import fundamentals_worker, market_worker, quality_worker
 
@@ -339,10 +341,10 @@ async def test_t4_scenario_5_cold_start_quality_audit_housekeeping_and_manifest_
                 fetched_at=old_dt,
                 expires_at=age_dt(24 * 30),
             ),
-            NewsItem(
-                company_id=company.id,
+            NewsArticle(
                 title="Old news",
                 url="https://news.example.com/scen5-old",
+                url_hash=url_hash("https://news.example.com/scen5-old"),
                 published_at=old_dt,
                 created_at=old_dt,
             ),
@@ -405,7 +407,7 @@ async def test_t4_scenario_5_cold_start_quality_audit_housekeeping_and_manifest_
 
     assert await e2e_db.get(DataSnapshot, "fundamentals.statements:THYAO") is not None
     assert await e2e_db.get(DataSnapshot, "transient:stale_purge") is None
-    assert (await e2e_db.execute(select(func.count()).select_from(NewsItem))).scalar() == 0
+    assert (await e2e_db.execute(select(func.count()).select_from(NewsArticle))).scalar() == 0
     assert (await e2e_db.execute(select(func.count()).select_from(IdempotencyReceipt))).scalar() == 0
     assert (await e2e_db.execute(select(func.count()).select_from(NormalizedEvent))).scalar() == 0
 

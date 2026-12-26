@@ -45,13 +45,13 @@ durumunu ve bloke etmeyen çift sorgu kancalarını doğrudan tüketir (ayrınt�
 | KAP bildirimleri | — | **Kapsam dışı.** "Kap haberleri sayfası iyileştirmesi" oturumu master'da tek istekli `POST /tr/api/disclosure/members/byCriteria` akışını yazıyor (kap.py, event_service.py, EventCategory, NormalizedEvent, /events*, migration 010). Bu branch'te dokunulmaz. |
 | Yahoo Finance | `yfinance` | `fast_info.previousClose` güvenilmez (GARAN 132,9 vs resmî 133,1); günlük `history()` doğru; KCHOL pay adedi doğru. Yalnızca yedek/çapraz kontrol. |
 
-## 3. Şema (migration `020_data_platform` .. `027_data_platform_indexes`, `src/db/models.py`)
+## 3. Şema (migration `020_data_platform` .. `032_data_platform_indexes`, `src/db/models.py`)
 
 Yeni kolon, tablo veya indeks değişiklikleri geriye dönük eklemeli olmalı ve doğrusal
 Alembic zincirine yeni bir migration olarak eklenmelidir. `alembic check` (model–şema farkı
 yok) ve `upgrade → downgrade base → upgrade` gidiş-dönüşü her zaman yeşil kalır.
 
-* **Migration `027_data_platform_indexes` (ready dalında `down_revision = "023"`; PostgreSQL'de `CREATE INDEX CONCURRENTLY`, yazmaları kilitlemez):** sıcak yol tazelik ve
+* **Migration `032_data_platform_indexes` (`down_revision = "031"`; PostgreSQL'de `CREATE INDEX CONCURRENTLY`, yazmaları kilitlemez):** sıcak yol tazelik ve
   kalite sorguları için geri alınabilir 3 bileşik/tarih indeksi ekler:
   `ix_price_bars_interval_date` (`price_bars(interval, bar_date)`),
   `ix_data_quality_checks_name_subject_time` (`data_quality_checks(check_name, subject, checked_at)`),
@@ -433,7 +433,7 @@ veri platformu değişmezleri korunarak beş aşamada (M1–M5) uçtan uca güve
 performans ve arayüz entegrasyonu sertleştirmeleri tamamlandı:
 
 1. **Depolama, indeksler, zaman aşımları ve bakım (M1):**
-   * Geri alınabilir migration `027_data_platform_indexes.py` (`down_revision = "026"`) ile
+   * Geri alınabilir migration `032_data_platform_indexes.py` (`down_revision = "031"`) ile
      `price_bars(interval, bar_date)`, `data_quality_checks(check_name, subject, checked_at)`
      ve `financial_statements(fetched_at)` indeksleri eklendi.
    * `src/db/session.py` içinde `DB_COMMAND_TIMEOUT_SECONDS` / `DB_STATEMENT_TIMEOUT_MS` ve

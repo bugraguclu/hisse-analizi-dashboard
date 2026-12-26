@@ -22,11 +22,12 @@ from src.db.models import (
     DataSnapshot,
     Device,
     IdempotencyReceipt,
-    NewsItem,
+    NewsArticle,
     NormalizedEvent,
     Quote,
     RawEvent,
 )
+from src.services.news_service import url_hash
 from tests.e2e.conftest import FakeNetworkHarness, age_dt, find_node_binary
 
 ISTANBUL_TZ = ZoneInfo("Europe/Istanbul")
@@ -788,13 +789,13 @@ async def test_t2_f7_housekeeping_keeps_recent_news_and_unexpired_idempotency_re
 ) -> None:
     from src.workers.quality_worker import _housekeeping
 
-    company = await seed_company("THYAO")
+    await seed_company("THYAO")
     e2e_db.add_all(
         [
-            NewsItem(
-                company_id=company.id,
+            NewsArticle(
                 title="Bugünkü haber",
                 url="https://news.example.com/today",
+                url_hash=url_hash("https://news.example.com/today"),
                 published_at=age_dt(1),
                 created_at=age_dt(1),
             ),
@@ -810,7 +811,7 @@ async def test_t2_f7_housekeeping_keeps_recent_news_and_unexpired_idempotency_re
     await e2e_db.commit()
 
     await _housekeeping()
-    assert (await e2e_db.execute(select(func.count()).select_from(NewsItem))).scalar() == 1
+    assert (await e2e_db.execute(select(func.count()).select_from(NewsArticle))).scalar() == 1
     assert (await e2e_db.execute(select(func.count()).select_from(IdempotencyReceipt))).scalar() == 1
 
 
@@ -905,8 +906,10 @@ async def test_t2_f8_tcmb_malformed_xml_raises_502_and_zero_rate_is_none() -> No
 @pytest.mark.asyncio
 async def test_t2_f8_news_excludes_sibling_and_sports_headlines_and_raises_on_429(
     fake_upstreams: FakeNetworkHarness,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from src.adapters.news import fetch_news, parse_feed
+    from src.adapters import news as news_adapter
+    from src.adapters.news import NewsRateLimited, fetch_news, parse_feed
 
     rss = (
         '<?xml version="1.0"?><rss version="2.0"><channel>'
@@ -929,7 +932,8 @@ async def test_t2_f8_news_excludes_sibling_and_sports_headlines_and_raises_on_42
     assert "AKSA" in items[0]["title"]
 
     fake_upstreams.router.set_sticky_error("news.google.com", 429)
-    with pytest.raises((httpx.HTTPError, adapter_utils.MarketDataError)):
+    monkeypatch.setattr(news_adapter, "_RETRY_PAUSE_MAX", 0.0)
+    with pytest.raises(NewsRateLimited):
         await fetch_news("AKSA", "Aksa Akrilik")
 
 

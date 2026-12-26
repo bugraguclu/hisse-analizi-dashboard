@@ -33,13 +33,14 @@ from src.db.models import (
     IndexMembership,
     IngestionRun,
     MarketIndex,
-    NewsItem,
+    NewsArticle,
     PriceBar,
     Quote,
     Shareholder,
 )
 from src.db.session import get_db
 from src.services import quality_service as qs
+from src.services.news_service import url_hash
 
 IST = ZoneInfo("Europe/Istanbul")
 
@@ -238,10 +239,10 @@ async def test_get_data_status_uses_max_universe_freshness_and_surfaces_enriched
         )
     )
     pg_session.add(
-        NewsItem(
-            company_id=company.id,
+        NewsArticle(
             title="Haber",
             url="https://example.com/asels",
+            url_hash=url_hash("https://example.com/asels"),
             published_at=now,
             created_at=now,
         )

@@ -23,13 +23,15 @@ from src.db.models import (
     IdempotencyReceipt,
     IngestionRun,
     MacroObservation,
-    NewsItem,
+    NewsArticle,
+    NewsMention,
     NormalizedEvent,
     PollingState,
     PriceBar,
     Quote,
     RawEvent,
 )
+from src.services.news_service import url_hash
 from tests.e2e.conftest import age_dt
 
 ISTANBUL_TZ = ZoneInfo("Europe/Istanbul")
@@ -356,7 +358,7 @@ async def test_t1_f5_news_worker_integrates_run_job_and_bulk_upsert(
     added = await news_worker._poll_once()
     assert added >= 1
 
-    items = (await e2e_db.execute(select(NewsItem).where(NewsItem.company_id == company.id))).scalars().all()
+    items = (await e2e_db.execute(select(NewsMention).where(NewsMention.company_id == company.id))).scalars().all()
     assert len(items) == added
 
     runs = (await e2e_db.execute(select(IngestionRun).where(IngestionRun.job == "news"))).scalars().all()
@@ -641,24 +643,29 @@ async def test_t1_f7_housekeeping_purges_old_quality_checks_and_ingestion_runs(
 async def test_t1_f7_housekeeping_purges_old_news_items_and_expired_idempotency_receipts(
     e2e_db: AsyncSession,
     seed_company,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Contract (PROJECT.md F3): bounded retention purge for news_items and idempotency_receipts
+    # Contract (PROJECT.md F3): bounded retention purge for news and idempotency_receipts.
+    # News is kept by default (QUALITY_NEWS_RETENTION_DAYS=0); the purge is opt-in.
+    from src.core.config import settings
     from src.workers.quality_worker import _housekeeping
 
-    company = await seed_company("THYAO")
+    monkeypatch.setattr(settings, "quality_news_retention_days", 90)
+
+    await seed_company("THYAO")
     e2e_db.add_all(
         [
-            NewsItem(
-                company_id=company.id,
+            NewsArticle(
                 title="Eski haber",
                 url="https://news.example.com/old-1",
+                url_hash=url_hash("https://news.example.com/old-1"),
                 published_at=age_dt(24 * 120),
                 created_at=age_dt(24 * 120),
             ),
-            NewsItem(
-                company_id=company.id,
+            NewsArticle(
                 title="Yeni haber",
                 url="https://news.example.com/new-1",
+                url_hash=url_hash("https://news.example.com/new-1"),
                 published_at=age_dt(2),
                 created_at=age_dt(2),
             ),
@@ -681,7 +688,7 @@ async def test_t1_f7_housekeeping_purges_old_news_items_and_expired_idempotency_
     await e2e_db.commit()
 
     await _housekeeping()
-    urls = set((await e2e_db.execute(select(NewsItem.url))).scalars().all())
+    urls = set((await e2e_db.execute(select(NewsArticle.url))).scalars().all())
     assert "https://news.example.com/old-1" not in urls
     assert "https://news.example.com/new-1" in urls
 

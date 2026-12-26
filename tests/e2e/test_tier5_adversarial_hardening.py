@@ -271,7 +271,7 @@ async def test_t5_05_assistant_tools_stale_snapshot_resilience_and_single_live_a
     m1 = await assistant_tools.run_tool("get_macro_overview", "{}", ctx)
     assert m1.get("markets") and len(m1["markets"]["instruments"]) > 0
     t1 = await assistant_tools.run_tool("get_technical_summary", '{"ticker": "THYAO"}', ctx)
-    assert t1.get("summary") and t1["summary"]["recommendation"] is not None
+    assert t1.get("summary") and t1["summary"]["signal"] is not None
 
     # Now take ALL upstreams down, expire snapshot TTLs, and count live macro attempts
     policy_attempts = 0
@@ -299,7 +299,7 @@ async def test_t5_05_assistant_tools_stale_snapshot_resilience_and_single_live_a
     assert policy_attempts == 1, f"Expected single live fallback attempt for policy_rate, got {policy_attempts}"
 
     t2 = await assistant_tools.run_tool("get_technical_summary", '{"ticker": "THYAO"}', ctx)
-    assert t2.get("summary") and t2["summary"]["recommendation"] is not None
+    assert t2.get("summary") and t2["summary"]["signal"] is not None
 
 
 @pytest.mark.asyncio

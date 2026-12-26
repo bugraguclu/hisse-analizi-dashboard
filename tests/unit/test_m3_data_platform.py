@@ -956,7 +956,7 @@ async def test_assistant_tools_use_store_first_snapshots_with_real_pg(pg_api, mo
 
     # First calls populate snapshots
     t1 = await assistant_tools.run_tool("get_technical_summary", '{"ticker": "THYAO"}', ctx)
-    assert t1["summary"]["recommendation"] == "BUY"
+    assert t1["summary"]["signal"] == "al sinyali"
     m1 = await assistant_tools.run_tool("get_macro_overview", "{}", ctx)
     assert m1["markets"]["instruments"][0]["key"] == "usdtry"
     assert empty_macro_calls == 2  # once for policy, once for inflation (no duplicate fallback)
@@ -972,7 +972,7 @@ async def test_assistant_tools_use_store_first_snapshots_with_real_pg(pg_api, mo
     monkeypatch.setattr(macro_service.calendar_adapter, "TTL_CALENDAR", 0)
 
     t2 = await assistant_tools.run_tool("get_technical_summary", '{"ticker": "THYAO"}', ctx)
-    assert t2["summary"]["recommendation"] == "BUY"
+    assert t2["summary"]["signal"] == "al sinyali"
     m2 = await assistant_tools.run_tool("get_macro_overview", "{}", ctx)
     assert m2["markets"]["instruments"][0]["key"] == "usdtry"
     c2 = await assistant_tools.run_tool(

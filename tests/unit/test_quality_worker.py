@@ -21,7 +21,7 @@ from src.db.models import (
     EventOutbox,
     IdempotencyReceipt,
     IngestionRun,
-    NewsItem,
+    NewsArticle,
     NormalizedEvent,
     Notification,
     NotificationRule,
@@ -29,6 +29,7 @@ from src.db.models import (
     Source,
 )
 from src.workers import quality_worker as qw
+from src.services.news_service import url_hash
 
 IST = ZoneInfo("Europe/Istanbul")
 
@@ -161,19 +162,19 @@ async def test_housekeeping_bounded_fk_safe_and_preserves_manifests(pg_session, 
     # 3. 5 expired news_items (batch_size=2, max_batches=2 -> max 4 deleted, 1 remains) + 1 fresh
     for i in range(5):
         pg_session.add(
-            NewsItem(
-                company_id=company.id,
+            NewsArticle(
                 title=f"Old {i}",
                 url=f"https://example.com/old/{i}",
+                url_hash=url_hash(f"https://example.com/old/{i}"),
                 published_at=old_100,
                 created_at=old_100,
             )
         )
     pg_session.add(
-        NewsItem(
-            company_id=company.id,
+        NewsArticle(
             title="Fresh",
             url="https://example.com/fresh",
+            url_hash=url_hash("https://example.com/fresh"),
             published_at=fresh,
             created_at=fresh,
         )
@@ -299,7 +300,7 @@ async def test_housekeeping_bounded_fk_safe_and_preserves_manifests(pg_session, 
         pg_session.expire_all()
         assert await pg_session.get(DataSnapshot, "fundamentals.statements:THYAO") is not None
         assert await pg_session.get(DataSnapshot, "test:transient-expired") is None
-        assert len((await pg_session.execute(select(NewsItem))).scalars().all()) == 2  # 1 old leftover + 1 fresh
+        assert len((await pg_session.execute(select(NewsArticle))).scalars().all()) == 2  # 1 old leftover + 1 fresh
         assert await pg_session.get(NormalizedEvent, norm_outbox_id) is not None
         assert await pg_session.get(NormalizedEvent, norm_notif_id) is not None
         assert await pg_session.get(NormalizedEvent, norm_free_id) is None
@@ -321,6 +322,7 @@ async def test_housekeeping_isolates_per_table_errors(pg_session, pg_url, monkey
         raise RuntimeError("news failure")
 
     monkeypatch.setattr(qw.RetentionRepository, "purge_news_items", boom)
+    monkeypatch.setattr(qw.settings, "quality_news_retention_days", 90)
     pg_session.add(AuditLog(action="old", created_at=utcnow() - timedelta(days=200)))
     await pg_session.commit()
 
@@ -340,10 +342,15 @@ async def test_housekeeping_keeps_kap_event_archive_by_default(monkeypatch):
 
     monkeypatch.setattr(qw, "_run_bounded_purge", fake_purge)
     monkeypatch.setattr(qw.settings, "quality_events_retention_days", 0)
+    monkeypatch.setattr(qw.settings, "quality_news_retention_days", 0)
     results = await qw._housekeeping()
     called = sorted(results)
     assert "normalized_events" not in called and "raw_events" not in called
-    assert {"news_items", "audit_log", "snapshots"} <= set(called)
+    assert "news_items" not in called  # QUALITY_NEWS_RETENTION_DAYS=0 (default) keeps news
+    assert {"audit_log", "snapshots"} <= set(called)
+
+    monkeypatch.setattr(qw.settings, "quality_news_retention_days", 90)
+    assert "news_items" in await qw._housekeeping()
 
     monkeypatch.setattr(qw.settings, "quality_events_retention_days", 365)
     results = await qw._housekeeping()

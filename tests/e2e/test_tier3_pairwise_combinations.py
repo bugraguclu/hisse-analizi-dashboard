@@ -20,11 +20,12 @@ from src.db.models import (
     FinancialStatement,
     IdempotencyReceipt,
     IngestionRun,
-    NewsItem,
+    NewsArticle,
     NormalizedEvent,
     PollingState,
     RawEvent,
 )
+from src.services.news_service import url_hash
 from tests.e2e.conftest import FakeNetworkHarness, age_dt, parse_x_data_meta
 
 
@@ -141,6 +142,7 @@ async def test_t3_04_housekeeping_preserves_manifests_while_purging_transient_ta
 
     # Event purge is opt-in (default 0 keeps the KAP archive); exercise the opt-in path.
     monkeypatch.setattr(settings, "quality_events_retention_days", 365)
+    monkeypatch.setattr(settings, "quality_news_retention_days", 90)
     from src.core.enums import EventCategory, EventType, Severity
     from src.workers.quality_worker import _housekeeping
 
@@ -164,10 +166,10 @@ async def test_t3_04_housekeeping_preserves_manifests_while_purging_transient_ta
                 fetched_at=old_dt,
                 expires_at=age_dt(24 * 30),
             ),
-            NewsItem(
-                company_id=company.id,
+            NewsArticle(
                 title="Eski haber",
                 url="https://news.example.com/purge-me",
+                url_hash=url_hash("https://news.example.com/purge-me"),
                 published_at=old_dt,
                 created_at=old_dt,
             ),
@@ -213,7 +215,7 @@ async def test_t3_04_housekeeping_preserves_manifests_while_purging_transient_ta
 
     assert await e2e_db.get(DataSnapshot, "fundamentals.statements:THYAO") is not None
     assert await e2e_db.get(DataSnapshot, "macro_markets:snapshot") is None
-    assert (await e2e_db.execute(select(NewsItem))).scalars().all() == []
+    assert (await e2e_db.execute(select(NewsArticle))).scalars().all() == []
     assert (await e2e_db.execute(select(IdempotencyReceipt))).scalars().all() == []
     assert (await e2e_db.execute(select(NormalizedEvent))).scalars().all() == []
     assert (await e2e_db.execute(select(RawEvent))).scalars().all() == []
