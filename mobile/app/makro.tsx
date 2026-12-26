@@ -42,7 +42,7 @@ import {
 } from "../lib/macroParsers";
 import { BorderRadius, FontSize, Spacing, useThemeColors } from "../lib/theme";
 import { useResource } from "../lib/useResource";
-import { Chip, IconButton, ScreenHeader, SegmentedControl, StatusBarScrim, usePullToRefresh } from "../components/ui";
+import { Chip, IconButton, ScreenHeader, SegmentedControl, StatusBarScrim, trUpper, usePullToRefresh } from "../components/ui";
 
 type MacroTab = "summary" | "policy" | "markets" | "indicators" | "calendar";
 
@@ -746,7 +746,7 @@ export default function MakroScreen() {
                       return (
                         <View key={group} style={{ gap: 4 }}>
                           <Text style={[styles.subLabel, { color: colors.textMuted }]}>
-                            {(MARKET_GROUP_LABELS[group] ?? group).toUpperCase()}
+                            {trUpper(MARKET_GROUP_LABELS[group] ?? group)}
                           </Text>
                           {items.map((q) => {
                             const selected = q.key === resolvedMarketKey;

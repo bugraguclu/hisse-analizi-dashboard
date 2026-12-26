@@ -461,6 +461,7 @@ function HomeEditor({
                     isLast={controls.index === sections.length - 1 || controls.isDragging}
                     onLongPress={controls.lift}
                     onPressOut={controls.drop}
+                    accessible={false}
                     trailing={
                       <>
                         <Switch

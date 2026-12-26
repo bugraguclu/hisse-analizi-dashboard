@@ -4,7 +4,7 @@ import { NewsList } from "../components/NewsList";
 import { StackScreen } from "../components/StackScreen";
 import { EmptyCard, ErrorCard, FreshnessBanner, LoadingBlock } from "../components/StatusViews";
 import { Card, PillButton, SegmentedControl, usePullToRefresh } from "../components/ui";
-import { fetchLatestNews, NEWS_LIMIT, NEWS_WINDOWS, type NewsWindow } from "../lib/newsApi";
+import { fetchLatestNews, NEWS_WINDOWS, type NewsWindow } from "../lib/newsApi";
 import { FontSize, useThemeColors } from "../lib/theme";
 import { isFetching, useResource } from "../lib/useResource";
 
@@ -17,13 +17,14 @@ export default function NewsScreen() {
   const [visible, setVisible] = useState(PAGE_SIZE);
   const news = useResource({
     key: `news:latest:${window}`,
-    cacheKey: `news_latest_${window}`,
+    // v2: the story list comes with its `truncated` flag.
+    cacheKey: `news_latest_v2_${window}`,
     fetcher: (signal) => fetchLatestNews(window, signal),
-    isEmpty: (items) => items.length === 0,
+    isEmpty: (data) => data.items.length === 0,
   });
   const pull = usePullToRefresh(news.reload, isFetching(news));
   const label = NEWS_WINDOWS.find((option) => option.id === window)?.label ?? "";
-  const items = news.data;
+  const items = news.data?.items;
 
   const changeWindow = (next: NewsWindow) => {
     setWindow(next);
@@ -78,7 +79,7 @@ export default function NewsScreen() {
           ) : null}
           <Text style={{ color: colors.textMuted, fontSize: FontSize.xs, lineHeight: 17 }}>
             Kaynak: Google News. Başlıklar ilgili yayına aittir.
-            {items.length >= NEWS_LIMIT ? ` Bu aralıkta yalnızca en yeni ${NEWS_LIMIT} haber listelenir.` : ""}
+            {news.data?.truncated ? " Bu aralıktaki haberlerin yalnızca en yenileri listelenir." : ""}
           </Text>
         </>
       )}

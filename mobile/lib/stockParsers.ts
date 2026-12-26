@@ -88,6 +88,8 @@ export interface StockFastInfo {
   yearLow: number | null;
   avg50: number | null;
   avg200: number | null;
+  /** Shares outstanding today. */
+  shares: number | null;
   freeFloat: number | null;
   foreignRatio: number | null;
   updatedAt: number | null;
@@ -144,12 +146,18 @@ export function parseFastInfo(resp: unknown): StockFastInfo | null {
     yearLow: pos(fi.year_low),
     avg50: pos(fi.fifty_day_average),
     avg200: pos(fi.two_hundred_day_average),
+    shares: pos(fi.shares),
     freeFloat: toFiniteNumber(fi.free_float),
     foreignRatio: toFiniteNumber(fi.foreign_ratio),
     updatedAt: parseIsoOrEpoch(fi.updated_at as string | number | null),
   };
   const hasAny = Object.values(out).some((v) => v !== null);
   return hasAny ? out : null;
+}
+
+/** F/K and PD/DD have no meaning for a loss or negative equity; the raw value stays for the scorecard. */
+export function positiveMultiple(value: number | null | undefined): number | null {
+  return typeof value === "number" && value > 0 ? value : null;
 }
 
 export function quoteFromFastInfo(fi: StockFastInfo | null, fallbackClose: number | null = null): StockQuote | null {
@@ -311,6 +319,13 @@ function yearEarlier(period: string | null): string | null {
 
 const FINANCIAL_TEMPLATES: ReadonlySet<string> = new Set(["bank", "insurance", "financial"]);
 
+/** Period of a ratio that could not be built from the last twelve months: `ratio_bases: { ev_ebitda: "annual:2025/12" }`. */
+function ownPeriod(root: ReturnType<typeof asObj>, key: string): RatioPeriod | null {
+  const [basis, period] = asStr(asObj(root?.ratio_bases)?.[key])?.split(":") ?? [];
+  const label = basis === "annual" ? fiscalPeriodLabel(period ?? null) : null;
+  return label ? { label, ttm: false } : null;
+}
+
 export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null {
   const liveRoot = asObj(liveResp);
   const live = asObj(liveRoot?.ratios);
@@ -336,14 +351,16 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
     const liveVal = toFiniteNumber(live?.[key]);
     if (liveVal !== null) {
       values[key] = liveVal;
-      if (livePeriod) periods[key] = livePeriod;
+      const period = ownPeriod(liveRoot, key) ?? livePeriod;
+      if (period) periods[key] = period;
       usedLive = true;
       continue;
     }
     const dbVal = toFiniteNumber(db?.[key]);
     if (dbVal !== null) {
       values[key] = dbVal;
-      if (dbPeriod) periods[key] = dbPeriod;
+      const period = ownPeriod(db, key) ?? dbPeriod;
+      if (period) periods[key] = period;
     }
   }
   if (Object.keys(values).length === 0) return null;
@@ -746,13 +763,20 @@ export function parseDividends(resp: unknown): DividendItem[] {
   return out.sort((a, b) => b.time - a.time);
 }
 
+/**
+ * Gross dividends of the last 365 days per share of today's capital, and the yield at `price`.
+ * A bonus issue splits the price but not the per-share amounts paid before it, so each payment is
+ * total payout ÷ `currentShares`; without a share count, the one implied by the newest row is used.
+ */
 export function computeTrailingDividendYield(
   dividends: readonly DividendItem[],
   price: number | null,
+  currentShares: number | null = null,
   now = Date.now(),
 ): { perShare: number; yieldPct: number | null; count: number } {
   const newest = dividends.find((d) => d.total !== null && d.grossPerShare !== null && d.grossPerShare > 0);
-  const shares = newest?.total && newest.grossPerShare ? newest.total / newest.grossPerShare : null;
+  const impliedShares = newest?.total && newest.grossPerShare ? newest.total / newest.grossPerShare : null;
+  const shares = currentShares !== null && currentShares > 0 ? currentShares : impliedShares;
   const cutoff = now - 365 * 86_400_000;
   let perShare = 0;
   let count = 0;
@@ -818,6 +842,19 @@ export function parseAnalystSummary(recResp: unknown, targetsResp: unknown): Ana
   const hasAny =
     out.raw !== null || out.target !== null || out.mean !== null || out.low !== null || out.high !== null;
   return hasAny ? out : null;
+}
+
+/**
+ * Upside of one target at the latest price. The upstream figure belongs to İş Yatırım's own
+ * target and uses an older price, so it is only a fallback for that target.
+ */
+export function analystUpside(
+  analyst: Pick<AnalystSummary, "target" | "upside">,
+  target: number | null,
+  price: number | null,
+): number | null {
+  if (target !== null && price !== null && price > 0) return (target / price - 1) * 100;
+  return target === analyst.target ? analyst.upside : null;
 }
 
 export interface EarningsItem {

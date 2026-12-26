@@ -16,15 +16,23 @@ export type NewsWindow = (typeof NEWS_WINDOWS)[number]["id"];
 /** The endpoint's own maximum. */
 export const NEWS_LIMIT = 200;
 
-export async function fetchLatestNews(window: NewsWindow, signal?: AbortSignal): Promise<NewsItem[]> {
-  const raw = await requestJson<{ news?: unknown } | null>(`/news/latest?hours=${window}&limit=${NEWS_LIMIT}`, {
+export interface LatestNews {
+  items: NewsItem[];
+  /** Older stories of the window were left out. */
+  truncated: boolean;
+}
+
+export async function fetchLatestNews(window: NewsWindow, signal?: AbortSignal): Promise<LatestNews> {
+  const raw = await requestJson<{ news?: unknown; truncated?: unknown } | null>(`/news/latest?hours=${window}&limit=${NEWS_LIMIT}`, {
     signal,
   });
   // parseNews reads a broken body as "no news", which would hide the failure.
   if (!Array.isArray(raw?.news)) {
     throw new MobileApiError(200, "Geçersiz sunucu yanıtı.", "invalid_response");
   }
-  return parseNews(raw);
+  const items = parseNews(raw);
+  // Servers without the flag only show a cut by filling the limit.
+  return { items, truncated: typeof raw.truncated === "boolean" ? raw.truncated : items.length >= NEWS_LIMIT };
 }
 
 const DAY_MS = 86_400_000;

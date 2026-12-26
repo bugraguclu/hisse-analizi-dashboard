@@ -155,6 +155,8 @@ export interface StockAnalysisOverview {
   ratios: RatioSet | null;
   /** Annual CPI change by month, for the scorecard's growth after inflation; empty when unavailable. */
   inflation: InflationByMonth;
+  /** Missing in copies saved by older versions. */
+  failed?: StockExtrasPart[];
   fetchedAt: string;
 }
 
@@ -165,6 +167,7 @@ export interface StockTechnicalPayload {
   movingAverages: MovingAverageRow[];
   lastCross: MovingAverageCross | null;
   pivots: PivotLevels | null;
+  failed?: StockExtrasPart[];
   fetchedAt: string;
 }
 
@@ -180,7 +183,19 @@ export interface StockOverviewExtras {
   fetchedAt: string;
 }
 
-export type StockExtrasPart = "kap" | "news" | "dividends" | "analyst" | "earnings" | "holders" | "sector";
+export type StockExtrasPart =
+  | "kap"
+  | "news"
+  | "dividends"
+  | "analyst"
+  | "earnings"
+  | "holders"
+  | "sector"
+  | "ratios"
+  | "signals"
+  | "timeframes"
+  | "movingAverages"
+  | "pivots";
 
 export const STOCK_EXTRAS_PART_LABELS: Record<StockExtrasPart, string> = {
   kap: "KAP bildirimleri",
@@ -190,6 +205,11 @@ export const STOCK_EXTRAS_PART_LABELS: Record<StockExtrasPart, string> = {
   earnings: "bilanço tarihleri",
   holders: "ortaklık yapısı",
   sector: "sektör karşılaştırması",
+  ratios: "finansal oranlar",
+  signals: "teknik derecelendirme",
+  timeframes: "zaman dilimi sinyalleri",
+  movingAverages: "hareketli ortalamalar",
+  pivots: "pivot seviyeleri",
 };
 
 export interface StockFundamentalsExtras {
@@ -407,13 +427,15 @@ export const mobileApi = {
   },
 
   async events(
-    params?: { ticker?: string; severity?: string; category?: string },
+    params?: { ticker?: string; severity?: string; category?: string; limit?: number; offset?: number },
     signal?: AbortSignal,
   ): Promise<{ items: EventItemPayload[] }> {
     const search = new URLSearchParams();
     if (params?.ticker) search.set("ticker", params.ticker);
     if (params?.severity) search.set("severity", params.severity);
     if (params?.category) search.set("category", params.category);
+    if (params?.limit) search.set("limit", String(params.limit));
+    if (params?.offset) search.set("offset", String(params.offset));
     const qs = search.toString();
     const items = await fetchJson<EventOut[]>(`/events${qs ? `?${qs}` : ""}`, signal);
     return {
@@ -504,6 +526,7 @@ export const mobileApi = {
       profile,
       ratios,
       inflation: inflationByMonth(inflationRes.ok ? inflationRes.value?.tufe_history : null),
+      failed: failedParts({ ratios: ratios === null && (broke(liveRatiosRes) || broke(dbRatiosRes)) }),
       fetchedAt: new Date().toISOString(),
     };
   },
@@ -537,13 +560,20 @@ export const mobileApi = {
     }
 
     const signals = signalsRes.ok ? parseTechnicalSignals(signalsRes.value) : null;
+    const movingAverages = extractMovingAverageRows(signals?.movingAverages ?? null, maRes.ok ? maRes.value : null);
     return {
       ticker: clean,
       signals,
       timeframes: timeframesRes.ok ? parseAllTimeframes(timeframesRes.value) : [],
-      movingAverages: extractMovingAverageRows(signals?.movingAverages ?? null, maRes.ok ? maRes.value : null),
+      movingAverages,
       lastCross: maRes.ok ? parseMovingAverageCross(maRes.value) : null,
       pivots: pivotsRes.ok ? parsePivots(pivotsRes.value) : null,
+      failed: failedParts({
+        signals: broke(signalsRes),
+        timeframes: broke(timeframesRes),
+        movingAverages: movingAverages.length === 0 && (broke(maRes) || broke(signalsRes)),
+        pivots: broke(pivotsRes),
+      }),
       fetchedAt: new Date().toISOString(),
     };
   },

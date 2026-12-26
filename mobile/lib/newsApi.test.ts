@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { groupByDay } from "../../dashboard/src/components/news/model.ts";
 import { MobileApiError } from "./api.ts";
-import { fetchLatestNews, newsCopyTime, newsDayTitle } from "./newsApi.ts";
+import { fetchLatestNews, NEWS_LIMIT, newsCopyTime, newsDayTitle } from "./newsApi.ts";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -35,7 +35,7 @@ describe("fetchLatestNews", () => {
         },
       ],
     });
-    const items = await fetchLatestNews("72");
+    const { items } = await fetchLatestNews("72");
     assert.match(urls[0], /\/news\/latest\?hours=72&limit=200$/);
     assert.deepEqual(items.map((item) => item.title), ["Yeni haber", "Eski haber"]);
     assert.deepEqual(items[0].tickers, ["THYAO"]);
@@ -46,7 +46,7 @@ describe("fetchLatestNews", () => {
 
   it("tells an empty list from a broken response", async () => {
     respondWith({ hours: 24, count: 0, news: [] });
-    assert.deepEqual(await fetchLatestNews("24"), []);
+    assert.deepEqual(await fetchLatestNews("24"), { items: [], truncated: false });
     for (const payload of [{}, null, { news: null }]) {
       respondWith(payload);
       await assert.rejects(
@@ -54,6 +54,19 @@ describe("fetchLatestNews", () => {
         (error) => error instanceof MobileApiError && error.code === "invalid_response",
       );
     }
+  });
+
+  it("reports a cut list from the server's flag, or from a full page when there is none", async () => {
+    const stories = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ title: `Haber ${i}`, published_at: "2026-12-25T08:00:00+00:00" }));
+    const cut = async (count: number, truncated?: unknown) => {
+      respondWith({ hours: 168, count, news: stories(count), truncated });
+      return (await fetchLatestNews("168")).truncated;
+    };
+    assert.equal(await cut(150, true), true);
+    assert.equal(await cut(NEWS_LIMIT, false), false);
+    assert.equal(await cut(150), false);
+    assert.equal(await cut(NEWS_LIMIT), true);
   });
 
   it("passes server failures on", async () => {

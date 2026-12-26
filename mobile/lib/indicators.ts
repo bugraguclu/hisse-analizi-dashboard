@@ -192,6 +192,11 @@ export function latestFinite(series: ReadonlyArray<number | null> | null | undef
   return null;
 }
 
+/** Latest RSI (14) of the window, whether or not its chart is switched on. */
+export function latestRsi14(warmupCloses: readonly number[], windowCloses: readonly number[]): number | null {
+  return latestFinite(computeWindowIndicators(warmupCloses, windowCloses, ["RSI 14"]).rsi14);
+}
+
 // ---------------------------------------------------------------------------
 // Chart downsampling & pure pixel geometry (no native SVG required)
 // ---------------------------------------------------------------------------

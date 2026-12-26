@@ -40,7 +40,7 @@ export default function StartupIssueScreen() {
           accessibilityRole="button"
           accessibilityLabel="Tekrar dene"
         >
-          <Text style={styles.buttonText}>
+          <Text style={[styles.buttonText, { color: colors.onAccent }]}>
             {isTimeout ? "Durumu tekrar kontrol et" : "Tekrar dene"}
           </Text>
         </TouchableOpacity>
@@ -84,7 +84,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   buttonText: {
-    color: "#ffffff",
     fontSize: FontSize.md,
     fontWeight: "600",
   },

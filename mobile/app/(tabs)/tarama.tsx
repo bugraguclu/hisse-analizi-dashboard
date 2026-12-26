@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BottomSheetModal from "../../components/BottomSheetModal";
 import { EmptyCard, ErrorCard, FreshnessBanner, LoadingBlock } from "../../components/StatusViews";
-import { ChangePill, Chip, Icon, IconButton, ScreenHeader, Touchable, trTitleCase, usePullToRefresh } from "../../components/ui";
+import { ChangePill, Chip, Icon, IconButton, ScreenHeader, Touchable, trTitleCase, trUpper, usePullToRefresh } from "../../components/ui";
 import { SheetNoDrag, SheetScrollView } from "../../components/SwipeDismissSheet";
 import { mobileApi } from "../../lib/api";
 import {
@@ -433,7 +433,7 @@ export default function TaramaScreen() {
             >
               <Text
                 style={{
-                  color: active ? "#ffffff" : colors.textSecondary,
+                  color: active ? colors.onAccent : colors.textSecondary,
                   fontSize: 11,
                   fontWeight: active ? "700" : "500",
                 }}
@@ -693,7 +693,7 @@ export default function TaramaScreen() {
               return (
                 <View key={group.id} style={styles.groupBlock}>
                   <Text style={[styles.groupTitle, { color: colors.textMuted }]}>
-                    {group.label.toUpperCase()}
+                    {trUpper(group.label)}
                   </Text>
                   {items.map((preset) => {
                     const active = filters.presets.includes(preset.id);
@@ -981,7 +981,7 @@ export default function TaramaScreen() {
               style={[styles.applyBtn, { backgroundColor: colors.accent }]}
               onPress={() => setFilterOpen(false)}
             >
-              <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: FontSize.sm }}>
+              <Text style={{ color: colors.onAccent, fontWeight: "700", fontSize: FontSize.sm }}>
                 {filteredRows.length} hisseyi göster
               </Text>
             </TouchableOpacity>

@@ -30,7 +30,7 @@ export default function NotFoundScreen() {
         onPress={() => router.dismissTo("/(tabs)/markets" as never)}
         accessibilityRole="button"
       >
-        <Text style={styles.buttonText}>Piyasalara dön</Text>
+        <Text style={[styles.buttonText, { color: colors.onAccent }]}>Piyasalara dön</Text>
       </TouchableOpacity>
     </View>
   );
@@ -55,5 +55,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xxl,
     borderRadius: BorderRadius.lg,
   },
-  buttonText: { color: "#ffffff", fontSize: FontSize.md, fontWeight: "600" },
+  buttonText: { fontSize: FontSize.md, fontWeight: "600" },
 });
