@@ -373,7 +373,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   primaryButtonText: {
-    color: "#ffffff",
+    color: DarkColors.onAccent,
     fontSize: FontSize.md,
     fontWeight: "600",
   },

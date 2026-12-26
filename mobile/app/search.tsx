@@ -8,10 +8,10 @@ import { Card, ChangePill, Icon, ListRow, SkeletonRows, trUpper } from "../compo
 import { useAppContext } from "../contexts/AppContext";
 import { mobileApi } from "../lib/api";
 import { normalizeTicker } from "../lib/externalLinking";
-import { formatPrice } from "../lib/format";
+import { formatPrice, formatSignedPercent } from "../lib/format";
 import { describeApiFailure, isAbortError, RequestGuard } from "../lib/requestState";
 import { foldText, type ScreenerStockRow } from "../lib/screener";
-import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../lib/theme";
+import { BorderRadius, FontSize, Spacing, Type, useThemeColors, MaxFontScale } from "../lib/theme";
 import { useMarketUniverse } from "../lib/useMarketUniverse";
 import { useStockActions } from "../lib/useStockActions";
 
@@ -134,6 +134,8 @@ export default function SearchModalScreen() {
 
   return (
     <View
+      // A flattened root makes the sheet stretch the list over the search field.
+      collapsable={false}
       style={[
         styles.container,
         {
@@ -156,6 +158,7 @@ export default function SearchModalScreen() {
             onSubmitEditing={() => openTicker(hits[0]?.code ?? query)}
             placeholder="Hisse kodu veya şirket adı"
             placeholderTextColor={colors.textMuted}
+            maxFontSizeMultiplier={MaxFontScale.control}
             style={[styles.input, { color: colors.textPrimary }]}
             accessibilityLabel="Hisse ara"
           />
@@ -166,7 +169,7 @@ export default function SearchModalScreen() {
           ) : null}
         </View>
         <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-          <Text style={{ color: colors.accent, fontSize: FontSize.md }}>Vazgeç</Text>
+          <Text maxFontSizeMultiplier={MaxFontScale.control} style={{ color: colors.accent, fontSize: FontSize.md }}>Vazgeç</Text>
         </Pressable>
       </View>
 
@@ -201,11 +204,11 @@ export default function SearchModalScreen() {
                   stockActions(hit.code, { name: hit.name, price: hit.row?.close, changePct: hit.row?.change_pct })
                 }
                 isLast={i === list.length - 1}
-                accessibilityLabel={`${hit.code} ${hit.name ?? ""} analizini aç`}
+                accessibilityLabel={`${hit.code} ${hit.name ?? ""} analizini aç${hit.row ? `, ${formatPrice(hit.row.close)}, ${formatSignedPercent(hit.row.change_pct)}` : ""}`}
                 trailing={
                   hit.row ? (
                     <View style={styles.trailing}>
-                      <Text style={[Type.number, { color: colors.textPrimary, fontSize: FontSize.sm, fontWeight: "600" }]}>
+                      <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.number, { color: colors.textPrimary, fontSize: FontSize.sm, fontWeight: "600" }]}>
                         {formatPrice(hit.row.close)}
                       </Text>
                       <ChangePill value={hit.row.change_pct} size="sm" />

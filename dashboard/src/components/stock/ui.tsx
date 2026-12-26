@@ -1,7 +1,7 @@
 "use client";
 
 import { MotionPopoverPopup } from "@/components/ui/motion-surface";
-import { useId, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { AlertCircle, Inbox, Info, RefreshCw } from "lucide-react";
 import { SegmentBar } from "@/components/charts/mini";
@@ -9,7 +9,7 @@ import { PANEL_CONTENT, TRANSIENT, usePanel, usePanelBody } from "@/components/w
 import { buttonVariants } from "@/components/ui/button";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isApiError } from "@/lib/api";
+import { isApiError, serverDetail } from "@/lib/api";
 import { TREND_PILL_CLASS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SectionHeadingLevel, useSectionHeadingLevel } from "./heading-level";
@@ -182,7 +182,7 @@ export function SectionError({
   showDetail?: boolean;
 }) {
   const { t } = useStockI18n();
-  const detail = showDetail && isApiError(error) && error.status !== null ? error.detail : null;
+  const detail = showDetail ? serverDetail(error) : undefined;
   return (
     <div {...TRANSIENT} role="alert" className={cn("flex flex-col items-center justify-center gap-2 px-4 text-center", compact ? "py-4" : "py-8")}>
       <p className="flex items-start gap-1.5 text-[13px] leading-5 text-foreground">
@@ -228,6 +228,8 @@ export function InfoPopover({
   trigger?: ReactNode;
   triggerClassName?: string;
 }) {
+  // Focus the text, not a chart inside it: a focused chart opens its own tooltip, which then takes the first Escape.
+  const contentRef = useRef<HTMLDivElement>(null);
   return (
     <Popover.Root>
       <Popover.Trigger
@@ -242,8 +244,13 @@ export function InfoPopover({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={6} collisionPadding={12} className="z-50">
-          <MotionPopoverPopup className="max-w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-popover p-3 text-xs leading-relaxed text-popover-foreground shadow-[var(--shadow-popover)] outline-none">
-            {children}
+          <MotionPopoverPopup
+            aria-label={label}
+            initialFocus={contentRef}
+            className="max-h-(--available-height) overflow-y-auto overscroll-contain max-w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-popover p-3 text-xs leading-relaxed text-popover-foreground shadow-[var(--shadow-popover)] outline-none">
+            <div ref={contentRef} tabIndex={-1} className="outline-none">
+              {children}
+            </div>
           </MotionPopoverPopup>
         </Popover.Positioner>
       </Popover.Portal>

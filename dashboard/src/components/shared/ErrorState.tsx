@@ -39,9 +39,9 @@ export function ErrorState({
       data-transient=""
       className={cn("flex flex-col items-center justify-center gap-2 px-4 text-center", compact ? "py-6" : "py-10", className)}
     >
-      <span className="inline-flex items-center gap-1.5 text-[13px] text-foreground">
+      <span className="inline-flex max-w-full items-center gap-1.5 text-[13px] text-foreground">
         <AlertCircle className="h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
-        {message ?? t("common.dataLoadError")}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{message ?? t("common.dataLoadError")}</span>
       </span>
       {onRetry && <RetryButton onRetry={onRetry} />}
     </div>

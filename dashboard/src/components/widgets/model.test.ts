@@ -390,7 +390,8 @@ describe("A4: keyboard moves (a)-(f)", () => {
   });
 
   test("(e) reachability: every card can reach every other card's stack", () => {
-    const t0 = performance.now();
+    // Processor time, not the clock: a busy computer must not fail a check of the algorithm's cost.
+    const before = process.cpuUsage();
     const directions = ["up", "down", "left", "right"] as const;
     /** Fewest moves after which W shares a stack with each other card (BFS over W's moves). */
     const reach = (start: Layout, w: string): Map<string, number> => {
@@ -440,7 +441,8 @@ describe("A4: keyboard moves (a)-(f)", () => {
         assert.ok(found.has(y.id), `overview: ${w.type} can't reach ${y.type}`);
       }
     }
-    const elapsed = performance.now() - t0;
+    const spent = process.cpuUsage(before);
+    const elapsed = (spent.user + spent.system) / 1000;
     assert.ok(elapsed < 2000, `took ${Math.round(elapsed)} ms`);
   });
 

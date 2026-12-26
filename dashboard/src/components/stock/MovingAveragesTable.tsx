@@ -82,7 +82,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
                       </td>
                       <td className="py-2 pl-3 pr-4 text-right sm:pr-5">
                         {row.smaVote && row.emaVote && row.smaVote !== row.emaVote ? (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
                             SMA <SignalBadge level={row.smaVote} /> EMA <SignalBadge level={row.emaVote} />
                           </span>
                         ) : row.smaVote || row.emaVote ? (

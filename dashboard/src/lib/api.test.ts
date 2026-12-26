@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { clearApiMeta, latestFor } from "./api-meta.ts";
-import { ApiError, REQUEST_TIMEOUT_MS, api, isApiError, seg } from "./api.ts";
+import { ApiError, REQUEST_TIMEOUT_MS, api, isApiError, seg, serverDetail } from "./api.ts";
 
 const originalFetch = globalThis.fetch;
 
@@ -122,7 +122,7 @@ describe("api client metadata, headers, timeouts and encoding", () => {
     mode = "invalidJson";
     await assert.rejects(
       () => api.eventsPage({ ticker: "THYAO" }),
-      (err: unknown) => isApiError(err) && err.code === "invalid_response" && err.status === 200,
+      (err: unknown) => isApiError(err) && err.code === "invalid_response" && err.status === 200 && serverDetail(err) === undefined,
     );
 
     mode = "upstreamError";
@@ -134,7 +134,7 @@ describe("api client metadata, headers, timeouts and encoding", () => {
     mode = "http422";
     await assert.rejects(
       () => api.eventsPage({ limit: 999 }),
-      (err: unknown) => isApiError(err) && err.status === 422 && err.isClientError && err.detail.includes("limit must be <= 200"),
+      (err: unknown) => isApiError(err) && err.status === 422 && err.isClientError && serverDetail(err)?.includes("limit must be <= 200") === true,
     );
   });
 

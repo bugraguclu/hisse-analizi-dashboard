@@ -65,7 +65,7 @@ function WebsiteLinks({ raw }: { raw: string }) {
           target="_blank"
           rel="noopener noreferrer"
           title={url}
-          className="inline-flex max-w-full items-center gap-1 truncate rounded-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="inline-flex max-w-full items-center gap-1 truncate rounded-sm text-primary pointer-coarse:min-h-8 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           <span className="truncate">{hostnameOf(url)}</span>
           <span className="sr-only">{t("common.opensInNewTab")}</span>

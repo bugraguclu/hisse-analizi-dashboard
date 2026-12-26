@@ -269,6 +269,22 @@ html[data-keyboard] .close-icon-btn:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+/* iOS zooms the page when a focused field is under 16px, in landscape and on iPad widths too. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+/* .sr-only text is absolutely positioned: without this it escapes a scroll container's
+   clipping and widens the page. Base layer, so any positioning utility still wins. */
+@layer base {
+  :where(.overflow-auto, .overflow-x-auto) {
+    position: relative;
+  }
+}
+
 @media (pointer: coarse) {
   .close-icon-btn {
     min-inline-size: 2.75rem;

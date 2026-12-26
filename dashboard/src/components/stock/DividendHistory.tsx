@@ -95,7 +95,7 @@ export function DividendHistory({ ticker }: { ticker: string }) {
                     <th scope="row" className="whitespace-nowrap py-2 pl-4 pr-3 text-left font-mono font-normal text-muted-foreground sm:pl-5">
                       {formatDay(d.date)}
                       {now !== null && d.time > now ? (
-                        <span className="ml-1.5 rounded bg-warn/10 px-1.5 py-0.5 font-sans text-[9px] font-semibold text-warn">{t("div.upcoming")}</span>
+                        <span className="ml-1.5 rounded bg-warn/10 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-warn">{t("div.upcoming")}</span>
                       ) : null}
                     </th>
                     <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-foreground">{perShare(d.grossPerShare)}</td>

@@ -844,7 +844,7 @@ export function FilterChoiceList<V extends string>({
   return (
     <div role="radiogroup" aria-label={showLabel ? undefined : label} aria-labelledby={showLabel ? labelId : undefined}>
       {showLabel ? (
-        <div id={labelId} className="px-[18px] pb-1 pt-2.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+        <div id={labelId} className="px-[18px] pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
           {label}
         </div>
       ) : null}
@@ -914,7 +914,7 @@ export function FilterPanelSection({
     <div className={cn("border-t border-border px-[18px] py-3", className)}>
       {label || actions ? (
         <div className="flex min-h-5 items-center justify-between gap-2 pb-2">
-          <span id={labelId} className="text-[9px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+          <span id={labelId} className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
             {label}
           </span>
           {actions ? <span className="flex shrink-0 items-center gap-1">{actions}</span> : null}
@@ -1283,7 +1283,7 @@ function GroupsPanel({
     <>
       <div
         data-sheet-header=""
-        className="flex shrink-0 items-center justify-between border-b border-border py-1 pl-[18px] pr-1.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-muted-foreground"
+        className="flex shrink-0 items-center justify-between border-b border-border py-1 pl-[18px] pr-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground"
       >
         <span>{title}</span>
         <button

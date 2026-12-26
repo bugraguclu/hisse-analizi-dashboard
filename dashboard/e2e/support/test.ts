@@ -31,6 +31,24 @@ export const test = base.extend<Options>({
 
 export { expect };
 
+/**
+ * Cards load as they come near the screen: scroll through the page, then wait until no
+ * loading placeholder is left. Checks made before that would only see grey boxes.
+ */
+export async function settle(page: Page) {
+  await page.evaluate(async () => {
+    for (let y = 0; y < document.documentElement.scrollHeight; y += 500) {
+      window.scrollTo(0, y);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    window.scrollTo(0, 0);
+  });
+  await expect(page.locator("main .skeleton-pulse, main [aria-busy='true']")).toHaveCount(0, { timeout: 15_000 });
+}
+
+/** How many pixels the page can be pushed sideways. */
+export const overflowOf = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
 export const isMobile = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1280;
 
 /** Every public page with the heading it must show. */

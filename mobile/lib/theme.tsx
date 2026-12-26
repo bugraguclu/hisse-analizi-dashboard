@@ -94,6 +94,12 @@ export const FontSize = {
   xl: 21,
 } as const;
 
+/**
+ * How far text may grow with the system text size where the space is fixed: tabs, chips and
+ * fields in a slim bar, and page titles. Reading text has no limit.
+ */
+export const MaxFontScale = { control: 1.3, title: 1.5 } as const;
+
 export const BorderRadius = {
   sm: 6,
   md: 10,

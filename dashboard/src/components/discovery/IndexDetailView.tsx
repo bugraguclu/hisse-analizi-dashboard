@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { presetHref } from "@/components/tarama/model";
 import { useTaramaI18n, type TaramaKey } from "@/components/tarama/i18n";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api } from "@/lib/api";
+import { api, serverDetail } from "@/lib/api";
 import { atlasHref, getAtlasConcept, type AtlasConcept } from "@/lib/atlas";
 import {
   computeGroupMetrics,
@@ -194,7 +194,7 @@ export function IndexDetailView({ entry }: { entry: DiscoveryIndex }) {
             ))}
           </div>
         ) : universeQ.isError ? (
-          <ErrorState message={universeQ.error.message} onRetry={() => void universeQ.refetch()} />
+          <ErrorState message={serverDetail(universeQ.error)} onRetry={() => void universeQ.refetch()} />
         ) : (
           <dl className="card-surface grid grid-cols-2 gap-x-5 gap-y-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
             <div className="min-w-0">

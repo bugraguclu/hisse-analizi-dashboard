@@ -21,13 +21,15 @@ type Json = Record<string, unknown>;
 interface Device {
   alerts: Map<string, Json>;
   notes: Map<string, Json>;
+  /** Answers by Idempotency-Key: a change sent again after a reload gets its first answer, as from the backend. */
+  answers: Map<string, { status: number; body: unknown }>;
 }
 const devices = new Map<string, Device>();
 
 function deviceOf(req: http.IncomingMessage): Device {
   const key = String(req.headers["x-device-key"] ?? "");
   let device = devices.get(key);
-  if (!device) devices.set(key, (device = { alerts: new Map(), notes: new Map() }));
+  if (!device) devices.set(key, (device = { alerts: new Map(), notes: new Map(), answers: new Map() }));
   return device;
 }
 
@@ -82,7 +84,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   const url = new URL(req.url ?? "/", self);
   const method = req.method ?? "GET";
   const route = `${method} ${url.pathname}`;
+  const idempotencyKey = url.pathname.startsWith("/me/") && method !== "GET" ? String(req.headers["idempotency-key"] ?? "") : "";
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => {
+    if (idempotencyKey) deviceOf(req).answers.set(idempotencyKey, { status, body });
     res.writeHead(status, { "content-type": "application/json", ...headers });
     res.end(status === 204 ? undefined : JSON.stringify(body));
   };
@@ -91,6 +95,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(await readFile(path.join(dataDir, path.basename(url.pathname))));
     return;
+  }
+
+  const answered = idempotencyKey ? deviceOf(req).answers.get(idempotencyKey) : undefined;
+  if (answered) {
+    await bodyOf(req);
+    return json(answered.body, answered.status, { "x-idempotent-replayed": "true" });
   }
 
   switch (route) {

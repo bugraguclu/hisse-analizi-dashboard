@@ -61,7 +61,7 @@ import {
   type ScreenerStockRow,
   type SortKey,
 } from "../../lib/screener";
-import { BorderRadius, FontSize, Spacing, useThemeColors } from "../../lib/theme";
+import { BorderRadius, FontSize, Spacing, useThemeColors, MaxFontScale } from "../../lib/theme";
 import { isFetching, useResource } from "../../lib/useResource";
 import { useStockActions } from "../../lib/useStockActions";
 
@@ -271,7 +271,7 @@ export default function TaramaScreen() {
           <View style={styles.stockTopRow}>
             <View style={styles.stockIdentity}>
               <View style={styles.tickerLine}>
-                <Text style={[styles.tickerText, { color: colors.textPrimary }]}>{item.symbol}</Text>
+                <Text maxFontSizeMultiplier={MaxFontScale.title} numberOfLines={1} style={[styles.tickerText, { color: colors.textPrimary }]}>{item.symbol}</Text>
                 {item.recommendation ? (
                   <View
                     style={[
@@ -291,6 +291,7 @@ export default function TaramaScreen() {
                     ]}
                   >
                     <Text
+                      maxFontSizeMultiplier={MaxFontScale.title}
                       style={{
                         fontSize: 10,
                         fontWeight: "700",
@@ -307,14 +308,14 @@ export default function TaramaScreen() {
                   </View>
                 ) : null}
               </View>
-              <Text style={[styles.companyName, { color: colors.textMuted }]} numberOfLines={1}>
+              <Text maxFontSizeMultiplier={MaxFontScale.title} style={[styles.companyName, { color: colors.textMuted }]} numberOfLines={1}>
                 {item.name ?? EMPTY_VALUE}
                 {sectorName ? ` · ${sectorName}` : ""}
               </Text>
             </View>
 
             <View style={styles.priceCol}>
-              <Text style={[styles.priceText, { color: colors.textPrimary }]}>
+              <Text maxFontSizeMultiplier={MaxFontScale.title} style={[styles.priceText, { color: colors.textPrimary }]}>
                 {formatPrice(item.close)}
               </Text>
               <ChangePill value={change} size="sm" />
@@ -327,6 +328,7 @@ export default function TaramaScreen() {
               return (
                 <View key={field} style={[styles.metricCell, { width: metricWidth }]}>
                   <Text
+                    maxFontSizeMultiplier={MaxFontScale.title}
                     style={[styles.metricLabel, { color: sorted ? colors.accent : colors.textMuted }]}
                     numberOfLines={1}
                   >
@@ -334,6 +336,7 @@ export default function TaramaScreen() {
                     {sorted ? (filters.dir === "asc" ? " ↑" : " ↓") : ""}
                   </Text>
                   <Text
+                    maxFontSizeMultiplier={MaxFontScale.title}
                     style={[
                       styles.metricValue,
                       { color: sorted ? colors.textPrimary : colors.textSecondary },
@@ -381,6 +384,7 @@ export default function TaramaScreen() {
           autoCorrect={false}
           returnKeyType="search"
           clearButtonMode="never"
+          maxFontSizeMultiplier={MaxFontScale.control}
           style={[styles.searchInput, { color: colors.textPrimary }]}
         />
         {filters.q ? (
@@ -432,8 +436,9 @@ export default function TaramaScreen() {
               accessibilityState={{ selected: active }}
             >
               <Text
+                maxFontSizeMultiplier={MaxFontScale.control}
                 style={{
-                  color: active ? "#ffffff" : colors.textSecondary,
+                  color: active ? colors.onAccent : colors.textSecondary,
                   fontSize: 11,
                   fontWeight: active ? "700" : "500",
                 }}
@@ -548,6 +553,7 @@ export default function TaramaScreen() {
       {universe.data ? (
         <View style={styles.summaryBar}>
           <Text
+            maxFontSizeMultiplier={MaxFontScale.control}
             style={[styles.countText, { color: colors.textSecondary }]}
             accessibilityLabel={`${universe.data.rows.length} hisseden ${filteredRows.length} eşleşme, ${breadth.up} yükselen, ${breadth.down} düşen`}
           >
@@ -563,7 +569,7 @@ export default function TaramaScreen() {
             accessibilityHint="Sıralama seçeneklerini açar"
           >
             <Icon name="arrow.up.arrow.down" size={11} color={colors.accent} weight="semibold" />
-            <Text style={{ color: colors.accent, fontSize: FontSize.xs, fontWeight: "600" }}>{activeSortLabel}</Text>
+            <Text maxFontSizeMultiplier={MaxFontScale.control} style={{ color: colors.accent, fontSize: FontSize.xs, fontWeight: "600" }}>{activeSortLabel}</Text>
           </Touchable>
         </View>
       ) : null}
@@ -981,7 +987,7 @@ export default function TaramaScreen() {
               style={[styles.applyBtn, { backgroundColor: colors.accent }]}
               onPress={() => setFilterOpen(false)}
             >
-              <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: FontSize.sm }}>
+              <Text style={{ color: colors.onAccent, fontWeight: "700", fontSize: FontSize.sm }}>
                 {filteredRows.length} hisseyi göster
               </Text>
             </TouchableOpacity>

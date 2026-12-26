@@ -141,7 +141,7 @@ export function ComparePicker({
       />
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[90]">
-          <MotionPopoverPopup initialFocus={inputRef} className={cn(POPUP_CLASS, "flex max-h-[min(30rem,calc(100dvh-6rem))] w-[min(21rem,calc(100vw-1.5rem))] flex-col")}>
+          <MotionPopoverPopup aria-label={t("compare.title")} initialFocus={inputRef} className={cn(POPUP_CLASS, "flex max-h-[min(30rem,var(--available-height))] w-[min(21rem,calc(100vw-1.5rem))] flex-col")}>
             <div className="flex items-center gap-2 border-b border-border px-3">
               <Search aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <input

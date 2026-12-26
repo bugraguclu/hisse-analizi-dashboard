@@ -138,7 +138,7 @@ export function TargetRange({ low, high, mean, median, current, formatPrice, lab
         {current != null && currentPct != null ? (
           <span
             aria-hidden
-            className="absolute bottom-full mb-2.5 whitespace-nowrap rounded-sm border border-foreground bg-foreground px-1.5 py-[3px] font-mono text-[9px] font-semibold leading-none tabular-nums text-background"
+            className="absolute bottom-full mb-2.5 whitespace-nowrap rounded-sm border border-foreground bg-foreground px-1.5 py-[3px] font-mono text-[10px] font-semibold leading-none tabular-nums text-background"
             style={clampedLabelStyle(currentPct, currentLabel.length, 14)}
           >
             {currentLabel}

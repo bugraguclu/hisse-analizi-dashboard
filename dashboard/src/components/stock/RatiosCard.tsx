@@ -229,7 +229,7 @@ export function RatiosCard({ ticker }: { ticker: string }) {
                       >
                         {formatted}
                         {rowPeriod && !samePeriod(rowPeriod, mainPeriod) ? (
-                          <span className="ml-1 font-sans text-[9px] font-medium text-muted-foreground">({periodLabel(rowPeriod)})</span>
+                          <span className="ml-1 font-sans text-[10px] font-medium text-muted-foreground">({periodLabel(rowPeriod)})</span>
                         ) : null}
                       </span>
                       {withSector ? (

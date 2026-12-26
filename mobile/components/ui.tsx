@@ -32,6 +32,7 @@ import {
   Type,
   useThemeColors,
   type ThemeColors,
+  MaxFontScale,
 } from "../lib/theme";
 
 export type IconName = SFSymbol;
@@ -123,6 +124,9 @@ export function Icon({
       resizeMode="scaleAspectFit"
       style={[{ width: size, height: size }, style]}
       fallback={<View style={{ width: size, height: size }} />}
+      // Decorative: otherwise VoiceOver reads the symbol's English name ("Forward") after the button's text.
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
     />
   );
 }
@@ -279,12 +283,18 @@ export function ScreenHeader({
   return (
     <View style={styles.screenHeader}>
       <View style={{ flex: 1, gap: 2 }}>
-        {eyebrow ? <Text style={[Type.overline, { color: colors.textMuted }]}>{trUpper(eyebrow)}</Text> : null}
-        <Text style={[Type.largeTitle, { color: colors.textPrimary }]} numberOfLines={1} accessibilityRole="header">
+        {eyebrow ? <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.overline, { color: colors.textMuted }]}>{trUpper(eyebrow)}</Text> : null}
+        <Text
+          style={[Type.largeTitle, { color: colors.textPrimary }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          maxFontSizeMultiplier={MaxFontScale.title}
+          accessibilityRole="header"
+        >
           {title}
         </Text>
         {subtitle ? (
-          <Text style={[Type.footnote, { color: colors.textMuted }]} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.footnote, { color: colors.textMuted }]} numberOfLines={1}>
             {subtitle}
           </Text>
         ) : null}
@@ -308,12 +318,12 @@ export function SectionHeader({
   const colors = useThemeColors();
   return (
     <View style={[styles.sectionHeader, style]}>
-      <Text style={[Type.headline, { color: colors.textPrimary }]} accessibilityRole="header">
+      <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.headline, { color: colors.textPrimary, flexShrink: 1 }]} accessibilityRole="header">
         {title}
       </Text>
       {actionLabel && onAction ? (
         <Touchable onPress={onAction} accessibilityRole="button" hitSlop={8} style={styles.sectionAction}>
-          <Text style={{ color: colors.accent, fontSize: FontSize.sm, fontWeight: "500" }}>{actionLabel}</Text>
+          <Text maxFontSizeMultiplier={MaxFontScale.title} style={{ color: colors.accent, fontSize: FontSize.sm, fontWeight: "500" }}>{actionLabel}</Text>
           <Icon name="chevron.right" size={11} color={colors.accent} weight="semibold" />
         </Touchable>
       ) : null}
@@ -391,7 +401,7 @@ export function PillButton({
       style={[styles.pillButton, { backgroundColor: bg, opacity: disabled ? 0.45 : 1 }]}
     >
       {icon ? <Icon name={icon} size={13} color={fg} weight="semibold" /> : null}
-      <Text style={{ color: fg, fontSize: FontSize.sm, fontWeight: "600" }}>{label}</Text>
+      <Text maxFontSizeMultiplier={MaxFontScale.control} style={{ color: fg, fontSize: FontSize.sm, fontWeight: "600" }}>{label}</Text>
     </Touchable>
   );
 }
@@ -407,7 +417,7 @@ export function SearchTrigger({ placeholder, onPress }: { placeholder: string; o
       style={[styles.searchTrigger, { backgroundColor: colors.fill }]}
     >
       <Icon name="magnifyingglass" size={15} color={colors.textMuted} weight="semibold" />
-      <Text style={{ color: colors.textMuted, fontSize: FontSize.md, flex: 1 }} numberOfLines={1}>
+      <Text maxFontSizeMultiplier={MaxFontScale.control} style={{ color: colors.textMuted, fontSize: FontSize.md, flex: 1 }} numberOfLines={1}>
         {placeholder}
       </Text>
     </Touchable>
@@ -481,6 +491,7 @@ export function SegmentedControl<T extends string>({
             accessibilityState={{ selected: active }}
           >
             <Text
+              maxFontSizeMultiplier={MaxFontScale.control}
               numberOfLines={1}
               style={{
                 color: active ? colors.textPrimary : colors.textSecondary,
@@ -534,7 +545,7 @@ export function Chip({
       ]}
     >
       {icon ? <Icon name={icon} size={12} color={fg} weight="semibold" /> : null}
-      <Text style={{ color: fg, fontSize: FontSize.xs, fontWeight: active ? "600" : "500" }} numberOfLines={1}>
+      <Text maxFontSizeMultiplier={MaxFontScale.control} style={{ color: fg, fontSize: FontSize.xs, fontWeight: active ? "600" : "500" }} numberOfLines={1}>
         {label}
       </Text>
       {removable ? <Icon name="xmark" size={9} color={fg} weight="bold" /> : null}
@@ -583,6 +594,7 @@ export function ChangePill({
           { color: tone.fg, fontSize: size === "sm" ? 11 : FontSize.sm, fontWeight: "600" },
         ]}
         numberOfLines={1}
+        maxFontSizeMultiplier={MaxFontScale.title}
       >
         {formatSignedPercent(value ?? null, decimals)}
       </Text>
@@ -688,11 +700,11 @@ export function ListRow({
         ]}
       >
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[{ color: colors.textPrimary, fontSize: FontSize.md, fontWeight: "600" }, titleStyle]} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={MaxFontScale.title} style={[{ color: colors.textPrimary, fontSize: FontSize.md, fontWeight: "600" }, titleStyle]} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
-            <Text style={{ color: colors.textMuted, fontSize: FontSize.xs }} numberOfLines={1}>
+            <Text maxFontSizeMultiplier={MaxFontScale.title} style={{ color: colors.textMuted, fontSize: FontSize.xs }} numberOfLines={1}>
               {subtitle}
             </Text>
           ) : null}

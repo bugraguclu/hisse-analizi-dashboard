@@ -37,7 +37,7 @@ export function SiteFooter() {
               {t("nav.guide")}
             </Link>
             {isFeatureEnabled("pushNotifications") ? (
-              <Link href="/alarmlar" className="transition-colors hover:text-foreground">
+              <Link href="/alarmlar" className={FOOTER_LINK_CLASS}>
                 {t("nav.alerts")}
               </Link>
             ) : null}

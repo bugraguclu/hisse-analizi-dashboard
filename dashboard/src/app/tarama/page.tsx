@@ -31,7 +31,7 @@ import {
   type SortKey,
   type ViewKey,
 } from "@/components/tarama/model";
-import { api, isApiError } from "@/lib/api";
+import { api, serverDetail } from "@/lib/api";
 import { formatMarketDate } from "@/lib/format";
 import { STALE_TIME } from "@/lib/queryClient";
 import { useLiveRefetchInterval } from "@/hooks/use-market-status";
@@ -104,7 +104,7 @@ function Screener() {
     refetchInterval,
   });
   const data = universeQ.data;
-  const status = data ? "ready" : universeQ.isError ? "error" : "loading";
+  const status = data ? "ready" : universeQ.isPending ? "loading" : "error";
 
   const turkishSectors = useMemo(() => new Map((data?.sectors ?? []).map((sector) => [sector.key, sector.name_tr])), [data]);
   const kapSectors = useMemo(() => new Map((data?.kap_sectors ?? []).map((sector) => [sector.key, sector.name])), [data]);
@@ -177,7 +177,7 @@ function Screener() {
     setTimeout(() => URL.revokeObjectURL(url), 1_000);
   }
 
-  const errorMessage = isApiError(universeQ.error) ? universeQ.error.detail : undefined;
+  const errorMessage = serverDetail(universeQ.error);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">

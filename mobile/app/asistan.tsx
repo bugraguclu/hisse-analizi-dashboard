@@ -130,6 +130,8 @@ export default function AssistantScreen() {
 
   return (
     <KeyboardAvoidingView
+      // A flattened root makes the sheet stretch the answers over the header.
+      collapsable={false}
       onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       // The keyboard is measured from the top of the window, the sheet starts below it:

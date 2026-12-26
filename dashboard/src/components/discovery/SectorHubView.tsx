@@ -8,7 +8,7 @@ import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { foldText, sectorStats } from "@/components/tarama/model";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api } from "@/lib/api";
+import { api, serverDetail } from "@/lib/api";
 import { allCanonicalSectorKeys, sectorPageHref } from "@/lib/discovery";
 import { EMPTY_VALUE, formatCompact, formatNumber, formatPercent } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
@@ -186,7 +186,7 @@ export function SectorHubView() {
         )}
       </div>
 
-      {universeQ.isError && !rows ? <ErrorState compact message={universeQ.error.message} onRetry={() => void universeQ.refetch()} /> : null}
+      {universeQ.isError && !rows ? <ErrorState compact message={serverDetail(universeQ.error)} onRetry={() => void universeQ.refetch()} /> : null}
 
       {sectors.length === 0 ? (
         <div className="card-surface p-8 text-center text-sm text-muted-foreground">{copy.empty}</div>

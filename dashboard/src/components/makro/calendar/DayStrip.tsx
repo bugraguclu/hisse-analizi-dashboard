@@ -139,7 +139,7 @@ export function DayStrip({
                     style={{ width: count > 0 ? `${Math.max(12, (count / maxCount) * 100)}%` : "0%" }}
                   />
                 </span>
-                <span className="mt-0.5 font-mono text-[9px] tabular-nums" aria-hidden="true">
+                <span className="mt-0.5 font-mono text-[10px] tabular-nums" aria-hidden="true">
                   {count > 0 ? count : "·"}
                 </span>
               </button>

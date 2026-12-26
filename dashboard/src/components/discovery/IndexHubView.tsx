@@ -7,7 +7,7 @@ import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLiveRefetchInterval } from "@/hooks/use-market-status";
-import { api } from "@/lib/api";
+import { api, serverDetail } from "@/lib/api";
 import {
   computeGroupMetrics,
   DISCOVERY_INDICES,
@@ -129,7 +129,7 @@ export function IndexHubView() {
       </div>
 
       {quotesQ.isError && !quotesQ.data ? (
-        <ErrorState compact message={quotesQ.error.message} onRetry={() => void quotesQ.refetch()} />
+        <ErrorState compact message={serverDetail(quotesQ.error)} onRetry={() => void quotesQ.refetch()} />
       ) : null}
 
       <div className="card-surface overflow-x-auto overflow-y-hidden scrollbar-thin">

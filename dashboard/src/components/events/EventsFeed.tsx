@@ -4,7 +4,7 @@ import { forwardRef, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { ErrorState } from "@/components/shared/ErrorState";
-import { isApiError } from "@/lib/api";
+import { isApiError, serverDetail } from "@/lib/api";
 import { formatNumber, getIntlLocale } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Company, EventOut } from "@/types";
@@ -129,7 +129,7 @@ function errorMessage(error: unknown, fallback: string, t: (key: EventsKey) => s
   if (error.code === "timeout") return t("error.timeout");
   if (error.status === 429) return t("error.rateLimited");
   // Validation errors carry a useful backend message; server errors do not.
-  if (error.status !== null && error.status >= 400 && error.status < 500 && error.detail) return error.detail;
+  if (error.status !== null && error.status >= 400 && error.status < 500) return serverDetail(error) ?? fallback;
   return fallback;
 }
 

@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { ArrowDownRight, ArrowUpRight, Info, Minus, RefreshCw } from "lucide-react";
-import { isApiError } from "@/lib/api";
+import { serverDetail } from "@/lib/api";
 import { formatChangePercent, TREND_TEXT_CLASS, trendTone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -100,7 +100,7 @@ export function SourceLine({ source, parts }: { source?: string | null; parts?: 
 // ---------------------------------------------------------------------------
 
 function errorMessage(error: unknown, fallback: string): string {
-  return isApiError(error) && error.detail ? error.detail : fallback;
+  return serverDetail(error) ?? fallback;
 }
 
 export function PanelError({ error, onRetry, className }: { error: unknown; onRetry?: () => void; className?: string }) {
@@ -311,7 +311,7 @@ export function InfoPopover({ label, children, className }: { label: string; chi
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={6} className="z-50">
-          <Popover.Popup className="max-w-[min(22rem,calc(100vw-2rem))] rounded-md border border-border bg-popover p-3 text-xs leading-relaxed text-popover-foreground shadow-[var(--shadow-popover)] outline-none">
+          <Popover.Popup aria-label={label} className="max-h-(--available-height) overflow-y-auto overscroll-contain max-w-[min(22rem,calc(100vw-2rem))] rounded-md border border-border bg-popover p-3 text-xs leading-relaxed text-popover-foreground shadow-[var(--shadow-popover)] outline-none">
             {children}
           </Popover.Popup>
         </Popover.Positioner>

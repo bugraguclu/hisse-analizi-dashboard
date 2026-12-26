@@ -152,7 +152,7 @@ export function AlertRuleForm({
                 checked={values.rearm}
                 onChange={(event) => set("rearm", event.target.checked)}
                 aria-describedby={`${id}-rearm-hint`}
-                className="mt-0.5 h-4 w-4 accent-foreground"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-foreground pointer-coarse:mt-0 pointer-coarse:h-6 pointer-coarse:w-6"
               />
               <div>
                 <label htmlFor={`${id}-rearm`} className="text-[13px] text-foreground">
@@ -191,7 +191,7 @@ export function AlertRuleForm({
           type="checkbox"
           checked={values.enabled}
           onChange={(event) => set("enabled", event.target.checked)}
-          className="h-4 w-4 accent-foreground"
+          className="h-4 w-4 shrink-0 accent-foreground pointer-coarse:h-6 pointer-coarse:w-6"
         />
         <label htmlFor={`${id}-enabled`} className="text-[13px] text-foreground">
           {t("alerts.fieldEnabled")}

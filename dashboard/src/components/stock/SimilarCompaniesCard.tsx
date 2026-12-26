@@ -219,7 +219,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
-          className="mt-3 text-[11px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="mt-3 inline-flex items-center text-[11px] font-semibold text-primary pointer-coarse:min-h-11 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           {expanded ? t("common.showLess") : t("common.showAllCount", { count: data.peers.length })}
         </button>
