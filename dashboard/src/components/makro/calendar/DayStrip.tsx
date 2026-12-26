@@ -123,7 +123,6 @@ export function DayStrip({
                     : cn(
                         "text-muted-foreground hover:border-border hover:text-foreground",
                         isToday ? "border-dashed border-foreground/40" : "border-transparent",
-                        weekend && "opacity-60",
                       ),
                 )}
               >
@@ -131,7 +130,7 @@ export function DayStrip({
                 <span className={cn("text-[11px] font-medium", monthStart && !isToday && "text-foreground")}>
                   {isToday ? tt("today") : formatDay(day, locale, monthStart ? { month: "short" } : { weekday: "short" })}
                 </span>
-                <span className={cn("font-mono text-sm font-semibold tabular-nums", (selected || isToday) && "text-foreground")}>
+                <span className={cn("font-mono text-sm tabular-nums", weekend && !selected && !isToday ? "font-normal" : "font-semibold", (selected || isToday) && "text-foreground")}>
                   {formatDay(day, locale, { day: "numeric" })}
                 </span>
                 <span className="mt-1 h-1 w-8 overflow-hidden rounded-full bg-muted" aria-hidden="true">

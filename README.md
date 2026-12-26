@@ -398,6 +398,7 @@ npx tsc --noEmit
 npm test && npm run test:gates
 npm run build
 npm run check:budgets && npm run check:ios
+npm run test:e2e        # üretim derlemesini tarayıcıda dener (ilk kurulumda: npx playwright install chromium)
 npm audit --omit=dev --audit-level=high
 
 cd ../mobile
@@ -405,7 +406,7 @@ npm ci
 npm run check
 ```
 
-`pg_session` fixture'ı ([`tests/conftest.py`](./tests/conftest.py)) gerçek PostgreSQL davranışını ayrı bir şemada test eder (`TEST_DATABASE_URL`, varsayılan `hisse_analizi_test`); veritabanı yoksa bu testler atlanır. Test veritabanını bir kez oluşturmak için: `docker compose exec db createdb -U hisse hisse_analizi_test`. CI aynı kontrollere ek olarak migration gidiş-dönüş testini (`upgrade → downgrade base → upgrade`), Compose doğrulamasını, iki Docker imajının derlenmesini ve iOS uygulamasının Expo dışa aktarımı ile simülatör derlemesini çalıştırır. Canlı sağlayıcı testleri `tests/integration` altındadır (`SKIP_NETWORK_TESTS=1` ile atlanır).
+`pg_session` fixture'ı ([`tests/conftest.py`](./tests/conftest.py)) gerçek PostgreSQL davranışını ayrı bir şemada test eder (`TEST_DATABASE_URL`, varsayılan `hisse_analizi_test`); veritabanı yoksa bu testler atlanır. Test veritabanını bir kez oluşturmak için: `docker compose exec db createdb -U hisse hisse_analizi_test`. CI aynı kontrollere ek olarak migration gidiş-dönüş testini (`upgrade → downgrade base → upgrade`), Compose doğrulamasını, iki Docker imajının derlenmesini ve iOS uygulamasının Expo dışa aktarımı ile simülatör derlemesini çalıştırır. Tarayıcı testleri ([`dashboard/e2e`](./dashboard/e2e)) backend istemez: kayıtlı yanıtları oynatan küçük bir sunucuyla çalışır, sayfaları, temel akışları ve erişilebilirliği (axe, WCAG 2.1 AA) dener. Canlı sağlayıcı testleri `tests/integration` altındadır (`SKIP_NETWORK_TESTS=1` ile atlanır).
 
 ## API
 

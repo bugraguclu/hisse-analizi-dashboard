@@ -104,7 +104,7 @@
   --muted-foreground: oklch(0.48 0.008 75);
   --accent: oklch(0.944 0.004 85);
   --accent-foreground: oklch(0.205 0.006 75);
-  --destructive: oklch(0.545 0.2 26);
+  --destructive: oklch(0.51 0.19 26);
   --destructive-foreground: oklch(0.985 0.002 85);
   --border: oklch(0.902 0.005 85);
   --input: oklch(0.875 0.005 85);
@@ -121,11 +121,11 @@
   --chart-5: oklch(0.56 0.01 75);
   /* Small radii: panels (rounded-2xl) ~7px, controls (rounded-md/lg) 3-4px. */
   --radius: 0.25rem;
-  /* Price direction: UP = green, DOWN = red (both >= 4.5:1 on the light panels). */
-  --up: oklch(0.54 0.13 155);
-  --down: oklch(0.545 0.2 26);
-  /* Darkened for AA: ≥4.5:1 as text on its own bg-warn/10 chip and on cards. */
-  --warn: oklch(0.52 0.11 68);
+  /* Price direction: UP = green, DOWN = red. All three keep >= 4.5:1 as text on every
+     surface, also on their own 10 % tint over a muted row (e2e/a11y.spec.ts checks it). */
+  --up: oklch(0.48 0.115 155);
+  --down: oklch(0.51 0.19 26);
+  --warn: oklch(0.5 0.105 68);
   --surface: oklch(0.96 0.003 85);
   --grid: oklch(0.922 0.004 85);
 }

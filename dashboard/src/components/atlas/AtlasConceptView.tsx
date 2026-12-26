@@ -144,7 +144,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
           {concept.formula && (
             <div className="px-5 py-4">
               <p className="text-[11px] font-medium text-muted-foreground">{copy.formula}</p>
-              <p className="mt-1.5 overflow-x-auto overflow-y-hidden font-mono text-[13px] font-medium text-foreground">
+              <p tabIndex={0} className="mt-1.5 overflow-x-auto overflow-y-hidden rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring font-mono text-[13px] font-medium text-foreground">
                 {concept.formula[locale]}
               </p>
             </div>
@@ -256,7 +256,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
-              <span className="block text-[11px] text-muted-foreground/75">{copy.prev}</span>
+              <span className="block text-[11px] text-muted-foreground">{copy.prev}</span>
               <span className="font-medium text-foreground">{prev.title[locale]}</span>
             </span>
           </Link>
@@ -273,7 +273,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
             className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-right text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
           >
             <span>
-              <span className="block text-[11px] text-muted-foreground/75">{copy.next}</span>
+              <span className="block text-[11px] text-muted-foreground">{copy.next}</span>
               <span className="font-medium text-foreground">{next.title[locale]}</span>
             </span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
