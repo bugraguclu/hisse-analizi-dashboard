@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -28,6 +29,7 @@ from src.db.models import (
     RawEvent,
     Source,
 )
+from src.services.ingestion import JobRun
 from src.workers import quality_worker as qw
 from src.services.news_service import url_hash
 
@@ -76,10 +78,118 @@ async def test_run_quality_once_isolates_housekeeping_errors(monkeypatch):
     monkeypatch.setattr(qw, "run_job", fake_run_job)
     monkeypatch.setattr(qw, "_run_checks", fake_checks)
     monkeypatch.setattr(qw, "_housekeeping", failing_housekeeping)
+    monkeypatch.setattr(qw.settings, "archive_daily_enabled", False)
 
     outcome = await qw.run_quality_once()
     assert outcome["summary"]["pass"] == 1
     assert outcome["housekeeping"] == {"error": "cleanup boom"}
+
+
+async def test_archive_result_gets_its_own_run_record(monkeypatch):
+    runs = []
+
+    @contextlib.asynccontextmanager
+    async def fake_run_job(job, scope=None):
+        run = JobRun(job=job, scope=scope)
+        runs.append(run)
+        yield run
+
+    @contextlib.asynccontextmanager
+    async def fake_session():
+        yield None
+
+    async def fake_run_daily(_session, _day, names=None):
+        return {"screener": "error: RuntimeError", "shareholders": "unchanged"}
+
+    monkeypatch.setattr(qw, "run_job", fake_run_job)
+    monkeypatch.setattr(qw, "async_session_factory", fake_session)
+    monkeypatch.setattr(qw.archive, "run_daily", fake_run_daily)
+
+    await qw._archive()
+    [run] = runs
+    assert (run.job, run.scope, run.status) == ("archive.daily", "all", "partial")
+    assert (run.items_total, run.items_ok, run.items_failed) == (2, 1, 1)
+    assert run.details["datasets"]["screener"] == "error: RuntimeError"
+
+
+def _fake_clock(monkeypatch, start):
+    clock = {"now": start}
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock["now"]
+
+    async def fake_sleep(_stop, seconds):
+        clock["now"] += timedelta(seconds=seconds)
+
+    monkeypatch.setattr(qw, "datetime", Clock)
+    monkeypatch.setattr(qw, "sleep_or_stop", fake_sleep)
+    return clock
+
+
+async def test_failed_archive_datasets_are_retried_the_same_evening(monkeypatch):
+    clock = _fake_clock(monkeypatch, datetime(2026, 9, 23, 19, 35, tzinfo=IST))
+    results = iter([{"screener": "error: A", "macro_markets": "stored"}, {"screener": "stored"}])
+    calls = []
+
+    async def fake_archive(names=None):
+        calls.append((clock["now"].strftime("%H:%M"), names))
+        return next(results)
+
+    monkeypatch.setattr(qw, "_archive", fake_archive)
+    first = {"screener": "error: A", "macro_markets": "error: B", "shareholders": "unchanged"}
+    await qw._retry_archive(asyncio.Event(), {"archive": first}, dtime(19, 30))
+    assert calls == [("19:45", ["screener", "macro_markets"]), ("20:15", ["screener"])]
+
+    calls.clear()
+    await qw._retry_archive(asyncio.Event(), {"skipped": "locked"}, dtime(19, 30))
+    assert calls == []
+
+
+async def test_the_day_is_archived_later_when_the_scheduled_run_crashes(monkeypatch):
+    clock = _fake_clock(monkeypatch, datetime(2026, 9, 23, 19, 0, tzinfo=IST))
+    stop = asyncio.Event()
+    calls = []
+
+    async def recent_run():
+        return qw.utcnow()
+
+    async def crashing_run():
+        raise RuntimeError("database down")
+
+    async def fake_archive(names=None):
+        calls.append((clock["now"].strftime("%H:%M"), names))
+        stop.set()
+        return {name: "stored" for name in names}
+
+    monkeypatch.setattr(qw, "_last_successful_run_at", recent_run)
+    monkeypatch.setattr(qw, "run_quality_once", crashing_run)
+    monkeypatch.setattr(qw, "_archive", fake_archive)
+    monkeypatch.setattr(qw.settings, "quality_worker_enabled", True)
+    monkeypatch.setattr(qw.settings, "quality_daily_run_time", "19:30")
+    monkeypatch.setattr(qw.settings, "archive_daily_enabled", True)
+
+    await asyncio.wait_for(qw.quality_loop(stop), timeout=5)
+    assert calls == [("19:40", list(qw.archive.DATASETS))]
+
+
+async def test_archive_retries_stop_before_midnight_and_before_the_next_run(monkeypatch):
+    calls = []
+
+    async def always_failing(names=None):
+        calls.append(names)
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(qw, "_archive", always_failing)
+    _fake_clock(monkeypatch, datetime(2026, 9, 23, 23, 30, tzinfo=IST))
+    await qw._retry_archive(asyncio.Event(), {"archive": {"error": "database down"}}, dtime(19, 30))
+    assert calls == [list(qw.archive.DATASETS)]  # 23:40, the next one would be after midnight
+
+    calls.clear()
+    _fake_clock(monkeypatch, datetime(2026, 9, 23, 19, 25, tzinfo=IST))
+    await qw._retry_archive(asyncio.Event(), {"archive": {"error": "database down"}}, dtime(19, 30))
+    assert calls == []
 
 
 async def test_last_successful_run_at_normalizes_naive_datetimes(monkeypatch):

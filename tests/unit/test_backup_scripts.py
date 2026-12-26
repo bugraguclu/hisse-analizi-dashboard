@@ -449,8 +449,10 @@ def test_only_a_dump_that_does_not_restore_stops_pruning(box, extra, pruned):
     assert [path.exists() for path in old] == ([True] * 6 + [False] * 3 if pruned else [True] * 9)
 
 
-@pytest.mark.parametrize(("last", "runs"), [(None, True), (iso(days=2), False), (iso(days=6, hours=23), True)])
-def test_weekly_restore_check(box, last, runs):
+# The age, not the time itself: a clock value in the test's name breaks parallel runs.
+@pytest.mark.parametrize(("age", "runs"), [(None, True), ({"days": 2}, False), ({"days": 6, "hours": 23}, True)])
+def test_weekly_restore_check(box, age, runs):
+    last = iso(**age) if age else None
     box.env("BACKUP_VERIFY=weekly\n")
     if last:
         box.seed_status(last_verify_success=last)

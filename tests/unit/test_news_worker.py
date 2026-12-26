@@ -91,7 +91,7 @@ async def test_news_worker_records_ingestion_runs_and_backs_off_on_total_outage(
 
     monkeypatch.setattr(news_worker, "source_lock", allow_lock)
     monkeypatch.setattr(news_worker, "_polled", set())
-    monkeypatch.setattr(news_worker, "_universe_cursor", 0)
+    monkeypatch.setattr(news_worker, "_last_tried", {})
     monkeypatch.setattr(news_worker.settings, "news_universe_batch_size", 1)
 
     pg_session.add_all(

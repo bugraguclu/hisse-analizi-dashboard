@@ -395,4 +395,6 @@ class FinancialRatioOut(BaseModel):
     shares_outstanding: float | None = None
     shares_source: str | None = None
     ttm_quarters: list[str] | None = None
+    # ratios whose flows are not the row's last twelve months, e.g. {"ev_ebitda": "annual:2025/12"}
+    ratio_bases: dict[str, str] | None = None
     model_config = {"from_attributes": True}

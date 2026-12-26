@@ -309,12 +309,14 @@ class _SharedFailure:
         self.error = error
 
 
-async def _run_and_store(coro: Awaitable[Any], cache_key: str, ttl_seconds: float) -> Any:
+async def _run_and_store(
+    coro: Awaitable[Any], cache_key: str, ttl_seconds: float, cache_if: Callable[[Any], bool] | None = None
+) -> Any:
     try:
         result = await coro
     except Exception as e:
         return _SharedFailure(e)
-    if _is_cacheable(result):
+    if _is_cacheable(result) and (cache_if is None or cache_if(result)):
         adapter_cache.set(cache_key, result, ttl_seconds)
         logger.debug("cache_set", key=cache_key, ttl=ttl_seconds)
     return result
@@ -329,10 +331,13 @@ def _forget_inflight(cache_key: str, task: asyncio.Task[Any]) -> None:
         task.exception()
 
 
-def cached(ttl_seconds: float, key_prefix: str) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
+def cached(
+    ttl_seconds: float, key_prefix: str, *, cache_if: Callable[[Any], bool] | None = None
+) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
     """Decorator for async functions. Caches successful results for ``ttl_seconds``.
 
-    ``None`` and ``{"error": ...}`` payloads are never cached; exceptions
+    ``None`` and ``{"error": ...}`` payloads are never cached, nor are those
+    ``cache_if`` rejects (e.g. an empty search result); exceptions
     propagate to every caller. Concurrent calls with identical arguments share
     one in-flight task (single-flight), so a cold dashboard load opens one
     upstream connection per key instead of one per widget. The shared task
@@ -351,7 +356,7 @@ def cached(ttl_seconds: float, key_prefix: str) -> Callable[[Callable[P, Awaitab
             loop = asyncio.get_running_loop()
             task = _inflight_requests.get(cache_key)
             if task is None or task.done() or task.get_loop() is not loop:
-                task = loop.create_task(_run_and_store(func(*args, **kwargs), cache_key, ttl_seconds))
+                task = loop.create_task(_run_and_store(func(*args, **kwargs), cache_key, ttl_seconds, cache_if))
                 _inflight_requests[cache_key] = task
                 task.add_done_callback(functools.partial(_forget_inflight, cache_key))
             outcome = await asyncio.shield(task)

@@ -73,7 +73,7 @@ from src.db.models import Company, DataSnapshot, FinancialFact, FinancialRatio, 
 from src.db.repositories.fundamentals import FACT_COLUMNS, FundamentalsRepository, StatementUpsertResult
 from src.db.repositories.macro import MacroRepository
 from src.db.session import async_session_factory
-from src.services.analysis_service import MarketInputs, choose_shares, ratio_rows
+from src.services.analysis_service import MarketInputs, choose_shares, ratio_rows, statement_currency
 
 logger = structlog.get_logger(__name__)
 
@@ -533,6 +533,11 @@ async def persist_refresh(
         and fs._row_value(r, "statement_type") == "balance_sheet"
         and fs._row_value(r, "presentation_unit")
     }
+    kap_currencies = {
+        str(fs._row_value(r, "period")): str(fs._row_value(r, "currency"))
+        for r in rows_for_facts
+        if fs._row_value(r, "source") == SOURCE_KAP and (fs._row_value(r, "currency") or "TRY") != "TRY"
+    }
     stored_template = next((r.template for r in stored if r.source == SOURCE_KAP and r.template), None)
     template = fs.combined_template(kap or ({"template": stored_template} if stored_template else None), isy)
     if kap is None and isy is None and company.statement_template:
@@ -545,7 +550,8 @@ async def persist_refresh(
     if reference is None:
         reference = await restatement_reference(session)
     facts = fs.build_canonical_facts(
-        kap_maps, isy_maps, template=template, fiscal_year_end_month=fy, kap_units=kap_units, reference=reference
+        kap_maps, isy_maps, template=template, fiscal_year_end_month=fy, kap_units=kap_units, reference=reference,
+        kap_currencies=kap_currencies,
     )
     result.template, result.isyatirim_scope = template, facts.isyatirim_scope
 
@@ -578,8 +584,8 @@ async def persist_refresh(
         company.id, facts.items, months=months, sources=facts.sources, template=template, fiscal_year_end_month=fy
     )
     latest_capital = next(
-        (items.get("paid_in_capital") for _, items in sorted(facts.items.items(), key=lambda kv: parse_period(kv[0]) or (0, 0), reverse=True)
-         if items.get("paid_in_capital") is not None),
+        (items.get("paid_in_capital") for p, items in sorted(facts.items.items(), key=lambda kv: parse_period(kv[0]) or (0, 0), reverse=True)
+         if items.get("paid_in_capital") is not None and statement_currency(facts.sources.get(p)) == "TRY"),
         None,
     )
     if kap is not None or isy is not None:
@@ -1198,7 +1204,8 @@ async def compute_company_ratios(
         quarter_factors=quarter_factors,
     )
     written = await repo.replace_ratios(company.id, rows)
-    if write_checks:
+    # The checks compare TL amounts with TradingView's.
+    if write_checks and all(statement_currency(summary) == "TRY" for summary in sources.values()):
         checks = accuracy_checks(
             company.ticker, items, rows, market, fiscal_year_end_month=fy, quarter_factors=quarter_factors
         )
@@ -1492,6 +1499,7 @@ async def get_live_ratios_view(
             ticker, items, template=template, fiscal_year_end_month=fy, snapshot=snapshot,
             sources=_facts_sources_label(sources) or [fs._SOURCE_KAP],
             quarter_factors=fs.ias29_quarter_factors(fs.applies_ias29_sources(sources, fy), store.cpi_factors),
+            sources_by_period=sources,
         )
         return with_meta(payload, store.meta(served_from, stale=stale, notes=notes, as_of=payload.get("as_of")))
 
@@ -1512,6 +1520,7 @@ async def get_live_ratios_view(
             quarter_factors=fs.ias29_quarter_factors(
                 fs.applies_ias29(facts.columns, facts.fiscal_year_end_month), store.cpi_factors
             ),
+            sources_by_period=facts.sources,
         )
         return with_meta(payload, _live_meta(ticker, kap, isy, payload.get("as_of")))
     except Exception as e:

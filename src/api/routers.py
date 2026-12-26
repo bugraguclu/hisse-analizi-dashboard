@@ -228,8 +228,11 @@ def event_filters(
     ] = None,
 ) -> EventFilters:
     """Filters shared by ``/events`` and ``/events/facets``."""
-    since_utc = to_utc(since, settings.tz) if since else None
-    until_utc = to_utc(until, settings.tz) if until else None
+    try:
+        since_utc = to_utc(since, settings.tz) if since else None
+        until_utc = to_utc(until, settings.tz) if until else None
+    except OverflowError as e:  # year 1 or 9999, pushed out of the calendar by the time zone
+        raise _bad_request("'since' veya 'until' tarihi geçersiz.") from e
     if since_utc and until_utc and since_utc > until_utc:
         raise _bad_request("'since' değeri 'until' değerinden sonra olamaz.")
     return EventFilters(
@@ -336,6 +339,8 @@ async def get_event_content(request: Request, event_id: uuid.UUID, db: DB):
     index = disclosure_id(event.event_url or "") if event.source_code == "kap" else None
     if index is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bu olay için bildirim içeriği yok.")
+    event_url = event.event_url
+    await db.commit()  # end the read transaction: no connection held while KAP answers
     try:
         content = await fetch_disclosure_content(index)
     except KapUnavailableError as e:
@@ -347,9 +352,9 @@ async def get_event_content(request: Request, event_id: uuid.UUID, db: DB):
         )
     fetched_at = utcnow()
     # An attachment that failed for a passing reason: serve what we have, store nothing.
-    if await store_content(repo, event.event_url or "", content, fetched_at):
+    if await store_content(repo, event_url or "", content, fetched_at):
         await db.commit()
-    return _content_out(event_id, event.event_url, content.to_json(), fetched_at)
+    return _content_out(event_id, event_url, content.to_json(), fetched_at)
 
 
 class PriceLatestOut(PriceOut):

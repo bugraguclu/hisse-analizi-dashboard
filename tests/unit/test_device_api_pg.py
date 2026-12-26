@@ -22,7 +22,7 @@ from src.core.config import settings
 from src.core.device import device_key_hash
 from src.core.enums import Severity
 from src.core.mutations import IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAY_HEADER
-from src.db.models import AlertDelivery, AlertRule, Base, Company, Device, PushSubscription, Quote
+from src.db.models import AlertDelivery, AlertRule, Base, Company, Device, PriceBar, PushSubscription, Quote, StockNote
 from src.db.session import get_db
 from src.services import alert_service
 from src.services.alert_service import KapEvent, enqueue_kap_alerts, evaluate_quote_rules
@@ -170,6 +170,28 @@ async def test_client_generated_ids_and_validation(pg):
     ).status_code == 422
 
 
+async def test_items_on_a_delisted_stock_can_still_be_changed_and_removed(pg):
+    note = {"text": "eski not", "base_version": None}
+    assert (await pg.client.put("/me/notes/GARAN", json=note, headers=headers())).status_code == 200
+    rule = {"ticker": "GARAN", "kind": "kap"}
+    created = (await pg.client.post("/me/alerts", json=rule, headers=headers())).json()
+    async with pg.sessions() as db:
+        await db.execute(update(Company).where(Company.ticker == "GARAN").values(is_active=False))
+        await db.commit()
+
+    off = await pg.client.put(
+        f"/me/alerts/{created['id']}", json={**rule, "enabled": False, "version": 1}, headers=headers()
+    )
+    assert off.status_code == 200 and off.json()["state"] == "disabled"
+    edited = await pg.client.put("/me/notes/GARAN", json={"text": "yeni", "base_version": 1}, headers=headers())
+    assert edited.status_code == 200 and edited.json()["version"] == 2
+    assert (await pg.client.delete("/me/notes/GARAN?base_version=2", headers=headers())).status_code == 204
+    assert await count(pg.sessions, StockNote) == 0
+    # Nothing new can be put on it.
+    assert (await pg.client.put("/me/notes/GARAN", json=note, headers=headers())).status_code == 404
+    assert (await pg.client.post("/me/alerts", json=rule, headers=headers())).status_code == 404
+
+
 async def test_rule_limit(pg, monkeypatch):
     monkeypatch.setattr(settings, "alerts_max_rules_per_device", 1)
     assert (await pg.client.post("/me/alerts", json={"ticker": "GARAN", "kind": "kap"}, headers=headers())).status_code == 201
@@ -186,7 +208,10 @@ async def test_forget_device_erases_everything(pg):
 
 # --- Evaluation + delivery ---------------------------------------------------------------
 
-async def _quote(sessions, last: str, change: str = "1.0", *, fetched_at: datetime | None = None, session_date=None) -> None:
+async def _quote(
+    sessions, last: str, change: str = "1.0", *, fetched_at: datetime | None = None, session_date=None,
+    prev_close: str | None = None,
+) -> None:
     async with sessions() as db:
         company_id = (await db.execute(select(Company.id).where(Company.ticker == "THYAO"))).scalar_one()
         await db.merge(
@@ -194,6 +219,7 @@ async def _quote(sessions, last: str, change: str = "1.0", *, fetched_at: dateti
                 symbol="THYAO",
                 company_id=company_id,
                 last=Decimal(last),
+                prev_close=Decimal(prev_close) if prev_close else None,
                 change_pct=Decimal(change),
                 source="test",
                 session_date=session_date or SESSION_NOW.date(),
@@ -228,6 +254,79 @@ async def test_price_rule_fires_once_per_crossing_without_duplicates(pg):
 
     listed = (await pg.client.get("/me/alerts", headers=headers())).json()
     assert listed[0]["state"] == "done"
+
+
+async def test_a_rule_saved_while_the_market_is_closed_fires_on_an_opening_gap(pg):
+    yesterday = SESSION_NOW.date() - timedelta(days=1)
+    await _quote(pg.sessions, "300", session_date=yesterday)
+    rule = {"ticker": "THYAO", "kind": "price_above", "threshold": 310}
+    saved = (await pg.client.post("/me/alerts", json=rule, headers=headers())).json()
+    assert saved["state"] == "armed"
+    past = await pg.client.post("/me/alerts", json={**rule, "threshold": 290}, headers=headers())
+    assert past.json()["state"] == "waiting_reset"  # already beyond: must come back first
+
+    await _quote(pg.sessions, "312", "4.0")
+    assert (await _evaluate(pg.sessions))["fired"] == 1
+    async with pg.sessions() as db:
+        delivery = (await db.execute(select(AlertDelivery))).scalar_one()
+    assert str(delivery.rule_id) == saved["id"] and "günlük +%4,00" in delivery.body
+
+
+async def test_the_closing_price_is_evaluated_after_the_session(pg):
+    rule = {"ticker": "THYAO", "kind": "change_pct", "threshold": 5, "direction": "both"}
+    await pg.client.post("/me/alerts", json=rule, headers=headers())
+    close = SESSION_NOW.replace(hour=18, minute=30, second=1)
+    await _quote(pg.sessions, "315", "5.2", fetched_at=close)
+    assert (await _evaluate(pg.sessions, close.replace(minute=45)))["rules"] == 0
+    assert (await _evaluate(pg.sessions, close))["fired"] == 1
+    assert (await _evaluate(pg.sessions, close + timedelta(minutes=5)))["fired"] == 0
+
+
+async def _close(sessions, close: str, day) -> None:
+    async with sessions() as db:
+        db.add(PriceBar(symbol="THYAO", bar_date=day, close=Decimal(close), source="test", is_final=True))
+        await db.commit()
+
+
+async def _saved_at(sessions, moment: datetime) -> None:
+    async with sessions() as db:
+        await db.execute(update(AlertRule).values(updated_at=moment))
+        await db.commit()
+
+
+async def test_a_bonus_issue_moves_the_threshold_instead_of_firing(pg):
+    yesterday = SESSION_NOW - timedelta(days=1)
+    await _close(pg.sessions, "500", yesterday.date())
+    await _quote(pg.sessions, "500", session_date=yesterday.date())
+    await pg.client.post("/me/alerts", json={"ticker": "THYAO", "kind": "price_below", "threshold": 400}, headers=headers())
+    await _saved_at(pg.sessions, yesterday)
+
+    await _quote(pg.sessions, "250", "0", prev_close="250")  # 100 % bonus issue
+    assert (await _evaluate(pg.sessions))["fired"] == 0
+    async with pg.sessions() as db:
+        rule = (await db.execute(select(AlertRule))).scalar_one()
+        told = (await db.execute(select(AlertDelivery))).scalar_one()
+    assert (rule.threshold, rule.armed, rule.trigger_count, rule.version) == (Decimal("200"), True, 0, 2)
+    assert told.title == "THYAO alarmının eşiği güncellendi" and "400,00 TL yerine artık 200,00 TL" in told.body
+
+    # Never twice for the same old close, even if the row looks untouched since yesterday.
+    await _saved_at(pg.sessions, yesterday)
+    await _evaluate(pg.sessions)
+    async with pg.sessions() as db:
+        assert (await db.execute(select(AlertRule.threshold))).scalar_one() == Decimal("200")
+    await _quote(pg.sessions, "199", "-20.4", prev_close="250")
+    assert (await _evaluate(pg.sessions))["fired"] == 1
+
+
+async def test_a_threshold_saved_on_the_new_price_basis_is_left_alone(pg):
+    await _close(pg.sessions, "500", SESSION_NOW.date() - timedelta(days=1))
+    await _quote(pg.sessions, "250", "0", prev_close="250")
+    await pg.client.post("/me/alerts", json={"ticker": "THYAO", "kind": "price_below", "threshold": 240}, headers=headers())
+    await _saved_at(pg.sessions, SESSION_NOW - timedelta(minutes=5))
+    await _evaluate(pg.sessions)
+    async with pg.sessions() as db:
+        assert (await db.execute(select(AlertRule.threshold))).scalar_one() == Decimal("240")
+    assert await count(pg.sessions, AlertDelivery) == 0
 
 
 @pytest.mark.parametrize("repeat", ["once", "rearm"])

@@ -65,9 +65,12 @@ def _patterns(*regexes: str) -> tuple[re.Pattern[str], ...]:
     return tuple(re.compile(r) for r in regexes)
 
 
-# A "sözleşme" is a business contract unless it is the articles of association or a
-# collective labour agreement.
-_CONTRACT = r"(?<!esas )(?<!toplu is )sozlesme"
+# A "sözleşme" is a business contract unless it is the articles of association ("esas" or
+# "ana sözleşme") or a collective labour agreement.
+_CONTRACT = r"(?<!esas )(?<!\bana )(?<!\bana)(?<!toplu is )sozlesme"
+# "bedelli" is a rights issue, but after a currency it means "worth" ("45 milyon USD bedelli sözleşme").
+_CURRENCY_WORDS = ("tl", "try", "usd", "eur", "euro", "avro", "dolar", "dolari", "lira", "lirasi", "kdv")
+_RIGHTS_ISSUE = "".join(rf"(?<!\b{word} )" for word in _CURRENCY_WORDS) + "(?<![$€₺] )bedelli"
 # Liquidity-provider / market-maker agreements are routine market plumbing, not new
 # business, even though their summaries say "sözleşme imzalanması".
 _MARKET_MAKING = re.compile(r"likidite saglayici|piyasa yapici")
@@ -113,7 +116,8 @@ CATEGORY_PATTERNS: tuple[tuple[EventCategory, tuple[re.Pattern[str], ...]], ...]
     (
         EventCategory.CAPITAL_INCREASE,
         _patterns(
-            r"sermaye artirim", r"sermaye artisi", r"sermaye azaltim", r"bedelli", r"bedelsiz", r"tahsisli",
+            r"sermaye artirim", r"sermaye artisi", r"sermaye azaltim", _RIGHTS_ISSUE, r"bedelli pay ihra",
+            r"bedelsiz", r"tahsisli",
             r"ruchan hakki", r"kayitli sermaye tavani",
         ),
     ),
@@ -150,7 +154,7 @@ CATEGORY_PATTERNS: tuple[tuple[EventCategory, tuple[re.Pattern[str], ...]], ...]
     ),
     (
         EventCategory.INSIDER_TRADING,
-        _patterns(r"pay alim satim bildirimi", r"pay alim bildirimi", r"pay satim bildirimi", r"toptan alis satis", r"pay sahipligi", r"%\s*5"),
+        _patterns(r"pay alim satim bildirimi", r"pay alim bildirimi", r"pay satim bildirimi", r"toptan alis satis", r"pay sahipligi", r"%\s*5(?![0-9])"),
     ),
     (EventCategory.GENERAL_ASSEMBLY, _patterns(r"genel kurul")),
     (
@@ -403,9 +407,12 @@ class EventService:
         events: list[RawEventData],
         source: Source,
         company: Company,
+        *,
+        alerts_since: datetime | None = None,
     ) -> dict[str, int]:
         """Store raw events, normalize them and enqueue one outbox entry per new event.
 
+        Events published before ``alerts_since`` are stored without an outbox entry.
         Everything is committed in one transaction at the end.
         """
         stats = {"new_raw": 0, "new_normalized": 0, "outbox_created": 0, "duplicates": 0}
@@ -483,6 +490,8 @@ class EventService:
             if norm_event is None:
                 continue
             stats["new_normalized"] += 1
+            if alerts_since is not None and published_at < alerts_since:
+                continue
 
             payload = {
                 "event_id": str(norm_event.id),

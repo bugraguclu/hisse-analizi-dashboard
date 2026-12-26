@@ -148,8 +148,10 @@ def test_screener_market_cap_alias_converts_tl_to_million_tl():
     [
         {"template": "not_a_template"},
         {"unknown_filter": 1},
+        {"unknown_filter": None},
         {"pe_max": "ten"},
         {"pe_max": True},
+        {"pe_max": 10**400},
         {"price_earnings_ttm": [None]},
         {"recommendation": "MAYBE"},
         {"sector": ""},
@@ -159,6 +161,31 @@ def test_screener_rejects_invalid_filters_with_400(filters):
     with pytest.raises(InvalidInputError) as exc_info:
         normalize_filters(filters)
     assert exc_info.value.status_code == 400
+
+
+def test_screener_error_does_not_repeat_long_visitor_input():
+    for filters in ({"x" * 5000: None}, {"template": "x" * 5000}):
+        with pytest.raises(InvalidInputError) as exc_info:
+            normalize_filters(filters)
+        assert "x" * 61 not in exc_info.value.message
+
+
+async def test_filtered_screens_are_not_kept_in_memory(monkeypatch):
+    import borsapy as bp
+    from src.adapters import screener_adapter
+    from src.adapters.utils import adapter_cache
+
+    async def market(symbols, columns, **kwargs):
+        return {}
+
+    monkeypatch.setattr(bp, "screen_stocks", lambda **filters: pd.DataFrame([{"symbol": "THYAO", "criteria_8": 1.0}]))
+    monkeypatch.setattr(screener_adapter, "tradingview_scan", market)
+
+    before = adapter_cache.size
+    for step in range(5):
+        payload = await screener_adapter.screen_stocks(filters={"pe_max": 10 + step / 1000})
+        assert [row["symbol"] for row in payload["results"]] == ["THYAO"]
+    assert adapter_cache.size == before
 
 
 async def test_unfiltered_screen_and_company_list_keep_stocks_priced_under_one_lira(monkeypatch):

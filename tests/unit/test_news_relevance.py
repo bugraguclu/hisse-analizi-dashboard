@@ -54,6 +54,18 @@ def test_multi_word_names_match_as_a_phrase_with_turkish_folding():
         ("AEFES hisseleri EuroLeague galibiyetinin ardından yükseldi", "AEFES", "Anadolu Efes", True),
         ("Fenerbahçe Futbol derbi öncesi açıklama yaptı", "FENER", "Fenerbahçe Futbol", True),
         ("Fenerbahçe Futbol Takımı, Archie ile bir araya geldi", "FENER", "Fenerbahçe Futbol", True),
+        # Business news with a word that also occurs in sports news.
+        ("ASELSAN'dan Endonezya ile teknoloji transferi anlaşması", "ASELS", "Aselsan", True),
+        ("Koç Holding, Tüpraş'taki hisse transferini tamamladı", "KCHOL", "Koç Holding", True),
+        ("Akbank'tan ücretsiz para transferi kampanyası", "AKBNK", "Akbank", True),
+        ("Türk Hava Yolları, Beşiktaş’ta yeni satış ofisi açtı", "THYAO", "Türk Hava Yolları", True),
+        ("Emlak Konut, Beşiktaş'taki arsasını sattı", "EKGYO", "Emlak Konut GYO", True),
+        ("Türk Telekom'da transfer: Amerikalı guard imzaladı", "TTKOM", "Türk Telekom", False),
+        ("Beşiktaş, Türk Telekom'u konuk ediyor", "TTKOM", "Türk Telekom", False),
+        # A bank's broker writing about other shares.
+        ("Garanti BBVA Yatırım, THYAO için hedef fiyatını yükseltti", "GARAN", "Garanti BBVA", False),
+        ("Yapı Kredi Yatırım'dan 5 hisse önerisi", "YKBNK", "Yapı Kredi Bankası", False),
+        ("Garanti BBVA'dan yatırım açıklaması", "GARAN", "Garanti BBVA", True),
     ],
 )
 def test_other_organisations_and_sports_teams_are_not_company_news(title, ticker, name, expected):
@@ -180,15 +192,39 @@ def test_cluster_keeps_stories_more_than_three_days_apart():
     assert len(news_service.cluster([early, late])) == 2
 
 
-def test_universe_batches_rotate_through_every_company(monkeypatch):
-    monkeypatch.setattr(news_worker, "_universe_cursor", 0)
-    tickers = ["A", "B", "C", "D", "E"]
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        # The same wording about different companies.
+        (("Akbank 2026 üçüncü çeyrek bilançosunu açıkladı", "AKBNK"), ("Garanti BBVA 2026 üçüncü çeyrek bilançosunu açıkladı", "GARAN")),
+        (("Akbank'ın 9 aylık net kârı 45 milyar lira", "AKBNK"), ("Yapı Kredi'nin 9 aylık net kârı 32 milyar lira", "YKBNK")),
+        # Two brokers' targets for one company.
+        (("İş Yatırım THYAO hedef fiyatını 450 lira yaptı", "THYAO"), ("Ak Yatırım THYAO hedef fiyatını 520 lira yaptı", "THYAO")),
+    ],
+)
+def test_cluster_keeps_different_companies_and_figures_apart(first, second):
+    rows = [_row(first[0], 3, "A", (first[1],)), _row(second[0], 5, "B", (second[1],))]
+    stories = news_service.cluster(rows, ["THYAO", "Türk Hava Yolları", "THY"])
+    assert [s.tickers for s in stories] == [[second[1]], [first[1]]]
+    assert not any(s.also for s in stories)
 
-    assert news_worker.take_universe_batch(tickers, 2) == ["A", "B"]
-    assert news_worker.take_universe_batch(tickers, 2) == ["C", "D"]
-    assert news_worker.take_universe_batch(tickers, 2) == ["E", "A"]
-    assert news_worker.take_universe_batch(tickers, 0) == []
-    assert news_worker.take_universe_batch(tickers, 9) == ["B", "C", "D", "E", "A"]
+
+def test_cluster_still_joins_copies_that_add_a_year_or_another_company():
+    rows = [
+        _row("Akbank üçüncü çeyrek net kârını 45 milyar lira açıkladı", 3, "A", ("AKBNK",)),
+        _row("Akbank 2026 üçüncü çeyrek net kârını açıkladı", 4, "B", ("AKBNK",)),
+        _row("Akbank ve Garanti üçüncü çeyrek net kârını açıkladı", 5, "C", ("AKBNK", "GARAN")),
+        # Joining the round-up does not make Garanti's own result part of Akbank's story.
+        _row("Garanti üçüncü çeyrek net kârını açıkladı", 6, "D", ("GARAN",)),
+    ]
+    stories = news_service.cluster(rows)
+    assert [(s.source_name, [o.source_name for o in s.also]) for s in stories] == [("D", []), ("A", ["B", "C"])]
+
+
+def test_the_company_waiting_longest_goes_first(monkeypatch):
+    monkeypatch.setattr(news_worker, "_last_tried", {"A": 30.0, "B": 10.0, "D": 20.0})
+
+    assert news_worker.longest_waiting(["A", "B", "C", "D", "E"]) == ["C", "E", "B", "D", "A"]
 
 
 def test_title_key_ignores_case_diacritics_and_punctuation():
@@ -203,6 +239,21 @@ def test_exclusion_names_cover_longer_names_that_contain_a_company_name():
     assert excluded["AKSA"] == ["Aksa Enerji"]
     assert excluded["AKSEN"] == []
     assert excluded["AEFES"] == []
+
+
+def test_exclusion_names_cover_the_press_names_and_aliases_too():
+    excluded = news_worker.exclusion_names(
+        [("ALARK", "Alarko Holding"), ("ALCAR", "Alarko Carrier"), ("ALGYO", "Alarko GYO"), ("QUAGR", "Qua Granite Hayal Yapı"),
+         ("QUAXX", "Qua Granite Hayal")],
+        {"QUAGR": ["Qua Granite"]},
+    )
+
+    assert excluded["ALARK"] == ["Alarko Carrier", "Alarko GYO"]
+    # A name inside one of the company's own names must stay matchable.
+    assert excluded["QUAGR"] == []
+    for title in ("Alarko Carrier'in ikinci çeyrek net kârı arttı", "Alarko GYO temettü dağıtacak"):
+        assert not news.is_relevant(title, "", "ALARK", "Alarko Holding", excluded["ALARK"])
+    assert news.is_relevant("Alarko temettü dağıtacak", "", "ALARK", "Alarko Holding", excluded["ALARK"])
 
 
 def test_worker_backoff_grows_then_caps_at_interval(monkeypatch):

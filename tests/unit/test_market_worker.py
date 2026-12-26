@@ -121,6 +121,19 @@ def test_backfill_plan_orders_refresh_then_missing_then_short_history():
     assert plan[2].start == TODAY - timedelta(days=round(365.25 * 2) + mw.BACKFILL_MARGIN_DAYS)
 
 
+def test_a_refresh_reaches_back_to_the_oldest_stored_bar_and_waits_a_day_after_a_failure():
+    target = _target("SASA", tier="universe")
+    first = TODAY - timedelta(days=5 * 365)  # stored while the stock was in the core tier
+    coverage = {"SASA": Coverage("SASA", first, TODAY, 1250, TODAY)}
+    marker = HistoryMarker("SASA", refresh=True, reason="continuity: split")
+
+    assert [item.start for item in mw.plan_backfill([target], coverage, {"SASA": marker}, TODAY)] == [first]
+
+    marker.extra = {"failed_on": TODAY.isoformat()}
+    assert mw.plan_backfill([target], coverage, {"SASA": marker}, TODAY) == []
+    assert len(mw.plan_backfill([target], coverage, {"SASA": marker}, TODAY + timedelta(days=1))) == 1
+
+
 # --- reconciliation ---------------------------------------------------------------------------
 
 def test_reconcile_enriches_turnover_and_vwap_and_checks_volume_units():

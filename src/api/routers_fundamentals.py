@@ -6,6 +6,7 @@ her zaman kısa bir Türkçe mesajdır. Boş kaynaklar (ör. bankalarda nakit ak
 KAP takvimi boş) hata değildir: boş liste + ``available: false`` döner.
 """
 
+import asyncio
 from datetime import timedelta
 from typing import Any
 
@@ -25,7 +26,9 @@ from src.adapters.fundamentals import (
 from src.adapters.utils import InvalidInputError, MarketDataError, finite_float, normalize_symbol, upstream_failure
 from src.core.meta import DataMeta, as_of_label, with_meta
 from src.core.time import utcnow
+from src.db.models import Company
 from src.db.repositories.market import QuoteRepository
+from src.db.repositories.platform import SnapshotRepository
 from src.db.repository import CompanyRepository, EventFilters, NormalizedEventRepository
 from src.db.session import get_db
 from src.services import fundamentals_service, market_service, reference_service, snapshots
@@ -99,6 +102,45 @@ async def _live_news_db_fallback(db: AsyncSession, symbol: str, limit: int = 10)
     )
 
 
+def _company_profile_fields(company: Company) -> dict[str, Any]:
+    """Profile fields of ``info`` that the ``companies`` row holds."""
+    fields = {
+        "sector": company.sector,
+        "industry": company.industry or company.sector,
+        "market": company.market_segment,
+        "website": company.website,
+    }
+    return {key: value for key, value in fields.items() if value}
+
+
+async def _with_stored_profile(db: AsyncSession, symbol: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Fill profile fields the live answer lacks (KAP page not read) from the last stored copy, then ``companies``."""
+    info = payload.get("info")
+    required = ("sector", "market", "website")
+    if payload.get("error") or not isinstance(info, dict) or not info or all(info.get(k) for k in required):
+        return payload
+    filled = dict(info)
+
+    def fill(stored: Any) -> None:
+        for key in (*required, "industry", "longBusinessSummary"):
+            if isinstance(stored, dict) and stored.get(key) and not filled.get(key):
+                filled[key] = stored[key]
+
+    async def fill_from_store() -> None:
+        row = await SnapshotRepository(db).get(f"fundamentals.info:{symbol}")
+        fill(row.payload.get("info") if row is not None and isinstance(row.payload, dict) else None)
+        if not all(filled.get(k) for k in required):
+            company = await CompanyRepository(db).get_by_ticker(symbol)
+            fill(_company_profile_fields(company) if company is not None else None)
+
+    try:
+        await asyncio.wait_for(fill_from_store(), timeout=snapshots._STORE_TIMEOUT_SECONDS)
+    except snapshots._DB_ERRORS:
+        # The answer itself does not depend on the store.
+        await snapshots._safe_rollback(db)
+    return {**payload, "info": filled}
+
+
 async def _company_info_db_fallback(db: AsyncSession, symbol: str) -> dict[str, Any] | None:
     """Fallback company profile from stored ``companies`` (+ ``quotes``) when live & snapshot miss."""
     try:
@@ -119,15 +161,7 @@ async def _company_info_db_fallback(db: AsyncSession, symbol: str) -> dict[str, 
         "name": company.display_name or company.legal_name,
         "longName": company.legal_name or company.display_name,
     }
-    if company.sector:
-        info["sector"] = company.sector
-        info["industry"] = company.industry or company.sector
-    elif company.industry:
-        info["industry"] = company.industry
-    if company.market_segment:
-        info["market"] = company.market_segment
-    if company.website:
-        info["website"] = company.website
+    info.update(_company_profile_fields(company))
     free_float = finite_float(company.free_float_pct)
     if free_float is not None:
         info["free_float"] = free_float
@@ -190,9 +224,13 @@ async def _company_info_db_fallback(db: AsyncSession, symbol: str) -> dict[str, 
 async def company_info(ticker: str, db: AsyncSession = Depends(get_db)):
     """Şirket künyesi (KAP) + canlı fiyat özeti (depo/snapshot yedekli, ``meta`` ile)."""
     symbol = _symbol(ticker)
+
+    async def fetch() -> dict[str, Any]:
+        return await _with_stored_profile(db, symbol, await get_company_info(symbol))
+
     payload = await snapshots.read_through(
         f"fundamentals.info:{symbol}",
-        lambda: get_company_info(symbol),
+        fetch,
         kind="fundamentals.info",
         source="tradingview+isyatirim+kap",
         max_age=timedelta(seconds=TTL_SNAPSHOT),

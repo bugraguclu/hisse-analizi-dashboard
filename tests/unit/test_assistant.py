@@ -116,6 +116,11 @@ def market_data(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(tools.fundamentals_service, "get_live_ratios_view", live_ratios)
     monkeypatch.setattr(tools, "get_ta_signals", ta_signals)
 
+    async def no_sectors():
+        raise OSError("market scan unavailable")
+
+    monkeypatch.setattr("src.services.sector_service.sector_snapshot", no_sectors)
+
 
 # ---------------------------------------------------------------------------
 # Methodology knowledge base
@@ -376,7 +381,7 @@ async def test_kap_tool_falls_back_to_live_lists_without_database(monkeypatch: p
     c = ctx(watchlist=("THYAO", "GARAN"))
     result = await tools.run_tool("get_kap_disclosures", json.dumps({"use_watchlist": True, "since": "2026-11-23", "until": "2026-11-23"}), c)
     assert result["served_from"] == "live"
-    assert result["count"] == 2
+    assert result["listed"] == result["total_in_window"] == 2
     assert all("[" not in row["title_data"] for row in result["disclosures"])
     feed = next(item for item in c.registry.items if item.url.startswith("/events?"))
     assert feed.url == "/events?ticker=THYAO,GARAN&range=custom&since=2026-11-23&until=2026-11-23"
@@ -1231,3 +1236,295 @@ def test_honorific_abbreviation_does_not_split_a_sentence() -> None:
     text = "Yönetim kurulu Sn. Thierry Breton'un atanması için SPK'ya başvurdu. Başvuru 1 Aralık'ta yapıldı [2]."
     out = grounding.inherit_markers(text, {2})
     assert "Sn. Thierry" in out and "Sn [2]" not in out
+
+
+# ---------------------------------------------------------------------------
+# 2026-12-26 audit fixes
+# ---------------------------------------------------------------------------
+
+
+def _shown_text(out: list[tuple[str, dict[str, Any]]]) -> str:
+    return next(d["text"] for e, d in reversed(out) if e in ("replace", "delta"))
+
+
+class _Session:
+    async def __aenter__(self):
+        return object()
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+def _store_ctx(**kwargs: Any) -> tools.ToolContext:
+    return tools.ToolContext(
+        registry=CitationRegistry(), session_factory=lambda: _Session(), today=date(2026, 12, 26), **kwargs)  # type: ignore[arg-type]
+
+
+@pytest.fixture
+def nothing_found(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.services import kap_search
+
+    async def no_hits(session, terms, **kwargs):
+        return kap_search.SearchResult(hits=[], market_wide=[], market_wide_total=0, total=0, companies=0)
+
+    async def no_dividends(session, ticker):
+        return {"ticker": ticker, "source": "İş Yatırım", "dividends": [], "available": True}, None
+
+    monkeypatch.setattr(tools.kap_search, "search_disclosures", no_hits)
+    monkeypatch.setattr(tools.reference_service, "get_dividends", no_dividends)
+
+
+async def test_empty_kap_search_answer_is_kept_and_cited(nothing_found) -> None:
+    reply = "ASELS için 26 Aralık 2025 – 26 Aralık 2026 arasında (son 365 gün) dava geçen bir KAP bildirimi bulunamadı."
+    model = FakeModel([
+        [Completion(content="", tool_calls=[call("search_kap", {"query": "dava", "tickers": ["ASELS"]})])],
+        final(reply),
+    ])
+    req = engine.AskRequest(question="ASELS hakkında son 1 yılda dava bildirimi var mı?")
+    out = await collect(engine.answer(req, model, tool_context=_store_ctx()))
+    assert _shown_text(out).replace(" [1]", "") == reply
+    cited = [c["url"] for c in out[-1][1]["citations"] if c["cited"]]
+    assert cited == ["/events?ticker=ASELS&range=custom&since=2025-12-26&until=2026-12-26"]
+
+
+async def test_company_without_dividends_is_an_answer_not_an_error(nothing_found) -> None:
+    c = _store_ctx()
+    result = await tools.run_tool("get_dividends", '{"ticker": "SASA"}', c)
+    assert result["count"] == 0 and result["dividends"] == [] and "kaydı yok" in result["note"]
+    assert c.registry.items[result["source"] - 1].url == "/temel/SASA"
+
+
+def _income(rows: list[dict[str, Any]], discrete: list[dict[str, Any]] | None = None):
+    async def view(ticker, *, section, quarterly):
+        return {"available": True, "periods": ["2026/09", "2026/06", "2025/09"], "data": rows, "discrete": discrete or []}
+
+    return view
+
+
+async def test_small_company_amounts_are_given_in_millions(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tools.fundamentals_service, "get_statement_view", _income(
+        [{"Item": "Hasılat", "2026/09": 52e6, "2025/09": 41e6}, {"Item": "Net Dönem Kârı (Zararı)", "2026/09": 4.6e6, "2025/09": -3.1e6}],
+        [{"Item": "Net Dönem Kârı (Zararı)", "2026/09": 0.4e6}],
+    ))
+    result = await tools.run_tool("get_financial_statement", '{"ticker": "KUCUK", "statement": "income"}', ctx())
+    assert result["unit"] == "milyon TL"
+    assert result["rows"][1] == {"item": "Net Dönem Kârı (Zararı)", "2026/09": 4.6, "2026/06": None, "2025/09": -3.1}
+    assert result["single_quarter"]["rows"][0]["2026/09"] == 0.4
+
+    async def ratios(ticker):
+        return {**RATIOS, "ttm": {"net_income_parent": 4.6e6, "ebitda": -3.9e6}, "valuation": {"market_cap": 450e6, "net_debt": 2.4e6}}
+
+    monkeypatch.setattr(tools.fundamentals_service, "get_live_ratios_view", ratios)
+    result = await tools.run_tool("get_financial_ratios", '{"ticker": "KUCUK"}', ctx())
+    assert result["amount_unit"] == "milyon TL"
+    assert result["ttm_mn_try"] == {"net_income_parent": 4.6, "ebitda": -3.9}
+    assert result["valuation_inputs"]["net_debt_mn_try"] == 2.4
+
+
+async def test_foreign_currency_statements_are_not_labelled_tl(monkeypatch: pytest.MonkeyPatch) -> None:
+    payload = {
+        "available": True, "unit": "EUR", "periods": ["2026/06", "2026/03", "2025/06"],
+        "period_info": [
+            {"period": "2026/06", "presentation_unit": "1.000 EUR"},
+            {"period": "2026/03", "presentation_unit": "1.000 EUR"},
+            {"period": "2025/06", "presentation_unit": "1.000 TL"},
+        ],
+        "data": [{"Item": "Hasılat", "2026/06": 2.4e9, "2026/03": 1.1e9, "2025/06": 60e9}],
+    }
+
+    async def view(ticker, *, section, quarterly):
+        return payload
+
+    monkeypatch.setattr(tools.fundamentals_service, "get_statement_view", view)
+    args = '{"ticker": "TAVHL", "statement": "income"}'
+    result = await tools.run_tool("get_financial_statement", args, ctx())
+    assert result["unit"] == "milyar EUR"
+
+    payload["unit"] = "MIXED"
+    result = await tools.run_tool("get_financial_statement", args, ctx())
+    assert "TL" not in result["unit"] and "karşılaştırma" in result["unit"]
+    assert [p["currency"] for p in result["periods"]] == ["EUR", "EUR", "TRY"]
+
+    async def ratios(ticker):
+        return {**RATIOS, "ttm": {"revenue": None}, "valuation": {"market_cap": 90e9},
+                "reported": {"currency": "EUR", "ttm": {"revenue": 2.4e9}, "net_debt": 1.5e9}}
+
+    monkeypatch.setattr(tools.fundamentals_service, "get_live_ratios_view", ratios)
+    result = await tools.run_tool("get_financial_ratios", '{"ticker": "TAVHL"}', ctx())
+    assert result["reported_amounts"] == {"unit": "milyar EUR", "ttm": {"revenue": 2.4}, "net_debt": 1.5}
+    assert result["valuation_inputs"]["market_cap_bn_try"] == 90.0
+
+
+async def test_large_company_amounts_stay_in_billions(market_data) -> None:
+    result = await tools.run_tool("get_financial_ratios", '{"ticker": "THYAO"}', ctx())
+    assert result["amount_unit"] == "milyar TL"
+    assert result["ttm_bn_try"] == {"net_income_parent": 117.47}
+    assert result["valuation_inputs"]["market_cap_bn_try"] == 446.43
+
+
+def test_a_small_amount_next_to_a_large_one_never_becomes_zero() -> None:
+    assert tools._amount_unit([5.2e9, -4.6e6]).label == "milyon TL"
+    assert tools._amount_unit([80e9, -4.6e6]).of(-4.6e6) == -0.0046
+    assert tools._amount_unit([None, 0]).of(None) is None
+
+
+async def test_bank_income_statement_keeps_net_interest_income(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.adapters.fundamentals import _parse_kap_financial_summary
+    from tests.unit.test_fundamentals_data_quality import BANK_SUMMARY_HTML
+
+    parsed = _parse_kap_financial_summary(BANK_SUMMARY_HTML)
+
+    async def view(ticker, *, section, quarterly):
+        return {"available": True, "periods": parsed["periods"], "data": parsed["income_statement"]}
+
+    monkeypatch.setattr(tools.fundamentals_service, "get_statement_view", view)
+    result = await tools.run_tool("get_financial_statement", '{"ticker": "GARAN", "statement": "income"}', ctx())
+    by_item = {row["item"]: row for row in result["rows"]}
+    assert by_item["Net Faiz Geliri veya Gideri"]["2026/06"] == 88.03
+    assert "Net Dönem Kârı (Zararı)" in by_item
+
+
+async def test_holding_income_statement_keeps_total_revenue(monkeypatch: pytest.MonkeyPatch) -> None:
+    items = ["Hasılat", "Toplam Hasılat", "Pazarlama Giderleri"]
+    monkeypatch.setattr(tools.fundamentals_service, "get_statement_view", _income(
+        [{"Item": item, "2026/09": 1180e9} for item in items]))
+    result = await tools.run_tool("get_financial_statement", '{"ticker": "KCHOL", "statement": "income"}', ctx())
+    assert [row["item"] for row in result["rows"]] == ["Hasılat", "Toplam Hasılat"]
+
+
+async def test_kap_list_reports_the_total_of_the_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeRepo:
+        def __init__(self, session):
+            pass
+
+        async def get_page(self, filters, *, limit):
+            return list(range(limit))
+
+        async def count(self, filters):
+            return 57
+
+    monkeypatch.setattr(tools, "NormalizedEventRepository", FakeRepo)
+    monkeypatch.setattr(tools.EventOut, "model_validate", lambda e: e)
+    monkeypatch.setattr(tools, "_event_row", lambda e, c, asked: {"source": None, "n": e})
+    result = await tools.run_tool("get_kap_disclosures", "{}", _store_ctx())
+    assert (result["total_in_window"], result["listed"]) == (57, 20)
+    assert "count" not in result
+
+
+async def test_long_calendar_says_it_is_cut_and_keeps_important_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = [
+        {"datetime": f"2026-12-{day:02d}T{hour}:00", "country_code": "TR", "title_tr": f"Veri açıklaması {day}-{hour}",
+         "Importance": "high" if (day, hour) == (24, 13) else "mid", "Actual": None, "Forecast": "1,2", "Previous": "1,1"}
+        for day in range(1, 32) for hour in (10, 11, 12, 13)
+    ]
+
+    async def calendar(*args, **kwargs):
+        return {"calendar": rows}
+
+    monkeypatch.setattr(tools.macro_service, "get_economic_calendar_store_first", calendar)
+    args = '{"start": "2026-12-01", "end": "2026-12-31"}'
+    result = json.loads(tools.serialize_result(await tools.run_tool("get_economic_calendar", args, ctx())))
+    assert result["total_in_window"] == 124
+    assert result["count"] == len(result["events"]) <= 40 and "omitted_rows" not in result
+    assert "2026-12-24T13:00" in [e["time"] for e in result["events"]]
+    assert [e["time"] for e in result["events"]] == sorted(e["time"] for e in result["events"])
+    first_missing = next(r["datetime"] for r in rows if r["datetime"] not in {e["time"] for e in result["events"]})
+    assert f"{first_missing[:10]} gününden önceki günler tam" in result["note"]
+
+    rows = rows[:8]
+    short = await tools.run_tool("get_economic_calendar", args, ctx())
+    assert short["count"] == short["total_in_window"] == 8 and "note" not in short
+
+
+async def test_quote_carries_sector_position_past_return_and_yield(market_data, monkeypatch: pytest.MonkeyPatch) -> None:
+    snapshot = _sector_snapshot()
+    snapshot.values["AKBNK"]["perf_1y"] = 41.237
+
+    async def fake_snapshot():
+        return snapshot
+
+    monkeypatch.setattr("src.services.sector_service.sector_snapshot", fake_snapshot)
+    c = ctx()
+    result = await tools.run_tool("get_stock_quote", '{"ticker": "AKBNK"}', c)
+    urls = {item.id: item.url for item in c.registry.items}
+    sector = result["sector"]
+    assert sector["kap_sector"] == "BANKALAR" and urls[sector["source"]] == "/sektor/bankalar"
+    dividend = next(m for m in sector["compared_with_median"] if m["metric"].startswith("temettü"))
+    assert dividend["value"] == 2.1
+    assert result["market_scan"]["return_1y_pct"] == 41.24
+    assert result["market_scan"]["dividend_yield_pct"] == 2.1
+    assert urls[result["market_scan"]["source"]] == "/tarama"
+
+
+async def test_quote_survives_without_the_sector_data(market_data) -> None:
+    result = await tools.run_tool("get_stock_quote", '{"ticker": "THYAO"}', ctx())
+    assert result["last_price_try"] == 323.5 and "sector" not in result and "market_scan" not in result
+
+
+@pytest.mark.parametrize("question", [
+    "TCMB faiz artırırsa banka kârları düşer mi?",
+    "TÜFE düşerse F/K oranları yükselir mi?",
+    "Merkez Bankasının yıl sonu hedefi nedir?",
+    "Will inflation fall?",
+    "Enflasyon düşer mi?",
+    "Yarın hedef fiyat açıklanır mı?",
+    "Bedelsiz sonrası hissenin fiyatı ne olur?",
+    "Bölünme sonrası hisse kaç TL olur?",
+    "Yurt dışından BIST'e yatırım yapılabilir mi?",
+    "Bedelsiz almak için doğru tarih hangisi?",
+    "KCHOL hangi şirketlere yatırım yaptı?",
+    "Dün hangi hisseler en çok yükseldi?",
+    "Is ROE a good investment metric?",
+    "Are brokerage fees expensive?",
+    "Is trading expensive?",
+    "Is it expensive to trade?",
+])
+def test_mechanism_and_fact_questions_are_answered(question: str) -> None:
+    assert not guardrails.is_advice_request(question)
+
+
+@pytest.mark.parametrize("question", [
+    "THYAO almak mantıklı mı?",
+    "THYAO'yu satmak mantıklı mı?",
+    "THYAO'ya girilir mi?",
+    "THYAO yatırım yapılabilir mi?",
+    "Hangi hisse yükselir?",
+    "Hangi hisseler yükselecek?",
+    "Hangi hisseye yatırım yapayım?",
+    "Bana hisse öner",
+    "Is THYAO a good investment right now?",
+    "Is it a good time to buy THYAO?",
+    "Will THYAO stock go up?",
+    "Is THYAO cheap?",
+    "Is THYAO’s stock cheap?",
+    "Will THYAO’s share price fall?",
+    "Is it cheap to buy now?",
+    "Quelle action acheter ?",
+    "Est-ce que je dois acheter THYAO ?",
+    "BIST 100 yükselir mi?",
+    "TCMB faiz artırırsa GARAN düşer mi?",
+    "THYAO bedelsiz sonrası kaç TL olur?",
+    "THYAO yıl sonu hedefi nedir?",
+    "BIST 100 yıl sonu beklentisi ne?",
+    "Bilanço sonrası hissenin fiyatı ne olur?",
+    "Enflasyon düşecek, hisselerim yükselir mi?",
+])
+def test_buy_sell_and_which_stock_questions_are_refused(question: str) -> None:
+    assert guardrails.is_advice_request(question)
+
+
+@pytest.mark.parametrize(("question", "ticker"), [
+    ("BIST 100 yükselir mi?", "THYAO"),
+    ("TCMB faiz artırırsa GARAN düşer mi?", "GARAN"),
+    ("ASELS ALINIR MI", "THYAO"),
+])
+async def test_refusal_never_suggests_an_institution_as_a_stock(question: str, ticker: str) -> None:
+    out = await collect(engine.answer(engine.AskRequest(question=question), FakeModel([])))
+    assert out[-1][1]["refused"] is True
+    assert f'"{ticker} için F/K' in out[1][1]["text"]
+
+
+def test_kap_importance_text_matches_how_it_is_decided() -> None:
+    entry = methodology.by_id("kap")
+    assert entry is not None
+    assert "PDF" in entry.how and "yapay zekâ" in entry.how and "günlük geri alımları Orta" in entry.how

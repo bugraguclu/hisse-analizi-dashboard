@@ -1,3 +1,4 @@
+import json
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -6,6 +7,7 @@ from typing import Any
 import structlog
 from fastapi import Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler as fastapi_http_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from slowapi.errors import RateLimitExceeded
@@ -105,6 +107,16 @@ async def http_exception_handler(request: Request, exc: Exception) -> Response:
     return await fastapi_http_exception_handler(request, exc)
 
 
+async def validation_error_handler(request: Request, exc: Exception) -> Response:
+    """FastAPI's 422 without the rejected value: a NaN or half an emoji in it cannot be written
+    back as JSON and would turn the answer into a 500."""
+    if not isinstance(exc, RequestValidationError):  # pragma: no cover - registration guarantees it
+        raise exc
+    detail = [{"type": e["type"], "loc": e["loc"], "msg": e["msg"]} for e in exc.errors()]
+    # json.dumps escapes non-ASCII: ``loc`` can hold a key from the body.
+    return Response(json.dumps({"detail": detail}), status_code=422, media_type="application/json")
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Safety net (RequestContextMiddleware normally converts errors first)."""
     logger.error("unhandled_exception", path=request.url.path, exc_info=exc)
@@ -115,6 +127,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # Middleware order: the last added is the outermost. CORS wraps the request context

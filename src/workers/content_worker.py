@@ -14,6 +14,9 @@ the KAP poller in the same process must keep working):
 * any KAP failure — or KAP's process-wide cool-down set by another caller — ends the
   cycle and pauses the loop for ``KAP_CONTENT_BLOCK_SECONDS``.
 
+The queue is read again before every disclosure, so one published during a backlog goes
+next and its alert can still wait for the AI verdict (``KAP_TRIAGE_HOLD_SECONDS``).
+
 Per-disclosure failures are counted on its rows (``content_attempts``): a disclosure
 whose page cannot be parsed, or whose attachments keep failing, is retried at most
 ``KAP_CONTENT_MAX_ATTEMPTS`` times, ``KAP_CONTENT_RETRY_HOURS`` apart, so it never
@@ -118,23 +121,18 @@ async def run_content_cycle(
     pause: Pause | None = None,
     session_factory: async_sessionmaker[AsyncSession] = async_session_factory,
 ) -> CycleStats:
-    """Fetch and store one batch of queued disclosures (see the module docstring)."""
+    """Fetch and store up to ``KAP_CONTENT_BATCH_SIZE`` queued disclosures (see the module docstring)."""
     pause = pause or (lambda seconds: sleep_or_stop(stop, seconds))
     stats = CycleStats()
-    now = utcnow()
-    async with session_factory() as session:
-        urls = await NormalizedEventRepository(session).content_queue(
-            since=now - timedelta(days=settings.kap_content_lookback_days),
-            max_attempts=settings.kap_content_max_attempts,
-            retry_before=now - timedelta(hours=settings.kap_content_retry_hours),
-            limit=settings.kap_content_batch_size,
-        )
-    stats.queued = len(urls)
+    seen: set[str] = set()
     unavailable_in_a_row = 0
 
-    for url in urls:
-        if stop.is_set():
+    while len(seen) < settings.kap_content_batch_size and not stop.is_set():
+        url = await _next_queued(session_factory, seen)
+        if url is None:
             break
+        seen.add(url)
+        stats.queued += 1
         async with session_factory() as session:
             repo = NormalizedEventRepository(session)
             if await repo.copy_sibling_content(url, kap.CONTENT_FORMAT_VERSION):
@@ -194,6 +192,19 @@ async def run_content_cycle(
             break
         await pause(settings.kap_content_request_interval_seconds * (kap_requests(content) + scan_requests))
     return stats
+
+
+async def _next_queued(session_factory: async_sessionmaker[AsyncSession], seen: set[str]) -> str | None:
+    """Newest queued disclosure this cycle has not handled yet."""
+    now = utcnow()
+    async with session_factory() as session:
+        urls = await NormalizedEventRepository(session).content_queue(
+            since=now - timedelta(days=settings.kap_content_lookback_days),
+            max_attempts=settings.kap_content_max_attempts,
+            retry_before=now - timedelta(hours=settings.kap_content_retry_hours),
+            limit=len(seen) + 1,
+        )
+    return next((url for url in urls if url not in seen), None)
 
 
 async def _mark_attempt(

@@ -22,11 +22,12 @@ def upgrade() -> None:
     ctx = op.get_context()
     if ctx.dialect.name == "postgresql":
         # CONCURRENTLY: price_bars / data_quality_checks keep taking writes during the build
-        # (needs to run outside the migration transaction). IF NOT EXISTS makes a retry after
-        # an interrupted concurrent build safe.
+        # (needs to run outside the migration transaction). An interrupted CONCURRENTLY build
+        # leaves an INVALID index behind, so any index of that name is dropped first.
         with ctx.autocommit_block():
             for name, table, columns in _INDEXES:
-                op.create_index(name, table, columns, unique=False, postgresql_concurrently=True, if_not_exists=True)
+                op.drop_index(name, table_name=table, postgresql_concurrently=True, if_exists=True)
+                op.create_index(name, table, columns, unique=False, postgresql_concurrently=True)
         return
     for name, table, columns in _INDEXES:
         op.create_index(name, table, columns, unique=False)

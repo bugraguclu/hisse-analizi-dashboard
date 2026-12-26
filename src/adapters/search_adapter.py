@@ -43,7 +43,7 @@ def _rows(result: Any) -> list[Any]:
     return [data] if isinstance(data, dict) else list(data)
 
 
-@cached(TTL_SEARCH, "search")
+@cached(TTL_SEARCH, "search", cache_if=lambda payload: bool(payload.get("results")))
 async def search_symbol(query: str) -> dict:
     """Search only tradable BIST stocks used by the stock-analysis pages."""
     try:

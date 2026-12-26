@@ -9,8 +9,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from sqlalchemy import select
+
 from src.adapters.base import RawEventData
+from src.db.models import AlertRule, Device, EventOutbox, NormalizedEvent
 from src.workers import polling_worker as pw
+from tests.unit.kap_event_fixtures import add_company, kap_source, kap_url
 
 NOW = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
 
@@ -200,3 +204,61 @@ def test_polling_worker_source_lock_delegates_to_ingestion():
 
     assert pw.source_lock is ingestion.source_lock
     assert pw.source_lock_key is ingestion.source_lock_key
+
+
+async def _add_rule(session, company, *, saved_at, kind="kap", enabled=True):
+    device = Device(key_hash=uuid.uuid4().hex)
+    session.add(device)
+    await session.flush()
+    session.add(AlertRule(device_id=device.id, company_id=company.id, kind=kind, enabled=enabled, updated_at=saved_at))
+
+
+async def test_kap_also_covers_other_companies_with_an_enabled_kap_alert(pg_factory, monkeypatch):
+    monkeypatch.setattr(pw, "async_session_factory", pg_factory)
+    async with pg_factory() as session:
+        await kap_source(session)
+        companies = {}
+        for ticker in ("CORE", "WATCHED", "PRICED", "PAUSED", "PLAIN", "GONE"):
+            companies[ticker] = await add_company(session, ticker)
+            companies[ticker].tracking_tier = "core" if ticker == "CORE" else "universe"
+        companies["GONE"].is_active = False
+        for ticker in ("CORE", "WATCHED", "WATCHED", "GONE"):
+            await _add_rule(session, companies[ticker], saved_at=NOW)
+        await _add_rule(session, companies["PRICED"], saved_at=NOW, kind="price_above")
+        await _add_rule(session, companies["PAUSED"], saved_at=NOW, enabled=False)
+        await session.commit()
+
+    _, _, polled = await pw._load_cycle_context("kap")
+    assert [c.ticker for c in polled] == ["CORE", "WATCHED"]
+
+
+@pytest.mark.parametrize(("tier", "alerting"), [("universe", ["2"]), ("core", ["1", "2"])])
+async def test_a_new_alert_is_not_flooded_with_earlier_disclosures(pg_factory, monkeypatch, tier, alerting):
+    monkeypatch.setattr(pw, "async_session_factory", pg_factory)
+    events = [
+        RawEventData(external_id=str(i), canonical_url=kap_url(i), title="Özel Durum Açıklaması (Genel)",
+                     published_at=published, content_hash=f"h{i}")
+        for i, published in ((1, NOW - timedelta(hours=3)), (2, NOW + timedelta(minutes=1)))
+    ]
+
+    class Adapter:
+        def __init__(self, ticker):
+            pass
+
+        async def fetch(self, state):
+            return events
+
+    monkeypatch.setattr(pw, "KAPAdapter", Adapter)
+    async with pg_factory() as session:
+        source = await kap_source(session)
+        company = await add_company(session, "WATCHED")
+        company.tracking_tier = tier
+        await _add_rule(session, company, saved_at=NOW)
+        await session.commit()
+
+    result = await pw._poll_company(source, company, None, None, NOW)
+    assert result["ok"] and result["new_normalized"] == 2
+    async with pg_factory() as session:
+        query = select(NormalizedEvent.event_url).join(EventOutbox, EventOutbox.normalized_event_id == NormalizedEvent.id)
+        urls = set((await session.execute(query)).scalars())
+    assert urls == {kap_url(int(i)) for i in alerting}

@@ -74,6 +74,8 @@ _RANGE_FILTER_ALIASES: dict[str, tuple[str, float]] = {
     "return_on_equity": ("roe", 1.0),
 }
 
+_KNOWN_FILTERS = {"template", "recommendation", *_TEXT_FILTERS, *_NUMERIC_FILTERS, *_RANGE_FILTER_ALIASES}
+
 # Live market columns merged into every screener row (one scanner request).
 _MARKET_COLUMNS = ("close", "change", "change_abs", "volume", "Value.Traded", "market_cap_basic",
                    "sector.tr", "industry.tr")
@@ -119,8 +121,17 @@ def screener_templates() -> tuple[str, ...]:
     return templates or SCREENER_TEMPLATES
 
 
+def _shorten(value: Any) -> str:
+    """Visitor input quoted in an error message."""
+    text = str(value)
+    return text if len(text) <= 60 else f"{text[:60]}…"
+
+
 def _number(key: str, value: Any) -> float:
-    number = finite_float(value)
+    try:
+        number = finite_float(value)
+    except OverflowError:  # a JSON integer with hundreds of digits
+        number = None
     if number is None:
         raise InvalidInputError(f"'{key}' filtresi sayısal olmalı")
     return number
@@ -129,9 +140,9 @@ def _number(key: str, value: Any) -> float:
 def normalize_filters(filters: dict | None) -> dict:
     """Validate the dashboard filter contract and translate it to borsapy's API.
 
-    Raises :class:`InvalidInputError` (HTTP 400) for unknown keys, unknown
-    templates or non-numeric bounds instead of letting İş Yatırım silently
-    ignore them.
+    Raises :class:`InvalidInputError` (HTTP 400) for unknown keys (also when their
+    value is null), unknown templates or non-numeric bounds instead of letting
+    İş Yatırım silently ignore them.
     """
     if not filters:
         return {}
@@ -140,13 +151,15 @@ def normalize_filters(filters: dict | None) -> dict:
 
     normalized: dict[str, Any] = {}
     for key, value in filters.items():
+        if key not in _KNOWN_FILTERS:
+            raise InvalidInputError(f"Desteklenmeyen tarama filtresi: {_shorten(key)}")
         if value is None:
             continue
         if key == "template":
             templates = screener_templates()
             if value not in templates:
                 raise InvalidInputError(
-                    f"Geçersiz tarama şablonu: '{value}'. Geçerli şablonlar: {', '.join(templates)}"
+                    f"Geçersiz tarama şablonu: '{_shorten(value)}'. Geçerli şablonlar: {', '.join(templates)}"
                 )
             normalized[key] = value
         elif key == "recommendation":
@@ -162,7 +175,7 @@ def normalize_filters(filters: dict | None) -> dict:
             normalized[key] = value.strip()
         elif key in _NUMERIC_FILTERS:
             normalized[key] = _number(key, value)
-        elif key in _RANGE_FILTER_ALIASES:
+        else:
             prefix, factor = _RANGE_FILTER_ALIASES[key]
             if not isinstance(value, (list, tuple)) or len(value) != 2:
                 raise InvalidInputError(f"'{key}' filtresi [min, max] biçiminde olmalı")
@@ -171,8 +184,6 @@ def normalize_filters(filters: dict | None) -> dict:
                 normalized[f"{prefix}_min"] = _number(key, lower) * factor
             if upper is not None:
                 normalized[f"{prefix}_max"] = _number(key, upper) * factor
-        else:
-            raise InvalidInputError(f"Desteklenmeyen tarama filtresi: {key}")
     for prefix in _NON_NEGATIVE_BOUNDS:
         cap = normalized.get(f"{prefix}_max")
         if cap is not None and cap > 0 and f"{prefix}_min" not in normalized:
@@ -208,7 +219,6 @@ def _merge_live_market_fields(records: list[dict], market_by_symbol: dict[str, d
     return enriched
 
 
-@cached(TTL_MARKET, "screener")
 async def screen_stocks(filters: dict | None = None) -> dict:
     """Hisse tarama — filtrelerle BIST hisselerini tara.
 
@@ -217,7 +227,19 @@ async def screen_stocks(filters: dict | None = None) -> dict:
         {"market_cap_basic": [1_000_000_000, None]}  -> piyasa degeri > 1 milyar TL
         {"price_earnings_ttm": [None, 10]}           -> F/K < 10
         {"return_on_equity": [15, None]}             -> ROE > %15
+
+    Filtered results are not kept in memory: a visitor can make any number of filter
+    sets, each a few hundred KB. The API route stores them in data_snapshots instead.
     """
+    return await _run_screen(filters) if filters else await _screen_default()
+
+
+@cached(TTL_MARKET, "screener")
+async def _screen_default() -> dict:
+    return await _run_screen(None)
+
+
+async def _run_screen(filters: dict | None) -> dict:
     try:
         normalized_filters = normalize_filters(filters)
 

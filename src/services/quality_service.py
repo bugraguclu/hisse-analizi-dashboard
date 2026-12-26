@@ -65,6 +65,7 @@ KNOWN_JOBS: tuple[str, ...] = (
     "macro.inflation",
     "macro.fx",
     "quality.daily",
+    "archive.daily",
 )
 
 
@@ -480,6 +481,7 @@ async def _check_ingestion_health(session: AsyncSession) -> list[dict[str, Any]]
             ),
         }
         for job in KNOWN_JOBS
+        if job != "archive.daily" or settings.archive_daily_enabled
     ]
 
 

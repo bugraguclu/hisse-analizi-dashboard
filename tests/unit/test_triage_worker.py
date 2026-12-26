@@ -16,9 +16,10 @@ from src.adapters.kap import DisclosureContent
 from src.core.config import settings
 from src.core.enums import OutboxStatus, Severity
 from src.core.time import utcnow
-from src.db.models import AlertDelivery, AlertRule, Device, EventOutbox, NormalizedEvent
+from src.db.models import AlertDelivery, AlertRule, Device, EventOutbox, NormalizedEvent, Notification, NotificationRule
 from src.services.assistant.llm import LLMError
 from src.services.event_service import EventService
+from src.services.notification_service import NotificationService
 from src.workers import content_worker, triage_worker
 from tests.unit.kap_event_fixtures import add_company, add_event, kap_source, kap_url
 
@@ -160,6 +161,27 @@ async def test_a_late_verdict_that_raises_the_importance_still_pushes_once(pg_fa
     stats = await _cycle(pg_factory, FakeChat(HIGH))
     assert stats.released == 0 and stats.late_alerts == 1
     assert await _deliveries(pg_factory) == 1
+
+
+async def test_a_late_verdict_that_raises_the_importance_also_reaches_email_rules_once(pg_factory, _push_on):
+    _, companies = await _seed(pg_factory, held=False)
+    await _push_rule(pg_factory, companies[0], "HIGH")
+    async with pg_factory() as session:
+        session.add(NotificationRule(company_id=companies[0], email="a@example.com", min_severity=Severity.HIGH))
+        await session.commit()
+
+    async def notify() -> dict[str, int]:
+        async with pg_factory() as session:
+            return await NotificationService(session).process_pending()
+
+    assert (await notify())["notifications_sent"] == 0  # still WATCH: the hold ran out
+    assert (await _cycle(pg_factory, FakeChat(HIGH))).late_alerts == 1
+    stats = await notify()
+    assert (stats["claimed"], stats["notifications_sent"], stats["push_enqueued"]) == (2, 1, 0)
+    assert (await notify())["claimed"] == 0
+    assert await _deliveries(pg_factory) == 1
+    async with pg_factory() as session:
+        assert (await session.execute(select(func.count()).select_from(Notification))).scalar_one() == 1
 
 
 async def test_no_late_push_while_alerts_are_pending_or_the_disclosure_is_old(pg_factory, _push_on):

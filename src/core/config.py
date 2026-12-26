@@ -264,7 +264,7 @@ class Settings(BaseSettings):
     kap_content_request_interval_seconds: float = 6.0  # ≈10 KAP requests/minute at most
     kap_content_block_seconds: float = 900.0  # pause after KAP failed / is cooling down
     kap_content_idle_seconds: float = 120.0  # pause when nothing is left to fetch
-    kap_content_batch_size: int = 20  # disclosures per queue query
+    kap_content_batch_size: int = 20  # at most this many disclosures per cycle
     kap_content_max_attempts: int = 5  # failed fetches before a disclosure is left alone
     kap_content_retry_hours: float = 1.0  # a failed disclosure waits at least this long
 

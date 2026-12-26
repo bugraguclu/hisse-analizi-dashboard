@@ -1,5 +1,6 @@
 """Alert rule decisions (pure) and the device/push-endpoint guards."""
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -9,8 +10,11 @@ from src.core.enums import Severity
 from src.services.alert_service import (
     change_triggered,
     evaluate_price_rule,
+    format_change_percent,
     format_number,
     kap_rule_matches,
+    price_basis_ratio,
+    text,
 )
 from src.services.push_service import build_payload, classify_status, push_topic
 
@@ -76,6 +80,28 @@ def test_numbers_use_the_locale_and_missing_is_a_dash():
     assert format_number(D("1234.5"), "en") == "1,234.50"
     assert format_number(D("1234.5"), "fr") == "1 234,50"
     assert format_number(None, "tr") == "—"
+
+
+@pytest.mark.parametrize(
+    ("locale", "down", "up", "zero"),
+    [("tr", "-%1,90", "+%2,50", "%0,00"), ("en", "-1.90%", "+2.50%", "0.00%"), ("fr", "-1,90 %", "+2,50 %", "0,00 %")],
+)
+def test_daily_change_is_signed_the_way_the_locale_writes_it(locale, down, up, zero):
+    assert format_change_percent(D("-1.9"), locale) == down
+    assert format_change_percent(D("2.5"), locale) == up
+    assert format_change_percent(D("-0.001"), locale) == zero
+    assert format_change_percent(None, locale) == "—"
+    assert down in text(locale, "price_body", price="10", change=down, time="10:00")
+
+
+def test_price_basis_changes_only_when_the_previous_close_cannot_be_the_stored_one():
+    monday, tuesday, friday = date(2026, 11, 23), date(2026, 11, 24), date(2026, 11, 20)
+    assert price_basis_ratio(D("500"), monday, D("250"), tuesday) == D("0.5")
+    assert price_basis_ratio(D("500"), friday, D("250"), monday) == D("0.5")  # a weekend is not a gap
+    assert price_basis_ratio(D("500"), monday, D("502"), tuesday) is None
+    # Monday's bar is missing: one ordinary limit-up session explains the difference.
+    assert price_basis_ratio(D("500"), friday, D("550"), tuesday) is None
+    assert price_basis_ratio(D("500"), friday, D("250"), tuesday) == D("0.5")
 
 
 def test_device_key_is_hashed_and_validated():

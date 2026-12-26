@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import pytest
 
+from src.adapters import fundamentals_statements as fs
 from src.services.analysis_service import (
     MarketInputs,
     choose_shares,
@@ -233,3 +234,15 @@ def test_ttm_ebitda_ratios_fall_back_to_the_fiscal_year_with_a_label():
     assert inputs["derived"]["ebitda_annual_fallback"]["ebitda"] == pytest.approx(fy_ebitda)
     assert inputs["derived"]["ebitda"] is None  # the TTM EBITDA itself stays unknown
     assert row["pe_ratio"] is not None  # TTM flows otherwise available
+
+    # /live-ratios (web card, the assistant's scorecard) gives the same figures and labels.
+    live = fs.build_live_ratios_view(
+        "KCHOL", {p: {**v, "net_income": v["net_income_parent"]} for p, v in items.items()},
+        template="industrial", fiscal_year_end_month=12,
+        snapshot={"last_price": 221.1, "shares": 2.536e9}, sources=["KAP"],
+    )
+    for key in ("ebitda_margin", "net_debt_ebitda", "ev_ebitda"):
+        assert live["ratios"][key] == float(row[key])
+    assert live["ratio_bases"] == inputs["ratio_bases"]
+    assert inputs["ratios_basis_note"] in live["notes"]
+    assert live["ttm"]["ebitda"] is None

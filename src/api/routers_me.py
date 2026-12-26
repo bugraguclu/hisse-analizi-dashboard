@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response, status
@@ -27,7 +28,7 @@ from src.api.limiter import limiter
 from src.core.config import settings
 from src.core.device import DEVICE_KEY_HEADER, InvalidDeviceKeyError, device_key_hash, is_allowed_push_endpoint
 from src.core.mutations import IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAY_HEADER, MutationError, validate_idempotency_key
-from src.db.models import AlertDelivery, AlertRule, Company, Device, PushSubscription, StockNote
+from src.db.models import AlertDelivery, AlertRule, Company, Device, PushSubscription, Quote, StockNote
 from src.db.repositories.idempotency import IdempotencyRepository
 from src.db.session import get_db
 from src.schemas.alerts import (
@@ -44,7 +45,7 @@ from src.schemas.alerts import (
     StockNoteOut,
     TestPushOut,
 )
-from src.services.alert_service import enqueue_delivery, text
+from src.services.alert_service import PRICE_KINDS, enqueue_delivery, evaluate_price_rule, text
 
 DB = Annotated[AsyncSession, Depends(get_db)]
 IdempotencyKey = Annotated[str | None, Header(alias=IDEMPOTENCY_KEY_HEADER)]
@@ -93,12 +94,10 @@ async def _ensure_device(db: AsyncSession, key_hash: str, locale: str | None = N
     return device
 
 
-async def _company(db: AsyncSession, ticker: str) -> Company:
-    symbol = validate_ticker(ticker)
-    company = (
-        await db.execute(select(Company).where(Company.ticker == symbol, Company.is_active.is_(True)))
-    ).scalar_one_or_none()
-    if company is None:
+async def _company(db: AsyncSession, ticker: str, *, include_inactive: bool = False) -> Company:
+    """The company of ``ticker``; a delisted one only for things the device already has on it."""
+    company = (await db.execute(select(Company).where(Company.ticker == validate_ticker(ticker)))).scalar_one_or_none()
+    if company is None or not (company.is_active or include_inactive):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=COMPANY_NOT_FOUND)
     return company
 
@@ -201,7 +200,7 @@ async def _rule_with_company(db: AsyncSession, device_id: uuid.UUID, rule_id: uu
     return (row[0], row[1]) if row else None
 
 
-def _apply_fields(rule: AlertRule, body: AlertRuleFields, company: Company) -> None:
+async def _apply_fields(db: AsyncSession, rule: AlertRule, body: AlertRuleFields, company: Company) -> None:
     condition = (rule.company_id, rule.kind, rule.threshold, rule.direction)
     if condition != (company.id, body.kind, body.threshold, body.direction):
         # A daily-change rule fires once a day; a different condition has not fired yet.
@@ -214,9 +213,23 @@ def _apply_fields(rule: AlertRule, body: AlertRuleFields, company: Company) -> N
     rule.hysteresis_pct = body.hysteresis_pct
     rule.min_severity = body.min_severity
     rule.enabled = body.enabled
-    # A changed rule starts over: the next evaluation decides which side the price is on.
+    # A saved rule starts over from the side of the threshold the last stored price is on, so
+    # a crossing before the next evaluation (an overnight gap) still counts. Without a quote
+    # the first evaluation decides.
     rule.armed = None
     rule.trigger_count = 0
+    if body.kind in PRICE_KINDS and rule.threshold is not None:
+        last = (await db.execute(select(Quote.last).where(Quote.symbol == company.ticker))).scalar_one_or_none()
+        if last is not None:
+            rule.armed = evaluate_price_rule(
+                body.kind,
+                Decimal(str(rule.threshold)),
+                Decimal(last),
+                armed=None,
+                repeat=body.repeat,
+                trigger_count=0,
+                hysteresis_pct=Decimal(str(body.hysteresis_pct)),
+            ).armed
 
 
 # --- Push ------------------------------------------------------------------------------
@@ -354,7 +367,7 @@ async def create_alert(
                 "code": "limit_reached",
             }
         rule = AlertRule(id=body.id or uuid.uuid4(), device_id=device.id, version=1)
-        _apply_fields(rule, body, company)
+        await _apply_fields(db, rule, body, company)
         db.add(rule)
         await db.flush()
         await db.refresh(rule)
@@ -381,8 +394,9 @@ async def update_alert(
         rule, current_company = found
         if rule.version != body.version:
             return _conflict(rule_out(rule, current_company))
-        company = await _company(db, body.ticker)
-        _apply_fields(rule, body, company)
+        same_company = validate_ticker(body.ticker) == current_company.ticker
+        company = current_company if same_company else await _company(db, body.ticker)
+        await _apply_fields(db, rule, body, company)
         rule.version = rule.version + 1
         await db.flush()
         await db.refresh(rule)
@@ -491,12 +505,14 @@ async def put_note(
     """Create (``base_version`` null) or replace a note; a stale base is ``409 version_conflict``."""
 
     async def operation() -> tuple[int, Any]:
-        company = await _company(db, ticker)
+        company = await _company(db, ticker, include_inactive=True)
         device = await _ensure_device(db, key_hash)
         note = await _note(db, device.id, company.id)
         if note is None:
             if body.base_version is not None:
                 return _conflict(None)  # deleted elsewhere since this edit started
+            if not company.is_active:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=COMPANY_NOT_FOUND)
             count = (
                 await db.execute(select(func.count()).select_from(StockNote).where(StockNote.device_id == device.id))
             ).scalar_one()
@@ -528,7 +544,7 @@ async def delete_note(
     idempotency_key: IdempotencyKey = None,
 ) -> Response:
     async def operation() -> tuple[int, Any]:
-        company = await _company(db, ticker)
+        company = await _company(db, ticker, include_inactive=True)
         device = await _find_device(db, key_hash)
         note = await _note(db, device.id, company.id) if device else None
         if note is None:

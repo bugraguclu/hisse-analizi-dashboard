@@ -368,6 +368,37 @@ async def test_market_endpoints_snapshot_and_companies_db_fallback(pg_api, pg_se
     assert (await client.get("/market/screener/universe")).json()["meta"]["served_from"] == "stale"
 
 
+async def test_company_info_keeps_the_stored_profile_when_kap_fails(pg_api, pg_session, monkeypatch):
+    client, _ = pg_api
+    pg_session.add(
+        Company(id=uuid.uuid4(), ticker="THYAO", legal_name="THY", display_name="THY", sector="ULAŞTIRMA",
+                market_segment="Yıldız Pazar", website="https://thy.example", tracking_tier="core")
+    )
+    await pg_session.commit()
+    profile = {"sector": "Havacılık", "industry": "Havacılık", "market": "ANA PAZAR",
+               "website": "https://kap.example", "longBusinessSummary": "Yolcu taşımacılığı"}
+    answers = [{"last_price": 298.0}, {"last_price": 299.0, **profile}, {"last_price": 300.0}, {"last_price": 301.0}]
+
+    async def info(sym):
+        return {"ticker": sym, "source": "x", "info": answers.pop(0)}
+
+    monkeypatch.setattr(routers_fundamentals, "get_company_info", info)
+    monkeypatch.setattr(routers_fundamentals, "TTL_SNAPSHOT", -1)
+
+    async def read():
+        body = (await client.get("/fundamentals/THYAO/info")).json()
+        assert body["meta"]["stale"] is False
+        return body["info"]
+
+    # Nothing stored yet: the companies row fills the gap.
+    assert await read() == {"last_price": 298.0, "sector": "ULAŞTIRMA", "industry": "ULAŞTIRMA",
+                            "market": "Yıldız Pazar", "website": "https://thy.example"}
+    assert await read() == {"last_price": 299.0, **profile}
+    # KAP fails twice: fresh price, and the good profile is still in the store afterwards.
+    assert await read() == {"last_price": 300.0, **profile}
+    assert await read() == {"last_price": 301.0, **profile}
+
+
 async def test_fundamentals_info_and_live_news_db_fallbacks_and_technical_signals(pg_api, pg_session, monkeypatch):
     client, _ = pg_api
     company = Company(
