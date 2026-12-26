@@ -63,9 +63,10 @@ class AlertRuleFields(BaseModel):
     @model_validator(mode="after")
     def _per_kind(self) -> AlertRuleFields:
         if self.kind in ("price_above", "price_below"):
+            if self.threshold is not None and Decimal(0) < self.threshold < MAX_PRICE:
+                self.threshold = round(self.threshold, 4)  # 0.00001 becomes 0: checked again below
             if self.threshold is None or not (Decimal(0) < self.threshold < MAX_PRICE):
                 raise ValueError("Fiyat alarmı için 0'dan büyük bir eşik fiyatı gerekli.")
-            self.threshold = round(self.threshold, 4)
             self.direction = None
             self.min_severity = None
         elif self.kind == "change_pct":
@@ -145,6 +146,7 @@ class StockNoteIn(BaseModel):
     @field_validator("text")
     @classmethod
     def _not_blank(cls, value: str) -> str:
+        value = value.replace("\x00", "")  # PostgreSQL cannot store it (pasted from some PDFs)
         if not value.strip():
             raise ValueError("Not boş olamaz.")
         return value

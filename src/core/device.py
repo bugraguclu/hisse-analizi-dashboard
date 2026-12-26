@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 DEVICE_KEY_HEADER = "X-Device-Key"
 _DEVICE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+_URL_CHARS_RE = re.compile(r"[!-\[\]-~]+")  # printable ASCII without space and backslash
 
 # Web Push endpoints the server may POST to. Anything else is refused, so a client
 # cannot turn the worker into a request proxy (SSRF) with a forged subscription.
@@ -40,13 +41,18 @@ def device_key_hash(raw: str | None) -> str:
 
 def is_allowed_push_endpoint(endpoint: str) -> bool:
     """HTTPS URL on a known push service host (exact host or a subdomain of it)."""
+    # Browsers send plain ASCII. A backslash ends the host for the HTTP client that sends the
+    # push but not for urlsplit: "https://10.0.0.5\.push.apple.com/" would pass as Apple's.
+    if not _URL_CHARS_RE.fullmatch(endpoint):
+        return False
     try:
         parts = urlsplit(endpoint)
+        port = parts.port
     except ValueError:
         return False
     if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
         return False
-    if parts.port not in (None, 443):
+    if port not in (None, 443):
         return False
     host = parts.hostname.lower().rstrip(".")
     return any(host == suffix or host.endswith("." + suffix) for suffix in PUSH_SERVICE_HOST_SUFFIXES)

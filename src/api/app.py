@@ -42,6 +42,7 @@ logger = structlog.get_logger(__name__)
 
 DATABASE_BUSY_DETAIL = "Sunucu şu an yoğun. Lütfen birkaç saniye sonra tekrar deneyin."
 _QUERY_CANCELED = "57014"  # PostgreSQL: statement timeout
+_INVALID_CHARACTER = "22021"  # PostgreSQL: a NUL ("%00") in a parameter
 
 # Default Starlette/FastAPI error phrases -> Turkish (custom details are kept as-is).
 _DEFAULT_DETAIL_TR = {
@@ -144,9 +145,13 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 async def database_busy_handler(request: Request, exc: Exception) -> JSONResponse:
     """No free connection within DB_POOL_TIMEOUT_SECONDS, or a statement over DB_STATEMENT_TIMEOUT_MS:
-    a short 503 the client may retry, instead of a 500."""
-    if isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) != _QUERY_CANCELED:
-        raise exc
+    a short 503 the client may retry, instead of a 500. Text PostgreSQL cannot hold is the client's 400."""
+    if isinstance(exc, DBAPIError):
+        sqlstate = getattr(exc.orig, "sqlstate", None)
+        if sqlstate == _INVALID_CHARACTER:
+            return JSONResponse({"detail": _DEFAULT_DETAIL_TR["Bad Request"]}, status_code=400)
+        if sqlstate != _QUERY_CANCELED:
+            raise exc
     logger.warning("database_busy", path=request.url.path, error=type(exc).__name__)
     return JSONResponse(
         {"detail": DATABASE_BUSY_DETAIL, "code": "database_busy"}, status_code=503, headers={"Retry-After": "5"}

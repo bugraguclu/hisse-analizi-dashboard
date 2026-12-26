@@ -189,11 +189,13 @@ def rule_out(rule: AlertRule, company: Company) -> dict[str, Any]:
 
 
 async def _rule_with_company(db: AsyncSession, device_id: uuid.UUID, rule_id: uuid.UUID) -> tuple[AlertRule, Company] | None:
+    """The rule, locked: of two edits based on the same version the second one must see the first."""
     row = (
         await db.execute(
             select(AlertRule, Company)
             .join(Company, Company.id == AlertRule.company_id)
             .where(AlertRule.id == rule_id, AlertRule.device_id == device_id)
+            .with_for_update(of=AlertRule)
         )
     ).first()
     return (row[0], row[1]) if row else None
@@ -462,9 +464,9 @@ def note_out(note: StockNote, ticker: str) -> dict[str, Any]:
 
 
 async def _note(db: AsyncSession, device_id: uuid.UUID, company_id: uuid.UUID) -> StockNote | None:
-    return (
-        await db.execute(select(StockNote).where(StockNote.device_id == device_id, StockNote.company_id == company_id))
-    ).scalar_one_or_none()
+    """The note, locked like the rules in ``_rule_with_company``."""
+    query = select(StockNote).where(StockNote.device_id == device_id, StockNote.company_id == company_id)
+    return (await db.execute(query.with_for_update())).scalar_one_or_none()
 
 
 @me_router.get("/me/notes", response_model=list[StockNoteOut])

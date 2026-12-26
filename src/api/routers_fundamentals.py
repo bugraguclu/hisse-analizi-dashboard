@@ -93,7 +93,7 @@ async def _live_news_db_fallback(db: AsyncSession, symbol: str, limit: int = 10)
         {"ticker": symbol, "source": "KAP (depo)", "news": items, "available": True},
         DataMeta(
             source="kap",
-            as_of=as_of_label(latest_published),
+            as_of=as_of_label(latest_published.astimezone(ISTANBUL_TZ)) if latest_published else None,
             fetched_at=latest_created or utcnow(),
             served_from="stale",
             stale=True,

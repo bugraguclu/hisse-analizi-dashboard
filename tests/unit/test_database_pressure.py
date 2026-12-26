@@ -5,12 +5,14 @@ import asyncio
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from src.adapters.utils import MarketDataError
-from src.api.app import DATABASE_BUSY_DETAIL, database_busy_handler
+from src.api.app import DATABASE_BUSY_DETAIL, app, database_busy_handler
+from src.db.session import get_db
 from src.services import macro_service, reference_service, snapshots
 from tests.unit.kap_event_fixtures import add_company
 
@@ -124,3 +126,15 @@ async def test_a_dead_connection_does_not_stop_the_live_macro_answer():
         rollback = commit
 
     await snapshots._release_read_tx(DownSession())  # must not raise
+
+
+async def test_a_nul_in_a_parameter_is_the_clients_error(pg_session):
+    app.dependency_overrides[get_db] = lambda: pg_session
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            for path in ("/events?search=ab%00", "/events?source_code=kap%00", "/data/quality?check=a%00"):
+                response = await client.get(path)
+                assert (response.status_code, response.json()) == (400, {"detail": "Geçersiz istek."}), path
+                await pg_session.rollback()
+    finally:
+        app.dependency_overrides.pop(get_db, None)
