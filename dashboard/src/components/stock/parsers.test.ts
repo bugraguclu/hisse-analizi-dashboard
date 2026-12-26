@@ -307,6 +307,12 @@ describe("mergeRatios & fiscalPeriodLabel", () => {
     assert.equal(merged.values.current_ratio, 1.8);
     assert.deepEqual(merged.mainPeriod, { label: "2026/06", ttm: true });
     assert.deepEqual(merged.periods.roe, { label: "2026/06", ttm: true });
+    const ownBasis = mergeRatios(
+      { as_of: "2026/06", basis: "ttm", ratios: { pe_ratio: 6.2, ev_ebitda: 4.1 }, ratio_bases: { ev_ebitda: "annual:2025/12" } },
+      [],
+    );
+    assert.deepEqual(ownBasis?.periods.ev_ebitda, { label: "2025", ttm: false });
+    assert.deepEqual(ownBasis?.periods.pe_ratio, { label: "2026/06", ttm: true });
     // 2025/12 ranks above 2025/9 (numeric month order, not lexicographic "9" > "1").
     assert.deepEqual(merged.periods.net_debt_ebitda, { label: "2025", ttm: false });
   });
@@ -390,7 +396,7 @@ describe("statement, dividend, holder, analyst, KAP & news parsers", () => {
     assert.equal(table.discreteRows?.length, 1);
     assert.equal(table.cumulative, true);
     assert.equal(table.sourceUrl, null);
-    assert.deepEqual(table.notes, ["IAS 29 uyarlı"]);
+    assert.deepEqual(table.notes, [{ text: "IAS 29 uyarlı", code: null, periods: null }]);
   });
 
   test("parseDividends, rebasedDividends and trailingDividendYield rebase across bonus issues", () => {
@@ -403,6 +409,9 @@ describe("statement, dividend, holder, analyst, KAP & news parsers", () => {
     });
     assert.equal(divs.length, 3);
     assert.ok(divs[0].netPerShare !== null && Math.abs(divs[0].netPerShare - 2.125) < 1e-6);
+
+    // A bonus issue after the newest payment: only today's share count shows it (4:1 → 0,625 TL).
+    assert.deepEqual(rebasedDividends(divs, 4_800_000_000).map((d) => d.perShare), [0.625, 0.625, 0.5]);
 
     const rebased = rebasedDividends(divs);
     assert.equal(rebased[0].perShare, 2.5);

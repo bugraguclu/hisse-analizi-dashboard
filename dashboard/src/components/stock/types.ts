@@ -162,6 +162,14 @@ export interface StatementRow {
   values: Array<number | null>;
 }
 
+/** Server note under a statement: Turkish `text`, and the code its translation is looked up by. */
+export interface StatementNote {
+  text: string;
+  code: string | null;
+  /** Periods named in the note, e.g. "2025/09, 2025/06". */
+  periods: string | null;
+}
+
 export interface StatementTable {
   periods: StatementPeriod[];
   rows: StatementRow[];
@@ -172,7 +180,7 @@ export interface StatementTable {
   /** Backend `value_basis`: interim flows are cumulative year-to-date (true) or not (false). */
   cumulative: boolean | null;
   /** Backend explanations (e.g. restatements, missing statements). */
-  notes: string[];
+  notes: StatementNote[];
   /** Backend says the statement does not exist for this company (e.g. bank cash flow). */
   unavailable: boolean;
 }

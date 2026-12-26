@@ -7,6 +7,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# Public address of the site (docker-compose.prod.yml passes https://$DOMAIN).
+ARG NEXT_PUBLIC_SITE_URL
 RUN npm run build
 
 # --- Runner ---
