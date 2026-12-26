@@ -39,9 +39,12 @@ async def get_latest_news(
     hours: int = Query(default=24, ge=1, le=168),
     limit: int = Query(default=60, ge=1, le=200),
 ):
-    """Takip edilen tüm şirketlerin son X saatteki haberleri (yeniden eskiye)."""
-    items = await news_service.get_latest(db, hours=hours, limit=limit)
-    return {"hours": hours, "count": len(items), "news": [_item(n) for n in items]}
+    """Takip edilen tüm şirketlerin son X saatteki haberleri (yeniden eskiye).
+
+    ``truncated``: süre içinde listeye sığmayan daha eski haberler var.
+    """
+    items, truncated = await news_service.get_latest(db, hours=hours, limit=limit)
+    return {"hours": hours, "count": len(items), "truncated": truncated, "news": [_item(n) for n in items]}
 
 
 @news_router.get("/{ticker}")

@@ -267,7 +267,7 @@ class EventFilters:
                     folded_text(NormalizedEvent.title).like(contains, escape="\\"),
                     folded_text(NormalizedEvent.excerpt).like(contains, escape="\\"),
                     folded_text(Company.display_name).like(contains, escape="\\"),
-                    Company.ticker.like(f"{escape_like(term.upper())}%", escape="\\"),
+                    Company.ticker.like(f"{escape_like(fold_search_text(term).upper())}%", escape="\\"),
                 )
             )
         return clauses

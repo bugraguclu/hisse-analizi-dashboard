@@ -101,7 +101,7 @@ def _reset_in_process_state() -> None:
     from src.workers import news_worker
 
     news_worker._polled.clear()  # a company seen before is only asked for the last 3 days
-    news_worker._universe_cursor = 0
+    news_worker._last_tried.clear()
 
     utils.adapter_cache.clear()
     utils._inflight_requests.clear()

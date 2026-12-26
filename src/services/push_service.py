@@ -197,9 +197,12 @@ class PushService:
         )
 
     async def _mark_retry(self, delivery_id: uuid.UUID, error: str) -> str:
-        attempts = (
+        previous = (
             await self.session.execute(select(AlertDelivery.attempts).where(AlertDelivery.id == delivery_id))
-        ).scalar_one() + 1
+        ).scalar_one_or_none()
+        if previous is None:  # the device was forgotten while the push was being sent
+            return "failed"
+        attempts = previous + 1
         if attempts >= settings.push_max_attempts:
             await self._set(delivery_id, status="failed", attempts=attempts, last_error=error[:_MAX_ERROR])
             return "failed"
@@ -230,7 +233,10 @@ class PushService:
                     AlertDelivery.sent_count,
                 ).where(AlertDelivery.id == delivery_id)
             )
-        ).mappings().one()
+        ).mappings().one_or_none()
+        if row is None:  # claimed, then deleted together with its device
+            stats["skipped"] += 1
+            return
         delivery = dict(row)
 
         remaining_ttl = int(delivery["ttl_seconds"] - (utcnow() - delivery["created_at"]).total_seconds())

@@ -53,7 +53,7 @@ Demoya hisse eklemek için `dashboard/scripts/capture-demo-data.mjs` içindeki `
 | Bölüm | İçerik |
 |---|---|
 | **Piyasa özeti** | BIST 100 grafiği (gün içi ve dönemsel), piyasa genişliği (yükselen, yatay, düşen), günün en çok yükselen ve düşen hisseleri, son KAP gelişmeleri, takip listeleri |
-| **Hisse sayfası** | 15 dakika gecikmeli fiyat ve günlük değişim; piyasa istatistikleri (F/K, PD/DD, halka açıklık, yabancı payı, 52 haftalık aralık); son 12 ay (TTM) oranları; dört alanda dokuz göstergeyi geçen yıl ve sektör medyanıyla birlikte puanlayan, büyümeyi enflasyondan arındıran analiz karnesi; KAP bildirimleri; haberler (BIST 100 şirketleri); analist hedefleri; finansal tablolar; temettü ve finansal rapor takvimi; seçim gerekçesi gösterilen benzer şirketler; kişisel not |
+| **Hisse sayfası** | 15 dakika gecikmeli fiyat ve günlük değişim; piyasa istatistikleri (F/K, PD/DD, halka açıklık, yabancı payı, 52 haftalık aralık); son 12 ay (TTM) oranları; dört alanda dokuz göstergeyi geçen yıl ve sektör medyanıyla birlikte puanlayan, büyümeyi enflasyondan arındıran analiz karnesi; KAP bildirimleri; haberler; analist hedefleri; finansal tablolar; temettü ve finansal rapor takvimi; seçim gerekçesi gösterilen benzer şirketler; kişisel not |
 | **Grafikler** | Yedi grafik türü, 17 gösterge ve hazır gösterge setleri; TL, USD, EUR, gram altın ya da enflasyondan arındırılmış (reel) fiyat; BIST 100, sektör endeksi ve emsal hisselerle karşılaştırma; analist hedef fiyatı yelpazesi, temettü dahil getiri ve kendi maliyet çizginiz; temettü, finansal rapor ve KAP olayları; çizim araçları, sürükleyerek ölçüm, veri tablosu, PNG ve tam ekran; klavye ve ekran okuyucu desteği |
 | **Teknik analiz** | RSI, MACD, Bollinger, SuperTrend, Stokastik; SMA/EMA tablosu ve altın/ölüm kesişimi; klasik pivot seviyeleri; dokuz zaman diliminde (1 dakikadan 1 aya) TradingView özeti |
 | **Temel analiz** | Bilanço, gelir ve nakit akışı tabloları (yıllık veya ara dönem, kümülatif veya çeyreklik, birimi belirtilmiş); F/K, PD/DD, F/S, FD/FAVÖK; şirket profili ve ortaklık yapısı |
@@ -328,8 +328,10 @@ Docker Compose v2.24+ gerekir (üretim katmanı `!reset` kullanır).
 
 ```bash
 # .env içinde en az şunlar olmalı:
-#   POSTGRES_PASSWORD, DOMAIN, CORS_ORIGINS=https://<DOMAIN>
+#   POSTGRES_PASSWORD (yalnızca harf ve rakam; örn. openssl rand -hex 24)
+#   DOMAIN, CORS_ORIGINS=https://<DOMAIN>
 #   ADMIN_API_KEY (en az 24 karakter; örn. openssl rand -hex 32)
+#   Tek işlemcili sunucuda ayrıca CPU_LIMIT_STANDARD=1
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.yml -f docker-compose.prod.yml exec app python scripts/seed.py
 ```
@@ -337,6 +339,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec app python 
 - Üretim katmanı `APP_ENV=production` ayarlar. Uygulama eksik veya 24 karakterden kısa `ADMIN_API_KEY`, zayıf veritabanı parolası ya da `*` CORS ile başlamayı reddeder.
 - `DOMAIN` için DNS kaydı ilk başlatmadan önce sunucuyu göstermelidir. Caddy sertifikayı Let's Encrypt'ten alır ve kendisi yeniler; iletişim e-postası gerekmez.
 - Dışarı yalnızca Caddy açılır. Veritabanı, API ve Next.js yalnızca compose ağında erişilebilir; API dışarıdan yalnızca `https://<DOMAIN>/api/...` üzerinden çağrılır, yönetim uçları ve Swagger dışarı açılmaz.
+- Güncellemede `git pull` ve `up -d --build` sonrasında `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate --no-deps caddy` komutunu da çalıştırın; Compose, `deploy/Caddyfile` değişikliğini kendiliğinden uygulamaz.
 - Elle kurulumda yedek ve bekçi cron'a kendiliğinden eklenmez; satırlar `deploy/setup-oracle.sh` içindedir.
 - Yayından sonra `https://<DOMAIN>/api/health/ready`, ana sayfa, `/events` ve birkaç hisse sayfasını kontrol edin.
 
@@ -463,7 +466,7 @@ OpenAPI sözleşmesi çalışma zamanında üretilir: Swagger `/docs`, ReDoc `/r
 ## Bilinen sınırlar
 
 - Piyasa verileri ücretsiz kaynaklardan gelir ve 15 dakika gecikmelidir; arayüz gecikmeyi belirtir.
-- Haberler (Google News) yalnızca BIST 100 şirketleri için toplanır.
+- Haberler (Google News) BIST 100 şirketleri için 15 dakikada bir taranır. Diğer şirketler sırayla, her turda 20 şirket olarak taranır; onların haberleri birkaç saat gecikebilir.
 - Kullanıcı hesabı yoktur: site herkese açık bir analiz ekranıdır. Yönetim işlemleri anahtarla korunur; takip listeleri, sayfa düzenleri ve "Sayfalarım" tarayıcıda saklanır (cihazlar arasında taşınmaz). Alarmlar ve hisse notları sunucuda, tarayıcının rastgele cihaz anahtarına bağlı tutulur; anahtar ve notlar çalışma alanı yedeğindedir. Çevrimdışı yapılan değişiklikler kuyrukta bekler, bağlantı gelince gönderilir.
 - Hangi verinin nerede tutulduğu ve nasıl silineceği sitedeki [Gizlilik](https://hisse-analizi.duckdns.org/gizlilik) sayfasında anlatılır. Metin `dashboard/src/app/gizlilik/content.ts` dosyasındadır; saklanan veya gönderilen veri değişirse birlikte güncellenir.
 - Veri asistanı bir dil modeli kullanır: yanıtlar kaynak gösterir ama hata içerebilir; soru metni ve sayfa bağlamı yapılandırılan sağlayıcıya (varsayılan NVIDIA) gönderilir, sunucu günlüklerine yazılmaz.

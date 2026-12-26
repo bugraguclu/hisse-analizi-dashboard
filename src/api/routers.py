@@ -226,8 +226,11 @@ def event_filters(
     ] = None,
 ) -> EventFilters:
     """Filters shared by ``/events`` and ``/events/facets``."""
-    since_utc = to_utc(since, settings.tz) if since else None
-    until_utc = to_utc(until, settings.tz) if until else None
+    try:
+        since_utc = to_utc(since, settings.tz) if since else None
+        until_utc = to_utc(until, settings.tz) if until else None
+    except OverflowError as e:  # year 1 or 9999, pushed out of the calendar by the time zone
+        raise _bad_request("'since' veya 'until' tarihi geçersiz.") from e
     if since_utc and until_utc and since_utc > until_utc:
         raise _bad_request("'since' değeri 'until' değerinden sonra olamaz.")
     return EventFilters(

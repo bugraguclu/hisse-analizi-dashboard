@@ -6,8 +6,9 @@ from datetime import datetime
 import pandas as pd
 import pytest
 
-from src.adapters import macro
+from src.adapters import evds_adapter, macro
 from src.adapters.macro import ISTANBUL_TZ
+from src.adapters.utils import adapter_cache
 
 
 def _history(rows):
@@ -339,3 +340,44 @@ async def test_get_fx_bulletin_skips_empty_days_to_find_the_previous_bulletin(mo
     assert checked_days == ["2026-09-20", "2026-09-19", "2026-09-18"]  # walks back, stops at the first real bulletin
     assert result["previous_date"] == "2026-09-18"
     assert result["date"] == "2026-09-21"
+
+
+@pytest.mark.parametrize(("thursday", "previous_close"), [
+    ({"date": "2026-12-24", "rates": {}, "missing": True}, 40.0),  # no bulletin that day
+    (None, None),  # the bulletin exists but could not be read
+])
+async def test_fx_change_is_not_stated_against_an_older_bulletin_after_a_failed_read(monkeypatch, thursday, previous_close):
+    adapter_cache.clear()
+
+    async def fake_today():
+        return {"date": "2026-12-25", "rates": {"USD": {"forex_selling": 44.0}}}
+
+    async def fake_archive(day):
+        if day == "2026-12-24":
+            if thursday is None:
+                raise ConnectionError("reset")
+            return thursday
+        return {"date": day, "rates": {"USD": {"forex_selling": 40.0}} if day == "2026-12-23" else {}}
+
+    monkeypatch.setattr(macro, "_get_tcmb_fx_today", fake_today)
+    monkeypatch.setattr(macro, "_get_tcmb_fx_archive", fake_archive)
+
+    result = await macro.get_fx_rates("USD")
+
+    assert result["info"]["previous_close"] == previous_close
+    assert result["info"]["change_percent"] == (10.0 if previous_close else None)
+    assert [row["Date"] for row in result["history"]] == ["2026-12-23", "2026-12-25"]
+
+
+async def test_evds_months_without_a_value_are_skipped(monkeypatch):
+    frame = pd.DataFrame({"Value": [float("nan"), 30.08]}, index=pd.to_datetime(["2026-10-01", "2026-11-01"]))
+
+    async def fake_run_sync(_fetch):
+        return frame
+
+    monkeypatch.setattr(evds_adapter, "evds_enabled", lambda: True)
+    monkeypatch.setattr(evds_adapter, "run_sync", fake_run_sync)
+
+    observations = await evds_adapter.fetch_evds_series(next(iter(evds_adapter.EVDS_INDEX_SERIES)))
+
+    assert [(o.observation_date.isoformat(), float(o.value)) for o in observations] == [("2026-11-01", 30.08)]

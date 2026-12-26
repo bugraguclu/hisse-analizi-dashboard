@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from sqlalchemy import func, select
 
+from src.api import routers_news
 from src.db.models import AnalystTarget, Company, DailyArchive, NewsArticle, NewsMention, NewsSource
 from src.services import archive, news_service
 
@@ -49,9 +50,33 @@ async def test_an_article_about_two_companies_is_stored_once_and_served_for_both
     assert news[0].tickers == ["PGSUS", "THYAO"]
     assert news[0].source_name == "CNBC-e"
 
-    latest = await news_service.get_latest(pg_session, hours=24)
+    latest, truncated = await news_service.get_latest(pg_session, hours=24)
+    assert truncated is False
     assert {n.title for n in latest} == {shared["title"], "THY yeni hat açtı"}
     assert await news_service.get_news(pg_session, thy, hours=24, limit=1) != []
+
+
+async def test_latest_news_reports_when_older_stories_are_left_out(pg_session, monkeypatch):
+    thy = _company("THYAO", "Türk Hava Yolları")
+    pg_session.add(thy)
+    await pg_session.flush()
+    titles = ["Kargo geliri arttı", "Yeni hat açıldı", "Pilot alımı başladı"]
+    await news_service.store_items(
+        pg_session, thy, [_item(t, f"https://x/{i}", minutes_ago=i + 1) for i, t in enumerate(titles)]
+    )
+    await pg_session.commit()
+
+    stories, truncated = await news_service.get_latest(pg_session, hours=24, limit=3)
+    assert ([s.title for s in stories], truncated) == (titles, False)
+    stories, truncated = await news_service.get_latest(pg_session, hours=24, limit=2)
+    assert ([s.title for s in stories], truncated) == (titles[:2], True)
+
+    monkeypatch.setattr(news_service, "LATEST_MAX_ARTICLES", 2)  # fewer articles read than the window holds
+    stories, truncated = await news_service.get_latest(pg_session, hours=24, limit=3)
+    assert ([s.title for s in stories], truncated) == (titles[:2], True)
+
+    body = await routers_news.get_latest_news(pg_session, hours=24, limit=3)
+    assert (body["count"], body["truncated"]) == (2, True)
 
 
 async def test_news_outside_the_window_is_not_served(pg_session):

@@ -49,8 +49,8 @@ from src.db.models import (
 )
 
 
-#: Snapshot kinds keyed by free-form user input (search text, custom screener filters).
-ADHOC_SNAPSHOT_KINDS: tuple[str, ...] = ("market.search", "market.screener.filtered")
+#: Snapshot kinds keyed by free-form user input (search text, custom screener filters, calendar dates).
+ADHOC_SNAPSHOT_KINDS: tuple[str, ...] = ("market.search", "market.screener.filtered", "macro.calendar")
 
 
 class SnapshotRepository:
@@ -87,9 +87,15 @@ class SnapshotRepository:
         )
         await self.session.execute(stmt)
         await self.session.flush()
-        row = await self.get(key)
+        # populate_existing: a copy read earlier in this session still holds the old payload.
+        row = await self.session.get(DataSnapshot, key, populate_existing=True)
         assert row is not None  # just written in this same transaction
         return row
+
+    async def count(self, kind: str) -> int:
+        return (
+            await self.session.execute(select(func.count()).select_from(DataSnapshot).where(DataSnapshot.kind == kind))
+        ).scalar_one()
 
     async def purge_expired(
         self,
@@ -164,10 +170,11 @@ class QualityCheckRepository:
         check_name: str | None = None,
         limit: int = 200,
     ) -> list[DataQualityCheck]:
-        """Most recent row per ``(check_name, subject)`` (``DISTINCT ON``), newest first."""
+        """Most recent row per ``(check_name, subject)`` (``DISTINCT ON``), newest first.
+
+        ``status`` filters those latest rows, so a failure that has since passed is not returned.
+        """
         base = select(DataQualityCheck)
-        if status:
-            base = base.where(DataQualityCheck.status == status)
         if check_name:
             base = base.where(DataQualityCheck.check_name == check_name)
         latest_sq = (
@@ -177,6 +184,8 @@ class QualityCheckRepository:
         )
         latest_row = aliased(DataQualityCheck, latest_sq)
         final = select(latest_row).order_by(latest_row.checked_at.desc()).limit(limit)
+        if status:
+            final = final.where(latest_row.status == status)
         return list((await self.session.execute(final)).scalars().all())
 
     async def history(

@@ -169,6 +169,14 @@ async def test_t1_f1_macro_tcmb_and_policy_rate_store_first_meta(
     now = datetime.now(timezone.utc)
     e2e_db.add_all(
         [
+            # The decision before it: a lone rate cannot say when it last moved and is read live.
+            MacroObservation(
+                series_code="tcmb.policy_rate",
+                observation_date=date(2025, 3, 20),
+                value=42.5,
+                source="tcmb",
+                fetched_at=now,
+            ),
             MacroObservation(
                 series_code="tcmb.policy_rate",
                 observation_date=date(2026, 11, 20),

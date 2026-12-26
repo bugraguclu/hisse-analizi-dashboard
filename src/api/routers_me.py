@@ -93,12 +93,10 @@ async def _ensure_device(db: AsyncSession, key_hash: str, locale: str | None = N
     return device
 
 
-async def _company(db: AsyncSession, ticker: str) -> Company:
-    symbol = validate_ticker(ticker)
-    company = (
-        await db.execute(select(Company).where(Company.ticker == symbol, Company.is_active.is_(True)))
-    ).scalar_one_or_none()
-    if company is None:
+async def _company(db: AsyncSession, ticker: str, *, include_inactive: bool = False) -> Company:
+    """The company of ``ticker``; a delisted one only for things the device already has on it."""
+    company = (await db.execute(select(Company).where(Company.ticker == validate_ticker(ticker)))).scalar_one_or_none()
+    if company is None or not (company.is_active or include_inactive):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=COMPANY_NOT_FOUND)
     return company
 
@@ -191,11 +189,13 @@ def rule_out(rule: AlertRule, company: Company) -> dict[str, Any]:
 
 
 async def _rule_with_company(db: AsyncSession, device_id: uuid.UUID, rule_id: uuid.UUID) -> tuple[AlertRule, Company] | None:
+    """The rule, locked: of two edits based on the same version the second one must see the first."""
     row = (
         await db.execute(
             select(AlertRule, Company)
             .join(Company, Company.id == AlertRule.company_id)
             .where(AlertRule.id == rule_id, AlertRule.device_id == device_id)
+            .with_for_update(of=AlertRule)
         )
     ).first()
     return (row[0], row[1]) if row else None
@@ -382,7 +382,8 @@ async def update_alert(
         rule, current_company = found
         if rule.version != body.version:
             return _conflict(rule_out(rule, current_company))
-        company = await _company(db, body.ticker)
+        same_company = validate_ticker(body.ticker) == current_company.ticker
+        company = current_company if same_company else await _company(db, body.ticker)
         await _apply_fields(db, rule, body, company)
         rule.version = rule.version + 1
         await db.flush()
@@ -463,9 +464,9 @@ def note_out(note: StockNote, ticker: str) -> dict[str, Any]:
 
 
 async def _note(db: AsyncSession, device_id: uuid.UUID, company_id: uuid.UUID) -> StockNote | None:
-    return (
-        await db.execute(select(StockNote).where(StockNote.device_id == device_id, StockNote.company_id == company_id))
-    ).scalar_one_or_none()
+    """The note, locked like the rules in ``_rule_with_company``."""
+    query = select(StockNote).where(StockNote.device_id == device_id, StockNote.company_id == company_id)
+    return (await db.execute(query.with_for_update())).scalar_one_or_none()
 
 
 @me_router.get("/me/notes", response_model=list[StockNoteOut])
@@ -492,12 +493,14 @@ async def put_note(
     """Create (``base_version`` null) or replace a note; a stale base is ``409 version_conflict``."""
 
     async def operation() -> tuple[int, Any]:
-        company = await _company(db, ticker)
+        company = await _company(db, ticker, include_inactive=True)
         device = await _ensure_device(db, key_hash)
         note = await _note(db, device.id, company.id)
         if note is None:
             if body.base_version is not None:
                 return _conflict(None)  # deleted elsewhere since this edit started
+            if not company.is_active:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=COMPANY_NOT_FOUND)
             count = (
                 await db.execute(select(func.count()).select_from(StockNote).where(StockNote.device_id == device.id))
             ).scalar_one()
@@ -529,7 +532,7 @@ async def delete_note(
     idempotency_key: IdempotencyKey = None,
 ) -> Response:
     async def operation() -> tuple[int, Any]:
-        company = await _company(db, ticker)
+        company = await _company(db, ticker, include_inactive=True)
         device = await _find_device(db, key_hash)
         note = await _note(db, device.id, company.id) if device else None
         if note is None:

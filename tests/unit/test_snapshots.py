@@ -89,6 +89,15 @@ async def test_get_or_fetch_live_miss_then_store_hit(pg_session):
     assert calls == 1  # fetch not called again: the store copy is fresh enough
 
 
+async def test_a_write_is_visible_to_a_session_that_read_the_old_copy(pg_session):
+    await snapshots.put(pg_session, "test:reread", {"value": "old"}, kind="test", source="unittest")
+    held = await snapshots.get(pg_session, "test:reread")
+    assert held is not None and held.payload == {"value": "old"}
+    row = await snapshots.put(pg_session, "test:reread", {"value": "new"}, kind="test", source="unittest")
+    assert row.payload == {"value": "new"}
+    assert (await snapshots.get(pg_session, "test:reread")).payload == {"value": "new"}
+
+
 async def test_get_or_fetch_refetches_live_once_the_store_copy_is_too_old(pg_session):
     await snapshots.put(pg_session, "test:key2", {"value": "old"}, kind="test", source="unittest")
 
@@ -355,13 +364,15 @@ async def test_adhoc_search_and_filter_snapshots_are_purged_without_grace(pg_ses
                       fetched_at=expired, expires_at=expired)
     await repo.upsert("market.screener:f1", kind="market.screener.filtered", payload={"results": []}, source="tv",
                       fetched_at=expired, expires_at=expired)
+    await repo.upsert("macro.calendar:x", kind="macro.calendar", payload={"calendar": []}, source="tv",
+                      fetched_at=expired, expires_at=expired)
     await repo.upsert("market.screener:default", kind="market.screener", payload={"results": [1]}, source="tv",
                       fetched_at=expired, expires_at=expired)
     await pg_session.commit()
 
     deleted = await repo.purge_expired(now=now, grace_days=14)
     await pg_session.commit()
-    assert deleted == 2
+    assert deleted == 3
     assert await repo.get("market.screener:default") is not None  # regular kinds keep the grace window
 
 

@@ -222,8 +222,12 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
         title="KAP bildirimleri ve önem seviyesi",
         formula=None,
         how=(
-            "KAP bildirimleri kategori (temettü, sermaye artırımı, finansal rapor…) ve önem (Bilgi, İzle, Yüksek) "
-            "ile sınıflandırılır; kurallar bildirim başlığı ve KAP özetine bakar."
+            "KAP bildirimleri kategori (temettü, sermaye artırımı, finansal rapor…) ve önem (Bilgi, Orta, Yüksek) "
+            "ile sınıflandırılır. Finansal rapor ve faaliyet raporu gibi standart formların önemi sabittir. Diğerlerinde "
+            "önemi, bildirimin tamamını (okunabilen PDF ekleri dahil) okuyan yapay zekâ içeriğe göre belirler: temettü ya da "
+            "sermaye artırımı kararı ve yeni geri alım programı genellikle Yüksek, süren programın günlük geri alımları Orta, "
+            "hak kullanımı gibi usul duyuruları Bilgi düzeyindedir. Yapay zekâ okuması yoksa başlığa ve KAP özetine bakan "
+            "kurallar geçerlidir."
         ),
         url="/rehber?konu=kap",
         keywords=("kap", "bildirim", "ozel durum", "onem", "severity", "disclosure"),

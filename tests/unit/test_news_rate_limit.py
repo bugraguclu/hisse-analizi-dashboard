@@ -125,8 +125,52 @@ class _Session:
 
 
 class WorkerRateLimitTest(unittest.TestCase):
+    def setUp(self):
+        for patch in (mock.patch.dict(news_worker._last_tried, clear=True),
+                      mock.patch.object(news_worker, "_polled", set())):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_every_company_gets_its_turn_when_each_round_is_cut_short(self):
+        companies = [
+            type("C", (), {"id": i, "ticker": f"{'C' if i < 6 else 'U'}{i:02d}", "display_name": f"Şirket {i}", "aliases": None,
+                           "tracking_tier": "core" if i < 6 else "universe"})()
+            for i in range(16)
+        ]
+        served: list[str] = []
+        budget = [0]
+
+        async def ingest(session, company, excluded, days=30):
+            if budget[0] == 0:
+                raise news.NewsRateLimited()
+            budget[0] -= 1
+            served.append(company.ticker)
+            return 0
+
+        @contextlib.asynccontextmanager
+        async def lock(job):
+            yield True
+
+        @contextlib.asynccontextmanager
+        async def record(job, scope=None):
+            yield SimpleNamespace()
+
+        clock = iter(range(1000))
+        with mock.patch.object(news_worker, "async_session_factory", lambda: _Session(companies)), \
+                mock.patch.object(news_worker, "source_lock", lock), \
+                mock.patch.object(news_worker, "run_job", record), \
+                mock.patch.object(news_worker.time, "monotonic", lambda: next(clock)), \
+                mock.patch.object(news_worker.news_service, "ingest_for_company", ingest), \
+                mock.patch.object(settings, "news_universe_batch_size", 2), \
+                mock.patch.object(settings, "news_fetch_concurrency", 1):
+            for _ in range(10):
+                budget[0] = 4
+                with contextlib.suppress(news.NewsRateLimited):
+                    run(news_worker._poll_once())
+        self.assertEqual(set(served), {c.ticker for c in companies})
+
     def test_cycle_stops_after_rate_limit_and_skips_remaining(self):
-        companies = [type("C", (), {"id": i, "ticker": f"T{i}", "display_name": f"Şirket {i}", "tracking_tier": "core"})() for i in range(6)]
+        companies = [type("C", (), {"id": i, "ticker": f"T{i}", "display_name": f"Şirket {i}", "aliases": None, "tracking_tier": "core"})() for i in range(6)]
         calls = []
 
         async def ingest(session, company, excluded, days=30):
@@ -164,6 +208,7 @@ class WorkerRateLimitTest(unittest.TestCase):
             self.assertEqual(news_worker._cooldown(900, 1, None), 1800)
             self.assertEqual(news_worker._cooldown(900, 2, None), 3600)
             self.assertEqual(news_worker._cooldown(900, 9, None), 4 * 3600)
+            self.assertEqual(news_worker._cooldown(900, 2000, None), 4 * 3600)
             self.assertEqual(news_worker._cooldown(900, 1, 5000), 5000)
 
 

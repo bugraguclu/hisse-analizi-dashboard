@@ -109,7 +109,8 @@ class Company(Base):
     """One BIST-listed security (stock or closed-end fund).
 
     ``tracking_tier``: ``core`` companies (BIST 100) are polled per company for
-    KAP disclosures, news and daily statement refreshes; the rest of the
+    KAP disclosures, news and daily statement refreshes (a company with an enabled KAP
+    alert is polled for disclosures too); the rest of the
     ``universe`` is served by bulk feeds (quotes, bars, index membership) and
     on-demand fetches.
     """
@@ -646,6 +647,11 @@ class FinancialRatio(Base):
     calculated_at: Mapped[datetime] = _fetched_at()
 
     company: Mapped[Company] = relationship(back_populates="financial_ratios")
+
+    @property
+    def ratio_bases(self) -> dict[str, str] | None:
+        """Ratios not built from the row's last twelve months: ``{"ev_ebitda": "annual:2025/12"}``."""
+        return (self.inputs_json or {}).get("ratio_bases")
 
 
 # ---------------------------------------------------------------------------

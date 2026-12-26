@@ -268,7 +268,7 @@ class OpenAICompatibleChat:
                         if response.status_code in _RETRY_STATUSES:
                             raise _Retryable(error, _retry_after(response.headers.get("retry-after")))
                         raise error
-                    async for line in response.aiter_lines():
+                    async for line in _sse_lines(response):
                         if not line.startswith("data:"):
                             continue
                         data = line[5:].strip()
@@ -295,6 +295,21 @@ class OpenAICompatibleChat:
         except httpx.HTTPError as e:
             error = LLMError("llm_unavailable")
             raise (error if streamed else _Retryable(error)) from e
+
+
+async def _sse_lines(response: httpx.Response) -> AsyncGenerator[str, None]:
+    """Lines of an event stream, split at newlines only.
+
+    ``aiter_lines()`` also splits at U+2028, U+0085 and the like, which JSON strings may
+    carry as is: the chunk would be cut in two and its text lost.
+    """
+    rest = b""
+    async for data in response.aiter_bytes():
+        *lines, rest = (rest + data).split(b"\n")
+        for line in lines:
+            yield line.decode("utf-8", "replace").rstrip("\r")
+    if rest:
+        yield rest.decode("utf-8", "replace")
 
 
 def configured_model(

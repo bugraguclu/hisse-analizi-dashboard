@@ -15,6 +15,10 @@ Concurrency / resilience model:
   consecutive_failures grows and the next cycle waits an exponential backoff with
   jitter (a failing source is retried later, never disabled for good).
 - Shutdown is cooperative: the stop event is checked between companies and cycles.
+
+KAP disclosures are kept for core companies and for any other company somebody has an
+enabled KAP alert on (the shared list covers every company, so the request count stays the
+same); disclosures published before such an alert was saved are stored without a push.
 """
 
 import asyncio
@@ -24,6 +28,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import structlog
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters.base import RawEventData
 from src.adapters.financial_adapter import FinancialAdapter
@@ -31,7 +37,7 @@ from src.adapters.kap import KAPAdapter, KapUnavailableError
 from src.adapters.price import PriceAdapter
 from src.core.config import settings
 from src.core.time import utcnow
-from src.db.models import Company, PollingState, Source
+from src.db.models import AlertRule, Company, PollingState, Source
 from src.db.repository import CompanyRepository, PollingStateRepository, SourceRepository
 from src.db.session import async_session_factory
 from src.services.event_service import EventService, FinancialService, PriceService
@@ -55,6 +61,8 @@ _INTER_COMPANY_DELAY_SECONDS = 0.5
 # disclosures published before the cycle started (minus clock-skew margin): later ones
 # may have been missed by companies polled early in the cycle.
 _CURSOR_SAFETY_MARGIN = timedelta(minutes=5)
+# A disclosure published this shortly before an alert was saved still triggers it.
+_ALERT_GRACE = timedelta(minutes=5)
 
 __all__ = ["_ADVISORY_LOCK_NAMESPACE", "source_lock", "source_lock_key"]
 
@@ -103,6 +111,32 @@ def kap_cursor_candidate(events: Sequence[RawEventData], cycle_started_at: datet
     return max(indexes) if indexes else None
 
 
+async def _kap_alert_companies(session: AsyncSession) -> list[Company]:
+    """Active companies outside the core tier with at least one enabled KAP alert."""
+    watched = select(AlertRule.company_id).where(AlertRule.kind == "kap", AlertRule.enabled.is_(True))
+    query = (
+        select(Company)
+        .where(Company.is_active.is_(True), Company.tracking_tier != "core", Company.id.in_(watched))
+        .order_by(Company.ticker)
+    )
+    return list((await session.execute(query)).scalars())
+
+
+async def _kap_alerts_since(session: AsyncSession, company: Company) -> datetime | None:
+    """Oldest publication time that may alert for a company kept only because of its alerts.
+
+    Its first poll brings the disclosures of the last two days, which nobody asked to be
+    told about. None (no limit) for core companies.
+    """
+    if company.tracking_tier == "core":
+        return None
+    query = select(func.min(AlertRule.updated_at)).where(
+        AlertRule.company_id == company.id, AlertRule.kind == "kap", AlertRule.enabled.is_(True)
+    )
+    saved_at = (await session.execute(query)).scalar_one_or_none()
+    return saved_at - _ALERT_GRACE if saved_at is not None else None
+
+
 async def _poll_company(
     source: Source,
     company: Company,
@@ -117,7 +151,10 @@ async def _poll_company(
         if source.code == "kap":
             events = await KAPAdapter(ticker=ticker).fetch(state)
             async with async_session_factory() as session:
-                stats.update(await EventService(session).process_raw_events(events, source, company))
+                alerts_since = await _kap_alerts_since(session, company) if events else None
+                stats.update(
+                    await EventService(session).process_raw_events(events, source, company, alerts_since=alerts_since)
+                )
             stats["cursor"] = kap_cursor_candidate(events, cycle_started_at)
         elif source.code == "price":
             records = await PriceAdapter(ticker=ticker).fetch_prices(state, days=days)
@@ -137,6 +174,8 @@ async def _poll_company(
         log("poll_company_error", source=source.code, ticker=ticker, error=str(e))
         stats["ok"] = False
         stats["error"] = f"{type(e).__name__}: {e}"[:500]
+        if isinstance(e, KapUnavailableError):
+            stats["source_unavailable"] = True
     return stats
 
 
@@ -149,6 +188,8 @@ async def _load_cycle_context(
             return source, None, []
         state = await PollingStateRepository(session).upsert(source.id)
         companies = list(await CompanyRepository(session).get_all())
+        if source_code == "kap":
+            companies += await _kap_alert_companies(session)
         await session.commit()
         return source, state, companies
 
@@ -160,7 +201,7 @@ async def run_source_cycle(
     stop: asyncio.Event | None = None,
     respect_backoff: bool = True,
 ) -> dict[str, Any]:
-    """Poll one source for every active company (one cycle)."""
+    """Poll one source for every tracked company (one cycle)."""
     started_at = utcnow()
     summary: dict[str, Any] = {
         "source": source_code,
@@ -193,6 +234,7 @@ async def run_source_cycle(
             return summary
 
         semaphore = asyncio.Semaphore(max(1, settings.worker_max_concurrency))
+        unavailable: list[str] = []  # the shared KAP list failed: asking again per company is no use
 
         async def poll_one(company: Company) -> dict[str, Any]:
             if stop is not None and stop.is_set():
@@ -200,7 +242,11 @@ async def run_source_cycle(
             async with semaphore:
                 if stop is not None and stop.is_set():
                     return {"ticker": company.ticker, "skipped": "shutdown"}
+                if unavailable:
+                    return {"source": source.code, "ticker": company.ticker, "ok": False, "error": unavailable[0]}
                 result = await _poll_company(source, company, state, days, started_at)
+                if result.pop("source_unavailable", False):
+                    unavailable.append(result["error"])
                 if source.code not in _SHARED_FETCH_SOURCES:
                     await asyncio.sleep(_INTER_COMPANY_DELAY_SECONDS)  # be gentle with upstream
                 return result

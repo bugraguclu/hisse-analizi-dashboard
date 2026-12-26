@@ -158,7 +158,7 @@ Kaynak sayfası: `/` · Kimlik: `ekran-okuma`
 - Hisse zirvede ne demek?
 - Tarihi zirve nedir?
 
-> Hissenin son bir yılda (52 hafta) gördüğü en yüksek ve en düşük fiyattır. Bugünkü fiyatın bu aralığın neresinde olduğunu gösterir: zirveye mi yakın, dibe mi? Tek başına ucuz ya da pahalı demek değildir; fiyat zirvedeyken şirketin kârı da artmış olabilir. Bedelsiz ve temettü sonrası geçmiş fiyatlar düzeltilerek gösterilir.
+> Hissenin son bir yılda (52 hafta) gördüğü en yüksek ve en düşük fiyattır. Bugünkü fiyatın bu aralığın neresinde olduğunu gösterir: zirveye mi yakın, dibe mi? Tek başına ucuz ya da pahalı demek değildir; fiyat zirvedeyken şirketin kârı da artmış olabilir. Geçmiş fiyatlar bedelsize göre düzeltilerek gösterilir, temettüye göre düzeltilmez.
 
 Kaynak sayfası: `/tarama` · Kimlik: `52-hafta`
 
@@ -1310,7 +1310,7 @@ Kaynak sayfası: `/alarmlar` · Kimlik: `bildirimler`
 - Sayfa düzenini nasıl özelleştiririm?
 - Arama kısayolu nedir?
 
-> Geniş ekranda 'Özelleştir' düğmesiyle kartları sürükleyip yerini ve boyutunu değiştirebilirsin. Sayfalarım bölümünde, istediğin kartlardan kendi sayfanı oluşturabilirsin. Arama kutusunu her yerden Ctrl+K (Mac'te ⌘K) ya da / tuşuyla açıp hisse, tarama, makro bölümü ve kavram arayabilirsin. Düzenin ve takip listen tarayıcında saklanır.
+> Geniş ekranda 'Düzenle' düğmesiyle kartları sürükleyip yerini ve boyutunu değiştirebilirsin. Sayfalarım bölümünde, istediğin kartlardan kendi sayfanı oluşturabilirsin. Arama kutusunu her yerden Ctrl+K (Mac'te ⌘K) ya da / tuşuyla açıp hisse, tarama, makro bölümü ve kavram arayabilirsin. Düzenin ve takip listen tarayıcında saklanır.
 
 Kaynak sayfası: `/rehber?konu=kisayollar` · Kimlik: `sayfalarim`
 

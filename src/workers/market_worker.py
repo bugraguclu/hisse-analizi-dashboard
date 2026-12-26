@@ -65,9 +65,13 @@ import time as _time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from statistics import median_low
 from typing import Any
 
 import structlog
+from sqlalchemy import Numeric, func, literal, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters import price
 from src.adapters.index_adapter import MAIN_INDICES
@@ -75,7 +79,7 @@ from src.adapters.isyatirim_prices import IsyDailyRow, fetch_daily_history, fetc
 from src.adapters.utils import MarketDataError, finite_float, tradingview_scan
 from src.core.config import settings
 from src.core.time import to_utc
-from src.db.models import DataQualityCheck
+from src.db.models import DataQualityCheck, PriceBar
 from src.db.repositories.market import (
     HistoryMarker,
     HistoryMarkerRepository,
@@ -118,6 +122,8 @@ CLOSE_MATCH_TOLERANCE = 0.0005
 VOLUME_MATCH_TOLERANCE = 0.005
 # Extra history requested before the target start (weekends, holidays, one reference week).
 BACKFILL_MARGIN_DAYS = 21
+# Sessions compared to find the price basis of stored bars older than a download.
+REBASE_SESSIONS = 5
 # Loop pacing.
 BACKFILL_BUSY_PAUSE_SECONDS = 30.0
 IDLE_RECHECK_SECONDS = 900.0
@@ -593,6 +599,12 @@ def history_start(target: Target, today: date) -> date:
     return today - timedelta(days=round(365.25 * target_years(target)))
 
 
+def refresh_start(target: Target, coverage: Any, today: date) -> date:
+    """Start of a full re-download: the target history and every older stored bar."""
+    start = history_start(target, today) - timedelta(days=BACKFILL_MARGIN_DAYS)
+    return start if coverage is None else min(start, coverage.first_date)
+
+
 @dataclass(frozen=True)
 class BackfillItem:
     target: Target
@@ -620,10 +632,11 @@ def plan_backfill(
         core = target.tier in ("core", "index")
         marker = markers.get(target.symbol)
         cov = coverage.get(target.symbol)
-        if marker is not None and not marker.refresh and marker.extra.get("failed_on") == today.isoformat():
+        if marker is not None and marker.extra.get("failed_on") == today.isoformat():
             continue  # the provider had nothing for it today: retry tomorrow, not every pass
         if marker is not None and marker.refresh:
-            items.append(BackfillItem(target, request_from, marker.reason or "refresh", 0 if core else 1))
+            start = refresh_start(target, cov, today)
+            items.append(BackfillItem(target, start, marker.reason or "refresh", 0 if core else 1))
         elif cov is None:
             items.append(BackfillItem(target, request_from, "no_history", 2 if core else 4))
         elif not ms.history_covers(cov.first_date, required, marker):
@@ -632,15 +645,58 @@ def plan_backfill(
     return sorted(items, key=lambda item: (item.priority, item.target.symbol))
 
 
+async def _rebase_older_bars(session: AsyncSession, symbol: str, rows: Sequence[dict[str, Any]], today: date) -> int:
+    """Put stored bars older than the download on its price basis; call before writing ``rows``.
+
+    The provider may return less than was asked for. The first sessions both series
+    have give the factor between the two bases (several, as a single close may just be
+    corrected). Without any the basis is unknown: the download is refused and retried later.
+    """
+    first = rows[0]["bar_date"]
+    stored = (PriceBar.symbol == symbol, PriceBar.interval == "1d")
+    oldest = (await session.execute(select(func.min(PriceBar.bar_date)).where(*stored))).scalar_one()
+    if oldest is None or oldest >= first:
+        return 0
+    # Today's stored bar is already on the new basis, so it says nothing about the older ones.
+    overlap = await session.execute(
+        select(PriceBar.bar_date, PriceBar.close)
+        .where(*stored, PriceBar.is_final.is_(True), PriceBar.bar_date >= first, PriceBar.bar_date < today)
+        .order_by(PriceBar.bar_date)
+    )
+    closes = {row["bar_date"]: finite_float(row["close"]) for row in rows}
+    factors = [new / float(old) for day, old in overlap.all() if old and (new := closes.get(day))]
+    if not factors:
+        raise MarketDataError("Sağlayıcının fiyat geçmişi saklanan seriyle ortak gün içermiyor")
+    ratio = median_low(factors[:REBASE_SESSIONS])
+    if ms.closes_match(ratio, 1.0, CLOSE_MATCH_TOLERANCE):
+        return 0
+    factor = literal(Decimal(str(ratio)), Numeric(28, 12))  # untyped it takes the column's 4 decimals
+    result = await session.execute(
+        update(PriceBar)
+        .where(*stored, PriceBar.bar_date < first)
+        .values(
+            {
+                **{name: getattr(PriceBar, name) * factor for name in ("open", "high", "low", "close", "vwap")},
+                "volume": PriceBar.volume / factor,
+            }
+        )
+        .returning(PriceBar.bar_date)
+        .execution_options(synchronize_session=False)
+    )
+    return len(result.all())
+
+
 async def _backfill_symbol(item: BackfillItem, now: datetime) -> dict[str, Any]:
     target = item.target
     frame = await price._load_bars(
         target.symbol, None, "1d", start=datetime.combine(item.start, datetime.min.time(), tzinfo=price.ISTANBUL_TZ)
     )
     rows = ms.frame_to_bar_rows(target.symbol, frame, now)
+    if not rows:  # before the marker is saved: a pending refresh request must stay
+        raise MarketDataError("Sağlayıcı bu sembol için fiyat geçmişi döndürmedi")
     marker = HistoryMarker(
         symbol=target.symbol,
-        first_available=rows[0]["bar_date"] if rows else None,
+        first_available=rows[0]["bar_date"],
         requested_from=item.start,
         bars=len(rows),
         refresh=False,
@@ -648,25 +704,27 @@ async def _backfill_symbol(item: BackfillItem, now: datetime) -> dict[str, Any]:
         extra={"refreshed_on": now.date().isoformat()},
     )
     async with async_session_factory() as session:
+        rebased = await _rebase_older_bars(session, target.symbol, rows, now.date())
         stats = await upsert_bars(session, ({**row, "company_id": target.company_id} for row in rows))
         await HistoryMarkerRepository(session).save(marker)
         await session.commit()
     return {
         "symbol": target.symbol,
         "bars": len(rows),
-        "first": rows[0]["bar_date"].isoformat() if rows else None,
+        "first": rows[0]["bar_date"].isoformat(),
+        "rebased": rebased,
         **stats.as_dict(),
     }
 
 
-async def _mark_failed(symbol: str, marker: HistoryMarker | None, today: date, failures: dict[str, str]) -> None:
-    """Remember a failed download so the symbol is retried tomorrow instead of every pass."""
+async def _mark_failed(symbol: str, today: date, error: str) -> None:
+    """Remember a failed download so the symbol is retried tomorrow instead of every pass.
+
+    Only ``extra`` is touched: a refresh request stays pending until a download succeeds.
+    """
     try:
         async with async_session_factory() as session:
-            current = marker or HistoryMarker(symbol=symbol)
-            current.refresh = False
-            current.extra = {**current.extra, "failed_on": today.isoformat(), "error": failures.get(symbol)}
-            await HistoryMarkerRepository(session).save(current)
+            await HistoryMarkerRepository(session).merge_extra(symbol, {"failed_on": today.isoformat(), "error": error})
             await session.commit()
     except Exception as e:  # bookkeeping only
         logger.warning("market_backfill_marker_not_saved", symbol=symbol, error=str(e))
@@ -692,7 +750,7 @@ async def run_backfill(
         if symbols is not None:
             # Explicit request: (re)load every listed symbol regardless of coverage.
             plan = [
-                BackfillItem(t, history_start(t, current.date()) - timedelta(days=BACKFILL_MARGIN_DAYS), "manual", 0)
+                BackfillItem(t, refresh_start(t, coverage.get(t.symbol), current.date()), "manual", 0)
                 for t in targets
             ]
         else:
@@ -717,16 +775,13 @@ async def run_backfill(
                 if index:
                     await asyncio.sleep(settings.market_backfill_delay_seconds)
                 try:
-                    result = await _backfill_symbol(item, current)
-                    if not result["bars"]:
-                        raise MarketDataError("Sağlayıcı bu sembol için fiyat geçmişi döndürmedi")
-                    results.append(result)
+                    results.append(await _backfill_symbol(item, current))
                 except Exception as e:  # one symbol never stops the pass
                     failures[item.target.symbol] = f"{type(e).__name__}: {e}"[:200]
                     logger.warning(
                         "market_backfill_symbol_failed", symbol=item.target.symbol, error=failures[item.target.symbol]
                     )
-                    await _mark_failed(item.target.symbol, markers.get(item.target.symbol), current.date(), failures)
+                    await _mark_failed(item.target.symbol, current.date(), failures[item.target.symbol])
             processed = len(results) + len(failures)
             run.items_total = processed
             run.items_ok = len(results)
@@ -736,6 +791,7 @@ async def run_backfill(
                 "pending_after": len(plan) - len(results),
                 "bars_written": sum(r["inserted"] + r["updated"] for r in results),
                 "bars_inserted": sum(r["inserted"] for r in results),
+                "bars_rebased": sum(r["rebased"] for r in results),
                 "symbols": [r["symbol"] for r in results][:100],
                 "failures": failures,
                 "reasons": _count(item.reason.split("_from_")[0] for item in plan[:processed]),
@@ -1611,9 +1667,7 @@ async def _quotes_loop(stop: asyncio.Event) -> None:
         first = False
         cycle_started = _time.monotonic()
         try:
-            await run_quotes(now=now)
-            if not ms.in_quote_window(now) and price.is_session_final(now.date(), now):
-                last_final_run = now.date()
+            result = await run_quotes(now=now)
         except Exception as e:
             logger.error("market_quotes_cycle_failed", error=f"{type(e).__name__}: {e}")
             await sleep_or_stop(stop, ERROR_RETRY_SECONDS)
@@ -1622,6 +1676,12 @@ async def _quotes_loop(stop: asyncio.Event) -> None:
         if ms.in_quote_window(now):
             elapsed = _time.monotonic() - cycle_started
             await sleep_or_stop(stop, max(1.0, settings.market_quote_interval_seconds - elapsed))
+        elif price.is_session_final(now.date(), now):
+            if result.get("skipped") or result.get("scanner_error"):
+                # At most the fallback symbols have their closing price: the run is not done yet.
+                await sleep_or_stop(stop, ERROR_RETRY_SECONDS)
+            else:
+                last_final_run = now.date()
 
 
 async def evaluate_price_alerts(now: datetime) -> dict[str, int] | None:

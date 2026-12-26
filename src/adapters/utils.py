@@ -98,12 +98,16 @@ class TTLCache:
     Does NOT cache errors — only successful (non-None) results.
     Entries beyond max_size evict expired entries first, then the least
     recently used live key, so the cache cannot grow without bound and expired
-    entries never push out fresh values.
+    entries never push out fresh values. Expired entries are also dropped once a
+    minute: chart payloads are large and most keys are never asked for again.
     """
+
+    _SWEEP_SECONDS = 60.0
 
     def __init__(self, max_size: int = 1000):
         self._store: OrderedDict[str, tuple[float, Any]] = OrderedDict()
         self._max_size = max(1, max_size)
+        self._next_sweep = 0.0
 
     def get(self, key: str) -> tuple[bool, Any]:
         """Returns (hit, value). hit=False means cache miss or expired."""
@@ -122,7 +126,8 @@ class TTLCache:
         if key in self._store:
             self._store.move_to_end(key)
         self._store[key] = (now + ttl_seconds, value)
-        if len(self._store) > self._max_size:
+        if len(self._store) > self._max_size or now >= self._next_sweep:
+            self._next_sweep = now + self._SWEEP_SECONDS
             expired = [k for k, (exp, _) in self._store.items() if now > exp]
             for k in expired:
                 del self._store[k]
@@ -309,12 +314,14 @@ class _SharedFailure:
         self.error = error
 
 
-async def _run_and_store(coro: Awaitable[Any], cache_key: str, ttl_seconds: float) -> Any:
+async def _run_and_store(
+    coro: Awaitable[Any], cache_key: str, ttl_seconds: float, cache_if: Callable[[Any], bool] | None = None
+) -> Any:
     try:
         result = await coro
     except Exception as e:
         return _SharedFailure(e)
-    if _is_cacheable(result):
+    if _is_cacheable(result) and (cache_if is None or cache_if(result)):
         adapter_cache.set(cache_key, result, ttl_seconds)
         logger.debug("cache_set", key=cache_key, ttl=ttl_seconds)
     return result
@@ -329,10 +336,13 @@ def _forget_inflight(cache_key: str, task: asyncio.Task[Any]) -> None:
         task.exception()
 
 
-def cached(ttl_seconds: float, key_prefix: str) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
+def cached(
+    ttl_seconds: float, key_prefix: str, *, cache_if: Callable[[Any], bool] | None = None
+) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
     """Decorator for async functions. Caches successful results for ``ttl_seconds``.
 
-    ``None`` and ``{"error": ...}`` payloads are never cached; exceptions
+    ``None`` and ``{"error": ...}`` payloads are never cached, nor are those
+    ``cache_if`` rejects (e.g. an empty search result); exceptions
     propagate to every caller. Concurrent calls with identical arguments share
     one in-flight task (single-flight), so a cold dashboard load opens one
     upstream connection per key instead of one per widget. The shared task
@@ -351,7 +361,7 @@ def cached(ttl_seconds: float, key_prefix: str) -> Callable[[Callable[P, Awaitab
             loop = asyncio.get_running_loop()
             task = _inflight_requests.get(cache_key)
             if task is None or task.done() or task.get_loop() is not loop:
-                task = loop.create_task(_run_and_store(func(*args, **kwargs), cache_key, ttl_seconds))
+                task = loop.create_task(_run_and_store(func(*args, **kwargs), cache_key, ttl_seconds, cache_if))
                 _inflight_requests[cache_key] = task
                 task.add_done_callback(functools.partial(_forget_inflight, cache_key))
             outcome = await asyncio.shield(task)

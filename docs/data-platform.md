@@ -66,7 +66,7 @@ yok) ve `upgrade → downgrade base → upgrade` gidiş-dönüşü her zaman ye�
 
 | Tablo | Anahtar | Sahibi | Not |
 |---|---|---|---|
-| `companies` | ticker | WS1 (kimlik/referans kolonları), WS3 (`fiscal_year_end_month`, `statement_template`, `paid_in_capital`) | Kolon bazlı sahiplik: **yalnızca kendi kolonlarınızı UPDATE edin** (tam satır upsert yok). `tracking_tier`: `core` (BIST 100, şirket başına poll) / `universe`. `is_active` = evrende ve listede. |
+| `companies` | ticker | WS1 (kimlik/referans kolonları), WS3 (`fiscal_year_end_month`, `statement_template`, `paid_in_capital`) | Kolon bazlı sahiplik: **yalnızca kendi kolonlarınızı UPDATE edin** (tam satır upsert yok). `tracking_tier`: `core` (BIST 100, şirket başına poll) / `universe` (KAP alarmı açık olanların bildirimleri de çekilir). `is_active` = evrende ve listede. |
 | `market_indices`, `index_memberships` | code / (index_code, ticker) | WS1 | Borsa İstanbul CSV'sinden; her yenilemede tam değiştir. |
 | `quotes` | symbol | WS2 | Sembol başına son kotasyon (hisse + endeks). `quote_time` sağlayıcı saati, `session_date` İstanbul seans günü, `delay_seconds` = 900 (TV). |
 | `price_bars` | (symbol, interval, bar_date) | WS2 | Sembol başına TEK seri (`source` anahtarda değil). Günlük TV barları split düzeltmeli; İşY'den `turnover`, `vwap`. Haftalık/aylık barlar saklanmaz, günlükten türetilir. `is_final=false` yalnızca süren seans. |
@@ -206,7 +206,7 @@ tarafından uygulanır (dosya sahipliği: §5 tablosu). Kaynak: ilgili worker mo
 |---|---|---|---|
 | `reference_loop` | `src/workers/reference_worker.py` | `universe.sync` | Günde bir, `REFERENCE_UNIVERSE_SYNC_TIME` (vars. 07:30); worker başlarken son başarılı çalışma `REFERENCE_UNIVERSE_STALE_HOURS` (vars. 20 sa) içinde değilse hemen. |
 | | | `reference.company` | `REFERENCE_TICK_SECONDS` (vars. 900 sn) her tikte `REFERENCE_BATCH_SIZE` (vars. 2) çekirdek şirket; her şirket en çok `REFERENCE_COMPANY_REFRESH_DAYS` (vars. 7) günde bir. Şirket başına `retry_after` geri çekilme ve boş-ama-taze işaretleri `data_snapshots` tablosunda `reference.company:<TICKER>` (`expires_at=NULL`) ile kalıcı saklanır. |
-| `news_loop` | `src/workers/news_worker.py` | `news` | `NEWS_POLL_INTERVAL_SECONDS` (vars. 900 sn) aralıkla çekirdek (BIST 100) şirketler için Google News RSS taraması; `source_lock("news")` + `run_job("news")` ile gözlemlenir, `news_service.save_company_news` toplu upsert kullanır. |
+| `news_loop` | `src/workers/news_worker.py` | `news` | `NEWS_POLL_INTERVAL_SECONDS` (vars. 900 sn) aralıkla çekirdek (BIST 100) şirketlerin tümü ve kalan şirketlerden sırayla `NEWS_UNIVERSE_BATCH_SIZE` (vars. 20) tanesi için Google News RSS taraması; `source_lock("news")` + `run_job("news")` ile gözlemlenir, `news_service.save_company_news` toplu upsert kullanır. |
 | `market_loop` | `src/workers/market_worker.py` | `market.quotes` | Seans penceresinde (`MARKET_SESSION_OPEN`–`MARKET_SESSION_CLOSE`, vars. 09:55–18:20) `MARKET_QUOTE_INTERVAL_SECONDS` (vars. 60 sn) aralıkla; seans dışında beklemede. |
 | | | `market.bars.daily` | Günde bir, `MARKET_DAILY_BARS_AFTER`'dan (vars. 18:40) sonra ilk uygun tik (≤5 dk gecikme); `_last_success` `finished_at` zaman damgasını kullanır. |
 | | | `market.bars.reconcile` | `MARKET_RECONCILE_AFTER`'dan (vars. 20:00) sonra günde bir (+ başlangıçta telafi): İşY `HG_KAPANIS` ile kapanış mutabakatı, `turnover` (`HG_HACIM`) / `vwap` doldurma, lot sayısı `HG_HACIM/HG_AOF` ile uyuşmuyorsa OneEndeks'ten yeniden okuma, İşY yedeğiyle boşluk kapatma. |
@@ -218,7 +218,7 @@ tarafından uygulanır (dosya sahipliği: §5 tablosu). Kaynak: ilgili worker mo
 | `macro_loop` | `src/workers/macro_worker.py` | `macro.rates` | Günde iki kez, 10:00 ve 14:30 (MPC kararları ~14:00 açıklanır). |
 | | | `macro.inflation` | TÜİK yayın penceresinde (ayın 3-5. günü) saatte bir (xx:05, 10:00-18:00); diğer günler yalnızca 10:05. |
 | | | `macro.fx` | 15:35; günün bülteni depoda yoksa saatte bir yeniden dener, 23:00'te o gün için vazgeçer. `MacroRepository.existing_fx_dates()` ile artımlı (delta) çekim yapar; zaten depoda olan arşiv günlerini yeniden indirmez. |
-| `quality_loop` | `src/workers/quality_worker.py` | `quality.daily` | Günde bir, `QUALITY_DAILY_RUN_TIME` (vars. 19:30 — günlük barlar/oranlar/FX bülteni oturduktan sonra); worker başlarken son başarılı çalışma `QUALITY_STALE_RUN_HOURS`'tan (vars. 24 sa) eskiyse hemen. Kontrollerin ardından sınırlı yığınlı bakım (§7.4) çalışır. |
+| `quality_loop` | `src/workers/quality_worker.py` | `quality.daily` | Günde bir, `QUALITY_DAILY_RUN_TIME` (vars. 19:30 — günlük barlar/oranlar/FX bülteni oturduktan sonra); worker başlarken son başarılı çalışma `QUALITY_STALE_RUN_HOURS`'tan (vars. 24 sa) ya da son planlanan saatten eskiyse hemen; yalnız arşiv adımı eksikse yalnız o çalışır. Arşivin hiç çalışmadığı hafta içi günler "alınamadı" diye işaretlenir. Kontrollerin ardından sınırlı yığınlı bakım (§7.4) çalışır. |
 | `run_workers` | `src/workers/run_workers.py` | (kalp atışı) | Tüm döngülerle paralel `WORKER_HEARTBEAT_INTERVAL_SECONDS` (vars. 30 sn) aralıkla `WORKER_HEARTBEAT_PATH` (vars. `/tmp/hisse-worker-heartbeat`) dosyasına canlılık zaman damgası yazar. |
 
 `quality.daily` dışındaki tüm işler ilgili WS'nin kendi raporunda daha ayrıntılı
@@ -233,11 +233,11 @@ satırı olarak saklanır.
 
 | `check_name` | `subject` | Eşik / kural | `status` |
 |---|---|---|---|
-| `freshness.quotes` | `quotes` | Seans içi: `QUALITY_QUOTES_SESSION_WARN_MINUTES`/`_FAIL_MINUTES` (vars. 20/60 dk); seans dışı: `..._OFFSESSION_WARN_HOURS`/`_FAIL_HOURS` (vars. 48/120 sa) | fail (veri yok) / warn / fail / pass |
-| `freshness.price_bars` | `price_bars` | Son bar tarihi vs beklenen işlem günü (`now_istanbul`+`is_session_final`, hafta sonu/tatil farkındalı); bir önceki hafta içi güne kadar tolerans | pass / warn (1 gün geride) / fail |
+| `freshness.quotes` | `quotes` | Fiyatların ortanca yaşı (tek bir sayfa ziyareti sonucu değiştirmez). Seans içi: `QUALITY_QUOTES_SESSION_WARN_MINUTES`/`_FAIL_MINUTES` (vars. 20/60 dk); seans dışı: `..._OFFSESSION_WARN_HOURS`/`_FAIL_HOURS` (vars. 48/120 sa) | fail (veri yok) / warn / fail / pass |
+| `freshness.price_bars` | `price_bars` | Hisselerin en az yarısında kesinleşmiş barı olan son gün vs beklenen işlem günü (`now_istanbul`+`is_session_final`, hafta sonu/tatil farkındalı); bir önceki hafta içi güne kadar tolerans | pass / warn (1 gün geride) / fail |
 | `freshness.financial_statements` | `financial_statements` | `tracking_tier=core` şirketlerin son 400 gün içinde ≥1 tablosu olma oranı; `QUALITY_FUNDAMENTALS_COVERAGE_WARN_PCT`/`_FAIL_PCT` (vars. 80/50) | pass / warn / fail |
 | `freshness.macro_series` | her `series_code` (`tcmb.policy_rate`, `tcmb.overnight.*`, `tcmb.late_liquidity.*`, `tuik.cpi.*`, `tuik.ppi.*`, + görülen diğerleri) | `tcmb.*` (karar güdümlü; PPK faizi değiştirmediği sürece yeni gözlem gelmez): son başarılı `macro.rates` çekiminin yaşı ≤2 gün pass, ≤7 gün warn, sonrası fail; `tcmb.late_liquidity.borrowing` yapısal olarak kullanılmıyor (2010'dan beri 0/`-`), yalnızca not düşülür. `tuik.*` (gözlem ayın 1'i, yayın ~5 hafta sonra): ≤70 gün pass, ≤140 gün warn, sonrası fail (bilinmeyen seri: `QUALITY_MACRO_CADENCE_DEFAULT_DAYS`, vars. 45; 2×'de fail) | pass / warn / fail |
-| `freshness.fx_bulletins` | `fx_bulletins` | Son bülten tarihi vs son TCMB iş günü; bir iş günü toleranslı | pass / warn / fail |
+| `freshness.fx_bulletins` | `fx_bulletins` | En az 5 para birimi içeren son bültenin tarihi vs son TCMB iş günü; bir iş günü toleranslı | pass / warn / fail |
 | `ingestion.health` | her bilinen iş adı (`quality_service.KNOWN_JOBS`) | Son 24 sa içinde `status='failed'` → warn; son çalışma `QUALITY_INGESTION_DEFAULT_INTERVAL_HOURS`'un (vars. 24 sa) 2 katından eski → fail; hiç çalışmamış → warn | pass / warn / fail |
 | `integrity.price_bars` | `price_bars` | `high<low`, `close∉[low,high]`, `close≤0` satır sayısı; `QUALITY_INTEGRITY_FAIL_THRESHOLD`'u (vars. 5) aşarsa fail | pass / warn / fail |
 | `integrity.quotes` | `quotes` | `last≤0` satır sayısı; aynı eşik | pass / warn / fail |
@@ -291,7 +291,8 @@ başarısız kılmaz), uzun süren `DELETE` kilitlerinden kaçınmak için her t
   `reference.company:*`, `kind="reference.company"`) asla silinmez.
 * `data_quality_checks`: `QUALITY_RETENTION_DAYS`'ten (vars. 90 gün) eski satırlar silinir.
 * `ingestion_runs`: `QUALITY_INGESTION_RETENTION_DAYS`'ten (vars. 30 gün) eski satırlar silinir.
-* `news_items`: `QUALITY_NEWS_RETENTION_DAYS`'ten (vars. 90 gün) eski satırlar silinir.
+* `news_articles` ve `news_mentions` (haberler): varsayılan olarak **silinmez**
+  (`QUALITY_NEWS_RETENTION_DAYS=0`). Değer > 0 verilirse o günden eski haberler silinir.
 * `idempotency_receipts`: süresi dolmuş ve `QUALITY_IDEMPOTENCY_GRACE_DAYS` (vars. 0 gün)
   ek süresini aşmış makbuzlar silinir.
 * `normalized_events` ve `raw_events` (KAP bildirim arşivi): varsayılan olarak **hiç silinmez**
@@ -332,6 +333,8 @@ kotasyonları) ya da bir sonraki yenilemenin üzerine yazdığı "son durum" sat
 hedefleri, ortaklık yapısı, endeks bileşenleri). `src/services/archive.py` bunların günlük
 kopyasını `daily_archive` tablosunda tutar; `quality.daily` işinin sonunda çalışır
 (`ARCHIVE_DAILY_ENABLED`, en iyi çaba: bir veri kümesinin hatası diğerlerini durdurmaz).
+Kendi çalışma kaydı vardır (`archive.daily`); toplanamayan kümeler gece yarısına kadar birkaç
+kez yeniden denenir, çünkü bu değerler sonradan toplanamaz.
 
 | Veri kümesi | İçerik | Kaynak |
 |---|---|---|
@@ -346,7 +349,8 @@ kopyasını `daily_archive` tablosunda tutar; `quality.daily` işinin sonunda ç
 **Biçim ve boyut.** Satırlar sütun yönelimli JSON'a çevrilir (her alan adı bir kez), sayılar
 altı anlamlı basamağa yuvarlanır, sonuç LZMA ile sıkıştırılır. İçeriği son saklanan günle
 aynı olan gün (hafta sonu, tatil, değişmeyen ortaklık listesi) **hiç yazılmaz**; okurken
-eksik gün "önceki saklanan günle aynı" demektir. Ölçüm (2026-12-19, canlı veri): `screener`
+eksik gün "önceki saklanan günle aynı" demektir. O gün toplanamayan küme için boş bir işaret
+satırı yazılır; böylece önceki günün değerleri o güne ait sanılmaz. Ölçüm (2026-12-19, canlı veri): `screener`
 günü 146 KB → 41 KB, iki makro küme toplam 1,3 KB. Yılda ~250 işlem günüyle toplam ~11 MB.
 
 **Okuma.** `archive.load(session, "screener", start, end)` satırları sözlük olarak döndürür;

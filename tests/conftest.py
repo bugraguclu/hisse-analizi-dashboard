@@ -63,22 +63,25 @@ async def pg_session(pg_url: str):
     try:
         async with engine.begin() as conn:
             await conn.execute(text(f"CREATE SCHEMA {schema}"))
-            await conn.execute(text(f"SET search_path TO {schema}"))
-            await conn.run_sync(Base.metadata.create_all)
     except Exception as e:  # database not reachable in this environment
         await engine.dispose()
         pytest.skip(f"PostgreSQL test database unavailable: {type(e).__name__}")
-
-    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    async with factory() as session:
-        await session.execute(text(f"SET search_path TO {schema}"))
-        try:
-            yield session
-        finally:
-            await session.rollback()
-    async with engine.begin() as conn:
-        await conn.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
-    await engine.dispose()
+    try:
+        # Outside the skip above: a model PostgreSQL rejects must fail the tests.
+        async with engine.begin() as conn:
+            await conn.execute(text(f"SET search_path TO {schema}"))
+            await conn.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+        async with factory() as session:
+            await session.execute(text(f"SET search_path TO {schema}"))
+            try:
+                yield session
+            finally:
+                await session.rollback()
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
+        await engine.dispose()
 
 
 @pytest.fixture
@@ -95,11 +98,12 @@ async def pg_factory(pg_url: str):
     try:
         async with engine.begin() as conn:
             await conn.execute(text(f"CREATE SCHEMA {schema}"))
-            await conn.run_sync(Base.metadata.create_all)
     except Exception as e:  # database not reachable in this environment
         await engine.dispose()
         pytest.skip(f"PostgreSQL test database unavailable: {type(e).__name__}")
     try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
         yield async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     finally:
         async with engine.begin() as conn:

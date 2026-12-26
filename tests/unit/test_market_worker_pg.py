@@ -1,7 +1,7 @@
 """Market worker jobs end-to-end against PostgreSQL (scanner / İş Yatırım mocked)."""
 
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from src.adapters.isyatirim_prices import parse_history_row, parse_quote
 from src.adapters.utils import ISTANBUL_TZ
 from src.db.models import Company, DataQualityCheck, DataSnapshot, PriceBar, Quote
-from src.db.repositories.market import HistoryMarkerRepository, upsert_bars
+from src.db.repositories.market import HistoryMarker, HistoryMarkerRepository, upsert_bars
 from src.services import market_service
 from src.services.ingestion import JobRun
 from src.workers import market_worker as mw
@@ -190,6 +190,90 @@ async def test_backfill_loads_history_records_markers_and_retries_failures_tomor
     calls.clear()
     second = await mw.run_backfill(now=AFTER_CLOSE)  # same day: THYAO covered, KONTR waits for tomorrow
     assert calls == [] and second["pending_after"] == 0
+
+
+def _bars(closes):
+    return [{"symbol": "KONTR", "bar_date": day, "open": close, "high": close, "low": close, "close": close,
+             "volume": 1000, "source": "tradingview"} for day, close in closes.items()]
+
+
+def _history(monkeypatch, store, answer):
+    """``answer``: {day: close} returned by the provider, or the exception it raises."""
+    import pandas as pd
+
+    from src.adapters import price
+
+    async def fake_load(symbol, period, interval, start=None):
+        answer["start"] = start.date()
+        if isinstance(answer["value"], Exception):
+            raise answer["value"]
+        days = answer["value"]
+        index = pd.DatetimeIndex([pd.Timestamp(day, tz=ISTANBUL_TZ) + pd.Timedelta(hours=9) for day in days])
+        closes = list(days.values())
+        return pd.DataFrame(
+            {"Open": closes, "High": closes, "Low": closes, "Close": closes, "Volume": 2000.0}, index=index, dtype=float
+        )
+
+    async def one_target(symbols=None, include_indices=True):
+        return [mw.Target("KONTR", store["ids"]["KONTR"], "universe", "stock")]
+
+    monkeypatch.setattr(price, "_load_bars", fake_load)
+    monkeypatch.setattr(mw, "load_targets", one_target)
+
+
+async def _stored(session):
+    session.expire_all()
+    rows = (await session.execute(select(PriceBar).where(PriceBar.symbol == "KONTR").order_by(PriceBar.bar_date))).scalars()
+    return {bar.bar_date: (float(bar.close), int(bar.volume)) for bar in rows}
+
+
+@pytest.mark.parametrize("failure", [mw.MarketDataError("timeout", status_code=503), {}])
+async def test_a_split_refresh_that_fails_is_retried_the_next_day(store, monkeypatch, failure):
+    session = store["session"]
+    old, eve, split = date(2024, 9, 2), date(2026, 9, 22), date(2026, 9, 23)
+    await upsert_bars(session, _bars({old: 90.0, eve: 100.0, split: 51.0}))
+    repo = HistoryMarkerRepository(session)
+    await repo.save(HistoryMarker("KONTR", first_available=old, requested_from=old, refresh=True, reason="continuity"))
+    await session.commit()
+    answer = {"value": failure}
+    _history(monkeypatch, store, answer)
+
+    assert list((await mw.run_backfill(now=AFTER_CLOSE))["failures"]) == ["KONTR"]
+    assert (await mw.run_backfill(now=AFTER_CLOSE))["processed"] == 0  # not again on the same day
+    session.expire_all()
+    marker = (await repo.get_many(["KONTR"]))["KONTR"]
+    assert marker.refresh is True and marker.first_available == old
+
+    answer["value"] = {old: 45.0, eve: 50.0, split: 51.0}
+    assert (await mw.run_backfill(now=AFTER_CLOSE + timedelta(days=1)))["symbols"] == ["KONTR"]
+    assert [close for close, _ in (await _stored(session)).values()] == [45.0, 50.0, 51.0]
+    marker = (await repo.get_many(["KONTR"]))["KONTR"]
+    assert marker.refresh is False and "failed_on" not in marker.extra
+
+
+async def test_bars_older_than_the_downloaded_history_move_to_the_new_price_basis(store, monkeypatch):
+    session = store["session"]
+    oldest, later, eve, split = date(2021, 11, 5), date(2024, 12, 9), date(2026, 9, 22), date(2026, 9, 23)
+    await upsert_bars(session, _bars({oldest: 80.0, later: 90.0, eve: 100.0, split: 10.2}))
+    await HistoryMarkerRepository(session).save(HistoryMarker("KONTR", refresh=True))
+    await session.commit()
+    answer = {"value": {split: 10.2}}
+    _history(monkeypatch, store, answer)
+
+    # Only the split day itself: nothing tells the basis of the older bars, so nothing is written.
+    assert list((await mw.run_backfill(now=AFTER_CLOSE))["failures"]) == ["KONTR"]
+    assert (await _stored(session))[eve] == (100.0, 1000)
+
+    answer["value"] = {later: 9.0, eve: 10.0, split: 10.2}
+    result = await mw.run_backfill(now=AFTER_CLOSE + timedelta(days=1))
+    assert result["bars_rebased"] == 1
+    stored = await _stored(session)
+    assert stored[oldest] == (8.0, 10000)
+    assert [close for close, _ in stored.values()] == [8.0, 9.0, 10.0, 10.2]
+
+    await mw.run_backfill(["KONTR"], now=AFTER_CLOSE + timedelta(days=2))
+    assert answer["start"] == oldest  # a manual reload covers every stored bar as well
+    assert await _stored(session) == stored
 
 
 async def test_idle_backfill_pass_is_still_recorded(store, monkeypatch):

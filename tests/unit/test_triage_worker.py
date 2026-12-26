@@ -8,7 +8,7 @@ import uuid
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 from src.adapters import kap
 from src.adapters.base import RawEventData
@@ -16,9 +16,10 @@ from src.adapters.kap import DisclosureContent
 from src.core.config import settings
 from src.core.enums import OutboxStatus, Severity
 from src.core.time import utcnow
-from src.db.models import AlertDelivery, AlertRule, Device, EventOutbox, NormalizedEvent
+from src.db.models import AlertDelivery, AlertRule, Device, EventOutbox, NormalizedEvent, Notification, NotificationRule
 from src.services.assistant.llm import LLMError
 from src.services.event_service import EventService
+from src.services.notification_service import NotificationService
 from src.workers import content_worker, triage_worker
 from tests.unit.kap_event_fixtures import add_company, add_event, kap_source, kap_url
 
@@ -121,6 +122,46 @@ async def test_provider_failure_pauses_without_counting(pg_factory):
         assert event.triage_attempts == 0 and event.triaged_at is None
 
 
+async def _seed_many(factory, *indexes: int) -> None:
+    """One company, the first index newest."""
+    async with factory() as session:
+        source = await kap_source(session)
+        company = await add_company(session, "THYAO")
+        for offset, index in enumerate(indexes):
+            await add_event(
+                session, source, company, url=kap_url(index), published_at=utcnow() - timedelta(minutes=offset + 1),
+                title=GENERAL, content_json=_content(f"Metin {index}"),
+            )
+        await session.commit()
+
+
+async def _attempts(factory) -> dict[str, int]:
+    return {event.event_url: event.triage_attempts for event in await _events(factory)}
+
+
+INFO = {"summary": "", "severity": "INFO"}
+
+
+@pytest.mark.parametrize(
+    "failure", [LLMError("llm_bad_request", 400), LLMError("llm_timeout"), {"summary": "a\x00b", "severity": "HIGH"}]
+)
+async def test_a_disclosure_the_model_cannot_answer_does_not_hold_up_older_ones(pg_factory, failure):
+    await _seed_many(pg_factory, 1, 2)
+    stats = await _cycle(pg_factory, FakeChat(failure, INFO))
+
+    assert stats.triaged == 1 and not stats.busy
+    assert await _attempts(pg_factory) == {kap_url(1): 1, kap_url(2): 0}
+
+
+async def test_several_unanswered_disclosures_in_a_row_are_the_providers_fault(pg_factory):
+    await _seed_many(pg_factory, 1, 2, 3, 4)
+    chat = FakeChat(LLMError("llm_unavailable", 503))
+    stats = await _cycle(pg_factory, chat)
+
+    assert stats.busy and chat.calls == triage_worker.MAX_UNANSWERED_IN_A_ROW
+    assert set((await _attempts(pg_factory)).values()) == {0}
+
+
 async def test_fixed_forms_are_settled_without_the_model(pg_factory):
     await _seed(pg_factory)
     async with pg_factory() as session:
@@ -160,6 +201,39 @@ async def test_a_late_verdict_that_raises_the_importance_still_pushes_once(pg_fa
     stats = await _cycle(pg_factory, FakeChat(HIGH))
     assert stats.released == 0 and stats.late_alerts == 1
     assert await _deliveries(pg_factory) == 1
+
+
+async def test_a_disclosure_stored_silently_is_not_pushed_by_a_late_verdict(pg_factory, _push_on):
+    """Published before the alert was saved: ingestion wrote no outbox entry for it."""
+    _, companies = await _seed(pg_factory, held=False, outbox_status=OutboxStatus.DONE)
+    async with pg_factory() as session:
+        await session.execute(delete(EventOutbox))
+        await session.commit()
+    await _push_rule(pg_factory, companies[0], "INFO")
+
+    assert (await _cycle(pg_factory, FakeChat(HIGH))).late_alerts == 0
+    assert await _deliveries(pg_factory) == 0
+
+
+async def test_a_late_verdict_that_raises_the_importance_also_reaches_email_rules_once(pg_factory, _push_on):
+    _, companies = await _seed(pg_factory, held=False)
+    await _push_rule(pg_factory, companies[0], "HIGH")
+    async with pg_factory() as session:
+        session.add(NotificationRule(company_id=companies[0], email="a@example.com", min_severity=Severity.HIGH))
+        await session.commit()
+
+    async def notify() -> dict[str, int]:
+        async with pg_factory() as session:
+            return await NotificationService(session).process_pending()
+
+    assert (await notify())["notifications_sent"] == 0  # still WATCH: the hold ran out
+    assert (await _cycle(pg_factory, FakeChat(HIGH))).late_alerts == 1
+    stats = await notify()
+    assert (stats["claimed"], stats["notifications_sent"], stats["push_enqueued"]) == (2, 1, 0)
+    assert (await notify())["claimed"] == 0
+    assert await _deliveries(pg_factory) == 1
+    async with pg_factory() as session:
+        assert (await session.execute(select(func.count()).select_from(Notification))).scalar_one() == 1
 
 
 async def test_no_late_push_while_alerts_are_pending_or_the_disclosure_is_old(pg_factory, _push_on):

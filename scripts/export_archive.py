@@ -5,7 +5,8 @@
 
 Every output row carries a ``day`` column. Days missing from the archive were
 identical to the previous stored day (see ``src/services/archive.py``);
-``--fill`` repeats the previous day's rows for them (weekdays only).
+``--fill`` repeats the previous day's rows for them (weekdays only). A day that could
+not be collected is stored empty, so it gives no rows with or without ``--fill``.
 """
 
 from __future__ import annotations
@@ -19,6 +20,10 @@ from datetime import date, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from sqlalchemy import func, select  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
+
+from src.db.models import DailyArchive  # noqa: E402
 from src.db.session import async_session_factory  # noqa: E402
 from src.services import archive  # noqa: E402
 
@@ -34,6 +39,22 @@ def fill_gaps(days: list[tuple[date, list[dict]]], end: date | None) -> list[tup
                 filled.append((current, rows))
             current += timedelta(days=1)
     return filled
+
+
+async def load_filled(
+    session: AsyncSession, dataset: str, start: date | None, end: date | None
+) -> list[tuple[date, list[dict]]]:
+    """``[start, end]`` with the unchanged weekdays repeated, up to the last day anything was archived."""
+    last = await session.scalar(select(func.max(DailyArchive.day)))
+    if last is not None:
+        end = min(end or last, last)
+    first = start
+    if start is not None:
+        # ``start`` itself may be unchanged: its rows are then those of the previous stored day.
+        query = select(func.max(DailyArchive.day)).where(DailyArchive.dataset == dataset, DailyArchive.day <= start)
+        first = await session.scalar(query) or start
+    days = fill_gaps(await archive.load(session, dataset, first, end), end)
+    return [(day, rows) for day, rows in days if start is None or day >= start]
 
 
 async def main() -> None:
@@ -54,9 +75,8 @@ async def main() -> None:
                     f"{row['bytes'] / 1024:>9.1f} KB stored  ({row['raw_bytes'] / 1024:.1f} KB uncompressed)"
                 )
             return
-        days = await archive.load(session, args.dataset, args.start, args.end)
-    if args.fill:
-        days = fill_gaps(days, args.end)
+        load = load_filled if args.fill else archive.load
+        days = await load(session, args.dataset, args.start, args.end)
 
     columns = ["day"]
     for _, rows in days:

@@ -15,9 +15,11 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# Docker refuses to create a container whose CPU limit is above the host's CPU count:
+# set CPU_LIMIT_STANDARD=1 on a server with one CPU (deploy/setup-oracle.sh does it).
 x-resources-standard: &resources-standard
   limits:
-    cpus: "2"
+    cpus: "${CPU_LIMIT_STANDARD:-2}"
     memory: 1G
 
 x-resources-light: &resources-light
@@ -94,6 +96,10 @@ services:
       resources: *resources-redis
 
   dashboard:
+    build:
+      args:
+        # Canonical links, sitemap.xml and structured data; fixed when the image is built.
+        NEXT_PUBLIC_SITE_URL: https://${DOMAIN:?DOMAIN must be set in production (e.g. hisse.example.com)}
     environment:
       # Caddy sends the client address as a single X-Forwarded-For entry (also when
       # another proxy sits in front of it, see FRONT_PROXY_CIDRS), so exactly one hop

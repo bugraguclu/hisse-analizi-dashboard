@@ -4,6 +4,8 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from src.adapters import fundamentals_reference as fr
 from src.adapters.bist_reference import ExpectedDisclosureRecord
 from src.services.reference_service import compare_holders, normalize_holder_name
@@ -151,3 +153,19 @@ def test_holder_names_match_across_kap_and_isyatirim():
     assert comparison["max_gap"] == 0.0
     assert [m["holder"] for m in comparison["matched"]] == ["TÜRKİYE VARLIK FONU"]
     assert comparison["unmatched"] == ["YOK BÖYLE BİRİ A.Ş."]
+
+
+def test_trailing_dividend_per_share_rebases_payments_before_a_bonus_issue():
+    # BIMAS: 5.00 TL on 600 mn shares, then a 100 % bonus and 2.00 + 2.50 + 2.50 TL on 1,200 mn.
+    rows = [
+        fr.DividendRecord(date(2026, 12, 16), Decimal("250"), None, Decimal("3000000000")),
+        fr.DividendRecord(date(2026, 9, 16), Decimal("250"), None, Decimal("3000000000")),
+        fr.DividendRecord(date(2026, 6, 17), Decimal("200"), None, Decimal("2400000000")),
+        fr.DividendRecord(date(2025, 12, 17), Decimal("500"), None, Decimal("3000000000")),
+    ]
+    assert fr.trailing_dividend_per_share(rows, date(2026, 12, 16)) == pytest.approx(2.5 + 2.5 + 2.0 + 2.5)
+    assert fr.trailing_dividend_per_share(rows, date(2026, 12, 26)) == pytest.approx(7.0)  # 17 Dec 2025 is out
+    assert fr.trailing_dividend_per_share(rows[:1], date(2026, 12, 26), 600e6) == pytest.approx(2.5)
+    assert fr.trailing_dividend_per_share([], date(2026, 12, 26), 600e6) == 0
+    no_total = [fr.DividendRecord(date(2026, 9, 1), Decimal("30"), None, None)]
+    assert fr.trailing_dividend_per_share(no_total, date(2026, 12, 26), 600e6) == pytest.approx(0.3)

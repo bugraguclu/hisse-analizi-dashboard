@@ -761,6 +761,8 @@ def build_ohlcv_df(days: int = 260, base_close: float = 310.0, interval: str = "
     rows = []
     for i, _dt in enumerate(dates):
         close = round(base_close * (0.88 + 0.12 * (i / max(1, days - 1))), 2)
+        if interval == "1d" and i == days - 2:
+            close = round(base_close - 5.0, 2)  # the scanner's close[1]: one provider, one previous close
         rows.append(
             {
                 "Open": round(close - 1.5, 2),

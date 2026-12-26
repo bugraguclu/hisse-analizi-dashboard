@@ -30,6 +30,7 @@ from src.core.config import settings
 from src.core.enums import EventType, NotificationProvider, OutboxStatus, Severity
 from src.core.time import utcnow
 from src.db.models import NormalizedEvent
+from src.parsers.helpers import ISTANBUL_TZ
 from src.services.alert_service import KapEvent, enqueue_kap_alerts
 from src.db.repository import (
     ClaimedOutboxEntry,
@@ -45,6 +46,14 @@ logger = structlog.get_logger(__name__)
 _CRLF_RE = re.compile(r"[\r\n]+")
 _MAX_SUBJECT_LENGTH = 200
 _STUCK_PROCESSING_SECONDS = 300
+
+_SOURCE_LABELS = {"kap": "KAP", "official_news": "Resmî haber", "official_ir": "Yatırımcı ilişkileri"}
+_TYPE_LABELS = {
+    EventType.KAP_DISCLOSURE: "KAP bildirimi",
+    EventType.OFFICIAL_NEWS: "Resmî haber",
+    EventType.OFFICIAL_IR_UPDATE: "Yatırımcı ilişkileri duyurusu",
+}
+_SEVERITY_LABELS = {Severity.HIGH: "Yüksek", Severity.WATCH: "Orta", Severity.INFO: "Bilgi"}
 
 
 def _sanitize_header(value: str) -> str:
@@ -282,16 +291,17 @@ class NotificationService:
         return sent, skipped, failed
 
     def _build_body(self, event: EventSnapshot) -> str:
+        published = event.published_at.astimezone(ISTANBUL_TZ).strftime("%d.%m.%Y %H:%M") if event.published_at else "—"
         lines = [
-            f"Baslik: {event.title or 'N/A'}",
-            f"Kaynak: {event.source_code}",
-            f"Tur: {event.event_type.value if event.event_type else 'N/A'}",
-            f"Onem: {event.severity.value if event.severity else 'N/A'}",
-            f"Yayin Zamani: {event.published_at.isoformat() if event.published_at else 'N/A'}",
+            f"Başlık: {event.title or '—'}",
+            f"Kaynak: {_SOURCE_LABELS.get(event.source_code, event.source_code)}",
+            f"Tür: {_TYPE_LABELS.get(event.event_type, '—')}",
+            f"Önem: {_SEVERITY_LABELS.get(event.severity, '—')}",
+            f"Yayın zamanı: {published}",
             "",
         ]
         if event.excerpt:
-            lines.append(f"Ozet: {event.excerpt}")
+            lines.append(f"Özet: {event.excerpt}")
             lines.append("")
         if event.event_url:
             lines.append(f"Detay: {event.event_url}")

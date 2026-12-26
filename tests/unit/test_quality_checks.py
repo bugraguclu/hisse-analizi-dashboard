@@ -8,12 +8,13 @@ network. A handful of ``pg_session`` tests exercise the async wrappers end to en
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from src.core.config import settings
-from src.db.models import Company, PriceBar
+from src.db.models import Company, FxBulletin, PriceBar, Quote
 from src.services import quality_service as qs
 
 IST = ZoneInfo("Europe/Istanbul")
@@ -434,7 +435,7 @@ async def test_check_cross_source_macro_handles_exception_from_the_peer_check(mo
 
     monkeypatch.setattr(real_macro_service, "run_accuracy_checks", boom)
 
-    results = await qs._check_cross_source_macro(None)  # type: ignore[arg-type]
+    results = await qs._check_cross_source_macro(AsyncMock())
 
     assert results[0]["status"] == "warn"
 
@@ -542,6 +543,64 @@ async def test_run_quality_checks_empty_db_never_crashes_and_flags_freshness_pro
     # Integrity checks are vacuously true on empty tables (nothing to violate) — that is correct.
     assert all(r["status"] == "pass" for r in by_name["integrity.price_bars"])
     assert all(r["status"] == "pass" for r in by_name["integrity.quotes"])
+
+
+async def test_a_database_error_in_one_check_keeps_the_other_results(pg_session, monkeypatch):
+    from sqlalchemy import select, text
+
+    from src.db.models import DataQualityCheck
+    from src.services import macro_service
+
+    async def broken_check(session):
+        await session.execute(text("SELECT 1/0"))
+
+    monkeypatch.setitem(qs._CHECKS, "integrity.price_bars", broken_check)
+    monkeypatch.setattr(macro_service, "run_accuracy_checks", broken_check)
+    results = await qs.run_quality_checks(
+        pg_session, names=["freshness.quotes", "integrity.price_bars", "cross_source.macro", "integrity.quotes"]
+    )
+    assert [r["status"] for r in results] == ["fail", "fail", "warn", "pass"]
+    assert len((await pg_session.execute(select(DataQualityCheck))).scalars().all()) == 4
+
+
+async def test_no_transaction_is_open_while_the_reference_prices_are_fetched(pg_session, monkeypatch):
+    company = Company(ticker="GARAN", legal_name="Garanti", display_name="Garanti", tracking_tier="core")
+    pg_session.add(company)
+    await pg_session.flush()
+    pg_session.add(PriceBar(symbol="GARAN", company_id=company.id, bar_date=date(2026, 9, 1), close=100, source="tv"))
+    await pg_session.commit()
+    open_transactions = []
+
+    async def fake_fetch(symbol, start, end):
+        open_transactions.append(pg_session.in_transaction())
+        return {}
+
+    monkeypatch.setattr(settings, "quality_price_crosscheck_bars", 1)
+    monkeypatch.setattr(qs, "_fetch_isy_close_by_date", fake_fetch)
+    await qs._check_price_vs_isyatirim(pg_session)
+    assert open_transactions == [False]
+
+
+async def test_freshness_is_not_judged_by_the_few_rows_a_page_view_writes(pg_session, monkeypatch):
+    now = _ist(2026, 9, 23, 19, 30)
+    monkeypatch.setattr(qs, "now_istanbul", lambda: now)
+    today, old = date(2026, 9, 23), date(2026, 9, 10)
+    for symbol in ("AKBNK", "GARAN", "THYAO"):
+        viewed = symbol == "THYAO"
+        pg_session.add(Quote(symbol=symbol, source="tv", fetched_at=now if viewed else now - timedelta(days=13)))
+        pg_session.add(PriceBar(symbol=symbol, bar_date=old, close=100, source="tv"))
+        # Only the viewed stock has today's finished bar; the others stopped during the session.
+        pg_session.add(PriceBar(symbol=symbol, bar_date=today, close=100, source="tv", is_final=viewed))
+    for currency in ("USD", "EUR", "GBP", "CHF", "JPY"):
+        pg_session.add(FxBulletin(bulletin_date=old, currency=currency, forex_selling=1))
+    pg_session.add(FxBulletin(bulletin_date=today, currency="USD", forex_selling=1))
+    await pg_session.commit()
+
+    [quotes] = await qs._check_quotes_freshness(pg_session)
+    [bars] = await qs._check_price_bars_freshness(pg_session)
+    [fx] = await qs._check_fx_freshness(pg_session)
+    assert [quotes["status"], bars["status"], fx["status"]] == ["fail", "fail", "fail"]
+    assert bars["details"]["latest_bar_date"] == fx["details"]["latest_bulletin_date"] == "2026-09-10"
 
 
 # ---------------------------------------------------------------------------

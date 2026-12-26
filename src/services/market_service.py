@@ -1068,6 +1068,19 @@ def _is_previous_close(bars: Sequence[StoredBar], quote: dict[str, Any]) -> bool
     return closes_match(previous.close, finite_float(reference))
 
 
+def _on_old_basis(bars: Sequence[StoredBar], quote: dict[str, Any]) -> bool:
+    """A split day: the quote's session trades at the new price, the stored sessions before it hold the old one.
+
+    Only TradingView restates its previous close the way its history is adjusted; İş Yatırım's
+    is the official base price, which a dividend lowers as well.
+    """
+    reference = finite_float(quote.get("prev_bar_close") or quote.get("prev_close"))
+    previous = next((bar for bar in reversed(bars) if bar.bar_date < quote["session_date"]), None)
+    if previous is None or reference is None or quote.get("source") != TV_SOURCE:
+        return False
+    return not closes_match(previous.close, reference, REBASE_TOLERANCE)
+
+
 async def _live_daily(symbol: str, now: datetime | None) -> DailyBars:
     frame = await price.get_daily_bars(symbol)
     rows = frame_to_bar_rows(symbol, frame, now)
@@ -1126,6 +1139,8 @@ async def _store_daily(
             return DailyBars(bars_to_frame(bars), _store_meta(symbol, bars, "store"), first_available), bars
         return None, bars
 
+    if last.bar_date == session_date and _on_old_basis(bars, quote):
+        return None, bars
     if last.bar_date > session_date or (
         last.bar_date == session_date and (last.is_final or running_bar_is_fresh(last.fetched_at, current))
     ):

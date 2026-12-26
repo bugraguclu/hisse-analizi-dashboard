@@ -478,13 +478,18 @@ async def test_get_policy_rate_store_first_history_dates_carry_midnight_time(pg_
 
     monkeypatch.setattr(macro_service.macro_adapter, "get_policy_rate", must_not_be_called)
     repo = MacroRepository(pg_session)
-    await repo.upsert_observations([ObservationRow("tcmb.policy_rate", D1, Decimal("40.00"), "tcmb")])
+    await repo.upsert_observations(
+        [
+            ObservationRow("tcmb.policy_rate", D1, Decimal("40.00"), "tcmb"),
+            ObservationRow("tcmb.policy_rate", D2, Decimal("39.00"), "tcmb"),
+        ]
+    )
     await pg_session.commit()
 
     result = await macro_service.get_policy_rate_store_first(pg_session)
 
-    assert result["policy_rate"] == {"value": 40.0, "date": D1.isoformat()}
-    assert result["history"] == [{"date": f"{D1.isoformat()}T00:00:00", "borrowing": None, "lending": 40.0}]
+    assert result["policy_rate"] == {"value": 39.0, "date": D2.isoformat()}
+    assert result["history"][0] == {"date": f"{D1.isoformat()}T00:00:00", "borrowing": None, "lending": 40.0}
     assert result["meta"]["served_from"] == "store"
 
 
@@ -602,6 +607,44 @@ async def test_policy_rate_write_through_stores_every_change_not_only_the_last_2
     assert first["meta"]["served_from"] == "live"
     assert second["meta"]["served_from"] == "store"
     assert [c["date"] for c in second["changes"]] == [c["date"] for c in changes]
+
+
+async def test_policy_rate_from_a_single_write_through_is_not_served_as_the_whole_history(pg_session, monkeypatch):
+    live = {
+        "source": "TCMB", "source_url": "u", "as_of": D3.isoformat(), "policy_rate": {"value": 36.0, "date": D3.isoformat()},
+        "history": [], "changes": [{"date": D1.isoformat(), "rate": 37.0}, {"date": D3.isoformat(), "rate": 36.0}],
+    }
+
+    async def live_policy_rate():
+        return live
+
+    monkeypatch.setattr(macro_service.macro_adapter, "get_policy_rate", live_policy_rate)
+    # What /macro/tcmb stores: the newest rate only.
+    await MacroRepository(pg_session).upsert_observations([ObservationRow("tcmb.policy_rate", D3, Decimal("36.00"), "tcmb")])
+    await pg_session.commit()
+
+    first = await macro_service.get_policy_rate_store_first(pg_session)
+    second = await macro_service.get_policy_rate_store_first(pg_session)
+
+    assert first["meta"]["served_from"] == "live"
+    assert second["meta"]["served_from"] == "store"
+    assert second["last_change"]["change_bp"] == -100
+
+
+@pytest.mark.parametrize("stored", [[date(2026, 9, 3)], [date(2026, 8, 10), date(2026, 9, 3)]])
+async def test_fx_without_the_previous_bulletin_is_read_live(pg_session, monkeypatch, stored):
+    async def live_fx(code):
+        return {"currency": code, "source": "TCMB", "rate_type": "forex_selling", "as_of": D3.isoformat(),
+                "info": {"forex_selling": 48.5, "previous_close": 48.4}, "history": []}
+
+    monkeypatch.setattr(macro_service.macro_adapter, "get_fx_rates", live_fx)
+    await MacroRepository(pg_session).upsert_fx_bulletins([_fx_row(day) for day in stored])
+    await pg_session.commit()
+
+    result = await macro_service.get_fx_store_first(pg_session, "USD")
+
+    assert result["meta"]["served_from"] == "live"
+    assert result["info"]["previous_close"] == 48.4
 
 
 async def test_get_fx_store_first_rejects_invalid_currency_without_querying_store(pg_session):

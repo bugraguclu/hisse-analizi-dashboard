@@ -14,6 +14,9 @@ the KAP poller in the same process must keep working):
 * any KAP failure — or KAP's process-wide cool-down set by another caller — ends the
   cycle and pauses the loop for ``KAP_CONTENT_BLOCK_SECONDS``.
 
+The queue is read again before every disclosure, so one published during a backlog goes
+next and its alert can still wait for the AI verdict (``KAP_TRIAGE_HOLD_SECONDS``).
+
 Per-disclosure failures are counted on its rows (``content_attempts``): a disclosure
 whose page cannot be parsed, or whose attachments keep failing, is retried at most
 ``KAP_CONTENT_MAX_ATTEMPTS`` times, ``KAP_CONTENT_RETRY_HOURS`` apart, so it never
@@ -118,23 +121,18 @@ async def run_content_cycle(
     pause: Pause | None = None,
     session_factory: async_sessionmaker[AsyncSession] = async_session_factory,
 ) -> CycleStats:
-    """Fetch and store one batch of queued disclosures (see the module docstring)."""
+    """Fetch and store up to ``KAP_CONTENT_BATCH_SIZE`` queued disclosures (see the module docstring)."""
     pause = pause or (lambda seconds: sleep_or_stop(stop, seconds))
     stats = CycleStats()
-    now = utcnow()
-    async with session_factory() as session:
-        urls = await NormalizedEventRepository(session).content_queue(
-            since=now - timedelta(days=settings.kap_content_lookback_days),
-            max_attempts=settings.kap_content_max_attempts,
-            retry_before=now - timedelta(hours=settings.kap_content_retry_hours),
-            limit=settings.kap_content_batch_size,
-        )
-    stats.queued = len(urls)
+    seen: set[str] = set()
     unavailable_in_a_row = 0
 
-    for url in urls:
-        if stop.is_set():
+    while len(seen) < settings.kap_content_batch_size and not stop.is_set():
+        url = await _next_queued(session_factory, seen)
+        if url is None:
             break
+        seen.add(url)
+        stats.queued += 1
         async with session_factory() as session:
             repo = NormalizedEventRepository(session)
             if await repo.copy_sibling_content(url, kap.CONTENT_FORMAT_VERSION):
@@ -171,29 +169,55 @@ async def run_content_cycle(
             await pause(settings.kap_content_request_interval_seconds)
             continue
         unavailable_in_a_row = 0
-        content, scan_requests = await ocr(index, content)
-
-        async with session_factory() as session:
-            repo = NormalizedEventRepository(session)
-            if await store_content(repo, url, content, utcnow()):
-                stats.stored += 1
-            else:
-                # An attachment download failed now: keep the readable part searchable and
-                # retry the whole disclosure later.
-                payload = content.to_json()
-                body = blocks_to_text(payload["blocks"], payload["attachments"])
-                if body:
-                    await repo.save_partial_body_text(url, body)
-                # A download that KAP refused (WAF/5xx, now cooling down) is KAP's failure,
-                # not the disclosure's: delay the retry without counting it.
-                await repo.mark_content_attempt(url, utcnow(), count=not kap.cooling_down())
-                stats.partial += 1
-            await session.commit()
+        try:
+            content, scan_requests = await ocr(index, content)
+            stored = await _store(session_factory, url, content)
+        except Exception as e:  # noqa: BLE001 - e.g. text the database refuses: it would head the queue forever
+            logger.warning("kap_content_store_failed", index=index, error=f"{type(e).__name__}: {e}"[:200])
+            await _mark_attempt(session_factory, url)
+            stats.failed += 1
+            await pause(settings.kap_content_request_interval_seconds * kap_requests(content))
+            continue
+        if stored:
+            stats.stored += 1
+        else:
+            stats.partial += 1
         if not content.attachments_settled:  # KAP failed a download: back off
             stats.blocked = True
             break
         await pause(settings.kap_content_request_interval_seconds * (kap_requests(content) + scan_requests))
     return stats
+
+
+async def _store(session_factory: async_sessionmaker[AsyncSession], url: str, content: kap.DisclosureContent) -> bool:
+    """Store the content; False when an attachment download failed now and only the readable
+    part was kept (searchable) for a later retry of the whole disclosure."""
+    async with session_factory() as session:
+        repo = NormalizedEventRepository(session)
+        stored = await store_content(repo, url, content, utcnow())
+        if not stored:
+            payload = content.to_json()
+            body = blocks_to_text(payload["blocks"], payload["attachments"])
+            if body:
+                await repo.save_partial_body_text(url, body)
+            # A download that KAP refused (WAF/5xx, now cooling down) is KAP's failure,
+            # not the disclosure's: delay the retry without counting it.
+            await repo.mark_content_attempt(url, utcnow(), count=not kap.cooling_down())
+        await session.commit()
+    return stored
+
+
+async def _next_queued(session_factory: async_sessionmaker[AsyncSession], seen: set[str]) -> str | None:
+    """Newest queued disclosure this cycle has not handled yet."""
+    now = utcnow()
+    async with session_factory() as session:
+        urls = await NormalizedEventRepository(session).content_queue(
+            since=now - timedelta(days=settings.kap_content_lookback_days),
+            max_attempts=settings.kap_content_max_attempts,
+            retry_before=now - timedelta(hours=settings.kap_content_retry_hours),
+            limit=len(seen) + 1,
+        )
+    return next((url for url in urls if url not in seen), None)
 
 
 async def _mark_attempt(
