@@ -51,6 +51,8 @@ export interface SummaryState {
   hoverIndex: number | null;
   /** Cards have no date/OHLC legend row: their summary line carries the hovered bar's figures. */
   mode: "card" | "fullscreen";
+  /** Full screen on a phone: only what belongs to the chart itself, every line costs height. */
+  tight: boolean;
 }
 
 export interface ChartWorkspaceProps {
@@ -188,6 +190,8 @@ export function ChartWorkspace({
   const narrow = useMediaQuery("(max-width: 639px)");
   // Landscape phones: every row above the plot costs chart height.
   const short = useMediaQuery("(max-height: 520px)");
+  // A phone in full screen, held either way: the card's short toolbar, no drawing rail.
+  const phoneScreen = narrow || short;
 
   const activeFeatures = fullscreen ? fullscreenFeatures : features;
   const compareQ = useCompareSeries(activeFeatures.compare ? compareItems : [], period, requestCurrency(effectiveUnit(prefs.unit, period)));
@@ -328,7 +332,7 @@ export function ChartWorkspace({
         if (!next) return;
         if (next !== "measure" && !activeFeatures.drawings) return;
         setTool((current) => (current === next ? "cursor" : next));
-        if (!fullscreen || narrow) setDrawOpen(true);
+        if (!fullscreen || narrow || short) setDrawOpen(true);
       }
       event.preventDefault();
       return;
@@ -353,12 +357,22 @@ export function ChartWorkspace({
   const intraday = series?.interval === "intraday";
   const hasVolume = series ? series.bars.some((bar) => bar.volume !== null && bar.volume > 0) : false;
   // Panes the chart will actually stack (FinancialChart skips hidden and unavailable ones).
-  const paneCount = activeFeatures.indicators
-    ? prefs.indicators.filter((config) => {
+  const stackedPanes = useMemo(
+    () =>
+      prefs.indicators.filter((config) => {
         const def = INDICATORS[config.kind];
         return def.placement === "pane" && !config.hidden && !(def.requires?.intraday && !intraday) && !(def.requires?.volume && !hasVolume);
-      }).length
-    : 0;
+      }),
+    [prefs.indicators, intraday, hasVolume],
+  );
+  const paneCount = activeFeatures.indicators ? stackedPanes.length : 0;
+  // A landscape phone has room for the price and one indicator pane; the toolbar row says what waits.
+  const lowScreen = fullscreen && short;
+  const crowdedOut = useMemo(() => (lowScreen && activeFeatures.indicators ? stackedPanes.slice(1) : []), [lowScreen, activeFeatures.indicators, stackedPanes]);
+  const shownIndicators = useMemo(
+    () => (!activeFeatures.indicators ? [] : crowdedOut.length > 0 ? prefs.indicators.filter((item) => !crowdedOut.includes(item)) : prefs.indicators),
+    [activeFeatures.indicators, crowdedOut, prefs.indicators],
+  );
   const totalHeight = height + paneCount * paneHeight;
   const periodText = periodOptions.find((option) => option.value === (series?.period ?? period))?.title ?? "";
 
@@ -387,8 +401,8 @@ export function ChartWorkspace({
             handleRef={chartRef}
             series={series}
             type={prefs.type}
-            indicators={activeFeatures.indicators ? prefs.indicators : []}
-            onIndicatorsChange={activeFeatures.indicators ? (indicators) => onPrefsChange({ ...prefs, indicators }) : undefined}
+            indicators={shownIndicators}
+            onIndicatorsChange={activeFeatures.indicators ? (indicators) => onPrefsChange({ ...prefs, indicators: [...indicators, ...crowdedOut] }) : undefined}
             volume={prefs.volume}
             compare={compareSeries}
             onCompareRemove={removeCompare}
@@ -396,12 +410,12 @@ export function ChartWorkspace({
             padToSessionEnd={padToSessionEnd}
             height={fill ? "fill" : totalHeight}
             paneHeight={paneHeight}
-            extremes={prefs.extremes}
+            extremes={prefs.extremes && !lowScreen}
             scale={prefs.scale}
             onScaleChange={(scale) => onPrefsChange({ ...prefs, scale })}
             // Cards stay clean; full screen keeps the viewer's watermark setting.
             watermark={
-              prefs.watermark && mode === "fullscreen"
+              prefs.watermark && mode === "fullscreen" && !short
                 ? { title: symbol, subtitle: [name, periodText, unit === "TRY" ? null : t(`unit.short.${unit}`)].filter(Boolean).join(" · ") }
                 : null
             }
@@ -428,9 +442,12 @@ export function ChartWorkspace({
             }}
             valueFormatter={formatter}
             onSnapshot={snapshotAction}
-            legendMode={mode === "card" ? "overlays" : "full"}
+            // Hosts without a summary line of their own keep the chart's legend row.
+            legendMode={mode === "card" || (phoneScreen && (summary || short)) ? "overlays" : "full"}
             dragMeasure={mode === "card"}
             {...layers}
+            // Too low for a price fan: a landscape phone gives the height to the bars.
+            targets={lowScreen ? null : layers?.targets}
           />
         </div>
         {/* The card's toolbar has no zoom buttons: a zoomed or panned card offers the way back here. */}
@@ -459,14 +476,17 @@ export function ChartWorkspace({
   };
 
   const renderBody = (mode: "card" | "fullscreen") => {
-    const rail = mode === "fullscreen" && activeFeatures.drawings && !narrow;
+    const rail = mode === "fullscreen" && activeFeatures.drawings && !phoneScreen;
     const strip = activeFeatures.drawings && drawOpen && !rail;
+    // A phone in full screen keeps the card's short rows: every other line costs chart height.
+    const simple = mode === "card" || phoneScreen;
     return (
       <>
-        {series && series.bars.length > 0 && summary && !(mode === "fullscreen" && short) ? summary({ series, view, hoverIndex, mode }) : null}
+        {series && series.bars.length > 0 && summary && !lowScreen ? summary({ series, view, hoverIndex, mode: simple ? "card" : mode, tight: simple && mode === "fullscreen" }) : null}
+        <div className={cn("flex items-center gap-x-3", mode === "card" && fillCardHeight && "shrink-0")}>
         <ChartToolbar
           mode={mode}
-          className={mode === "card" && fillCardHeight ? "shrink-0" : undefined}
+          className="min-w-0 flex-1"
           prefs={prefs}
           onPrefsChange={onPrefsChange}
           defaults={defaults}
@@ -502,13 +522,20 @@ export function ChartWorkspace({
           onReset={() => chartRef.current?.reset()}
           onSnapshot={snapshotAction}
           onShortcuts={() => setShortcutsOpen(true)}
-          compact={narrow}
-          simple={mode === "card"}
+          compact={narrow || (short && mode === "fullscreen")}
+          simple={simple}
           period={period}
           dragMeasure={mode === "card"}
-          targets={targetsToggle}
+          targets={lowScreen ? null : targetsToggle}
           onCostEdit={onCostEdit}
         />
+        {lowScreen ? (
+          <span className="flex shrink-0 flex-col items-end text-2xs text-muted-foreground">
+            {crowdedOut.length > 0 ? <span>{t("panes.noRoom", { n: crowdedOut.length })}</span> : null}
+            <ChartAttribution />
+          </span>
+        ) : null}
+        </div>
         {belowToolbar}
         {strip ? (
           <DrawingToolbar
@@ -547,7 +574,7 @@ export function ChartWorkspace({
             <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
               {renderChart(mode)}
               {tableOn && series && series.bars.length > 0 ? (
-                <ChartDataTable series={series} view={view} symbol={symbol} format={formatter} className="max-h-56 shrink-0" />
+                <ChartDataTable series={series} view={view} symbol={symbol} format={formatter} className={cn("shrink-0", short ? "max-h-[45%]" : "max-h-56")} />
               ) : null}
             </div>
           </div>
@@ -600,7 +627,7 @@ export function ChartWorkspace({
               <header className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 sm:px-4", short ? "py-1" : "py-2")}>
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
                   <h2 className="font-mono text-base font-semibold tracking-tight text-foreground">{symbol}</h2>
-                  {name ? <span className="hidden max-w-[16rem] truncate text-xs text-muted-foreground md:inline">{name}</span> : null}
+                  {name && !short ? <span className="hidden max-w-[16rem] truncate text-xs text-muted-foreground md:inline">{name}</span> : null}
                   {headline}
                 </div>
                 <SegmentedControl
@@ -616,30 +643,33 @@ export function ChartWorkspace({
                 </ToolButton>
               </header>
               <div className={cn("flex min-h-0 flex-1 flex-col px-3 sm:px-4", short ? "gap-2 pb-1 pt-2" : "gap-3 pb-2 pt-3")}>{renderBody("fullscreen")}</div>
-              <footer className="flex items-center justify-between gap-3 whitespace-nowrap border-t border-border px-3 py-1.5 text-2xs text-muted-foreground sm:px-4">
-                <a
-                  href="https://www.tradingview.com/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-w-0 truncate rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
-                >
-                  {t("attribution")}
-                </a>
-                <span className="flex shrink-0 items-center gap-3 font-mono tabular-nums">
-                  {market ? (
-                    <span className="inline-flex items-center gap-1.5" title={t(market.isOpen ? "chart.marketOpen" : "chart.marketClosed")}>
-                      <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", market.isOpen ? "bg-up" : "bg-muted-foreground/60")} />
-                      <span className="hidden sm:inline">{t(market.isOpen ? "chart.marketOpen" : "chart.marketClosed")}</span>
-                    </span>
-                  ) : null}
-                  {clock ? (
-                    <span>
-                      {t("chart.istanbulTime", { time: clock })}
-                      <span className="hidden sm:inline"> (UTC+3)</span>
-                    </span>
-                  ) : null}
-                </span>
-              </footer>
+              {/* On a landscape phone the footer's line goes to the chart; the licence's link moves to the toolbar row. */}
+              {short ? null : (
+                <footer className="flex items-center justify-between gap-3 whitespace-nowrap border-t border-border px-3 py-1.5 text-2xs text-muted-foreground sm:px-4">
+                  <a
+                    href="https://www.tradingview.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-w-0 truncate rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    {t("attribution")}
+                  </a>
+                  <span className="flex shrink-0 items-center gap-3 font-mono tabular-nums">
+                    {market ? (
+                      <span className="inline-flex items-center gap-1.5" title={t(market.isOpen ? "chart.marketOpen" : "chart.marketClosed")}>
+                        <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", market.isOpen ? "bg-up" : "bg-muted-foreground/60")} />
+                        <span className="hidden sm:inline">{t(market.isOpen ? "chart.marketOpen" : "chart.marketClosed")}</span>
+                      </span>
+                    ) : null}
+                    {clock ? (
+                      <span>
+                        {t("chart.istanbulTime", { time: clock })}
+                        <span className="hidden sm:inline"> (UTC+3)</span>
+                      </span>
+                    ) : null}
+                  </span>
+                </footer>
+              )}
             </div>,
             document.body,
           )}

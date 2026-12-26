@@ -25,6 +25,14 @@ export interface SnapshotHeader {
   panes?: ReadonlyArray<{ top: number; items: readonly SnapshotLabel[] }>;
 }
 
+/** The text, cut with an ellipsis where it would run into what is on its right. */
+function fitText(context: CanvasRenderingContext2D, text: string, width: number): string {
+  if (context.measureText(text).width <= width) return text;
+  let length = text.length - 1;
+  while (length > 1 && context.measureText(`${text.slice(0, length).trimEnd()}…`).width > width) length -= 1;
+  return `${text.slice(0, length).trimEnd()}…`;
+}
+
 /**
  * The chart canvas framed like a TradingView snapshot: a header with the
  * symbol, period and last price, the chart (with drawings, markers and
@@ -51,10 +59,18 @@ export function composeSnapshot(chart: IChartApi, palette: ChartPalette, header:
   context.textBaseline = "alphabetic";
   context.fillStyle = rgba(palette.foreground);
   context.font = `600 ${px(15)} ${palette.fontFamily}`;
-  context.fillText(header.title, pad, Math.round(26 * ratio));
+  const titleFont = context.font;
+  context.font = `600 ${px(15)} ${palette.monoFamily}`;
+  const valueWidth = context.measureText(header.value).width;
+  context.font = titleFont;
+  context.fillText(fitText(context, header.title, canvas.width - 2 * pad - valueWidth - Math.round(16 * ratio)), pad, Math.round(26 * ratio));
   context.fillStyle = rgba(palette.muted);
   context.font = `${px(11)} ${palette.fontFamily}`;
-  context.fillText(header.subtitle, pad, Math.round(44 * ratio));
+  const subtitleFont = context.font;
+  context.font = `500 ${px(11)} ${palette.monoFamily}`;
+  const changeWidth = context.measureText(header.change).width;
+  context.font = subtitleFont;
+  context.fillText(fitText(context, header.subtitle, canvas.width - 2 * pad - changeWidth - Math.round(16 * ratio)), pad, Math.round(44 * ratio));
 
   context.textAlign = "right";
   context.fillStyle = rgba(palette.foreground);
@@ -69,10 +85,17 @@ export function composeSnapshot(chart: IChartApi, palette: ChartPalette, header:
 
   // The HTML legends are not part of the canvas: repeat them, like TradingView's snapshots do.
   const drawLabels = (items: readonly SnapshotLabel[], y: number) => {
-    let x = pad + Math.round(6 * ratio);
+    const start = pad + Math.round(6 * ratio);
+    const end = pad + Math.round(chart.timeScale().width() * ratio);
+    let x = start;
     context.font = `${px(11)} ${palette.monoFamily}`;
     context.textBaseline = "middle";
     for (const item of items) {
+      const width = context.measureText(item.label).width + context.measureText(item.value).width + Math.round(20 * ratio);
+      if (x > start && x + width > end) {
+        x = start;
+        y += Math.round(15 * ratio);
+      }
       context.fillStyle = item.color;
       context.fillRect(x, y - Math.round(ratio), Math.round(10 * ratio), Math.max(1, Math.round(2 * ratio)));
       x += Math.round(14 * ratio);

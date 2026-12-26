@@ -356,8 +356,9 @@ export function ChartToolbar(props: ChartToolbarProps) {
   );
 }
 
-/** Card: the drawing chip only while drawings exist, the measure chip only while measuring; the rest under "Diğer". */
+/** Card, and full screen on phones: the drawing chip only while drawings exist (always in full screen), the measure chip only while measuring; the rest under "Diğer". */
 function SimpleRest({
+  mode,
   prefs,
   onPrefsChange,
   defaults,
@@ -386,7 +387,7 @@ function SimpleRest({
   const comparing = (compare?.items.length ?? 0) > 0;
   return (
     <>
-      {showDrawToggle && (drawOpen || drawingCount > 0) ? (
+      {showDrawToggle && (mode === "fullscreen" || drawOpen || drawingCount > 0) ? (
         <ChipButton pressed={drawOpen} onClick={() => onDrawOpenChange(!drawOpen)} title={t("draw.title")} aria-label={compact ? t("draw.button") : undefined}>
           <PenLine />
           {compact ? null : t("draw.button")}

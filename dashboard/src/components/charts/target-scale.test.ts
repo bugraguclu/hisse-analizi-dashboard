@@ -20,8 +20,12 @@ describe("withTargets", () => {
     assert.ok(Math.abs((out.maxValue - 340) / (280 - out.minValue) - 3) < 1e-9);
   });
 
-  it("always shows the reader's own levels", () => {
-    assert.deepEqual(withTargets(range, [120, 500], null), { minValue: 120, maxValue: 500 });
+  it("shows the reader's own levels", () => {
+    assert.deepEqual(withTargets(range, [240, 380], null), { minValue: 240, maxValue: 380 });
+  });
+
+  it("does not flatten the price for a cost of years ago", () => {
+    assert.deepEqual(withTargets(range, [16, 260], null), { minValue: 260, maxValue: 340 });
   });
 
   it("does not divide by an empty range", () => {

@@ -21,6 +21,7 @@ import { chartPriceFormatter, formatChartChange } from "@/components/charts/form
 import { useChartI18n } from "@/components/charts/i18n";
 import { LiveBadge } from "@/components/charts/LiveBadge";
 import { presetIndicator, useChartPrefs, type ChartPrefs } from "@/components/charts/prefs";
+import { asMultiple, relativeTo } from "@/components/charts/relative";
 import { sectorIndexOf } from "@/components/charts/sector-index";
 import { formatBarTime } from "@/components/charts/time";
 import { totalReturn } from "@/components/charts/total-return";
@@ -199,17 +200,18 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
     return out;
   }, [sectorQ.data, ticker, tc]);
 
-  // Analyst consensus (today's lira): drawn on lira and real-lira charts of daily or longer bars.
+  // Analyst consensus (today's lira): drawn on lira and real-lira charts of daily or weekly bars
+  // (among decades of monthly bars twelve months are a sliver).
   // A narrow plot (phone, half-width card) has no room for the fan beside the price; the analyst card shows the same targets.
   const [widthRef, roomForTargets] = useMinWidth(FAN_MIN_CARD_WIDTH);
   const targetsQ = usePriceTargets(ticker);
   const targetData = targetsQ.data;
   const targets = useMemo<PriceTargets | null>(() => {
-    if (!roomForTargets || !prefs.targets || !targetData || !daily || !(unit === "TRY" || unit === "REAL")) return null;
+    if (!roomForTargets || !prefs.targets || !targetData || !daily || series?.interval === "monthly" || !(unit === "TRY" || unit === "REAL")) return null;
     const mean = targetData.mean ?? targetData.median;
     if (!targetData.low || !targetData.high || !mean) return null;
     return { low: targetData.low, mean, high: targetData.high, analysts: targetData.analysts };
-  }, [roomForTargets, prefs.targets, targetData, daily, unit]);
+  }, [roomForTargets, prefs.targets, targetData, daily, series?.interval, unit]);
   const hasTargets = Boolean(roomForTargets && targetData && targetData.low && targetData.high && (targetData.mean ?? targetData.median));
 
   // Dividend-reinvested line (lira charts of daily or longer bars).
@@ -267,7 +269,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
   const periodName = (value: ChartPeriod, lastTime: number) =>
     t(value === "1d" && now !== null && formatBarTime(lastTime, "date") !== formatBarTime(now, "date") ? "period.1d.last" : PERIOD_LABELS[value].long);
 
-  const summary = ({ series: shown, view, hoverIndex, mode }: SummaryState) => {
+  const summary = ({ series: shown, view, hoverIndex, mode, tight }: SummaryState) => {
     const range = view ?? windowView(shown);
     // Default 1D window: measure from the official previous close like the page header.
     const stats = rangeStats(
@@ -293,18 +295,28 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
     // Cards have no legend row: the line carries the price and, while hovering, the bar's figures.
     const card = mode === "card";
 
+    // "142.432 kat" instead of "+%14.243.144,44": over decades of inflation a percentage stops saying anything.
+    const percentOrMultiple = (value: number) => {
+      const times = asMultiple(value);
+      return times ? tc("change.multiple", { n: formatNumber(times, 0) }) : formatChangePercent(value);
+    };
     const extras: ReactNode[] = [];
     if (benchmark && benchmark.period === shown.period && seriesUnit(benchmark) === shownUnit && benchmark.bars.length > 0) {
       const bench = benchmarkChange(benchmark, range, stats.baseTime, bar.time);
       if (bench !== null) {
-        const diff = percent - bench;
+        const relative = relativeTo(percent, bench);
+        const ahead = relative.kind === "times" || relative.value >= 0;
         extras.push(
           <span key="bench" className="inline-flex items-baseline gap-1.5 whitespace-nowrap text-muted-foreground">
             <span>{BENCHMARK.name}</span>
-            <span className={cn("font-mono font-medium tabular-nums", TREND_TEXT_CLASS[trendTone(bench)])}>{formatChangePercent(bench)}</span>
+            <span className={cn("font-mono font-medium tabular-nums", TREND_TEXT_CLASS[trendTone(bench)])}>{percentOrMultiple(bench)}</span>
             <span aria-hidden>·</span>
-            <span className={cn("font-medium", TREND_TEXT_CLASS[trendTone(diff)])}>
-              {tc(diff >= 0 ? "bench.ahead" : "bench.behind", { diff: formatNumber(Math.abs(diff), 1) })}
+            <span className={cn("font-medium", TREND_TEXT_CLASS[trendTone(relative.kind === "times" ? 1 : relative.value)])}>
+              {relative.kind === "times"
+                ? tc("bench.times", { n: formatNumber(relative.value, relative.value < 100 ? 1 : 0) })
+                : relative.kind === "percent"
+                  ? tc(ahead ? "bench.aheadPercent" : "bench.behindPercent", { diff: formatNumber(Math.abs(relative.value), 1) })
+                  : tc(ahead ? "bench.ahead" : "bench.behind", { diff: formatNumber(Math.abs(relative.value), 1) })}
             </span>
           </span>,
         );
@@ -318,7 +330,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
             <LineKey color="var(--chart-4)" dashed />
             <span>{tc("totalReturn.label")}</span>
             <span className={cn("font-mono font-medium tabular-nums", TREND_TEXT_CLASS[trendTone(value - stats.base)])}>
-              {formatChangePercent(((value - stats.base) / stats.base) * 100)}
+              {percentOrMultiple(((value - stats.base) / stats.base) * 100)}
             </span>
           </span>,
         );
@@ -337,7 +349,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
         </span>,
       );
     }
-    if (!hovered && now !== null) {
+    if (!hovered && now !== null && !tight) {
       if (nextDividend) {
         extras.push(
           <span key="next-dividend" className="whitespace-nowrap text-muted-foreground">
@@ -367,14 +379,14 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
 
     const candles = CANDLE_TYPES.has(prefs.type) && bar.open !== null;
     return (
-      <div className="flex min-h-5 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs" aria-live="off">
+      <div data-chart-summary className="flex min-h-5 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs" aria-live="off">
         {card ? (
           <span className="whitespace-nowrap font-mono text-sm font-semibold tabular-nums text-foreground">
             {format(bar.close)} <span className="text-2xs font-medium text-muted-foreground">{tc(`unit.suffix.${shownUnit}`)}</span>
           </span>
         ) : null}
         <span className={cn("whitespace-nowrap font-mono text-sm font-semibold tabular-nums", TREND_TEXT_CLASS[trendTone(change)])}>
-          {formatChangePercent(percent)} <span className="text-xs font-medium">({formatChartChange(change, stats.last.close, shownUnit)})</span>
+          {percentOrMultiple(percent)} <span className="text-xs font-medium">({formatChartChange(change, stats.last.close, shownUnit)})</span>
         </span>
         <span className="text-muted-foreground">{label}</span>
         {card && hovered && candles ? (

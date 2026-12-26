@@ -2,6 +2,14 @@
 
 ## Yayımlanmamış
 
+### Fiyat grafiği baştan sona denetlendi
+
+- **Rakamlar:** karşılaştırılan hisse ya da endeks, işlem günleri farklı olsa da doğru güne oturur; önceden çubukları kaydırabiliyordu. İmleç etiketi ortalama çizgilerine değil fiyata yapışır. "Endeksin önünde / gerisinde" uzun dönemde puan yerine kat ya da oran gösterir.
+- **Görünüm korunur:** yeni veri ya da tema değişimi imleci, yakınlaştırmayı, elle ayarlanan fiyat ölçeğini ve sürüklenen bölme yüksekliğini sıfırlamaz. Grafik açılır açılmaz bir tuşa basılırsa seçili dönem kaymaz.
+- **Telefon:** dokununca o günün değeri okunur ve ekranda kalır. Tam ekranda kısa araç çubuğu kullanılır. Yatay tutulduğunda fiyat alanı sıkışıp ters dönüyordu; düzeltildi, sığmayan göstergeler belirtilir.
+- **Okunurluk:** analist hedefi uzun dönemlerde ekseni 2036'ya kadar uzatmaz; olay işaretleri birbirine değmez, aynı gün yinelenen KAP bildirimi tek satırda "×4" diye sayılır. Çok büyüyen hisselerde "Logaritmik göster" önerilir. İndirilen görselde uzun adlar taşmaz.
+- **Testler:** 17 göstergenin hepsi bağımsız hesapla karşılaştırılır; grafik için masaüstü ve dokunmatik tarayıcı testleri eklendi (`e2e/chart.spec.ts`, `e2e/chart-touch.spec.ts`).
+
 ### Sitenin geri kalanı: kaybolan işler, sessiz hatalar ve telefonda kullanım
 
 Yeni sayfa eklenmedi; düzenleme ekranındaki özen bütün sayfalara taşındı.

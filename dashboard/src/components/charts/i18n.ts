@@ -117,6 +117,8 @@ const DICT = {
   "event.letter.disclosure": { tr: "K", en: "K", fr: "K" },
   "event.dividendDetail": { tr: "Brüt {gross} TL, net {net} TL / pay", en: "Gross {gross} TL, net {net} TL per share", fr: "Brut {gross} TL, net {net} TL par action" },
   "event.dividendGross": { tr: "Brüt {gross} TL / pay", en: "Gross {gross} TL per share", fr: "Brut {gross} TL par action" },
+  "panes.noRoom": { tr: "+{n} gösterge sığmadı", en: "+{n} indicator: no room", fr: "+{n} indicateur : pas la place" },
+  "event.more": { tr: "+{n} olay daha: görmek için tıklayın", en: "+{n} more: click to see them", fr: "+{n} de plus : cliquez pour les voir" },
   "event.open": { tr: "KAP'ta aç", en: "Open on KAP", fr: "Ouvrir sur KAP" },
   "event.count": { tr: "{n} olay", en: "{n} events", fr: "{n} événements" },
   "event.close": { tr: "Kapat", en: "Close", fr: "Fermer" },
@@ -141,6 +143,8 @@ const DICT = {
   "scale.logTitle": { tr: "Logaritmik ölçek (Alt+L)", en: "Logarithmic scale (Alt+L)", fr: "Échelle logarithmique (Alt+L)" },
   "scale.percentTitle": { tr: "Yüzde ölçek (Alt+P)", en: "Percent scale (Alt+P)", fr: "Échelle en pourcentage (Alt+P)" },
   "scale.autoTitle": { tr: "Otomatik ölçeğe dön", en: "Back to auto scale", fr: "Revenir à l'échelle automatique" },
+  "scale.suggestLog": { tr: "Logaritmik göster", en: "Show on a log scale", fr: "Échelle logarithmique" },
+  "scale.suggestLogTitle": { tr: "Fiyat bu sürede çok büyüdü: logaritmik ölçek ilk yılları da okunur kılar", en: "The price grew a lot over this period: a log scale makes the early years readable too", fr: "Le cours a beaucoup augmenté : l'échelle logarithmique rend aussi les premières années lisibles" },
   "scale.compareLocked": { tr: "Karşılaştırma yüzde ölçek kullanır", en: "Comparison uses the percent scale", fr: "La comparaison utilise l'échelle en %" },
 
   "snapshot.button": { tr: "Görüntü al", en: "Snapshot", fr: "Capture" },
@@ -188,9 +192,10 @@ const DICT = {
   "baseline.prevClose": { tr: "Önceki kapanış", en: "Previous close", fr: "Clôture précédente" },
   "baseline.periodStart": { tr: "Dönem başı", en: "Period start", fr: "Début de période" },
 
-  "hint.wheel": { tr: "Yakınlaştırmak için {key} + kaydırın · kaydırmak için sürükleyin", en: "Use {key} + scroll to zoom · drag to pan", fr: "{key} + molette pour zoomer · glissez pour défiler" },
+  "hint.wheel": { tr: "{key} + tekerlek yakınlaştırır · sürüklemek grafiği kaydırır", en: "{key} + scroll zooms · drag pans", fr: "{key} + molette zoome · glisser défile" },
+  "hint.wheelMeasure": { tr: "{key} + tekerlek yakınlaştırır · sürüklemek iki tarih arasını ölçer", en: "{key} + scroll zooms · drag measures between two dates", fr: "{key} + molette zoome · glisser mesure entre deux dates" },
   "hint.measure": { tr: "Ölçmek için grafikte sürükleyin · Esc ile kapatın", en: "Drag on the chart to measure · Esc to close", fr: "Glissez sur le graphique pour mesurer · Échap pour fermer" },
-  "hint.touch": { tr: "İki parmakla yakınlaştırın · yana sürükleyin", en: "Pinch to zoom · swipe sideways to pan", fr: "Pincez pour zoomer · glissez sur le côté" },
+  "hint.touch": { tr: "Değer için dokunun · iki parmakla yakınlaştırın", en: "Tap for a value · pinch to zoom", fr: "Touchez pour une valeur · pincez pour zoomer" },
   "hint.measureTouch": { tr: "Ölçmek için grafikte sürükleyin", en: "Drag across the chart to measure", fr: "Glissez sur le graphique pour mesurer" },
   "hint.keyboard": {
     tr: "Klavye: ← → çubuklar arasında gezinir (Shift ile 10), Home/End başa/sona gider, + ve − yakınlaştırır, 0 görünümü sıfırlar, F tam ekran, ? tüm kısayollar, Esc imleci kaldırır.",
@@ -262,6 +267,10 @@ const DICT = {
   // Comparison with the market and the sector
   "bench.ahead": { tr: "endeksin {diff} puan önünde", en: "{diff} pts ahead of the index", fr: "{diff} pts devant l'indice" },
   "bench.behind": { tr: "endeksin {diff} puan gerisinde", en: "{diff} pts behind the index", fr: "{diff} pts derrière l'indice" },
+  "bench.aheadPercent": { tr: "endeksin %{diff} önünde", en: "{diff}% ahead of the index", fr: "{diff} % devant l'indice" },
+  "bench.behindPercent": { tr: "endeksin %{diff} gerisinde", en: "{diff}% behind the index", fr: "{diff} % derrière l'indice" },
+  "bench.times": { tr: "endeksin {n} katı", en: "{n}× the index", fr: "{n} fois l'indice" },
+  "change.multiple": { tr: "{n} kat", en: "{n}×", fr: "× {n}" },
   "bench.suggested": { tr: "Önerilenler", en: "Suggested", fr: "Suggestions" },
   "bench.market": { tr: "Piyasa", en: "Market", fr: "Marché" },
   "bench.sector": { tr: "Sektör", en: "Sector", fr: "Secteur" },

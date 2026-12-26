@@ -18,6 +18,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
+import { clusterEvents, clusterLabel } from "./event-clusters";
 import type { IndicatorSeries } from "./indicators";
 import type { ChartEventKind } from "./types";
 
@@ -180,28 +181,28 @@ export interface EventBadgeStyle {
   card: string;
   font: string;
   /** Badges sit in their own strip at the bottom of the pane (under the volume), with a hairline on top. */
-  lane?: { height: number; color: string };
+  lane: { height: number; color: string };
 }
 
 const BADGE_RADIUS = 8;
-const BADGE_GAP = 2;
-/** Badges at one place beyond this collapse into a "+n" badge. */
-const BADGE_STACK = 3;
-const HIT_SLOP = 3;
+/** Extra width per character of a "K+6" label, px. */
+const BADGE_CHAR = 3.2;
+const HIT_SLOP = 4;
 
 interface PlacedBadge {
   badge: EventBadge;
   x: number;
   y: number;
+  half: number;
   label: string;
-  /** Ids of every event the badge stands for. */
+  /** Ids of every event the badge stands for, the one that names it first. */
   members: string[];
 }
 
 /**
- * Small lettered discs along the bottom of the price pane (dividend, report,
- * capital, disclosure), stacked per bar. Hit-testable: the chart reports the
- * hovered badge as `hoveredInfo.objectId` = "event:<id>".
+ * Small lettered discs along the bottom of the price pane (dividend, report, capital,
+ * disclosure). Events too close to stand apart share one ("K+6", see event-clusters.ts).
+ * Hit-testable: the chart reports the hovered badge as `hoveredInfo.objectId` = "event:<id>".
  */
 export class EventBadgesPrimitive extends BasePrimitive {
   private badges: readonly EventBadge[] = [];
@@ -223,26 +224,35 @@ export class EventBadgesPrimitive extends BasePrimitive {
     this.update();
   }
 
-  /** Centre of a badge in media coordinates of the pane (tooltip anchor). */
+  private find(id: string): PlacedBadge | undefined {
+    return this.placed.find((placed) => placed.members.includes(id));
+  }
+
+  /** Centre of the badge an event is on, in media coordinates of the pane (tooltip anchor). */
   positionOf(id: string): { x: number; y: number } | null {
-    const hit = this.placed.find((placed) => placed.badge.id === id);
+    const hit = this.find(id);
     return hit ? { x: hit.x, y: hit.y } : null;
   }
 
-  /** Ids of the events stacked on the badge (a "+n" badge stands for those that do not fit). */
+  /** Ids of the events that share the badge of this one. */
   groupOf(id: string): string[] {
-    const hit = this.placed.find((placed) => placed.badge.id === id);
-    if (!hit) return [];
-    return hit.members;
+    return this.find(id)?.members ?? [];
+  }
+
+  /** The event whose badge is at a point of the pane, null off the badges. `slop`: extra reach, px (fingers). */
+  idAt(x: number, y: number, slop = HIT_SLOP): string | null {
+    let best: { id: string; distance: number } | null = null;
+    for (const placed of this.placed) {
+      const distance = Math.abs(placed.x - x);
+      if (distance > placed.half + slop || Math.abs(placed.y - y) > BADGE_RADIUS + slop) continue;
+      if (!best || distance < best.distance) best = { id: placed.badge.id, distance };
+    }
+    return best?.id ?? null;
   }
 
   hitTest(x: number, y: number): PrimitiveHoveredItem | null {
-    for (const placed of this.placed) {
-      if (Math.hypot(placed.x - x, placed.y - y) <= BADGE_RADIUS + HIT_SLOP) {
-        return { externalId: `event:${placed.badge.id}`, zOrder: "top", cursorStyle: "pointer", itemType: "marker", hitTestPriority: 2 };
-      }
-    }
-    return null;
+    const id = this.idAt(x, y);
+    return id === null ? null : { externalId: `event:${id}`, zOrder: "top", cursorStyle: "pointer", itemType: "marker", hitTestPriority: 2 };
   }
 
   protected render(target: Target): void {
@@ -251,49 +261,28 @@ export class EventBadgesPrimitive extends BasePrimitive {
     if (!host || this.badges.length === 0) return;
     const timeScale = host.chart.timeScale();
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
-      const byIndex = new Map<number, EventBadge[]>();
+      const { lane } = this.style;
+      context.fillStyle = lane.color;
+      context.fillRect(0, Math.round(mediaSize.height - lane.height) - 0.5, mediaSize.width, 1);
+      const points: Array<{ x: number; rank: number; item: EventBadge }> = [];
       for (const badge of this.badges) {
-        const list = byIndex.get(badge.index);
-        if (list) list.push(badge);
-        else byIndex.set(badge.index, [badge]);
+        const x = timeScale.logicalToCoordinate(badge.index as Logical);
+        if (x !== null && x > -BADGE_RADIUS && x < mediaSize.width + BADGE_RADIUS) points.push({ x, rank: badge.kind === "disclosure" ? 1 : 0, item: badge });
       }
-      const lane = this.style.lane;
-      const baseY = lane ? mediaSize.height - lane.height / 2 : mediaSize.height - BADGE_RADIUS - 4;
-      if (lane) {
-        context.fillStyle = lane.color;
-        context.fillRect(0, Math.round(mediaSize.height - lane.height) - 0.5, mediaSize.width, 1);
-      }
-      const step = 2 * BADGE_RADIUS + BADGE_GAP;
-      // In the lane the badges run sideways (the strip is one badge tall): bars closer than one badge
-      // share a place, and each place stops where the next one starts.
-      const places: { x: number; list: EventBadge[] }[] = [];
-      for (const [index, list] of [...byIndex].sort(([left], [right]) => left - right)) {
-        const x = timeScale.logicalToCoordinate(index as Logical);
-        if (x === null) continue;
-        const last = places.at(-1);
-        if (lane && last && x - last.x < step) last.list.push(...list);
-        else places.push({ x, list: [...list] });
-      }
-      places.forEach(({ x, list }, place) => {
-        if (x < -BADGE_STACK * step || x > mediaSize.width + BADGE_RADIUS) return;
-        const next = lane ? places[place + 1] : undefined;
-        const room = next ? Math.max(1, Math.min(BADGE_STACK, Math.floor((next.x - x) / step))) : BADGE_STACK;
-        const at = (i: number) => (lane ? { x: x + i * step, y: baseY } : { x, y: baseY - i * step });
-        const shown = list.length > room ? list.slice(0, room - 1) : list;
-        shown.forEach((badge, i) => this.placed.push({ badge, ...at(i), label: badge.letter, members: [badge.id] }));
-        const rest = list.slice(shown.length);
-        if (rest.length > 0) {
-          this.placed.push({ badge: rest[0], ...at(shown.length), label: `+${rest.length}`, members: rest.map((badge) => badge.id) });
-        }
+      const y = mediaSize.height - lane.height / 2;
+      this.placed = clusterEvents(points).map(({ x, lead, members }) => {
+        const label = clusterLabel(lead.letter, members.length);
+        const half = BADGE_RADIUS + BADGE_CHAR * (label.length - 1);
+        // A badge on the first or last bar stays whole.
+        const inside = Math.min(Math.max(x, half + 1), mediaSize.width - half - 1);
+        return { badge: lead, x: inside, y, half, label, members: members.map((badge) => badge.id) };
       });
       context.textAlign = "center";
       context.textBaseline = "middle";
       for (const placed of this.placed) {
-        const active = placed.badge.id === this.active;
-        // A disc; "+11" needs a little more width.
-        const half = BADGE_RADIUS + 3 * Math.max(0, placed.label.length - 2);
+        const active = this.active !== null && placed.members.includes(this.active);
         context.beginPath();
-        context.roundRect(placed.x - half, placed.y - BADGE_RADIUS, 2 * half, 2 * BADGE_RADIUS, BADGE_RADIUS);
+        context.roundRect(placed.x - placed.half, placed.y - BADGE_RADIUS, 2 * placed.half, 2 * BADGE_RADIUS, BADGE_RADIUS);
         context.fillStyle = active ? placed.badge.color : this.style.card;
         context.fill();
         context.lineWidth = active ? 1.5 : 1.25;
