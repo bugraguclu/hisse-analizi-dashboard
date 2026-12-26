@@ -59,16 +59,13 @@ async def push_loop(stop: asyncio.Event | None = None) -> None:
     last_purge = float("-inf")
     logger.info("push_loop_started", enabled=settings.push_enabled)
     while not stop.is_set():
-        if not settings.push_enabled:
-            # VAPID keys missing: alerts can be managed but nothing is sent.
-            await sleep_or_stop(stop, DISABLED_RECHECK_SECONDS)
-            continue
-        await process_push_backlog(stop)
+        if settings.push_enabled:  # without VAPID keys fired alerts are only listed, nothing is sent
+            await process_push_backlog(stop)
         if loop.time() - last_purge >= PURGE_INTERVAL_SECONDS:
             last_purge = loop.time()
             try:
                 await purge_push_once()
             except Exception as e:
                 logger.error("push_purge_error", error=str(e))
-        await sleep_or_stop(stop, IDLE_INTERVAL_SECONDS)
+        await sleep_or_stop(stop, IDLE_INTERVAL_SECONDS if settings.push_enabled else DISABLED_RECHECK_SECONDS)
     logger.info("push_loop_stopped")

@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -43,6 +44,9 @@ class Log(list):
 class FakeSession:
     def __init__(self, log: Log):
         self.log = log
+
+    async def execute(self, _statement):
+        return SimpleNamespace(all=list)  # no KAP alerts set for the company
 
     async def commit(self):
         self.log.append("commit")

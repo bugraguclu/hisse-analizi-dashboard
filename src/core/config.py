@@ -119,12 +119,12 @@ class Settings(BaseSettings):
     notification_max_event_age_hours: int = 48  # older events are not e-mailed (backfills, outages)
 
     # Web Push alerts (src/services/alert_service.py, src/services/push_service.py).
-    # Without both VAPID keys the feature is off: the API reports enabled=false and
-    # the worker does not send. Generate a pair with: python scripts/generate_vapid_keys.py
+    # Without both VAPID keys nothing is sent: the API reports enabled=false and fired
+    # alerts are only listed on the site. Generate a pair with: python scripts/generate_vapid_keys.py
     vapid_public_key: str = ""  # base64url, uncompressed P-256 point (65 bytes)
     vapid_private_key: str = ""  # base64url raw 32-byte key (or PEM)
     vapid_subject: str = "mailto:admin@example.com"  # contact for push services (mailto: or https:)
-    push_ttl_price_seconds: int = 3600  # a price alert older than this is useless; push services drop it
+    push_ttl_price_seconds: int = 28800  # a phone that was off gets it later the same day (the text says when)
     push_ttl_kap_seconds: int = 86400
     push_timeout_seconds: float = 10.0
     push_batch_size: int = 20

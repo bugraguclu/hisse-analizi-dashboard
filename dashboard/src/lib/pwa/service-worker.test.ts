@@ -223,6 +223,24 @@ describe("service worker push notifications", () => {
     assert.ok(closed);
     assert.deepEqual(worker.state.opened, [`${ORIGIN}/events?ticker=THYAO&event=e1`]);
   });
+
+  test("open pages hear about a fired alert, and a page that cannot be navigated does not swallow the click", async () => {
+    const worker = loadWorker();
+    const messages: unknown[] = [];
+    const page = {
+      url: `${ORIGIN}/`,
+      postMessage: (message: unknown) => messages.push(message),
+      focus: async () => page,
+      navigate: async () => {
+        throw new TypeError("not controlled by this worker");
+      },
+    };
+    (worker.context.self as { clients: { matchAll: () => Promise<unknown[]> } }).clients.matchAll = async () => [page];
+    await worker.dispatch("push", pushEvent({ title: "THYAO", url: "/hisse/THYAO" }));
+    assert.equal(JSON.stringify(messages), JSON.stringify([{ type: "ALERT_FIRED" }]));
+    await worker.dispatch("notificationclick", { notification: { data: { url: "/hisse/THYAO" }, close: () => undefined } });
+    assert.deepEqual(worker.state.opened, [`${ORIGIN}/hisse/THYAO`]);
+  });
 });
 
 describe("service worker background sync", () => {

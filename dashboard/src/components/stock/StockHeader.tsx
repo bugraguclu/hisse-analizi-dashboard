@@ -172,7 +172,7 @@ export function StockHeader({ ticker, identity, actions }: { ticker: string; ide
       <div className="flex min-h-7 flex-wrap items-center gap-2 md:col-start-1 md:row-start-2">
         <TechnicalSignal ticker={ticker} />
         <WatchlistToggle ticker={ticker} />
-        {isFeatureEnabled("pushNotifications") ? <AlertQuickAction ticker={ticker} currentPrice={quote?.last ?? null} /> : null}
+        {isFeatureEnabled("pushNotifications") ? <AlertQuickAction ticker={ticker} currentPrice={quote?.last ?? null} currentChange={quote?.changePct ?? null} /> : null}
         <ShareButton ticker={ticker} />
         {actions}
       </div>

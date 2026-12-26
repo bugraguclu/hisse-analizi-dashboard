@@ -19,7 +19,7 @@ import {
   type AlertRuleInput,
   type AlertState,
 } from "../../dashboard/src/lib/alerts/model.ts";
-import { MobileApiError, requestJson, type JsonRequestOptions } from "./api.ts";
+import { MobileApiError, type JsonRequestOptions } from "./api.ts";
 import { formatIstanbulDateTime, formatPercent, formatPrice } from "./format.ts";
 import { describeApiFailure, isAbortError } from "./requestState.ts";
 
@@ -171,12 +171,6 @@ export function createAlertsApi(request: AlertRequest, newKey: () => string) {
 
 export type AlertsApi = ReturnType<typeof createAlertsApi>;
 
-/** The server checks alerts only while its notification service is configured. */
-export async function fetchAlertsRunning(signal?: AbortSignal): Promise<boolean | null> {
-  const config = await requestJson<{ enabled?: unknown } | null>("/push/config", { signal });
-  return typeof config?.enabled === "boolean" ? config.enabled : null;
-}
-
 // ---------------------------------------------------------------------------
 // List state
 // ---------------------------------------------------------------------------
@@ -250,7 +244,7 @@ const STATE_LABELS: Record<AlertState, string> = {
   active: "Açık",
   pending: "İlk fiyat bekleniyor",
   armed: "Kurulu",
-  waiting_reset: "Fiyat eşiğin ötesinde, geri dönmesi bekleniyor",
+  waiting_reset: "Fiyat zaten eşiğin ötesinde, önce geri dönmesi gerekiyor",
   cooldown: "Çaldı, fiyatın geri dönmesi bekleniyor",
   done: "Çaldı, tek seferlik",
   disabled: "Kapalı",

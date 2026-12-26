@@ -165,7 +165,7 @@ class NotificationService:
                     continue
 
                 if event.event_type == EventType.KAP_DISCLOSURE:
-                    # Web Push alerts first: idempotent per (rule, event), so a retried
+                    # Web Push alerts first: idempotent per (device, event), so a retried
                     # entry (e-mail failure below) never enqueues them twice.
                     stats["push_enqueued"] += await enqueue_kap_alerts(
                         self.session,

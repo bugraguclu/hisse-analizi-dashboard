@@ -306,8 +306,15 @@ function parsePush(event) {
 
 self.addEventListener("push", function (event) {
   var message = parsePush(event);
-  event.waitUntil(self.registration.showNotification(message.title, message.options));
+  event.waitUntil(self.registration.showNotification(message.title, message.options).then(tellPages));
 });
+
+/** Open pages refresh their alert list and the bell at once instead of on the next poll. */
+function tellPages() {
+  return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (windows) {
+    windows.forEach(function (client) { client.postMessage({ type: "ALERT_FIRED" }); });
+  }).catch(function () {});
+}
 
 function openAppPath(path) {
   var target = new URL(path, self.location.origin).href;
@@ -319,7 +326,9 @@ function openAppPath(path) {
     for (var j = 0; j < windows.length; j += 1) {
       var candidate = windows[j];
       if ("navigate" in candidate && "focus" in candidate) {
-        return candidate.navigate(target).then(function (navigated) { return (navigated || candidate).focus(); });
+        return candidate.navigate(target).then(function (navigated) { return (navigated || candidate).focus(); })
+          // A page this worker does not control yet refuses to be navigated: open a new one.
+          .catch(function () { return self.clients.openWindow(target); });
       }
     }
     return self.clients.openWindow(target);
