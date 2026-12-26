@@ -73,11 +73,12 @@ export function SectionCard({
   ) : null;
   return (
     <section aria-labelledby={headingId} className={cn("card-surface flex min-w-0 flex-col overflow-hidden", fill && "min-h-0", className)}>
-      <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
+      <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
         <Heading id={headingId} className="min-w-0 text-ui font-semibold leading-5 text-foreground">
           {title}
         </Heading>
-        {actions ? <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">{actions}</div> : null}
+        {/* Beside the title they end the row; wrapped under it they start at the title's edge. */}
+        {actions ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
       </header>
       <div
         ref={stretch ? undefined : bodyRef}
@@ -259,6 +260,27 @@ const SIGNAL_LABEL: Record<SignalLevel, StockKey> = {
   strongSell: "signal.strongSell",
 };
 
+/** Sideways-scrolling table in a card: edge to edge, and the right edge fades while columns are hidden there. */
+export const TABLE_SCROLLER = "relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin fb-fade-x";
+
+/** "Tümünü göster (12)" / "Daha az göster" under a shortened list. */
+export function ShowAllButton({ expanded, count, onToggle, className }: { expanded: boolean; count: number; onToggle: () => void; className?: string }) {
+  const { t } = useStockI18n();
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex items-center rounded-sm text-2xs font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
+        className,
+      )}
+    >
+      {expanded ? t("common.showLess") : t("common.showAllCount", { count })}
+    </button>
+  );
+}
+
 export function useSignalLabel() {
   const { t } = useStockI18n();
   return (level: SignalLevel | null, raw?: string | null) => (level ? t(SIGNAL_LABEL[level]) : raw || t("signal.unknown"));
@@ -285,7 +307,7 @@ export function SignalBadge({
     <span
       className={cn(
         "inline-flex shrink-0 items-center whitespace-nowrap rounded-sm font-semibold leading-none",
-        size === "sm" ? "h-[18px] px-1.5 text-2xs" : "h-6 px-2 text-2xs",
+        size === "sm" ? "h-5 px-1.5 text-2xs" : "h-6 px-2 text-xs",
         level === null ? TREND_PILL_CLASS.flat : tone === "flat" ? "bg-warn/10 text-warn" : TREND_PILL_CLASS[tone],
         className,
       )}
@@ -325,11 +347,10 @@ export function VoteBar({
         height={6}
         className="min-w-12 flex-1"
       />
-      <span aria-hidden className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
+      {/* Two digits' room per count, so the bars of a list end on the same line. */}
+      <span aria-hidden className="grid shrink-0 grid-cols-[2ch_2ch_2ch] gap-x-1.5 text-right font-mono text-2xs tabular-nums">
         <span className="text-up">{b}</span>
-        {" · "}
         <span className="text-warn">{n}</span>
-        {" · "}
         <span className="text-down">{s}</span>
       </span>
     </div>

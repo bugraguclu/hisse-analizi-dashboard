@@ -214,6 +214,9 @@ export interface EarningsDate {
   epsEstimate: number | null;
   epsActual: number | null;
   surprisePct: number | null;
+  /** The report's fiscal year and the months it covers (12 = annual), when KAP says so. */
+  year: number | null;
+  months: number | null;
 }
 
 export interface KapItem {

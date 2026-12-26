@@ -743,6 +743,32 @@ export function trailingDividendYield(
   return { perShare, yieldPct: price && price > 0 ? (perShare / price) * 100 : null, count: paid.length };
 }
 
+/**
+ * The source title-cases every name by Turkish rules, which puts a dotless "ı" into foreign
+ * names ("Merrıll Lynch Internatıonal") and a plain "I" at the head of Turkish ones ("Ipek").
+ * Only words known to be wrong are touched: "Sınai" and "Yatırım" are right as they are.
+ */
+const FOREIGN_HOLDER_WORDS = new Set([
+  "merrill", "international", "limited", "investment", "investments", "capital", "financial", "finance", "bilbao", "vizcaya",
+  "argentaria", "citibank", "citigroup", "credit", "suisse", "united", "societe", "fidelity", "templeton", "equities", "securities",
+  "holding", "holdings", "emirates", "public", "private", "asia", "pacific", "development", "institutional", "trading", "industries",
+]);
+const DOTTED_HEAD: Readonly<Record<string, string>> = { Ipek: "İpek", Idaresi: "İdaresi", Idar: "İdaresi", Istanbul: "İstanbul", Izmir: "İzmir", Iş: "İş", Ibrahim: "İbrahim", Ismail: "İsmail" };
+
+function holderName(name: string): string {
+  const tidy = name
+    // "Anonim Şirketi" is long and the source cuts names at 50 letters, often inside it ("… Anonim Ş").
+    .replace(/\sAnonim Ş\p{L}*\.?$/u, " A.Ş.")
+    .replace(/^T\.C\.(?=\p{L})/u, "T.C. ")
+    .replaceAll(" Ve ", " ve ");
+  return tidy.replace(/\p{L}+/gu, (word) => {
+    if (Object.hasOwn(DOTTED_HEAD, word)) return DOTTED_HEAD[word];
+    if (!word.includes("ı")) return word;
+    const dotted = word.replaceAll("ı", "i");
+    return FOREIGN_HOLDER_WORDS.has(dotted.toLowerCase()) ? dotted : word;
+  });
+}
+
 /** `{ holders: [{ Holder, Percentage }] }`, percentages already 0-100. "Diğer" last. */
 export function parseHolders(resp: unknown): Holder[] {
   const out: Holder[] = [];
@@ -750,7 +776,7 @@ export function parseHolders(resp: unknown): Holder[] {
     const name = asStr(pick(row, "Holder", "holder", "name", "Name"));
     const percent = toNum(pick(row, "Percentage", "percentage", "percent", "Percent"));
     if (!name || percent == null || percent < 0) continue;
-    out.push({ name, percent, isOther: /^(diğer|diger|other|others)$/i.test(name) });
+    out.push({ name: holderName(name), percent, isOther: /^(diğer|diger|other|others)$/i.test(name) });
   }
   return out.sort((a, b) => Number(a.isOther) - Number(b.isOther) || b.percent - a.percent);
 }
@@ -784,6 +810,14 @@ export function parseTargets(resp: unknown): PriceTargets | null {
   return out.low != null || out.high != null || out.mean != null || out.median != null ? out : null;
 }
 
+/** KAP's reporting term in months: "Yıllık" → 12, "3 Aylık" → 3. */
+function reportMonths(term: string | null): number | null {
+  if (!term) return null;
+  if (/^yıllık$/i.test(term.trim())) return 12;
+  const months = Number(term.match(/^(\d{1,2})\s*aylık$/i)?.[1]);
+  return months > 0 ? months : null;
+}
+
 /** KAP expected-disclosure calendar; upstream repeats rows, so dedupe. Oldest first. */
 export function parseEarnings(resp: unknown): EarningsDate[] {
   const seen = new Set<string>();
@@ -798,6 +832,8 @@ export function parseEarnings(resp: unknown): EarningsDate[] {
       epsEstimate: toNum(pick(row, "EPS Estimate", "epsEstimate", "eps_estimate")),
       epsActual: toNum(pick(row, "Reported EPS", "epsActual", "eps_actual")),
       surprisePct: toNum(pick(row, "Surprise(%)", "surprise_pct")),
+      year: toNum(pick(row, "Fiscal Year", "fiscal_year")),
+      months: reportMonths(asStr(pick(row, "Period", "period_term"))),
     };
     const key = `${istanbulDay(time)}|${item.epsEstimate}|${item.epsActual}`;
     if (seen.has(key)) continue;

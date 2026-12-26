@@ -11,7 +11,7 @@ import { isNotFoundError, useStatement, type StatementKind } from "./hooks";
 import { useStockI18n, type StockKey } from "./i18n";
 import { CASHFLOW_SUMMARY, isEmphasisLine, statementLabel } from "./statementLabels";
 import type { StatementPeriod } from "./types";
-import { SectionCard, SectionEmpty, SectionError, SectionSkeleton } from "./ui";
+import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, TABLE_SCROLLER } from "./ui";
 
 const KINDS: Array<{ value: StatementKind; label: StockKey }> = [
   { value: "balance", label: "fin.balance" },
@@ -173,7 +173,7 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
             role="region"
             aria-label={`${t(KINDS.find((k) => k.value === kind)?.label ?? "fin.income")} · ${t("fin.unitShort")}`}
             tabIndex={0}
-            className="-mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className={cn(TABLE_SCROLLER, "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}
           >
             {/* Separate borders drawn on the cells: in the collapsed model the sticky label cell
                 paints over the row rules, which then stop short of the label column. */}

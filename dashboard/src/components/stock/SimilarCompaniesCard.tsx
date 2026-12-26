@@ -7,7 +7,7 @@ import { usePanel } from "@/components/workspace/panel";
 import { EMPTY_VALUE, formatNumber } from "@/lib/format";
 import { sectorLabel } from "@/lib/sectors";
 import { cn } from "@/lib/utils";
-import { useCompanyPeers } from "./hooks";
+import { useCompanyPeers, useOwnFigures } from "./hooks";
 import { useStockI18n, type StockKey } from "./i18n";
 import {
   componentLabel,
@@ -19,10 +19,12 @@ import {
   type Peer,
   type PeerValueKey,
 } from "./peers";
-import { SectionCard, SectionEmpty, SectionError, SectionSkeleton } from "./ui";
+import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, ShowAllButton, TABLE_SCROLLER } from "./ui";
 
 /** Companies listed before "Tümünü göster". */
 const TOP_PEERS = 5;
+/** Below this share of comparable figures a score says more about missing data than about the company. */
+const MIN_COVERAGE = 0.4;
 
 interface Column {
   metric: PeerValueKey;
@@ -45,9 +47,9 @@ const COLUMNS: readonly Column[] = [
 /** The half-width column of /analiz keeps the size and the headline profitability. */
 const COMPACT_COLUMNS: ReadonlySet<PeerValueKey> = new Set(["market_cap", "net_margin", "roe", "pe"]);
 
-const CELL = "whitespace-nowrap border-b border-border px-3 py-2 text-right align-top font-mono tabular-nums";
+const CELL = "whitespace-nowrap px-2.5 pb-1 pt-2 text-right align-top font-mono tabular-nums last:pr-4 sm:px-3";
 /** First column: stays in view while the figures scroll sideways on a phone. */
-const STICKY = "sticky left-0 z-10 border-b border-border py-2 pl-4 pr-3 text-left align-top max-sm:border-r";
+const STICKY = "sticky left-0 z-10 pb-1 pl-4 pr-3 pt-2 text-left align-top";
 
 /** A column is shown when the stock or any listed company has a value (banks have no EBITDA margin or revenue). */
 function visibleColumns(peers: CompanyPeers, shown: readonly Peer[], compact: boolean): Column[] {
@@ -69,6 +71,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
   const { t, locale } = useStockI18n();
   const peersQ = useCompanyPeers(ticker);
   const data = peersQ.data ?? null;
+  const own = useOwnFigures(ticker);
   const [expanded, setExpanded] = useState(false);
   const { fill, columns: slotColumns } = usePanel();
   const short = compact || (fill && slotColumns <= 3);
@@ -141,55 +144,64 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
         {symbol}
         {isSelf ? <span className="sr-only"> {t("peers.thisStock")}</span> : null}
       </span>
-      {name ? <span className="block max-w-[11rem] truncate text-2xs font-normal text-muted-foreground sm:max-w-[16rem]">{name}</span> : null}
+      {name ? <span className="block max-w-[8.5rem] truncate text-2xs font-normal text-muted-foreground sm:max-w-[16rem]">{name}</span> : null}
     </>
   );
 
   const peerRow = (peer: Peer) => {
-    const reasons = visibleReasons(peer).map((item) => reasonText(item, locale, kapNames));
+    const reasons = visibleReasons(peer, data.scope).map((item) => reasonText(item, locale, kapNames));
+    const comparable = peer.coverage >= MIN_COVERAGE;
+    // The reasons get a line of their own across the table, held in view while the figures scroll.
     return (
-      <tr key={peer.symbol} className="group">
-        <th scope="row" className={cn(STICKY, "bg-card font-normal transition-colors group-hover:bg-surface")}>
-          <Link
-            href={`/hisse/${encodeURIComponent(peer.symbol)}`}
-            className="block min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            {nameBlock(peer.symbol, peer.name, false)}
-          </Link>
-          <p
-            className="mt-1 max-w-[11rem] whitespace-normal text-2xs leading-snug text-muted-foreground sm:max-w-[16rem]"
-            title={t("similar.reasonTitle", { ticker })}
-          >
-            <span className="font-medium text-foreground/80">{t("similar.why")}</span>{" "}
-            {reasons.length > 0 ? reasons.join(" · ") : t("similar.noReason")}
-          </p>
-        </th>
-        <td className={cn(CELL, "font-semibold text-foreground transition-colors group-hover:bg-surface")}>{formatNumber(peer.score, 0)}</td>
-        {columns.map((column) => (
-          <td key={column.metric} className={cn(CELL, "text-foreground transition-colors group-hover:bg-surface")}>
-            {cell(peer.values, peer.loss, column)}
+      <tbody key={peer.symbol} className="group">
+        <tr>
+          <th scope="row" className={cn(STICKY, "bg-card font-normal transition-colors group-hover:bg-surface")}>
+            <Link
+              href={`/hisse/${encodeURIComponent(peer.symbol)}`}
+              className="block min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {nameBlock(peer.symbol, peer.name, false)}
+            </Link>
+          </th>
+          <td className={cn(CELL, "font-semibold text-foreground transition-colors group-hover:bg-surface")}>
+            {comparable ? formatNumber(peer.score, 0) : <span className="font-normal text-muted-foreground/70">{EMPTY_VALUE}</span>}
           </td>
-        ))}
-      </tr>
+          {columns.map((column) => (
+            <td key={column.metric} className={cn(CELL, "text-foreground transition-colors group-hover:bg-surface")}>
+              {cell(peer.values, peer.loss, column)}
+            </td>
+          ))}
+        </tr>
+        <tr>
+          <td colSpan={columns.length + 2} className="border-b border-border px-4 pb-2 text-left transition-colors group-hover:bg-surface">
+            <p
+              className="sticky left-4 w-[100cqw] whitespace-normal text-2xs leading-snug text-muted-foreground"
+              title={t("similar.reasonTitle", { ticker })}
+            >
+              {reasons.length > 0 ? reasons.join(" · ") : t(comparable ? "similar.noReason" : "similar.tooLittleData")}
+            </p>
+          </td>
+        </tr>
+      </tbody>
     );
   };
 
   return (
     <SectionCard title={title} footer={footer}>
       {intro ? <p className="mb-3 text-xs text-muted-foreground">{intro}</p> : null}
-      <div className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin">
+      <div className={TABLE_SCROLLER}>
         <table className="w-full border-separate border-spacing-0 text-xs">
           <caption className="sr-only">{t("similar.caption", { ticker })}</caption>
           <thead>
             <tr className="text-2xs text-muted-foreground">
-              <th scope="col" className={cn(STICKY, "bg-card font-semibold", short ? "sm:w-52" : "sm:w-72")}>
+              <th scope="col" className={cn(STICKY, "border-b border-border bg-card py-2 font-semibold", short ? "sm:w-52" : "sm:w-64")}>
                 {t("peers.stock")}
               </th>
-              <th scope="col" title={t("similar.scoreTitle")} className="whitespace-nowrap border-b border-border px-3 py-2 text-right font-semibold">
+              <th scope="col" title={t("similar.scoreTitle")} className="whitespace-nowrap border-b border-border px-2.5 py-2 text-right font-semibold last:pr-4 sm:px-3">
                 {t("similar.score")}
               </th>
               {columns.map((column) => (
-                <th key={column.metric} scope="col" className="whitespace-nowrap border-b border-border px-3 py-2 text-right font-semibold">
+                <th key={column.metric} scope="col" className="whitespace-nowrap border-b border-border px-2.5 py-2 text-right font-semibold last:pr-4 sm:px-3">
                   {t(column.label)}
                 </th>
               ))}
@@ -197,32 +209,25 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
           </thead>
           <tbody>
             <tr className="font-semibold">
-              <th scope="row" className={cn(STICKY, "bg-muted font-normal")}>
+              <th scope="row" className={cn(STICKY, "border-b border-border bg-muted pb-2 font-normal")}>
                 <span className="block min-w-0">{nameBlock(data.company.symbol, data.company.name, true)}</span>
               </th>
-              <td className={cn(CELL, "text-muted-foreground/70")}>{EMPTY_VALUE}</td>
+              <td className={cn(CELL, "border-b border-border bg-muted text-muted-foreground/70")}>{EMPTY_VALUE}</td>
               {columns.map((column) => (
-                <td key={column.metric} className={cn(CELL, "text-foreground")}>
-                  {cell(data.company.values, data.company.loss, column)}
+                <td key={column.metric} className={cn(CELL, "border-b border-border bg-muted text-foreground")}>
+                  {cell({ ...data.company.values, ...own }, data.company.loss && own.pe === undefined, column)}
                 </td>
               ))}
             </tr>
-            {shown.map(peerRow)}
           </tbody>
+          {shown.map(peerRow)}
         </table>
       </div>
       {unavailable.length > 0 ? (
         <p className="mt-3 text-2xs text-muted-foreground">{t("similar.unavailable", { metrics: unavailable.join(", ") })}</p>
       ) : null}
       {!fill && data.peers.length > TOP_PEERS ? (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((open) => !open)}
-          className="mt-3 text-2xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-        >
-          {expanded ? t("common.showLess") : t("common.showAllCount", { count: data.peers.length })}
-        </button>
+        <ShowAllButton expanded={expanded} count={data.peers.length} onToggle={() => setExpanded((open) => !open)} className="mt-3" />
       ) : null}
     </SectionCard>
   );

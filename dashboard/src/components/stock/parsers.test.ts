@@ -415,6 +415,42 @@ describe("statement, dividend, holder, analyst, KAP & news parsers", () => {
     assert.equal(trailing.yieldPct, 5);
   });
 
+  test("parseHolders undoes Turkish casing in foreign names and keeps Turkish words", () => {
+    const names = parseHolders({
+      holders: [
+        { Holder: "Merrıll Lynch Internatıonal", Percentage: 5 },
+        { Holder: "Banco Bılbao Vızcaya Argentarıa", Percentage: 4 },
+        { Holder: "Ag Sınai Yatırım Ve Yönetim Anonim Şirketi", Percentage: 3 },
+        { Holder: "Ipek Kıraç", Percentage: 2 },
+      ],
+    }).map((holder) => holder.name);
+    assert.deepEqual(names, [
+      "Merrill Lynch International",
+      "Banco Bilbao Vizcaya Argentaria",
+      "Ag Sınai Yatırım ve Yönetim A.Ş.",
+      "İpek Kıraç",
+    ]);
+  });
+
+  test("holder names cut off by the source end in the company form", () => {
+    const names = parseHolders({ holders: [
+      { Holder: "Family Danışmanlık Gayrimenkul Ve Ticaret Anonim Ş", Percentage: 43.75 },
+      { Holder: "T.C.Çevre Ve Şehircilik Bakanlığı", Percentage: 10 },
+    ] }).map((holder) => holder.name);
+    assert.deepEqual(names, ["Family Danışmanlık Gayrimenkul ve Ticaret A.Ş.", "T.C. Çevre ve Şehircilik Bakanlığı"]);
+  });
+
+  test("parseEarnings reads which report is due", () => {
+    const rows = parseEarnings({
+      earnings_dates: [
+        { "Earnings Date": "2027-03-11T00:00:00", Period: "Yıllık", "Fiscal Year": 2026 },
+        { "Earnings Date": "2027-05-10T00:00:00", Period: "3 Aylık", "Fiscal Year": 2027 },
+        { "Earnings Date": "2027-08-10T00:00:00" },
+      ],
+    });
+    assert.deepEqual(rows.map((row) => [row.year, row.months]), [[2026, 12], [2027, 3], [null, null]]);
+  });
+
   test("parseHolders puts Diğer last, parseRecommendation/parseTargets/parseEarnings dedupe cleanly", () => {
     const holders = parseHolders({
       holders: [

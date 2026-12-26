@@ -50,6 +50,7 @@ import { useChartI18n, type ChartKey } from "./i18n";
 import { buildIndicatorInput } from "./indicator-catalog";
 import { buildIndicatorView, lineRgb, toneRgb, type IndicatorView } from "./indicator-view";
 import { describeMeasure, measureGeometry, MeasureOverlay, type MeasureGeometry, type MeasureState } from "./measure";
+import { withTargets } from "./target-scale";
 import { BandFillPrimitive, EventBadgesPrimitive, SessionBreaksPrimitive, TargetFanPrimitive, type EventBadge } from "./primitives";
 import { composeSnapshot, type SnapshotHeader, type SnapshotLabel } from "./snapshot";
 import { barLabelStyle, formatBarTime, formatWallTime, SESSION_END_MINUTES, tickLabel, toChartTime, wallMinutes } from "./time";
@@ -1176,7 +1177,8 @@ export function FinancialChart({
         registry.set(`extra:${line.key}`, extra);
       }
     }
-    const extraPrices: number[] = [];
+    const pinnedPrices: number[] = [];
+    let targetRange: { low: number; high: number } | null = null;
     if (!percentScale) {
       for (const level of levels) {
         const color = rgba(level.tone === "up" ? palette.up : level.tone === "down" ? palette.down : level.tone === "muted" ? palette.muted : palette.primary);
@@ -1190,7 +1192,7 @@ export function FinancialChart({
           axisLabelTextColor: rgba(palette.card),
           title: level.label,
         });
-        extraPrices.push(level.price);
+        pinnedPrices.push(level.price);
       }
     }
     if (targets && futureTimes.length > 0 && lastClose !== null && !percentScale) {
@@ -1232,17 +1234,16 @@ export function FinancialChart({
         axisLabelTextColor: rgba(palette.card),
         title: "",
       });
-      extraPrices.push(targets.low, targets.high);
+      targetRange = { low: targets.low, high: targets.high };
     }
-    // The scale keeps the levels and the whole target range in view.
-    if (extraPrices.length > 0) {
-      const lo = Math.min(...extraPrices);
-      const hi = Math.max(...extraPrices);
+    // The scale keeps the levels in view, and the targets as far as they leave the price its room.
+    if (pinnedPrices.length > 0 || targetRange) {
+      const shownTargets = targetRange;
       main.applyOptions({
         autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
           const res = original();
           if (!res) return res;
-          return { ...res, priceRange: { minValue: Math.min(res.priceRange.minValue, lo), maxValue: Math.max(res.priceRange.maxValue, hi) } };
+          return { ...res, priceRange: withTargets(res.priceRange, pinnedPrices, shownTargets) };
         },
       });
     }
@@ -1789,7 +1790,9 @@ export function FinancialChart({
         resetView();
         break;
       case "Escape": {
-        const cleared = hoverIndex !== null || measure !== null || tool !== "cursor" || eventTip !== null;
+        // A crosshair under a resting mouse comes back at once: it doesn't hold the Escape.
+        const crosshair = hoverIndex !== null && !event.currentTarget.matches(":hover");
+        const cleared = crosshair || measure !== null || tool !== "cursor" || eventTip !== null;
         engine.chart.clearCrosshairPosition();
         setHoverIndex(null);
         onHoverChange?.(null);

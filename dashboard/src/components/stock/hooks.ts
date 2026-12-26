@@ -1,11 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { chartHistoryKey } from "@/components/charts/data";
 import { api, isApiError } from "@/lib/api";
 import { STALE_TIME } from "@/lib/queryClient";
 import { useLiveRefetchInterval } from "@/hooks/use-market-status";
+import { useNow } from "@/hooks/use-now";
 import {
   findSearchMatch,
   mergeKapItems,
@@ -30,8 +31,10 @@ import {
   parseTargets,
   parseTimeframes,
   isQuoteFallbackPending,
+  trailingDividendYield,
   quoteFromFastInfo,
 } from "./parsers";
+import { isLossMaking, ownFigures, type OwnFigures } from "./own-figures";
 import { parseCompanyPeers } from "./peers";
 import { parseCompanySector } from "./sector";
 import type { ChartPeriod, PriceHistory, StockIdentity } from "./types";
@@ -314,6 +317,26 @@ export function useCompanyPeers(ticker: string) {
     select: parseCompanyPeers,
     staleTime: STALE_TIME.analysis,
   });
+}
+
+/** The page's own market cap, multiples and trailing dividend yield, for the stock's row in the comparison tables. */
+export function useOwnFigures(ticker: string): OwnFigures {
+  const now = useNow();
+  const info = useFastInfo(ticker).data;
+  const dividends = useDividends(ticker).data;
+  const last = useQuote(ticker).quote?.last ?? null;
+  // A stock with no dividend record at all keeps the provider's figure: "no data" is not "no dividend".
+  const yieldPct = now !== null && dividends?.length ? trailingDividendYield(dividends, last, now).yieldPct : null;
+  const lossMaking = useLossMaking(ticker);
+  return useMemo(() => ownFigures(info && lossMaking ? { ...info, pe: null } : info, yieldPct), [info, lossMaking, yieldPct]);
+}
+
+/** True when the last 12 months closed with a loss, so the P/E reads "loss" instead of "no data". */
+export function useLossMaking(ticker: string): boolean {
+  const fast = useFastInfo(ticker);
+  const sector = useCompanySector(ticker).data;
+  const ratios = useRatios(ticker).data;
+  return fast.isSuccess && isLossMaking(sector, ticker, fast.data?.pe, ratios?.periods.pe_ratio?.ttm);
 }
 
 const STATEMENT_FETCHERS: Record<StatementKind, (ticker: string, quarterly: boolean) => Promise<unknown>> = {

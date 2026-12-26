@@ -51,23 +51,23 @@ export function AnalystRecommendations({ ticker }: { ticker: string }) {
       ) : (
         <div className={cn("space-y-4", slotted && rec && targets && "@3xl:grid @3xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] @3xl:items-start @3xl:gap-x-6 @3xl:space-y-0")}>
           {rec ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-muted/40 p-3">
+            <div className="flex flex-wrap items-start gap-x-6 gap-y-2 rounded-md bg-muted/40 p-3">
               <div>
                 <div className="text-2xs font-semibold text-muted-foreground">{t("analyst.brokerRating")}</div>
-                <div className="mt-1">
+                <div className="mt-1 flex h-6 items-center">
                   <SignalBadge level={rec.level} raw={rec.raw} size="md" />
                 </div>
               </div>
               {rec.target != null ? (
                 <div>
                   <div className="text-2xs font-semibold text-muted-foreground">{t("analyst.target")}</div>
-                  <div className="mt-1 font-mono text-sm font-bold tabular-nums text-foreground">{formatPrice(rec.target)} TL</div>
+                  <div className="mt-1 font-mono text-sm font-bold leading-6 tabular-nums text-foreground">{formatPrice(rec.target)} TL</div>
                 </div>
               ) : null}
               {recUpside != null ? (
                 <div>
                   <div className="text-2xs font-semibold text-muted-foreground">{t("analyst.upside")}</div>
-                  <div className={cn("mt-1 font-mono text-sm font-bold tabular-nums", TREND_TEXT_CLASS[trendTone(recUpside)])}>
+                  <div className={cn("mt-1 font-mono text-sm font-bold leading-6 tabular-nums", TREND_TEXT_CLASS[trendTone(recUpside)])}>
                     {formatChangePercent(recUpside)}
                   </div>
                 </div>

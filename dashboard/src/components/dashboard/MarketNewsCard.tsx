@@ -34,7 +34,7 @@ export function MarketNewsCard({ className }: { className?: string }) {
       today: t("news.today"),
       yesterday: t("news.yesterday"),
       opensInNewTab: t("news.opensInNewTab"),
-      moreSources: (count) => t("news.moreSources", { count }),
+      moreSources: (count) => t(count === 1 ? "news.moreSource" : "news.moreSources", { count }),
       moreSourcesLabel: (count) => t("news.moreSourcesLabel", { count }),
     }),
     [t],

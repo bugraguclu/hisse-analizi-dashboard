@@ -115,7 +115,7 @@ export function TargetRange({ low, high, mean, median, current, formatPrice, lab
   const currentLabel = current != null ? formatPrice(current) : "";
 
   return (
-    <div className={cn("pt-8 pb-1", className)}>
+    <div className={cn("pt-9 pb-1", className)}>
       <div className="relative h-2">
         {/* Full-width hairline scale. */}
         <div aria-hidden className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border" />
@@ -192,7 +192,7 @@ export function TargetRange({ low, high, mean, median, current, formatPrice, lab
         ) : null}
       </div>
 
-      <div aria-hidden className="relative mt-2 h-3.5 font-mono text-2xs tabular-nums text-muted-foreground">
+      <div aria-hidden className="relative mt-2 h-4 font-mono text-2xs tabular-nums text-muted-foreground">
         {mergeAxisLabels ? (
           <span className="absolute whitespace-nowrap" style={clampedLabelStyle((lowPct + highPct) / 2, lowLabel.length + highLabel.length + 1, 0)}>
             {lowLabel}–{highLabel}

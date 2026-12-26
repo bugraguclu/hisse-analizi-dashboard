@@ -160,7 +160,7 @@ export function IndicatorPanel({ ticker, compact = false }: { ticker: string; co
           hasData={stoch != null}
           className={cn(!compact && "@xl:col-span-2")}
         >
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span className="font-mono text-xl font-bold tabular-nums text-foreground">
               %K {formatNumber(k)} <span className="text-sm font-medium text-muted-foreground">/ %D {formatNumber(d)}</span>
             </span>

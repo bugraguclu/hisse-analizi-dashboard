@@ -7,7 +7,6 @@ import { seg } from "@/lib/api";
 import { formatMultiple, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useCompanySector, useRatios } from "./hooks";
-import { useSlotted } from "@/components/workspace/panel";
 import { useStockI18n, type StockKey } from "./i18n";
 import type { SectorMetricKey } from "./sector";
 import { useSectorName } from "./sector-ui";
@@ -74,9 +73,9 @@ const samePeriod = (a: RatioPeriod | null | undefined, b: RatioPeriod | null | u
 const GRID_PLAIN = "grid-cols-[minmax(0,9rem)_1fr_auto]";
 const GRID_SECTOR = "grid-cols-[minmax(0,1fr)_auto_auto] @sm:grid-cols-[minmax(0,9rem)_minmax(2.5rem,1fr)_auto_auto]";
 /**
- * In a layout slot a wide card sets the groups two abreast instead of
- * stretching the bars across it: the same tracks twice with a gutter between,
- * each group spanning one half.
+ * A wide card sets the groups two abreast instead of stretching the bars
+ * across it: the same tracks twice with a gutter between, the profitability
+ * group on the left half and the others on the right.
  */
 const WIDE_PLAIN = {
   grid: "@3xl:grid-cols-[minmax(0,9rem)_1fr_auto_2rem_minmax(0,9rem)_1fr_auto]",
@@ -100,7 +99,6 @@ const WIDE_SECTOR = {
 export function RatiosCard({ ticker }: { ticker: string }) {
   const { t } = useStockI18n();
   const { t: tMini } = useMiniChartI18n();
-  const slotted = useSlotted();
   const periodLabel = usePeriodLabel();
   const ratiosQ = useRatios(ticker);
   const sectorQ = useCompanySector(ticker);
@@ -117,7 +115,7 @@ export function RatiosCard({ ticker }: { ticker: string }) {
   // The column shows while the sector loads (no jump when it lands) and once any row has a median.
   const sectorPending = sectorQ.isPending;
   const withSector = sectorPending || rowOrder.some((key) => sector?.metrics[key]?.median != null);
-  const wide = slotted && groups.length > 1 ? (withSector ? WIDE_SECTOR : WIDE_PLAIN) : null;
+  const wide = groups.length > 1 ? (withSector ? WIDE_SECTOR : WIDE_PLAIN) : null;
 
   return (
     <SectionCard
@@ -172,8 +170,10 @@ export function RatiosCard({ ticker }: { ticker: string }) {
               className={cn(
                 "col-span-full grid grid-cols-subgrid content-start",
                 groupIndex > 0 && "mt-4",
-                wide && (groupIndex % 2 === 0 ? wide.left : wide.right),
+                wide && (groupIndex === 0 ? wide.left : wide.right),
                 wide && groupIndex === 1 && "@3xl:mt-0",
+                // Profitability is as long as the other two together: they stack beside it.
+                wide && groupIndex === 0 && groups.length > 2 && "@3xl:row-span-2",
               )}
             >
               <h3 className="col-span-full mb-2 text-2xs font-semibold text-muted-foreground">{t(group.title)}</h3>

@@ -62,7 +62,9 @@ export const DEFAULT_LAYOUTS: Readonly<Record<BuiltInPage, Layout>> = {
   ]),
 
   /**
-   * /analiz — fundamental and technical summaries side by side, each column opening with its verdicts.
+   * /analiz — fundamental and technical summaries side by side, each column opening with its verdicts;
+   * the price chart keeps the technical column about as long as the other. Below them, who the company is
+   * and who owns it.
    * The ratios card is left out: the scorecard already shows most of it, the rest is one tab away.
    */
   "stock.combined": buildLayout("combined", [
@@ -74,18 +76,18 @@ export const DEFAULT_LAYOUTS: Readonly<Record<BuiltInPage, Layout>> = {
         "stock.analysts",
         { type: "stock.sector", options: { compact: true } },
         { type: "stock.similar", options: { compact: true } },
-        "stock.profile",
-        "stock.holders",
       ],
       [
         6,
         heading("technical", undefined, "caps"),
         "stock.technicalSummary",
+        "stock.chart",
         "stock.signals",
         { type: "stock.indicators", options: { compact: true } },
         { type: "stock.pivots", options: { lazy: true } },
       ],
     ),
+    row([6, "stock.profile"], [6, "stock.holders", "stock.dividends"]),
   ]),
 
   /**
