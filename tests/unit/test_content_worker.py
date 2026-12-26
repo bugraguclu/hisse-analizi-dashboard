@@ -107,14 +107,36 @@ async def test_stores_newest_first_paced_per_kap_request_and_becomes_searchable(
     assert again.queued == 0
 
 
-async def test_kap_outage_stops_the_cycle_without_counting_an_attempt(pg_factory):
+async def test_kap_outage_stops_the_cycle_without_counting_an_attempt(pg_factory, monkeypatch):
     await _seed(pg_factory, 21, 22)
     fetch = Fetcher({"21": KapUnavailableError("WAF")})
+    monkeypatch.setattr(kap, "cooling_down", lambda: bool(fetch.calls))
 
     stats = await content_worker.run_content_cycle(asyncio.Event(), fetch=fetch, pause=Pauses(), session_factory=pg_factory)
 
     assert fetch.calls == ["21"] and stats.blocked
     assert all(row.content_attempts == 0 and row.content_json is None for row in await _rows(pg_factory, 21))
+
+
+async def test_one_unanswered_disclosure_does_not_hold_up_older_ones(pg_factory):
+    await _seed(pg_factory, 21, 22)
+    fetch = Fetcher({"21": KapUnavailableError("HTTP 500")})
+
+    stats = await content_worker.run_content_cycle(asyncio.Event(), fetch=fetch, pause=Pauses(), session_factory=pg_factory)
+
+    assert sorted(fetch.calls) == ["21", "22"] and (stats.stored, stats.failed, stats.blocked) == (1, 1, False)
+    failed = (await _rows(pg_factory, 21))[0]
+    assert failed.content_attempts == 0 and failed.content_attempted_at is not None  # retried later, never given up
+
+
+async def test_several_unanswered_disclosures_in_a_row_stop_the_cycle(pg_factory):
+    indexes = range(21, 26)
+    await _seed(pg_factory, *indexes)
+    fetch = Fetcher({str(index): KapUnavailableError("HTTP 502") for index in indexes})
+
+    stats = await content_worker.run_content_cycle(asyncio.Event(), fetch=fetch, pause=Pauses(), session_factory=pg_factory)
+
+    assert len(fetch.calls) == content_worker.MAX_UNAVAILABLE_IN_A_ROW and stats.blocked
 
 
 async def test_a_cooling_down_kap_is_not_touched(pg_factory, monkeypatch):

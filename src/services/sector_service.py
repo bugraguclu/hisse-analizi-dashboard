@@ -556,7 +556,7 @@ async def sector_snapshot() -> SectorSnapshot:
         industry_labels: dict[str, str] = {}
         market_served_from: ServedFrom = "stale"
     else:
-        rows = apply_store_valuation([row for row in universe.get("rows") or [] if isinstance(row, dict)], db)
+        rows = [row for row in universe.get("rows") or [] if isinstance(row, dict)]
         as_of = universe.get("as_of")
         labels = universe.get("industries")
         industry_labels = labels if isinstance(labels, dict) else {}
@@ -569,7 +569,7 @@ async def sector_snapshot() -> SectorSnapshot:
         db.stocks,
         db.ratios,
         db.ratio_periods,
-        rows,
+        apply_store_valuation(rows, db),
         as_of,
         industry_labels,
         market_served_from=market_served_from,

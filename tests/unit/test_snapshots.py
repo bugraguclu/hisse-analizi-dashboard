@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+import asyncpg
 import pytest
 
 from src.adapters.utils import MarketDataError
@@ -362,3 +363,17 @@ async def test_adhoc_search_and_filter_snapshots_are_purged_without_grace(pg_ses
     await pg_session.commit()
     assert deleted == 2
     assert await repo.get("market.screener:default") is not None  # regular kinds keep the grace window
+
+
+@pytest.mark.parametrize("error", [asyncpg.TooManyConnectionsError("too many clients"), asyncpg.CannotConnectNowError("starting up")])
+async def test_live_data_is_served_when_postgres_refuses_the_connection(error):
+    def refusing_factory():
+        raise error
+
+    async def fetch():
+        return {"value": 1}
+
+    payload = await snapshots.read_through(
+        "test:refused", fetch, kind="test", source="unittest", max_age=timedelta(hours=1), session_factory=refusing_factory
+    )
+    assert payload["value"] == 1 and payload["meta"]["served_from"] == "live"

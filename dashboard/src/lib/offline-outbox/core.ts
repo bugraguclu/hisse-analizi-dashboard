@@ -236,9 +236,11 @@ const neverSent = (entry: OutboxEntry) => entry.status === "pending" && entry.at
  * Where a new change goes. Unsent edits of the same item are merged (the server
  * only needs the latest text); creating and deleting an item that never reached
  * the server cancels out. Anything that may already have reached the server is
- * kept and the new change chains on its result.
+ * kept and the new change chains on its result. `confirmedVersion` is the version the
+ * server gave this item last: an edit form opened before the create was answered does
+ * not know it, and by now there may be no entry left to chain on.
  */
-export function planEnqueue(existing: readonly OutboxEntry[], draft: OutboxDraft): OutboxPlan {
+export function planEnqueue(existing: readonly OutboxEntry[], draft: OutboxDraft, confirmedVersion: number | null = null): OutboxPlan {
   const same = existing.filter((entry) => entry.entity === draft.entity).sort((a, b) => a.seq - b.seq);
   const last = same.at(-1);
 
@@ -257,6 +259,7 @@ export function planEnqueue(existing: readonly OutboxEntry[], draft: OutboxDraft
 
   const entry: OutboxEntry = {
     ...draft,
+    base: draft.kind === "alert.update" && same.length === 0 ? (draft.base ?? confirmedVersion) : draft.base,
     baseFrom: same.length > 0 ? "previous" : "fixed",
     status: "pending",
     attempts: 0,

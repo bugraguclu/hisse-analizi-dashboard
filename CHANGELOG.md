@@ -4,7 +4,14 @@
 
 ### Fiyat alarmı yeniden kurulunca bildirim gitmiyordu
 
+- Günlük değişim alarmının koşulu değiştirilince alarm aynı gün yeni koşul için yeniden çalabilir.
 - Bir kez çalan fiyat alarmı düzenlenip yeniden kaydedildiğinde ya da kapatılıp açıldığında ikinci çalışında bildirim oluşmuyordu. Düzeltildi; web'i ve iPhone uygulamasını birlikte etkiler.
+
+### Sağlamlık
+
+- Alarm kaydedilir kaydedilmez düzenlenince çıkan yersiz "Alarm değişmiş" uyarısı giderildi.
+- PostgreSQL yeniden başlarken ya da bağlantı kotası dolduğunda, veri sağlayıcısı çalıştığı sürece sayfalar hata vermez.
+- KAP'ın yanıt vermediği tek bir bildirim, daha eski bildirimlerin metninin alınmasını durdurmaz; açılamayan tek bir ek dosya bütün KAP isteklerini 7 dakika bekletmez.
 
 ### Yedek ve sunucu uyarıları
 
@@ -14,9 +21,15 @@
 - **Bekçi:** `scripts/watchdog.py` 5 dakikada bir Docker'ı, veritabanını, API'yi, siteyi, arka plan servisini, zamanlanmış işleri, yedeği ve diski denetler; sorunu ntfy, Telegram, e-posta ya da webhook ile bildirir. Kurulum betiği cron satırını ekler; kanal tanımlanana kadar mesaj gönderilmez. Worker konteynerinin sağlık denetimi de açıldı.
 - CI, gerçek PostgreSQL üzerinde yedek alıp geri yükler ve iki veritabanını karşılaştırır. Kılavuz: [docs/yedek-ve-uyarilar.md](docs/yedek-ve-uyarilar.md).
 
+### iPhone uygulaması web'e yaklaştı
+
+- **Yeni ekranlar:** veri asistanı (yanıt kaynaklarıyla gelir), Kavram Atlası, endeks ve sektör sayfaları, alarmlar, haberler. Hisse sayfasına mum grafiği ve işlem hacmi, hisse notu ve benzer şirketler eklendi.
+- Notlar önce telefona yazılır, bağlantı gelince gönderilir. Alarmlar ve notlar telefona özeldir; internet sitesindekilerden ayrıdır. **Uygulama kapalıyken bildirim gelmez.**
+- "Yükümlülük / Özkaynak" etiketi, F/K kaynağı ve medyan adları web ile aynı. Genel ve Analiz sekmeleri aynı F/K ve PD/DD değerini gösterir.
+
 ### Rakam tutarlılığı: tarama, sektör ve hisse sayfası aynı hesabı kullanıyor
 
-- **Hisse Tarama'daki F/K, PD/DD ve piyasa değeri** TradingView'in kendi hesabıydı ve hisse sayfasından farklıydı (kayıtlı örnekte SISE 8,00 ve 10,75; KCHOL'de hiç yoktu). Artık ikisi de fiyat × ödenmiş sermayeyi son 12 ayın ana ortaklık kârına ve son bilançonun özkaynağına bölüyor. ROE, net marj ve FD/FAVÖK de oranlar kartıyla aynı. Endeks ve sektör sayfaları, sektör medyanı, benzer şirketler ve asistanın sıralamaları aynı satırları kullanır.
+- **Hisse Tarama'daki F/K, PD/DD ve piyasa değeri** TradingView'in kendi hesabıydı ve hisse sayfasından farklıydı (kayıtlı örnekte SISE 8,00 ve 10,75; KCHOL'de hiç yoktu). Artık ikisi de fiyat × ödenmiş sermayeyi son 12 ayın ana ortaklık kârına ve son bilançonun özkaynağına bölüyor. ROE, net marj ve FD/FAVÖK de oranlar kartının kaynağından gelir (FD/FAVÖK günde bir hesaplanır; gün içinde oranlar kartındakinden biraz farklı olabilir). Endeks ve sektör sayfaları, sektör medyanı, benzer şirketler ve asistanın sıralamaları aynı satırları kullanır.
 - Kayıtlı finansal tablosu olmayan şirkette sağlayıcının değeri gösterilmeye devam eder. Bankalarda net marj ve FD/FAVÖK taramada da gösterilmez. 15 aydan eski kârla F/K hesaplanmaz.
 - **"Borç / Özkaynak" etiketi "Yükümlülük / Özkaynak" oldu**, çünkü oran yalnızca finansal borcu değil bütün yükümlülükleri sayar. Eski adla arama ve asistana soru çalışır; adresler ve API alanları değişmedi.
 - Asistanın ve Atlas'ın "F/K TradingView'den gelir" açıklaması düzeltildi. Kullanılmayan eski oran hesabı silindi.

@@ -273,6 +273,20 @@ async def test_daily_change_rule_fires_at_most_once_per_session(pg):
     assert title == "THYAO günde %3,40 düştü"
 
 
+async def test_a_daily_change_rule_starts_over_only_when_its_condition_changes(pg):
+    rule = {"ticker": "THYAO", "kind": "change_pct", "threshold": 3, "direction": "down"}
+    created = (await pg.client.post("/me/alerts", json=rule, headers=headers())).json()
+    await _quote(pg.sessions, "285", "-3.4")
+    assert (await _evaluate(pg.sessions))["fired"] == 1
+    path = f"/me/alerts/{created['id']}"
+    assert (await pg.client.put(path, json={**rule, "version": 1}, headers=headers())).status_code == 200
+    assert (await _evaluate(pg.sessions, SESSION_NOW + timedelta(minutes=5)))["fired"] == 0  # saved as it was
+    assert (await pg.client.put(path, json={**rule, "threshold": 5, "version": 2}, headers=headers())).status_code == 200
+    await _quote(pg.sessions, "278", "-5.5")
+    assert (await _evaluate(pg.sessions, SESSION_NOW + timedelta(minutes=10)))["fired"] == 1
+    assert await count(pg.sessions, AlertDelivery) == 2
+
+
 class RacingSession:
     """Delegates to a real session, but lets a user edit land right before the evaluator's UPDATE."""
 

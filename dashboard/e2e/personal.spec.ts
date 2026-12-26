@@ -25,6 +25,30 @@ test.describe("alerts", () => {
     await expect(page.getByText(/Henüz alarm yok/)).toBeVisible();
   });
 
+  test("an edit opened before the server confirmed the alert is saved", async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/me/alerts", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.fallback();
+    });
+    await page.goto("/alarmlar");
+    const list = page.getByRole("region", { name: "Alarmlarınız" });
+    const form = page.locator("form");
+    await form.getByLabel("Hisse kodu").fill("THYAO");
+    await form.getByLabel("Eşik fiyat (TL)").fill("350");
+    await form.getByRole("button", { name: "Alarm kur" }).click();
+    await list.getByRole("button", { name: "Düzenle: THYAO" }).click();
+    const confirmed = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/me/alerts"));
+    release();
+    await (await confirmed).finished();
+    await form.getByLabel("Eşik fiyat (TL)").fill("400");
+    const saved = page.waitForResponse((response) => response.request().method() === "PUT");
+    await form.getByRole("button", { name: "Kaydet" }).click();
+    expect((await saved).status()).toBe(200);
+    await expect(list).toContainText("400");
+  });
+
   test("a wrong price is explained at its field", async ({ page }) => {
     await page.goto("/alarmlar");
     const form = page.locator("form");

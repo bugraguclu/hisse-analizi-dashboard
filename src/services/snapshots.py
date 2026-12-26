@@ -30,6 +30,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
+import asyncpg
 import httpx
 import structlog
 from sqlalchemy.exc import SQLAlchemyError
@@ -53,7 +54,14 @@ _STORE_TIMEOUT_SECONDS = 2.0
 # Exceptions that mean "the live provider failed this time" (stale-serve candidates),
 # as opposed to a bug in our own code (which should crash, not be swallowed).
 _UPSTREAM_ERRORS: tuple[type[BaseException], ...] = (MarketDataError, httpx.HTTPError, TimeoutError)
-_DB_ERRORS: tuple[type[BaseException], ...] = (SQLAlchemyError, OSError, TimeoutError)
+# asyncpg errors reach us unwrapped while connecting (server starting up, too many clients).
+_DB_ERRORS: tuple[type[BaseException], ...] = (
+    SQLAlchemyError,
+    asyncpg.PostgresError,
+    asyncpg.InterfaceError,
+    OSError,
+    TimeoutError,
+)
 
 
 def _aware_utc(value: datetime) -> datetime:
