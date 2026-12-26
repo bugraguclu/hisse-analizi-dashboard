@@ -133,9 +133,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       fr: "Hisse Analizi calcule le PER sur 12 mois glissants (TTM) et ne retient que les valeurs positives dans les médianes sectorielles (minimum 3 sociétés).",
     },
     source: {
-      tr: "KAP finansal tabloları ve TradingView TTM çarpan akışı",
-      en: "KAP financial statements & TradingView TTM multiples feed",
-      fr: "États financiers KAP et flux de multiples TTM TradingView",
+      tr: "KAP finansal tabloları (son 12 ay net kâr) ve piyasa fiyatı",
+      en: "KAP financial statements (last 12 months of earnings) and the market price",
+      fr: "États financiers KAP (bénéfice des 12 derniers mois) et cours de marché",
     },
     keywords: ["f/k", "fk", "p/e", "pe", "per", "fiyat kazanc", "fiyat/kazanc", "carpan", "ucuz hisse", "degerleme"],
     actions: [
@@ -225,9 +225,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       fr: "Les états financiers conservent les périodes KAP publiées ; le filtre et les multiples utilisent les séries TTM.",
     },
     source: {
-      tr: "KAP finansal raporları ve TradingView TTM veri seti",
-      en: "KAP financial reports & TradingView TTM dataset",
-      fr: "Rapports financiers KAP et données TTM TradingView",
+      tr: "KAP finansal raporları",
+      en: "KAP financial reports",
+      fr: "Rapports financiers KAP",
     },
     keywords: ["ttm", "son 12 ay", "kaydirilmis", "yilliklandirilmis", "ceyrek", "bilanco", "trailing twelve months"],
     actions: [
@@ -1092,7 +1092,7 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
         kind: "chart",
         href: "/temel/THYAO",
         label: { tr: "Finansal sağlık kartı: THYAO", en: "Financial health scorecard: THYAO", fr: "Santé financière : THYAO" },
-        description: { tr: "Net Borç/FAVÖK, cari oran ve borç/özkaynak özetini inceleyin.", en: "Inspect Net Debt/EBITDA, current ratio and debt-to-equity.", fr: "Consultez dette nette/EBITDA et ratio courant." },
+        description: { tr: "Net Borç/FAVÖK, cari oran ve yükümlülük/özkaynak özetini inceleyin.", en: "Inspect Net Debt/EBITDA, current ratio and liabilities-to-equity.", fr: "Consultez dette nette/EBITDA et ratio courant." },
       },
       {
         kind: "screener",
@@ -1278,11 +1278,11 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
   {
     slug: "borc-ozkaynak",
     category: "profitability",
-    badge: "BORÇ / ÖZKAYNAK",
+    badge: "YÜKÜMLÜLÜK / ÖZKAYNAK",
     title: {
-      tr: "Borç / Özkaynak Oranı",
-      en: "Debt-to-Equity Ratio",
-      fr: "Ratio Dettes / Capitaux propres",
+      tr: "Yükümlülük / Özkaynak Oranı",
+      en: "Liabilities-to-Equity Ratio",
+      fr: "Ratio Passifs / Capitaux propres",
     },
     cardDesc: {
       tr: "Şirketin toplam yükümlülüklerinin özkaynaklarına oranı; kaldıracın en yalın ölçüsü.",
@@ -1290,29 +1290,29 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       fr: "Total des passifs rapporté aux capitaux propres : la mesure la plus simple du levier.",
     },
     question: {
-      tr: "Borç / Özkaynak oranı nedir ve Net Borç / FAVÖK'ten farkı nedir?",
-      en: "What is the debt-to-equity ratio and how does it differ from Net Debt / EBITDA?",
-      fr: "Qu'est-ce que le ratio Dettes / Capitaux propres et en quoi diffère-t-il de Dette nette / EBITDA ?",
+      tr: "Yükümlülük / Özkaynak oranı nedir ve Net Borç / FAVÖK'ten farkı nedir?",
+      en: "What is the liabilities-to-equity ratio and how does it differ from Net Debt / EBITDA?",
+      fr: "Qu'est-ce que le ratio Passifs / Capitaux propres et en quoi diffère-t-il de Dette nette / EBITDA ?",
     },
     intro: {
-      tr: "Borç / Özkaynak oranı, şirketin varlıklarını ne kadar başkalarının parasıyla, ne kadar ortakların sermayesiyle finanse ettiğini gösterir. Oran 1 ise her 1 TL özkaynağa karşılık 1 TL yükümlülük vardır. Net Borç / FAVÖK borcun kârla ödenebilirliğini ölçerken, bu oran bilançonun yapısını ölçer; ikisi birlikte okunur.",
-      en: "The debt-to-equity ratio shows how much of a company's assets are funded with other people's money and how much with shareholders' capital. A ratio of 1 means 1 TRY of liabilities for every 1 TRY of equity. Net Debt / EBITDA measures whether debt can be repaid from earnings; this ratio measures the structure of the balance sheet. Read them together.",
-      fr: "Le ratio Dettes / Capitaux propres indique quelle part des actifs est financée par des tiers et quelle part par les actionnaires. Un ratio de 1 signifie 1 TRY de passifs pour 1 TRY de capitaux propres. Dette nette / EBITDA mesure la capacité de remboursement par les bénéfices ; ce ratio mesure la structure du bilan. Ils se lisent ensemble.",
+      tr: "Yükümlülük / Özkaynak oranı, şirketin varlıklarını ne kadar başkalarının parasıyla, ne kadar ortakların sermayesiyle finanse ettiğini gösterir. Oran 1 ise her 1 TL özkaynağa karşılık 1 TL yükümlülük vardır. Net Borç / FAVÖK borcun kârla ödenebilirliğini ölçerken, bu oran bilançonun yapısını ölçer; ikisi birlikte okunur.",
+      en: "The liabilities-to-equity ratio shows how much of a company's assets are funded with other people's money and how much with shareholders' capital. A ratio of 1 means 1 TRY of liabilities for every 1 TRY of equity. Net Debt / EBITDA measures whether debt can be repaid from earnings; this ratio measures the structure of the balance sheet. Read them together.",
+      fr: "Le ratio Passifs / Capitaux propres indique quelle part des actifs est financée par des tiers et quelle part par les actionnaires. Un ratio de 1 signifie 1 TRY de passifs pour 1 TRY de capitaux propres. Dette nette / EBITDA mesure la capacité de remboursement par les bénéfices ; ce ratio mesure la structure du bilan. Ils se lisent ensemble.",
     },
     formula: {
-      tr: "Borç / Özkaynak = Toplam Yükümlülükler / Toplam Özkaynaklar",
-      en: "Debt / Equity = Total Liabilities / Total Equity",
-      fr: "Dettes / Capitaux propres = Total des passifs / Total des capitaux propres",
+      tr: "Yükümlülük / Özkaynak = Toplam Yükümlülükler / Toplam Özkaynaklar",
+      en: "Liabilities / Equity = Total Liabilities / Total Equity",
+      fr: "Passifs / Capitaux propres = Total des passifs / Total des capitaux propres",
     },
     example: {
-      tr: "Toplam yükümlülükleri 60 milyar TL, özkaynakları 40 milyar TL olan şirkette Borç / Özkaynak = 60 / 40 = 1,5'tir.",
-      en: "A company with 60bn TRY of total liabilities and 40bn TRY of equity has Debt / Equity = 60 / 40 = 1.5.",
+      tr: "Toplam yükümlülükleri 60 milyar TL, özkaynakları 40 milyar TL olan şirkette Yükümlülük / Özkaynak = 60 / 40 = 1,5'tir.",
+      en: "A company with 60bn TRY of total liabilities and 40bn TRY of equity has Liabilities / Equity = 60 / 40 = 1.5.",
       fr: "Une société ayant 60 Md TRY de passifs et 40 Md TRY de capitaux propres a un ratio de 60 / 40 = 1,5.",
     },
     askTicker: {
-      tr: "{t} için borç / özkaynak oranı kaç ve nasıl hesaplandı?",
-      en: "What is {t}'s debt-to-equity ratio and how was it calculated?",
-      fr: "Quel est le ratio Dettes / Capitaux propres de {t} et comment est-il calculé ?",
+      tr: "{t} için yükümlülük / özkaynak oranı kaç ve nasıl hesaplandı?",
+      en: "What is {t}'s liabilities-to-equity ratio and how was it calculated?",
+      fr: "Quel est le ratio Passifs / Capitaux propres de {t} et comment est-il calculé ?",
     },
     points: {
       tr: [
@@ -1344,13 +1344,13 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       en: "Latest KAP balance sheet",
       fr: "Dernier bilan KAP",
     },
-    keywords: ["borc ozkaynak", "borc/ozkaynak", "debt to equity", "d/e", "kaldirac", "finansal kaldirac", "toplam yukumlulukler", "leverage"],
+    keywords: ["borc ozkaynak", "borc/ozkaynak", "yukumluluk ozkaynak", "yukumluluk/ozkaynak", "liabilities to equity", "debt to equity", "d/e", "kaldirac", "finansal kaldirac", "toplam yukumlulukler", "leverage"],
     actions: [
       {
         kind: "chart",
         href: "/temel/THYAO",
         label: { tr: "Finansal sağlık oranları: THYAO", en: "Financial health ratios: THYAO", fr: "Ratios de santé financière : THYAO" },
-        description: { tr: "Borç / Özkaynak, cari oran ve Net Borç / FAVÖK'ü birlikte inceleyin.", en: "Review debt-to-equity, current ratio and Net Debt / EBITDA together.", fr: "Consultez ensemble Dettes / Capitaux propres, ratio courant et Dette nette / EBITDA." },
+        description: { tr: "Yükümlülük / Özkaynak, cari oran ve Net Borç / FAVÖK'ü birlikte inceleyin.", en: "Review liabilities-to-equity, current ratio and Net Debt / EBITDA together.", fr: "Consultez ensemble Passifs / Capitaux propres, ratio courant et Dette nette / EBITDA." },
       },
       {
         kind: "chart",
@@ -1488,19 +1488,19 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
     },
     points: {
       tr: [
-        "Kârlılık ROE ve net kâr marjına, büyüme hasılat ve net kâr büyümesine, finansal sağlık cari oran, Borç / Özkaynak ve Net Borç / FAVÖK'e, değerleme F/K ve PD/DD'ye, teknik trend günlük teknik özete bakar.",
+        "Kârlılık ROE ve net kâr marjına, büyüme hasılat ve net kâr büyümesine, finansal sağlık cari oran, Yükümlülük / Özkaynak ve Net Borç / FAVÖK'e, değerleme F/K ve PD/DD'ye, teknik trend günlük teknik özete bakar.",
         "Verisi olmayan gösterge veya kategori ortalamaya girmez; bu yüzden bazı şirketlerde karne daha az başlıkla hesaplanır.",
         "Eşikler tüm şirketler için aynıdır: F/K 8 olan bir banka ile bir teknoloji şirketi aynı değerleme puanını alır. Emsal kıyası için sektör medyanına bakın.",
         "Düşük değerleme puanı 'pahalı', yüksek puan 'ucuz' hükmü değildir; yalnızca çarpanın eşiklere göre yerini gösterir.",
       ],
       en: [
-        "Profitability looks at ROE and net margin; growth at revenue and net income growth; financial health at current ratio, debt-to-equity and Net Debt / EBITDA; valuation at P/E and P/B; technical trend at the daily technical summary.",
+        "Profitability looks at ROE and net margin; growth at revenue and net income growth; financial health at current ratio, liabilities-to-equity and Net Debt / EBITDA; valuation at P/E and P/B; technical trend at the daily technical summary.",
         "An indicator or category without data is left out of the average, so some companies are scored on fewer headings.",
         "The thresholds are the same for every company: a bank and a technology company with a P/E of 8 get the same valuation score. Use sector medians for peer comparison.",
         "A low valuation score is not a verdict of 'expensive', nor a high one of 'cheap'; it only shows where the multiple sits against the thresholds.",
       ],
       fr: [
-        "La rentabilité repose sur le ROE et la marge nette ; la croissance sur celle du chiffre d'affaires et du résultat net ; la santé financière sur le ratio courant, Dettes / Capitaux propres et Dette nette / EBITDA ; la valorisation sur le PER et le C/VC ; la tendance sur la synthèse technique.",
+        "La rentabilité repose sur le ROE et la marge nette ; la croissance sur celle du chiffre d'affaires et du résultat net ; la santé financière sur le ratio courant, Passifs / Capitaux propres et Dette nette / EBITDA ; la valorisation sur le PER et le C/VC ; la tendance sur la synthèse technique.",
         "Un indicateur ou une rubrique sans donnée est exclu de la moyenne.",
         "Les seuils sont identiques pour toutes les sociétés : une banque et une société technologique au PER de 8 reçoivent la même note. Pour comparer des pairs, utilisez la médiane sectorielle.",
         "Une note de valorisation basse n'est pas un verdict de cherté ; elle situe seulement le multiple par rapport aux seuils.",

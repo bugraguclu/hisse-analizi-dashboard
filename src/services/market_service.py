@@ -67,6 +67,7 @@ from src.adapters.utils import (
 )
 from src.core.config import settings
 from src.core.meta import DataMeta, ServedFrom
+from src.core.time import period_months_ago, utcnow
 from src.db.repositories.market import (
     HistoryMarker,
     HistoryMarkerRepository,
@@ -701,6 +702,8 @@ OFFICIAL_TIMEOUT_SECONDS = 3.0
 OFFICIAL_OVERLAY_MAX_SYMBOLS = 3
 # companies.paid_in_capital is read for the whole table at most this often (it changes with statements).
 TTL_PAID_IN_CAPITAL = 3600
+#: Every listed company has filed a newer report by then: older earnings no longer describe it.
+EARNINGS_MAX_AGE_MONTHS = 15
 _CAPITAL_CACHE_PREFIX = "market_capital:"
 
 SHARES_SOURCE_ISYATIRIM = "isyatirim_capital"  # OneEndeks ``capital``: current registered capital
@@ -811,7 +814,8 @@ async def _read_ttm_earnings() -> dict[str, float] | None:
 
     async def call() -> dict[str, float]:
         async with async_session_factory() as session:
-            return await FundamentalsRepository(session).latest_ttm_earnings()
+            since = period_months_ago(utcnow().date(), EARNINGS_MAX_AGE_MONTHS)
+            return await FundamentalsRepository(session).latest_ttm_earnings(since_period=since)
 
     return await _store("read_ttm_earnings", call, None)
 

@@ -62,15 +62,20 @@ sonundan önce ×0,5. Diğer beş şirkette katsayı ×1.
   için doğrudur. Ama 2OCF satırı eksik olan USD fonksiyonel bir şirket (THYAO, PGSUS, EREGL tipi)
   olursa ara dönem akımları yanlışlıkla ~0,76 ile çarpılır. Gerçek veride görülmedi; KAP birincil
   kaynak olduğu için etkisi yalnızca boşluk doldurmada olur.
-- **Sektör F/K ve PD/DD**, TradingView değerlerinin medyanıdır (zarar edenler hariç). Toplam
-  bazlı (Σ PD ÷ Σ kâr) değil ve TradingView'in bedelsiz sonrası hatalarını taşır (EFOR, ALTNY).
-  Ekranda "medyan" olarak gösterilmeli ya da toplam bazlı değer eklenmeli.
-- **Hisse tarayıcısındaki F/K** hâlâ TradingView'den gelir (`screener_adapter`, dondurulmuş dosya).
-  Tarama listesindeki F/K, hisse sayfasındakinden birkaç puan farklı olabilir.
-- `AnalysisService.ratios_from_statements` (eski yol) ara dönemi yıllıklaştırmadan kullanır;
-  hiçbir yerden çağrılmıyor. Silinmeli.
-- `debt_to_equity` toplam yükümlülük ÷ özkaynaktır (finansal borç ÷ özkaynak değil); arayüzde
-  "Yükümlülük/Özkaynak" diye etiketlenmeli.
+
+## Sonradan düzeltilenler (Aralık 2026)
+
+- **Sektör, tarama ve hisse sayfası aynı F/K ve PD/DD'yi gösterir.** `sector_service.apply_store_valuation`
+  tarama satırlarını hisse sayfasının tanımıyla hesaplar: tarama fiyatı × ödenmiş sermaye, kayıtlı son
+  12 ay ana ortaklık kârına ve son bilançodaki ana ortaklık özkaynağına bölünür. ROE, net marj ve FD/FAVÖK
+  oranlar kartından gelir. Kayıtlı tablosu olmayan şirkette TradingView değeri kalır. Tarama fiyatı 15 dakika
+  gecikmelidir; hisse sayfası resmî fiyatı gösterdiğinde küçük bir fark olabilir. Bedelsizden sonra bilanço
+  sermayesi eskidiyse piyasanın pay adedi kullanılır (%15 eşiği). Günlük arşivdeki tarama satırları
+  sağlayıcının ham değerleridir.
+- Sektör değerleri **medyan** diye yazılır. Toplam bazlı (Σ PD ÷ Σ kâr) değer eklenmedi.
+- 15 aydan eski kâr hiçbir yerde F/K hesabına girmez.
+- `AnalysisService.ratios_from_statements` ve kullanılmayan `FinancialRatioRepository` silindi.
+- `debt_to_equity` ekranda "Yükümlülük / Özkaynak" diye yazılır; API alanı ve `/atlas/borc-ozkaynak` adresi aynı.
 
 ## Nasıl çalıştırılır
 

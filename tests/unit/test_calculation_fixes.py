@@ -107,6 +107,35 @@ async def test_latest_ttm_earnings_reads_the_newest_ttm_row_per_company(pg_sessi
     repo = FundamentalsRepository(pg_session)
     assert await repo.latest_ttm_earnings() == {"THYAO": 117_474e6, "KCHOL": 128_934e6, "GARAN": 99e9}
     assert await repo.latest_ttm_earnings(["THYAO"]) == {"THYAO": 117_474e6}
+    # a company that stopped reporting is not valued on its old profit
+    assert set(await repo.latest_ttm_earnings(since_period="2026/01")) == {"THYAO", "KCHOL"}
+
+
+async def test_book_equity_reads_the_newest_balance_sheet(pg_session):
+    from src.db.models import Company, FinancialRatio
+    from src.db.repositories.sectors import SectorRepository
+
+    def company(ticker):
+        return Company(id=uuid.uuid4(), ticker=ticker, legal_name=ticker, display_name=ticker, tracking_tier="core")
+
+    thy, garan, sise, old = company("THYAO"), company("GARAN"), company("SISE"), company("OLD")
+    pg_session.add_all([thy, garan, sise, old])
+    await pg_session.flush()
+
+    def ratio(c, period, basis, **inputs):
+        return FinancialRatio(id=uuid.uuid4(), company_id=c.id, period=period, basis=basis, inputs_json=inputs)
+
+    pg_session.add_all([
+        ratio(thy, "2026/09", "ttm", stocks={"parent_equity": 1135e9, "total_equity": 1136e9}, valuation_stocks=None),
+        ratio(thy, "2026/06", "ttm", stocks={"parent_equity": 1.0}),
+        # a bank's annual row carries the later balance sheet separately
+        ratio(garan, "2025/12", "annual", stocks={"parent_equity": 400e9}, valuation_stocks={"parent_equity": 480e9}),
+        ratio(sise, "2026/09", "ttm", stocks={"parent_equity": None, "total_equity": 250e9}),
+        ratio(old, "2024/12", "annual", stocks={"parent_equity": 5e9}),
+    ])
+    await pg_session.commit()
+    equity = await SectorRepository(pg_session).book_equity(since_period="2025/06")
+    assert equity == {"THYAO": 1135e9, "GARAN": 480e9, "SISE": 250e9}
 
 
 # ---------------------------------------------------------------------------

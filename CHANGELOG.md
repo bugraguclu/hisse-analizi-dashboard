@@ -2,6 +2,24 @@
 
 ## Yayımlanmamış
 
+### Rakam tutarlılığı: tarama, sektör ve hisse sayfası aynı hesabı kullanıyor
+
+- **Hisse Tarama'daki F/K, PD/DD ve piyasa değeri** TradingView'in kendi hesabıydı ve hisse sayfasından farklıydı (kayıtlı örnekte SISE 8,00 ve 10,75; KCHOL'de hiç yoktu). Artık ikisi de fiyat × ödenmiş sermayeyi son 12 ayın ana ortaklık kârına ve son bilançonun özkaynağına bölüyor. ROE, net marj ve FD/FAVÖK de oranlar kartıyla aynı. Endeks ve sektör sayfaları, sektör medyanı, benzer şirketler ve asistanın sıralamaları aynı satırları kullanır.
+- Kayıtlı finansal tablosu olmayan şirkette sağlayıcının değeri gösterilmeye devam eder. Bankalarda net marj ve FD/FAVÖK taramada da gösterilmez. 15 aydan eski kârla F/K hesaplanmaz.
+- **"Borç / Özkaynak" etiketi "Yükümlülük / Özkaynak" oldu**, çünkü oran yalnızca finansal borcu değil bütün yükümlülükleri sayar. Eski adla arama ve asistana soru çalışır; adresler ve API alanları değişmedi.
+- Asistanın ve Atlas'ın "F/K TradingView'den gelir" açıklaması düzeltildi. Kullanılmayan eski oran hesabı silindi.
+
+### Tarayıcı testleri ve erişilebilirlik
+
+- **Uçtan uca testler (Playwright):** üretim derlemesi kayıtlı veriyle açılır; 18 sayfanın masaüstü ve telefon görünümü, menü, arama, favori, not, alarm, tarama, KAP çekmecesi, asistan, sunucu hatası ve çevrimdışı akışları denenir. Sayfada yakalanmamış hata olursa test kalır. Komut: `npm run build && npm run test:e2e`; CI'da ayrı iş.
+- **Erişilebilirlik denetimi (axe, WCAG 2.1 AA)** her sayfayı açık ve koyu temada tarar. Bulunan kusurlar giderildi: açık temada yeşil, kırmızı ve sarı yazılar koyulaştırıldı; ekonomik takvimde hafta sonu günleri okunur hale geldi; yatay kayan tablolar klavyeyle kaydırılabiliyor; pasif sayfa düğmeleri ekran okuyucuya bağlantı olarak tanıtılıyor.
+
+### Veri platformu canlı hatta taşındı
+
+- Kurlar, göstergeler, endeksler, fiyat geçmişi ve finansal tablolar önce depodan sunulur; kaynak yanıt vermezse son kayıt, tarihiyle birlikte gösterilir. `/data/status` ve `/data/quality` uçları ile alt bilgideki veri durumu eklendi. Ayrıntılar: [docs/data-platform.md](docs/data-platform.md).
+- **Göç `032`** (yalnızca indeksler) tabloları kilitlemeden kurulur (`CREATE INDEX CONCURRENTLY`).
+- KAP bildirimleri ve haberler varsayılan olarak silinmez.
+
 ### Arayüz sadeleştirme: tekrarlar, süs öğeleri ve teknik dil
 
 Yeni özellik eklenmedi; var olan ekranlar gezilip düzeltildi.
