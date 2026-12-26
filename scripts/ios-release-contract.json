@@ -12,7 +12,7 @@
   "requireNoLocalNetworking": true,
   "requireNonExemptEncryptionFalse": true,
   "requirePrivacyManifest": true,
-  "requireNotificationConfig": true,
+  "requireNotificationConfig": false,
   "requireAppIcon": true,
   "requiredEasProfiles": [
     "development",

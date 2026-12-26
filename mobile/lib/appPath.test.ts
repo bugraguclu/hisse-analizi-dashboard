@@ -20,6 +20,7 @@ describe("resolveAppPath", () => {
 
   it("sends site pages the app does not have, and other sites, to the browser", () => {
     assert.deepEqual(resolveAppPath("/rehber?konu=kap"), { kind: "browser", url: `${SITE_ORIGIN}/rehber?konu=kap` });
+    assert.deepEqual(resolveAppPath("/gizlilik"), { kind: "browser", url: `${SITE_ORIGIN}/gizlilik` });
     assert.deepEqual(resolveAppPath("https://www.kap.org.tr/tr/Bildirim/1"), {
       kind: "browser",
       url: "https://www.kap.org.tr/tr/Bildirim/1",

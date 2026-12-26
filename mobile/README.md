@@ -18,6 +18,8 @@ Expo Router / React Native uygulaması. Canlı API verisini kullanır.
 ## Bilinen sınırlar
 
 - **Uygulama kapalıyken bildirim gelmez.** Sunucu yalnızca tarayıcılara bildirim gönderir.
+- Gizlilik metni sitededir (`/gizlilik`); Ayarlar'daki "Gizlilik" satırı onu tarayıcıda açar. Yeni bir veri saklanır veya
+  gönderilirse o sayfayı, `app.json` içindeki `privacyManifests` bölümünü ve `docs/ios-yayin.md` dosyasını birlikte güncelleyin.
 - Alarmlar ve notlar bu telefona özel bir anahtarla saklanır; internet sitesindeki alarm ve notlardan ayrıdır.
   Notlar önce telefona yazılır, bağlantı gelince sunucuya gönderilir.
 - Çizim araçları, grafik karşılaştırması, dolar bazlı grafik ve CSV dışa aktarma yalnızca web sürümündedir.

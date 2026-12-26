@@ -7,17 +7,19 @@ import type { Locale } from "../../lib/i18n";
  * - server: src/api/routers_me.py, src/core/mutations.py (48 h receipts), PUSH_RETENTION_DAYS
  * - assistant: src/services/assistant/engine.py (build_messages, log lines), LLM_BASE_URL
  * - counter: lib/usage-beacon.ts, src/api/routers_stats.py
- * - logs: src/api/middleware.py, docker-compose.prod.yml (log rotation),
- *   src/api/routers_client_errors.py (CLIENT_ERROR_RETENTION_DAYS)
+ * - logs: src/api/middleware.py, docker-compose.prod.yml (log rotation), src/api/limiter.py
+ *   (addresses in memory, REDIS_URL), src/api/routers_client_errors.py (CLIENT_ERROR_RETENTION_DAYS)
  * - others: the Content-Security-Policy in next.config.ts, src/adapters
- * - backups: scripts/backup.sh
+ * - backups: scripts/backup.sh (14 days, BACKUP_REMOTE_RETENTION_DAYS)
+ * - iOS app: mobile/lib/storage.ts, device.ts, notesStore.ts, cache.ts, app/asistan.tsx; the same
+ *   answers are in mobile/app.json (privacyManifests) and docs/ios-yayin.md
  */
 
 /** Day the text was last checked against the code. */
 export const PRIVACY_UPDATED = "2026-12-26";
 
 export type PrivacySection = {
-  id: "summary" | "browser" | "server" | "assistant" | "counter" | "logs" | "others" | "backups" | "delete";
+  id: "summary" | "browser" | "server" | "assistant" | "counter" | "logs" | "others" | "backups" | "ios" | "delete";
   title: string;
   lead?: string;
   items: readonly string[];
@@ -33,7 +35,7 @@ export type PrivacyContent = {
 export const PRIVACY: Record<Locale, PrivacyContent> = {
   tr: {
     title: "Gizlilik",
-    description: "Bu web sitesini kullanırken hangi bilgilerin nerede tutulduğu, kime gittiği ve nasıl silineceği.",
+    description: "Bu web sitesini ve iOS uygulamasını kullanırken hangi bilgilerin nerede tutulduğu, kime gittiği ve nasıl silineceği.",
     updated: "Son güncelleme",
     sections: [
       {
@@ -103,10 +105,10 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
         title: "Sunucu kayıtları ve IP adresi",
         items: [
           "Site veri istediğinde IP adresiniz, zaman, istenen verinin adresi (örneğin hangi hisse) ve yanıt süresi sunucu kaydına yazılır.",
-          "IP adresini kısa sürede çok fazla istek gelmesini sınırlamak için de kullanırız.",
-          "Bu kayıtların gün olarak belirlenmiş bir süresi yok. Kayıt alanı dolduğunda en eskiler silinir.",
+          "IP adresini kısa sürede çok fazla istek gelmesini sınırlamak için de kullanırız. Bu iş için adres sunucunun belleğinde en çok bir gün tutulur.",
+          "Sunucu kayıtlarının gün olarak belirlenmiş bir süresi yok. Kayıt alanı dolduğunda en eskiler silinir.",
           "Arama kutusuna yazdıklarınız ve özel tarama filtreleriniz, aynı sonucu yeniden kullanmak için bir iki gün saklanır. Bu kayda kimin aradığı yazılmaz.",
-          "Sayfada bir hata oluşursa hata mesajı, hatanın koddaki yeri, sitenin bölümü, tarayıcının adı ve site sürümü kaydedilir. Hata kaydına IP adresi veya cihaz anahtarı eklenmez; mesajdaki adres, e-posta ve uzun sayılar çıkarılır. 30 gün boyunca yeniden görülmeyen hata silinir.",
+          "Sayfada bir hata oluşursa hata mesajı, hatanın koddaki yeri, sitenin bölümü, tarayıcının adı ve site sürümü kaydedilir. Hata kaydına IP adresi veya cihaz anahtarı eklenmez; mesajdaki adres, e-posta ve uzun sayılar çıkarılır. 30 gün boyunca yeniden görülmeyen hata silinir. İlk kez görülen hatanın mesajı, IP adreslerinin de bulunduğu sunucu kaydına ayrıca yazılır.",
         ],
       },
       {
@@ -123,14 +125,27 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
         id: "backups",
         title: "Yedekler",
         items: [
-          "Sunucudaki veritabanının yedekleri yaklaşık 14 gün saklanır. Sildiğiniz bir not veya alarm bu süre boyunca eski yedeklerde kalabilir.",
+          "Veritabanının sunucudaki yedekleri yaklaşık 14 gün saklanır. Yedeklemede bir sorun çıkarsa eski yedekler sorun giderilene kadar daha uzun kalabilir.",
+          "Yedeğin sunucu dışına da bir kopyası gönderilirse bu kopya şifrelenir ve yaklaşık 35 gün saklanır.",
+          "Sildiğiniz bir not veya alarm bu süreler boyunca eski yedeklerde kalabilir.",
           "Kendi indirdiğiniz çalışma alanı yedeği cihaz anahtarınızı da içerir. Dosyayı geri yükleyen herkes notlarınıza ve alarmlarınıza ulaşır; dosyayı paylaşmayın.",
+        ],
+      },
+      {
+        id: "ios",
+        title: "iOS uygulaması",
+        lead: "Uygulama aynı sunucuyu kullanır. Yukarıda asistan, sunucu kayıtları, başka şirketler ve yedekler için yazılanlar uygulama için de geçerlidir. Farkları şunlar:",
+        items: [
+          "Telefonda duranlar: takip listeleri, tema ve ana sayfa düzeni, notlarınız, son açtığınız verilerin kopyaları ve rastgele üretilen bir anahtar.",
+          "Sunucuya kaydedilenler: notlarınız ve alarmlarınız. Sunucu bunları anahtarın özetiyle saklar; web sitesindeki not ve alarmlarınızdan ayrıdır. Takip listeniz yalnızca asistana soru sorduğunuzda gönderilir.",
+          "Uygulamada ziyaret sayacı, hata bildirimi, reklam ve izleme kodu yoktur. Konum, rehber, kamera veya bildirim izni istemez.",
+          "Silmek için önce notlarınızı ve alarmlarınızı uygulamanın içinden silin, sonra uygulamayı kaldırın. Uygulamayı önce kaldırırsanız anahtar kaybolur; sunucudaki kayıtlar kalır ve onlara ulaşamazsınız.",
         ],
       },
       {
         id: "delete",
         title: "Nasıl silersiniz?",
-        lead: "Bu sırayı izleyin. Tarayıcı verilerini önce silerseniz cihaz anahtarı kaybolur; sunucudaki not ve alarmlara siz de ulaşamazsınız ve kayıtlar orada kalır.",
+        lead: "Web sitesi için bu sırayı izleyin. Tarayıcı verilerini önce silerseniz cihaz anahtarı kaybolur; sunucudaki not ve alarmlara siz de ulaşamazsınız ve kayıtlar orada kalır.",
         items: [
           "Notlar: Hisse sayfasında notun yanındaki “Düzenle”ye, sonra “Notu sil”e basın. Notun bir kopyası, aynı isteğin iki kez işlenmesini önleyen kayıtta birkaç gün daha kalabilir.",
           "Alarmlar: Alarmlar sayfasında “Sil”e basın. Aynı sayfadaki “Bu cihazda kapat” bildirim adresinizi de siler.",
@@ -143,7 +158,7 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
   },
   en: {
     title: "Privacy",
-    description: "What is stored when you use this website, where it is kept, who receives it and how to delete it.",
+    description: "What is stored when you use this website and the iOS app, where it is kept, who receives it and how to delete it.",
     updated: "Last updated",
     sections: [
       {
@@ -213,10 +228,10 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
         title: "Server logs and your IP address",
         items: [
           "When the site requests data, your IP address, the time, the address of the data (for example which stock) and the response time are written to the server log.",
-          "We also use the IP address to limit too many requests in a short time.",
+          "We also use the IP address to limit too many requests in a short time. For this it is kept in the server's memory for up to a day.",
           "These logs have no set number of days. When the log space is full, the oldest entries are deleted.",
           "What you type in the search box and your custom screener filters are kept for a day or two so the same result can be reused. That record does not say who searched.",
-          "If an error occurs on a page, the error message, its place in the code, the section of the site, the browser's name and the site version are saved. The error record has no IP address or device key; web addresses, e-mails and long numbers are removed from the message. An error not seen again for 30 days is deleted.",
+          "If an error occurs on a page, the error message, its place in the code, the section of the site, the browser's name and the site version are saved. The error record has no IP address or device key; web addresses, e-mails and long numbers are removed from the message. An error not seen again for 30 days is deleted. The message of an error seen for the first time is also written to the server log, which contains IP addresses.",
         ],
       },
       {
@@ -233,14 +248,27 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
         id: "backups",
         title: "Backups",
         items: [
-          "Backups of the server's database are kept for about 14 days. A note or alert you delete can remain in older backups for that time.",
+          "Backups of the database on the server are kept for about 14 days. If a backup runs into a problem, older ones can stay longer until it is fixed.",
+          "If a copy of the backup is also sent outside the server, that copy is encrypted and kept for about 35 days.",
+          "A note or alert you delete can remain in older backups for these periods.",
           "A workspace backup you download also contains your device key. Anyone who restores the file can reach your notes and alerts, so do not share it.",
+        ],
+      },
+      {
+        id: "ios",
+        title: "iOS app",
+        lead: "The app uses the same server. What is written above about the assistant, server logs, other companies and backups also applies to the app. The differences:",
+        items: [
+          "What stays on the phone: watchlists, theme and home screen layout, your notes, copies of the data you last opened and a randomly generated key.",
+          "What is saved on the server: your notes and alerts. The server stores them with a hash of the key; they are separate from your notes and alerts on the website. Your watchlist is sent only when you ask the assistant a question.",
+          "The app has no visit counter, error reporting, ads or tracking code. It does not ask for permission to use your location, contacts, camera or notifications.",
+          "To delete your data, first delete your notes and alerts inside the app, then remove the app. If you remove the app first, the key is lost: the records stay on the server and you can no longer reach them.",
         ],
       },
       {
         id: "delete",
         title: "How to delete your data",
-        lead: "Follow this order. If you clear the browser data first, the device key is lost: you can no longer reach your notes and alerts on the server, and they stay there.",
+        lead: "On the website, follow this order. If you clear the browser data first, the device key is lost: you can no longer reach your notes and alerts on the server, and they stay there.",
         items: [
           "Notes: on the stock page press “Edit” next to the note, then “Delete note”. A copy of the note can remain for a few more days in the record that keeps the same request from being processed twice.",
           "Alerts: press “Delete” on the Alerts page. “Turn off on this device” on the same page also deletes your notification address.",
@@ -253,7 +281,7 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
   },
   fr: {
     title: "Confidentialité",
-    description: "Ce qui est enregistré quand vous utilisez ce site web, où, qui le reçoit et comment le supprimer.",
+    description: "Ce qui est enregistré quand vous utilisez ce site web et l'application iOS, où, qui le reçoit et comment le supprimer.",
     updated: "Dernière mise à jour",
     sections: [
       {
@@ -323,10 +351,10 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
         title: "Journaux du serveur et adresse IP",
         items: [
           "Quand le site demande des données, votre adresse IP, l'heure, l'adresse des données (par exemple quelle action) et le temps de réponse sont inscrits dans le journal du serveur.",
-          "L'adresse IP sert aussi à limiter un trop grand nombre de requêtes en peu de temps.",
+          "L'adresse IP sert aussi à limiter un trop grand nombre de requêtes en peu de temps. Pour cela, elle reste dans la mémoire du serveur pendant un jour au maximum.",
           "Ces journaux n'ont pas de durée fixée en jours. Quand l'espace prévu est plein, les entrées les plus anciennes sont supprimées.",
           "Le texte saisi dans la recherche et vos filtres personnalisés sont conservés un jour ou deux pour réutiliser le même résultat. Cette trace n'indique pas qui a cherché.",
-          "Si une erreur se produit sur une page, le message d'erreur, son emplacement dans le code, la rubrique du site, le nom du navigateur et la version du site sont enregistrés. Cette trace ne contient ni adresse IP ni clé d'appareil ; les adresses web, e-mails et longs nombres sont retirés du message. Une erreur qui ne réapparaît pas pendant 30 jours est supprimée.",
+          "Si une erreur se produit sur une page, le message d'erreur, son emplacement dans le code, la rubrique du site, le nom du navigateur et la version du site sont enregistrés. Cette trace ne contient ni adresse IP ni clé d'appareil ; les adresses web, e-mails et longs nombres sont retirés du message. Une erreur qui ne réapparaît pas pendant 30 jours est supprimée. Le message d'une erreur vue pour la première fois est aussi inscrit dans le journal du serveur, qui contient des adresses IP.",
         ],
       },
       {
@@ -343,14 +371,27 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
         id: "backups",
         title: "Sauvegardes",
         items: [
-          "Les sauvegardes de la base de données du serveur sont conservées environ 14 jours. Une note ou une alerte supprimée peut rester dans les anciennes sauvegardes pendant ce temps.",
+          "Les sauvegardes de la base de données présentes sur le serveur sont conservées environ 14 jours. En cas de problème de sauvegarde, les anciennes peuvent rester plus longtemps, jusqu'à ce qu'il soit réglé.",
+          "Si une copie de la sauvegarde est aussi envoyée hors du serveur, cette copie est chiffrée et conservée environ 35 jours.",
+          "Une note ou une alerte supprimée peut rester dans les anciennes sauvegardes pendant ces durées.",
           "La sauvegarde de l'espace de travail que vous téléchargez contient aussi votre clé d'appareil. Quiconque restaure ce fichier accède à vos notes et alertes : ne le partagez pas.",
+        ],
+      },
+      {
+        id: "ios",
+        title: "Application iOS",
+        lead: "L'application utilise le même serveur. Ce qui est écrit plus haut sur l'assistant, les journaux du serveur, les autres entreprises et les sauvegardes vaut aussi pour elle. Les différences :",
+        items: [
+          "Ce qui reste sur le téléphone : listes de suivi, thème et disposition de l'accueil, vos notes, des copies des dernières données ouvertes et une clé générée au hasard.",
+          "Ce qui est enregistré sur le serveur : vos notes et vos alertes. Le serveur les conserve avec une empreinte de la clé ; elles sont distinctes de vos notes et alertes du site web. Votre liste de suivi n'est envoyée que lorsque vous posez une question à l'assistant.",
+          "L'application n'a ni compteur de visites, ni rapport d'erreurs, ni publicité, ni code de suivi. Elle ne demande pas l'accès à votre position, à vos contacts, à l'appareil photo ou aux notifications.",
+          "Pour supprimer vos données, supprimez d'abord vos notes et vos alertes dans l'application, puis désinstallez-la. Si vous la désinstallez d'abord, la clé est perdue : les données restent sur le serveur et vous n'y avez plus accès.",
         ],
       },
       {
         id: "delete",
         title: "Comment supprimer vos données",
-        lead: "Suivez cet ordre. Si vous effacez d'abord les données du navigateur, la clé d'appareil est perdue : vous n'avez plus accès à vos notes et alertes sur le serveur, et elles y restent.",
+        lead: "Sur le site web, suivez cet ordre. Si vous effacez d'abord les données du navigateur, la clé d'appareil est perdue : vous n'avez plus accès à vos notes et alertes sur le serveur, et elles y restent.",
         items: [
           "Notes : sur la page de l'action, appuyez sur « Modifier » à côté de la note, puis sur « Supprimer la note ». Une copie peut rester quelques jours de plus dans la trace qui évite de traiter deux fois la même demande.",
           "Alertes : appuyez sur « Supprimer » dans la page Alertes. « Désactiver sur cet appareil », sur la même page, supprime aussi votre adresse de notification.",

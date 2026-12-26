@@ -2,6 +2,19 @@
 
 ## Yayımlanmamış
 
+### Paylaşım, renk seçeneği, gizlilik sayfası ve hata kaydı
+
+- **Paylaş düğmesi:** hisse sayfasında; telefonda sistemin paylaşım penceresini açar, bilgisayarda bağlantıyı kopyalar.
+- **Renk seçeneği:** yükseliş ve düşüş yeşil / kırmızı ya da renk körlüğüne uygun mavi / turuncu gösterilebilir. Seçim, tema ile birlikte üst çubuktaki yeni "Görünüm" düğmesinde ve mobil menüdedir; grafiklere hemen yansır, tarayıcıda saklanır ve çalışma alanı yedeğine girer. Asistanın renk açıklamaları da iki seçeneği anlatır.
+- Hisse sayfasındaki ana fiyat yenilenince arkasında kısa süreli, soluk bir yükseliş ya da düşüş rengi belirir; hareket azaltma açıksa gösterilmez.
+- **Gizlilik sayfası** (`/gizlilik`, TR/EN/FR): tarayıcıda, sunucuda ve iOS uygulamasında nelerin tutulduğu, asistana yazılanların nereye gittiği, IP kayıtları, yedekler ve verilerin nasıl silineceği. Bağlantısı alt bilgide.
+- **Arama motorları ve bağlantı önizlemeleri:** `robots.txt` eklendi; site haritası her hisse için bir sayfa içeriyor. Sayfaların kendi başlığı, açıklaması, asıl adresi ve paylaşım görseli var; hisse görselinde kod ve şirket adı yazar, fiyat yazmaz. "Sayfalarım" arama sonuçlarına kapatıldı.
+- **Sekme başlığı:** sayfa açıldıktan sonra kısalmıyor; şirket adı kalıyor ve dil değişince başlık da çevriliyor. Gizlilik sayfasının başlığı "Sayfa bulunamadı" görünmüyor.
+- **Tarayıcı hata kaydı:** ziyaretçinin tarayıcısında oluşan hatalar sunucuya bildirilir, aynı hata tek satırda sayılır. Kayda IP adresi, cihaz anahtarı ve tam sayfa adresi yazılmaz; mesajdaki adres, e-posta ve uzun sayılar çıkarılır. Günde en çok 200 yeni hata kaydedilir, 30 gün görülmeyen hata silinir (göç `033`). Liste: `scripts/client_error_report.py`.
+- **Birden çok API kopyası** (isteğe bağlı, `REDIS_URL`): hız sınırları, asistan kotası, KAP istek sırası ve hazır yanıtlar kopyalar ve worker arasında ortak olur. Redis durursa site kendi belleğiyle çalışmayı sürdürür. Adımlar: [docs/olcekleme.md](docs/olcekleme.md).
+- **Worker** başlarken veritabanında kilit alır; yanlışlıkla açılan ikinci worker aynı işi tekrarlamaz, ilki kapanınca devralır.
+- **iOS uygulaması:** simge ve açılış ekranı eklendi; Ayarlar'a "Gizlilik" satırı kondu. Gizlilik bildirimi notları, alarmları, cihaz anahtarını, arama metnini ve sunucu kayıtlarını beyan ediyor. Kullanılmayan `expo-notifications` paketi kaldırıldı. `mobile/eas.json` derleme profillerini, [docs/ios-yayin.md](docs/ios-yayin.md) App Store adımlarını ve kalan eksikleri içerir; yayın kontrolü bu dosyaları da denetler.
+
 ### Fiyat alarmı yeniden kurulunca bildirim gitmiyordu
 
 - Günlük değişim alarmının koşulu değiştirilince alarm aynı gün yeni koşul için yeniden çalabilir.

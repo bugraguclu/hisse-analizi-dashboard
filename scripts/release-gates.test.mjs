@@ -85,7 +85,7 @@ describe("native iOS release readiness gate", () => {
             scheme: "hisseanalizi",
             icon: "./icon.png",
             userInterfaceStyle: "automatic",
-            plugins: ["expo-router", "expo-notifications"],
+            plugins: ["expo-router"],
             ios: {
               bundleIdentifier: "com.hisseanalizi.app",
               buildNumber: "1",
@@ -168,7 +168,8 @@ describe("native iOS release readiness gate", () => {
 
       const result = verifyIosReadiness({
         projectRoot: tmp,
-        contract: loadIosReleaseContract(),
+        // Off in the shipped contract until the app sends notifications; the check itself must keep working.
+        contract: { ...loadIosReleaseContract(), requireNotificationConfig: true },
         requireNative: true,
       });
       assert.equal(result.ok, false);

@@ -9,7 +9,7 @@ Borsa İstanbul için piyasa takibi ve hisse analizi uygulaması: piyasa özeti,
 
 Uygulamada kaynak gösteren bir [veri asistanı](#veri-asistanı) da var: araç çağıran (tool-calling) bir dil modeli ajanı (NVIDIA Nemotron 3 Ultra, 550B) soruları yalnızca platformun kendi verileriyle yanıtlar, her olgusal ifadeye numaralı kaynak bağlar ve Türkçe, İngilizce ya da Fransızca konuşur. Yatırım tavsiyesi istekleri model çağrılmadan reddedilir.
 
-Web arayüzü [`dashboard/`](./dashboard), iOS uygulaması (Expo Router) [`mobile/`](./mobile/README.md) altındadır. iOS uygulaması henüz web ile aynı kapsamda değildir: mum grafiği, çizim araçları ve CSV dışa aktarma yalnızca web sürümündedir. Güncel entegrasyon ve doğrulama durumu [havuz kalite incelemesinde](./docs/havuz-kalite-incelemesi.md) açıklanır.
+Web arayüzü [`dashboard/`](./dashboard), iOS uygulaması (Expo Router) [`mobile/`](./mobile/README.md) altındadır. iOS uygulaması henüz web ile aynı kapsamda değildir: çizim araçları, grafik karşılaştırması, bildirim ve CSV dışa aktarma yalnızca web sürümündedir. App Store adımları: [docs/ios-yayin.md](./docs/ios-yayin.md). Güncel entegrasyon ve doğrulama durumu [havuz kalite incelemesinde](./docs/havuz-kalite-incelemesi.md) açıklanır.
 
 **Canlı:** [hisse-analizi.duckdns.org](https://hisse-analizi.duckdns.org) · [Statik demo](#statik-demo-github-pages) · [Özellikler](#özellikler) · [Veri asistanı](#veri-asistanı) · [Ekran görüntüleri](#ekran-görüntüleri) · [Veri kaynakları](#veri-kaynakları) · [Mimari](#mimari) · [Kurulum](#kurulum) · [Sunucuya kurulum](#sunucuya-kurulum) · [API](#api) · [Değişiklik günlüğü](./CHANGELOG.md)
 
@@ -66,7 +66,7 @@ Demoya hisse eklemek için `dashboard/scripts/capture-demo-data.mjs` içindeki `
 | **Rehber, atlas, endeks ve sektörler** | Oranlar, göstergeler ve veri kuralları için kavram rehberi (`/rehber`) ve yatırım kavram atlası (`/atlas`); endeks (`/endeks`) ve sektör (`/sektor`) sayfaları |
 | **Sayfalarım ve düzenleme** | Her sayfa kişiselleştirilebilir: kartları sürükleyip taşıma, sütun genişliğini ve kart yüksekliğini kenarından ayarlama, kart gizleme ve 36 widget arasından ekleme, geri al ve varsayılana dön. "Sayfalarım"da boş sayfadan ya da şablondan kendi sayfalarınız; her kart ayrı bir hisseyi izleyebilir |
 | **Veri asistanı** | Araç çağıran dil modeli ajanı: "Bu oran nasıl hesaplandı?", "THYAO'nun son bilançosu ne söylüyor?", "Takip listemde bugün hangi KAP'lar var?" gibi soruları 14 araçla (fiyat, KAP bildirimleri, finansal tablolar, oranlar, makro…) yalnızca uygulamanın verilerinden yanıtlar; her bilgiye numaralı kaynak (hisse sayfası, KAP bildirimi, yöntem sayfası) bağlar, veri yoksa bunu söyler, al/sat önerisi vermez. Türkçe, İngilizce ve Fransızca. Başlıktaki ✦ düğmesi ya da `⌘K` aramasındaki "Asistana sor" satırı; dil modeli anahtarı tanımlı değilse gizlenir. Ayrıntılar: [Veri asistanı](#veri-asistanı) |
-| **Her sayfada** | Piyasa şeridi (BIST 100/30/Banka/Sınai, USD ve EUR, gram ve ons altın, Brent, 2 ve 10 yıllık tahvil faizi, seans durumu); `⌘K` ile hisse arama; Türkçe, İngilizce ve Fransızca; açık ve koyu tema; telefon uyumu; ana ekrana kurulabilir (PWA), bağlantı yokken son açılan sayfaların kayıtlı kopyası; tarama, KAP ve takvim filtreleri URL'de saklanır ve bağlantıyla paylaşılabilir |
+| **Her sayfada** | Piyasa şeridi (BIST 100/30/Banka/Sınai, USD ve EUR, gram ve ons altın, Brent, 2 ve 10 yıllık tahvil faizi, seans durumu); `⌘K` ile hisse arama; Türkçe, İngilizce ve Fransızca; açık ve koyu tema; yükseliş ve düşüş için yeşil / kırmızı ya da renk körlüğüne uygun mavi / turuncu; telefon uyumu; ana ekrana kurulabilir (PWA), bağlantı yokken son açılan sayfaların kayıtlı kopyası; tarama, KAP ve takvim filtreleri URL'de saklanır ve bağlantıyla paylaşılabilir |
 
 Eksik veri hiçbir ekranda `0` olarak gösterilmez: değer yoksa `—` yazılır; yükleniyor, boş veri ve kaynak hatası durumları ayrı gösterilir.
 
@@ -255,7 +255,7 @@ flowchart LR
 ```
 
 - Tarayıcı yalnızca Next.js ile konuşur; `/api/*` istekleri aynı origin üzerinden FastAPI'ye iletilir. Proxy yalnızca izin verilen başlıkları geçirir (çerez, `Authorization` ve `X-Admin-Key` iletilmez), yönetim uçlarını ve API dokümantasyonunu dışarı açmaz.
-- Worker ayrı bir süreçtir ve tek replika çalışır. Veri platformu döngüleri (`reference`, `market`, `fundamentals`, `macro`, `quality`) her çalışmayı `ingestion_runs` tablosuna yazar; durum `GET /data/status`, kalite kontrolleri `GET /data/quality` ile izlenir. KAP kaynak taraması (advisory lock) ve bildirim outbox'ı (`FOR UPDATE SKIP LOCKED`) çoklu replikaya güvenlidir; haber ve veri platformu döngüleri değildir.
+- Worker ayrı bir süreçtir ve tek replika çalışır: başlarken veritabanında kilit alır, yanlışlıkla açılan ikinci worker bekler ve ilki kapanınca devralır. Veri platformu döngüleri (`reference`, `market`, `fundamentals`, `macro`, `quality`) her çalışmayı `ingestion_runs` tablosuna yazar; durum `GET /data/status`, kalite kontrolleri `GET /data/quality` ile izlenir. KAP kaynak taraması (advisory lock) ve bildirim outbox'ı (`FOR UPDATE SKIP LOCKED`) çoklu replikaya güvenlidir; haber ve veri platformu döngüleri değildir.
 - Production'da dışarı yalnızca Caddy açıktır (80/443, HTTP/3 için 443/udp).
 
 ## Teknolojiler
@@ -344,6 +344,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec app python 
 
 - **Yedek:** `scripts/backup.sh [dizin] [gün]` veritabanını kopyalar, dosyanın eksiksiz olduğunu denetler ve eski yedekleri siler. İsteğe bağlı olarak yedeği geçici bir veritabanına geri yükleyip dener (`BACKUP_VERIFY`) ve [age](https://github.com/FiloSottile/age) ile şifrelenmiş kopyasını rclone ile başka bir yere gönderir (`BACKUP_RCLONE_REMOTE`, `BACKUP_AGE_RECIPIENT`). Gizli anahtar sunucuya konmaz.
 - **Uyarılar:** `scripts/watchdog.py` Docker'ı, veritabanını, API'yi, siteyi, arka plan işlerini, yedeği ve diski denetler. Sorunu bir kez, sürdükçe günde bir, bitince bir kez daha bildirir. Kanallar: ntfy, Telegram, e-posta, webhook (`ALERT_*`). `--dry-run` sonucu gösterir, `--test-message` deneme mesajı gönderir.
+- **Tarayıcı hataları:** `docker compose exec app python scripts/client_error_report.py --days 7`, ziyaretçilerin tarayıcısında oluşan son hataları listeler. 30 gün görülmeyen hata silinir.
 - **Geri yükleme:** `scripts/restore.sh --target-db <yeni-ad> <dosya>` yedeği yeni bir veritabanına yükler; dolu bir veritabanının üzerine yazmaz. Provayı ayda bir kendi bilgisayarınızda yapın.
 
 Sunucu dışı kopya, geri yükleme denemesi ve uyarı mesajları ayarlanana kadar kapalıdır. Kurulum, prova adımları ve her uyarının anlamı: [docs/yedek-ve-uyarilar.md](./docs/yedek-ve-uyarilar.md).
@@ -362,6 +363,7 @@ Tüm ayarlar açıklamalarıyla [`.env.example`](./.env.example) dosyasındadır
 | `TRUSTED_PROXIES` | `X-Forwarded-For` başlığına güvenilen proxy adresleri (istemci bazlı oran sınırı) |
 | `RATE_LIMIT_DEFAULT`, `RATE_LIMIT_ADMIN` | İstemci başına genel ve yönetim uç noktası sınırları |
 | `LLM_API_KEY` (ya da `NVIDIA_API_KEY`), `LLM_BASE_URL`, `LLM_MODEL` | Veri asistanının OpenAI uyumlu sohbet uç noktası (varsayılan NVIDIA, `nvidia/nemotron-3-ultra-550b-a55b`); anahtar boşsa asistan kapalıdır. `ASSISTANT_RATE_LIMIT` (IP başına, varsayılan `6/minute;60/day`) ve `ASSISTANT_*` süre/tur sınırları |
+| `REDIS_URL` | İsteğe bağlı: hız sınırları, asistan kotası, KAP istek sırası ve hazır yanıtlar birden çok API kopyası ile worker arasında ortak olur. Boşsa her süreç kendi belleğini kullanır. `COMPOSE_PROFILES=redis` ve `APP_REPLICAS` ile açma adımları: [docs/olcekleme.md](./docs/olcekleme.md) |
 | `SMTP_*`, `ENABLE_REAL_EMAIL` | İsteğe bağlı gerçek e-posta gönderimi (varsayılan: kuru çalıştırma) |
 | `BACKUP_*`, `ALERT_*` | Sunucu dışı yedek, geri yükleme denemesi ve uyarı kanalları (varsayılan: kapalı) |
 | `MARKET_*`, `FUNDAMENTALS_*`, `REFERENCE_*`, `MACRO_*`, `QUALITY_*` | Veri platformu: worker zamanlamaları, depo tazelik pencereleri, KAP/İş Yatırım istek aralıkları, kalite eşikleri (`MACRO_EVDS_API_KEY` ile EVDS3 açılır) |
@@ -422,6 +424,7 @@ npm run check
 OpenAPI sözleşmesi çalışma zamanında üretilir: Swagger `/docs`, ReDoc `/redoc`, JSON `/openapi.json` (yerelde; canlı sitede dışarı açık değildir).
 
 - Uç nokta grupları: sistem ve arşiv (`/health`, `/stats`, `/companies`, `/events`, `/prices`, `/financials`), `/technical`, `/fundamentals` (sektör karşılaştırması ve benzer şirketler dahil), `/sectors`, `/market`, `/macro`, `/news`, `/data`, `/assistant` ve `X-Admin-Key` ile korunan `/admin`, `/admin/data`, `/notifications`, `/outbox`. Hesapsız cihaz uçları (`/push/config`, `/me/...`: alarmlar, push aboneliği, hisse notları) tarayıcının ürettiği anahtarı `X-Device-Key` başlığında bekler.
+- `POST /client-errors` tarayıcıda oluşan hataları kaydeder: herkese açıktır, hız sınırlıdır ve IP adresi ya da cihaz anahtarı saklamaz.
 - Hata yanıtları `{"detail": "<Türkçe mesaj>"}` biçimindedir; istek doğrulama hataları (422) FastAPI'nin varsayılan biçimini kullanır. Her yanıt `X-Request-ID` taşır.
 - `POST /assistant/ask` yanıtı Server-Sent Events olarak akar (`meta`, `status`, `delta`, `discard`, `done` | `error`); `done` olayı kaynak listesini (`id`, `title`, `url`, `kind`, `cited`) ve yasal uyarıyı taşır. `GET /assistant/status` asistanın açık olup olmadığını söyler; anahtar yoksa `ask` 503 `assistant_not_configured` döner.
 - Geçersiz sembol 400, bilinmeyen sembol 404, veri sağlayıcı hatası 502/503 döner. `/events` toplam kayıt sayısını `X-Total-Count` başlığında verir.
@@ -462,6 +465,7 @@ OpenAPI sözleşmesi çalışma zamanında üretilir: Swagger `/docs`, ReDoc `/r
 - Piyasa verileri ücretsiz kaynaklardan gelir ve 15 dakika gecikmelidir; arayüz gecikmeyi belirtir.
 - Haberler (Google News) yalnızca BIST 100 şirketleri için toplanır.
 - Kullanıcı hesabı yoktur: site herkese açık bir analiz ekranıdır. Yönetim işlemleri anahtarla korunur; takip listeleri, sayfa düzenleri ve "Sayfalarım" tarayıcıda saklanır (cihazlar arasında taşınmaz). Alarmlar ve hisse notları sunucuda, tarayıcının rastgele cihaz anahtarına bağlı tutulur; anahtar ve notlar çalışma alanı yedeğindedir. Çevrimdışı yapılan değişiklikler kuyrukta bekler, bağlantı gelince gönderilir.
+- Hangi verinin nerede tutulduğu ve nasıl silineceği sitedeki [Gizlilik](https://hisse-analizi.duckdns.org/gizlilik) sayfasında anlatılır. Metin `dashboard/src/app/gizlilik/content.ts` dosyasındadır; saklanan veya gönderilen veri değişirse birlikte güncellenir.
 - Veri asistanı bir dil modeli kullanır: yanıtlar kaynak gösterir ama hata içerebilir; soru metni ve sayfa bağlamı yapılandırılan sağlayıcıya (varsayılan NVIDIA) gönderilir, sunucu günlüklerine yazılmaz.
 - KAP eklerinden metin katmanı olan PDF'ler ve tam sayfa JPEG taramalar okunur (bildirim başına en fazla 3 ek; taramalar görsel modelle, "yapay zekâ ile okundu" notuyla). Faks (CCITT), JBIG2 ve şerit taramalar adıyla listelenir.
 - KAP önem düzeyi ve özetleri bir dil modelinden gelir ve hata yapabilir (bkz. [ölçüm](./docs/kap-onem-siniflandirma.md#ölçüm)); yalnızca son 72 saatin bildirimleri modele okutulur.

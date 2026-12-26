@@ -4,12 +4,10 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useShell } from "@/components/layout/shell-context";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { formatMarketDate } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import { PRIVACY, PRIVACY_UPDATED } from "./content";
-
-const ACTION_CLASS =
-  "motion-press-subtle inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
 
 export function PrivacyView() {
   const { locale, t } = useLocale();
@@ -53,12 +51,12 @@ export function PrivacyView() {
           </ul>
           {section.id === "delete" ? (
             <div className="flex flex-wrap gap-2 pt-1">
-              <Link href="/alarmlar" className={ACTION_CLASS}>
+              <Link href="/alarmlar" className={buttonVariants({ variant: "outline", size: "sm" })}>
                 {t("nav.alerts")}
               </Link>
-              <button type="button" aria-haspopup="dialog" onClick={() => openWorkspaceManager("backup")} className={ACTION_CLASS}>
+              <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => openWorkspaceManager("backup")}>
                 {t("workspace.openManager")}
-              </button>
+              </Button>
             </div>
           ) : null}
         </section>

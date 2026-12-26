@@ -31,6 +31,7 @@ import { useAppContext } from "../../contexts/AppContext";
 import { mobileApi, type MarketIndexQuote } from "../../lib/api";
 import { getAssistantStatus } from "../../lib/assistantClient";
 import { formatCompactTry, formatNumber, formatPrice, formatSignedPercent } from "../../lib/format";
+import { openAppPath } from "../../lib/openAppPath";
 import {
   DEFAULT_HOME_SECTIONS,
   HOME_SECTION_LABELS,
@@ -405,8 +406,14 @@ export default function MarketsScreen() {
               title="Ana sayfa"
               subtitle="Bölümleri sırala, gizle veya göster"
               showChevron
-              isLast
               onPress={openEditorFromSettings}
+            />
+            <ListRow
+              title="Gizlilik"
+              subtitle="Hangi bilgi nerede tutulur? Tarayıcıda açılır"
+              showChevron
+              isLast
+              onPress={() => openAppPath("/gizlilik")}
             />
           </Card>
           <Text style={[styles.settingsNote, { color: colors.textMuted }]}>
