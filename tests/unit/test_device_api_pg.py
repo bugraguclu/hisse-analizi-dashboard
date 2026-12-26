@@ -24,7 +24,7 @@ from src.core.config import settings
 from src.core.device import device_key_hash
 from src.core.enums import Severity
 from src.core.mutations import IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAY_HEADER
-from src.db.models import AlertDelivery, AlertRule, Base, Company, Device, PushSubscription, Quote
+from src.db.models import AlertDelivery, AlertRule, Base, Company, Device, PushSubscription, PriceBar, Quote
 from src.db.session import get_db
 from src.services import alert_service
 from src.services.alert_service import KapEvent, enqueue_kap_alerts, evaluate_quote_rules
@@ -59,6 +59,7 @@ async def pg(pg_url, monkeypatch):
 
     monkeypatch.setattr(settings, "vapid_public_key", "BPUBLIC")
     monkeypatch.setattr(settings, "vapid_private_key", "PRIVATE")
+    monkeypatch.setattr(alert_service, "_ranges", {})  # process memory of the evaluator
     app.dependency_overrides[get_db] = override_db
     async with sessions() as db:
         db.add_all(
@@ -204,6 +205,159 @@ async def _quote(sessions, last: str, change: str = "1.0", *, fetched_at: dateti
             )
         )
         await db.commit()
+
+
+async def _day(sessions, last: str, *, high: str | None = None, low: str | None = None, minute: int = 0, symbol: str = "THYAO", prev_close: str | None = None) -> datetime:
+    """A quote of SESSION_NOW's session, `minute` minutes in; returns the moment it was fetched."""
+    moment = SESSION_NOW + timedelta(minutes=minute)
+    async with sessions() as db:
+        company_id = (await db.execute(select(Company.id).where(Company.ticker == symbol))).scalar_one_or_none()
+        await db.execute(text("DELETE FROM quotes WHERE symbol = :s"), {"s": symbol})
+        db.add(
+            Quote(
+                symbol=symbol, company_id=company_id, last=Decimal(last), change_pct=Decimal("1"), source="test",
+                high=Decimal(high or last), low=Decimal(low or last), prev_close=Decimal(prev_close) if prev_close else None,
+                session_date=SESSION_NOW.date(), fetched_at=moment, quote_time=moment - timedelta(minutes=15),
+            )
+        )
+        await db.commit()
+    return moment
+
+
+async def _saved_at(sessions, moment: datetime) -> None:
+    async with sessions() as db:
+        await db.execute(update(AlertRule).values(updated_at=moment))
+        await db.commit()
+
+
+async def _titles(sessions) -> list[str]:
+    async with sessions() as db:
+        return list((await db.execute(select(AlertDelivery.title).order_by(AlertDelivery.created_at))).scalars())
+
+
+async def _add(pg, key: str = KEY, **rule) -> dict:
+    response = await pg.client.post("/me/alerts", json={"ticker": "THYAO", **rule}, headers=headers(key))
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def test_a_rule_set_in_the_evening_fires_when_the_next_session_opens_beyond_it(pg):
+    await _quote(pg.sessions, "295", session_date=SESSION_NOW.date() - timedelta(days=1), fetched_at=SESSION_NOW - timedelta(hours=16))
+    assert (await _add(pg, kind="price_above", threshold=300))["state"] == "armed"  # known at once, not "waiting for a price"
+    await _quote(pg.sessions, "306")
+    assert (await _evaluate(pg.sessions))["fired"] == 1
+
+
+async def test_a_rule_already_beyond_its_threshold_says_so_and_waits_for_the_price_to_return(pg):
+    await _quote(pg.sessions, "310")
+    assert (await _add(pg, kind="price_above", threshold=300))["state"] == "waiting_reset"
+    assert (await _evaluate(pg.sessions))["fired"] == 0
+    await _quote(pg.sessions, "299.5")
+    assert (await _evaluate(pg.sessions))["state_changes"] == 1
+    await _quote(pg.sessions, "300.5")
+    assert (await _evaluate(pg.sessions))["fired"] == 1
+
+
+async def test_the_closing_price_is_evaluated_but_nothing_later_in_the_evening(pg):
+    await _quote(pg.sessions, "295")
+    await _add(pg, kind="price_above", threshold=300)
+    closing = SESSION_NOW.replace(hour=18, minute=30, second=5)
+    late = SESSION_NOW.replace(hour=19, minute=31)
+    await _quote(pg.sessions, "301", fetched_at=late)
+    assert (await _evaluate(pg.sessions, late))["rules"] == 0
+    await _quote(pg.sessions, "301", fetched_at=closing)
+    assert (await _evaluate(pg.sessions, closing))["fired"] == 1
+
+
+async def test_a_touch_no_quote_showed_fires_once_from_the_day_high(pg):
+    await _day(pg.sessions, "298")
+    await _add(pg, kind="price_above", threshold=300, repeat="rearm")
+    await _saved_at(pg.sessions, SESSION_NOW - timedelta(days=1))
+    now = await _day(pg.sessions, "297.5", high="300.25", minute=1)
+    assert (await _evaluate(pg.sessions, now))["fired"] == 1
+    async with pg.sessions() as db:
+        body = (await db.execute(select(AlertDelivery.body))).scalar_one()
+        await db.execute(update(AlertRule).values(updated_at=now))
+        await db.commit()
+    assert body == "Gün içinde 300,25 TL görüldü · son fiyat 297,50 TL · 15 dk gecikmeli (14:16)"
+    for minute, price in ((2, "296"), (3, "296.5"), (4, "298")):  # re-armed; the same high is not news
+        assert (await _evaluate(pg.sessions, await _day(pg.sessions, price, high="300.25", minute=minute)))["fired"] == 0
+
+
+async def test_a_high_from_before_the_rule_was_saved_does_not_fire(pg):
+    now = await _day(pg.sessions, "298", high="304")
+    await _add(pg, kind="price_above", threshold=300)
+    await _saved_at(pg.sessions, now - timedelta(seconds=30))
+    assert (await _evaluate(pg.sessions, now))["fired"] == 0
+    assert (await _evaluate(pg.sessions, await _day(pg.sessions, "298.5", high="304", minute=1)))["fired"] == 0
+
+
+async def test_a_touch_on_the_day_the_rule_was_saved_is_seen_between_two_quotes(pg):
+    now = await _day(pg.sessions, "298", low="296")
+    await _add(pg, kind="price_below", threshold=295)
+    await _saved_at(pg.sessions, now - timedelta(seconds=30))
+    assert (await _evaluate(pg.sessions, now))["fired"] == 0
+    assert (await _evaluate(pg.sessions, await _day(pg.sessions, "297", low="294.5", minute=1)))["fired"] == 1
+
+
+async def _basis(pg, *, index_prev: str = "10000", thyao_prev: str = "150", last: str = "152") -> datetime:
+    """Yesterday's stored closes were 300 (THYAO) and 10000 (XU100); today's quotes restate them."""
+    yesterday = SESSION_NOW.date() - timedelta(days=1)
+    async with pg.sessions() as db:
+        for symbol, close in (("THYAO", "300"), ("XU100", "10000")):
+            db.add(PriceBar(symbol=symbol, interval="1d", bar_date=yesterday, close=Decimal(close), source="test", is_final=True))
+        await db.commit()
+    await _day(pg.sessions, "10010", symbol="XU100", prev_close=index_prev)
+    return await _day(pg.sessions, last, prev_close=thyao_prev)
+
+
+async def test_a_split_rescales_the_threshold_instead_of_firing(pg):
+    await _day(pg.sessions, "300")
+    rule = await _add(pg, kind="price_below", threshold=280)
+    await _add(pg, OTHER_KEY, kind="price_above", threshold=310, enabled=False)
+    await _saved_at(pg.sessions, SESSION_NOW - timedelta(days=1))
+    now = await _basis(pg)  # one bonus share for each: 300 became 150
+    assert (await _evaluate(pg.sessions, now))["fired"] == 0
+    async with pg.sessions() as db:  # stamped with the evaluation's clock, so the next minute does not halve it again
+        assert set((await db.execute(select(AlertRule.updated_at))).scalars()) == {now}
+    assert (await _evaluate(pg.sessions, now + timedelta(minutes=1)))["fired"] == 0
+    listed = (await pg.client.get("/me/alerts", headers=headers())).json()[0]
+    assert (listed["threshold"], listed["version"], listed["state"]) == (140.0, rule["version"] + 1, "armed")
+    assert (await pg.client.get("/me/alerts", headers=headers(OTHER_KEY))).json()[0]["threshold"] == 155.0
+    assert await _titles(pg.sessions) == ["THYAO alarmının eşiği güncellendi"]  # the switched-off rule is corrected quietly
+    assert (await _evaluate(pg.sessions, await _day(pg.sessions, "139.5", prev_close="150", minute=2)))["fired"] == 1
+
+
+async def test_a_gap_in_the_archive_is_not_taken_for_a_split(pg):
+    await _day(pg.sessions, "300")
+    await _add(pg, kind="price_above", threshold=310)
+    await _saved_at(pg.sessions, SESSION_NOW - timedelta(days=1))
+    now = await _basis(pg, index_prev="10400", thyao_prev="330", last="331")  # the index moved too: a session is missing
+    assert (await _evaluate(pg.sessions, now))["fired"] == 1
+    assert (await pg.client.get("/me/alerts", headers=headers())).json()[0]["threshold"] == 310.0
+
+
+async def test_without_push_keys_a_fired_alert_is_still_listed(pg, monkeypatch):
+    monkeypatch.setattr(settings, "vapid_private_key", "")
+    await _quote(pg.sessions, "295")
+    await _add(pg, kind="price_above", threshold=300, locale="en")
+    await _quote(pg.sessions, "301.25", "-2.5")
+    assert (await _evaluate(pg.sessions))["fired"] == 1
+    delivery = (await pg.client.get("/me/alerts/deliveries", headers=headers())).json()[0]
+    assert delivery["status"] == "skipped" and delivery["title"] == "THYAO rose above 300.00 TRY"
+    assert "day -2.50%" in delivery["body"]
+
+
+async def test_two_matching_kap_rules_notify_once_and_show_when_they_fired(pg):
+    await _add(pg, kind="kap")
+    await _add(pg, kind="kap", min_severity="HIGH")
+    async with pg.sessions() as db:
+        company_id = (await db.execute(select(Company.id).where(Company.ticker == "THYAO"))).scalar_one()
+        event = KapEvent(id=uuid.uuid4(), company_id=company_id, ticker="THYAO", title="Pay geri alımı", excerpt=None, severity=Severity.HIGH)
+        assert await enqueue_kap_alerts(db, event) == 1
+        await db.commit()
+    first = (await pg.client.get("/me/alerts", headers=headers())).json()[0]
+    assert first["last_triggered_at"] is not None and first["trigger_count"] == 1
 
 
 async def _evaluate(sessions, now: datetime = SESSION_NOW) -> dict[str, int]:

@@ -25,7 +25,7 @@ export default function AlertsScreen() {
   const params = useLocalSearchParams<{ ticker?: string }>();
   const ticker = normalizeTicker(params.ticker ?? "");
   const alerts = useAlerts();
-  const { list, rules, triggered, running } = alerts;
+  const { list, rules, triggered } = alerts;
   const [tab, setTab] = useState<Tab>("rules");
   const [editor, setEditor] = useState<{ open: boolean; target: EditorTarget | null }>({ open: false, target: null });
   const [pending, setPending] = useState<Record<string, boolean>>({});
@@ -96,14 +96,6 @@ export default function AlertsScreen() {
           </View>
         </Card>
 
-        {running === false ? (
-          <View style={[styles.warning, { backgroundColor: colors.warnSoft, borderColor: colors.warn }]} accessibilityRole="alert">
-            <Text style={{ color: colors.textPrimary, fontSize: FontSize.sm, lineHeight: 19 }}>
-              Alarm denetimi sunucuda şu anda kapalı. Alarmlar kaydedilir ama çalmaz.
-            </Text>
-          </View>
-        ) : null}
-
         <SegmentedControl options={TABS} value={tab} onChange={setTab} />
 
         {tab === "rules" ? (
@@ -141,7 +133,8 @@ export default function AlertsScreen() {
               />
             ) : null}
             <Text style={noteStyle}>
-              Fiyat ve günlük değişim alarmları 15 dakika gecikmeli fiyatlarla, yalnızca seans saatlerinde denetlenir.
+              Fiyat ve günlük değişim alarmları 15 dakika gecikmeli fiyatlarla, seans günlerinde denetlenir;
+              kapanış fiyatı da dahildir.
             </Text>
           </>
         ) : (
@@ -188,5 +181,4 @@ export default function AlertsScreen() {
 const styles = StyleSheet.create({
   notice: { flexDirection: "row", gap: Spacing.md },
   noticeText: { flex: 1, gap: Spacing.xs },
-  warning: { borderWidth: 1, borderRadius: 10, padding: Spacing.md },
 });

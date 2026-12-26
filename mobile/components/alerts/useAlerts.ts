@@ -3,7 +3,6 @@ import { useFocusEffect } from "expo-router";
 import { snapshotCache } from "../../lib/cache";
 import {
   createAlertsApi,
-  fetchAlertsRunning,
   mergeAlertRules,
   readAlertConflict,
   type AlertRule,
@@ -42,18 +41,15 @@ export function useAlerts() {
     foregroundStaleMs: FOREGROUND_STALE_MS,
     fetcher: (signal) => alertsApi.triggered(signal),
   });
-  const running = useResource({ key: "alerts:running", fetcher: fetchAlertsRunning });
 
   const list = useMemo(() => mergeAlertRules(rules.data ?? [], patches), [patches, rules.data]);
 
   const reloadRules = rules.reload;
   const reloadTriggered = triggered.reload;
-  const reloadRunning = running.reload;
   const reload = useCallback(() => {
     reloadRules();
     reloadTriggered();
-    reloadRunning();
-  }, [reloadRules, reloadRunning, reloadTriggered]);
+  }, [reloadRules, reloadTriggered]);
 
   const latest = useRef({ rules, triggered });
   latest.current = { rules, triggered };
@@ -113,5 +109,5 @@ export function useAlerts() {
     [track],
   );
 
-  return { list, rules, triggered, running: running.data, reload, create, update, setEnabled, remove };
+  return { list, rules, triggered, reload, create, update, setEnabled, remove };
 }

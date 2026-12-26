@@ -27,7 +27,7 @@ from src.api.limiter import limiter
 from src.core.config import settings
 from src.core.device import DEVICE_KEY_HEADER, InvalidDeviceKeyError, device_key_hash, is_allowed_push_endpoint
 from src.core.mutations import IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAY_HEADER, MutationError, validate_idempotency_key
-from src.db.models import AlertDelivery, AlertRule, Company, Device, PushSubscription, StockNote
+from src.db.models import AlertDelivery, AlertRule, Company, Device, PushSubscription, Quote, StockNote
 from src.db.repositories.idempotency import IdempotencyRepository
 from src.db.session import get_db
 from src.schemas.alerts import (
@@ -44,7 +44,7 @@ from src.schemas.alerts import (
     StockNoteOut,
     TestPushOut,
 )
-from src.services.alert_service import enqueue_delivery, text
+from src.services.alert_service import enqueue_delivery, initial_armed, text
 
 DB = Annotated[AsyncSession, Depends(get_db)]
 IdempotencyKey = Annotated[str | None, Header(alias=IDEMPOTENCY_KEY_HEADER)]
@@ -201,7 +201,7 @@ async def _rule_with_company(db: AsyncSession, device_id: uuid.UUID, rule_id: uu
     return (row[0], row[1]) if row else None
 
 
-def _apply_fields(rule: AlertRule, body: AlertRuleFields, company: Company) -> None:
+async def _apply_fields(db: AsyncSession, rule: AlertRule, body: AlertRuleFields, company: Company) -> None:
     condition = (rule.company_id, rule.kind, rule.threshold, rule.direction)
     if condition != (company.id, body.kind, body.threshold, body.direction):
         # A daily-change rule fires once a day; a different condition has not fired yet.
@@ -214,8 +214,9 @@ def _apply_fields(rule: AlertRule, body: AlertRuleFields, company: Company) -> N
     rule.hysteresis_pct = body.hysteresis_pct
     rule.min_severity = body.min_severity
     rule.enabled = body.enabled
-    # A changed rule starts over: the next evaluation decides which side the price is on.
-    rule.armed = None
+    # A changed rule starts over from the side of the threshold the last stored price is on.
+    last = (await db.execute(select(Quote.last).where(Quote.symbol == company.ticker))).scalar_one_or_none()
+    rule.armed = initial_armed(body.kind, body.threshold, last)
     rule.trigger_count = 0
 
 
@@ -337,7 +338,7 @@ async def create_alert(
 ) -> Response:
     async def operation() -> tuple[int, Any]:
         company = await _company(db, body.ticker)
-        device = await _ensure_device(db, key_hash)
+        device = await _ensure_device(db, key_hash, body.locale)
         if body.id is not None:
             found = await _rule_with_company(db, device.id, body.id)
             if found is not None:  # created earlier (lost response, receipt expired): same result
@@ -354,7 +355,7 @@ async def create_alert(
                 "code": "limit_reached",
             }
         rule = AlertRule(id=body.id or uuid.uuid4(), device_id=device.id, version=1)
-        _apply_fields(rule, body, company)
+        await _apply_fields(db, rule, body, company)
         db.add(rule)
         await db.flush()
         await db.refresh(rule)
@@ -382,7 +383,7 @@ async def update_alert(
         if rule.version != body.version:
             return _conflict(rule_out(rule, current_company))
         company = await _company(db, body.ticker)
-        _apply_fields(rule, body, company)
+        await _apply_fields(db, rule, body, company)
         rule.version = rule.version + 1
         await db.flush()
         await db.refresh(rule)

@@ -4,12 +4,13 @@ import { IS_DEMO, isFeatureEnabled } from "@/lib/demo";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Archive, Bell, Menu, Search, Sparkles } from "lucide-react";
+import { Archive, Menu, Search, Sparkles } from "lucide-react";
+import { AlertsBell } from "@/components/alerts/AlertsBell";
 import { useAssistantStatus } from "@/components/assistant/client";
 import { TickerSearch, type TickerSearchHandle } from "@/components/shared/TickerSearch";
 import { SearchOverlay } from "@/components/shared/search/SearchOverlay";
 import { useSearchHotkey } from "@/components/shared/search/use-search-hotkey";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { LocaleToggle } from "@/components/ui/locale-toggle";
 import { useLocale } from "@/lib/locale-context";
 import { getAtlasConcept } from "@/lib/atlas";
@@ -257,14 +258,7 @@ export function SiteHeader() {
                 </Button>
               ) : null}
               {isFeatureEnabled("pushNotifications") ? (
-                <Link
-                  href="/alarmlar"
-                  aria-label={t("nav.alerts")}
-                  title={t("nav.alerts")}
-                  className={buttonVariants({ variant: "ghost", size: "icon", className: BAR_ICON })}
-                >
-                  <Bell aria-hidden="true" strokeWidth={1.75} />
-                </Link>
+                <AlertsBell className={BAR_ICON} />
               ) : null}
               <Button
                 variant="ghost"

@@ -85,6 +85,8 @@ class AlertRuleFields(BaseModel):
 class AlertRuleCreate(AlertRuleFields):
     # Client-generated id: a rule created offline can be edited/deleted before it syncs.
     id: uuid.UUID | None = None
+    # Language of the notifications; without it a new device gets Turkish.
+    locale: LocaleName | None = None
 
 
 class AlertRuleUpdate(AlertRuleFields):

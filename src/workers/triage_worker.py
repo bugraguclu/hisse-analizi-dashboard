@@ -113,7 +113,7 @@ async def triage_disclosure(
         recent = first.published_at >= now - timedelta(minutes=settings.kap_triage_late_alert_minutes)
         if raised and recent and not released and not await outbox.pending_for(ids):
             # The alerts already went out with the lower rule severity: push to the rules
-            # the disclosure matches now (deduplicated per rule and event).
+            # the disclosure matches now (deduplicated per device and event).
             for row in rows:
                 stats.late_alerts += await enqueue_kap_alerts(
                     session,

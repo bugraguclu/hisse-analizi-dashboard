@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+import { CAPTURED_AT } from "./support/clock";
 import { expect, test } from "./support/test";
 
 test.describe("alerts", () => {
@@ -59,6 +61,7 @@ test.describe("alerts", () => {
     };
     await add();
     await expect(list).toContainText("1.250");
+    await page.getByRole("button", { name: "Yeni alarm" }).click();
     await add();
     await expect(page.getByText("THYAO için aynı alarm zaten var.")).toBeVisible();
 
@@ -80,6 +83,100 @@ test.describe("alerts", () => {
     await form.getByRole("button", { name: "Alarm kur" }).click();
     await expect(form.getByText("0'dan büyük bir fiyat girin.")).toBeVisible();
     await expect(form.getByLabel("Eşik fiyat (TL)")).toBeFocused();
+  });
+});
+
+test.describe("alerts: what the user is told", () => {
+  /** Notifications the server lists for this browser; the page asks again when a push arrives. */
+  const fired = (id: string, minutesAgo: number, status = "sent") => ({
+    id, rule_id: null, kind: "price_above", ticker: "THYAO", title: `THYAO ${id} TL üstüne çıktı`, body: "Son fiyat 301,25 TL", url: "/hisse/THYAO",
+    status, sent_count: 1, sent_at: null, created_at: new Date(Date.parse(CAPTURED_AT) - minutesAgo * 60_000).toISOString(),
+  });
+  const useDevice = (page: Page) => page.addInitScript(() => localStorage.setItem("hisse.device.key.v1", "e".repeat(43)));
+
+  test("a price that is already past the threshold is said before saving, with the way out", async ({ page }) => {
+    await page.goto("/hisse/THYAO");
+    await page.getByRole("button", { name: "Alarm kur" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "THYAO için alarm" });
+    await expect(dialog.getByText(/Son fiyat:/)).toBeVisible();
+    await dialog.getByLabel("Eşik fiyat (TL)").fill("1");
+    await expect(dialog.getByText(/Fiyat zaten 1,00 TL veya üstünde/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Altına inince çalsın" }).click();
+    await expect(dialog.getByLabel("Alarm türü")).toHaveValue("price_below");
+    await expect(dialog.getByText(/Fiyat zaten/)).toHaveCount(0);
+  });
+
+  test("a one-tap threshold, then the notification step, then the stock's own alerts", async ({ page }) => {
+    await page.goto("/hisse/THYAO");
+    await page.getByRole("button", { name: "Alarm kur" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "THYAO için alarm" });
+    await dialog.getByRole("button", { name: "+%5" }).click();
+    await expect(dialog.getByLabel("Eşik fiyat (TL)")).toHaveValue(/^\d+(,\d+)?$/);
+    await expect(dialog.getByText(/eşiğe \+%5,0/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Alarm kur" }).click();
+    await expect(dialog.getByText(/^Alarm kaydedildi: THYAO/)).toBeVisible();
+    // Nothing can be sent in this setup: the dialog says so instead of closing as if all were well.
+    await expect(dialog.getByRole("region", { name: "Bildirimler" })).toContainText("zil simgesinde görünür");
+    await dialog.getByRole("button", { name: "Kapat" }).last().click();
+
+    const opener = page.getByRole("button", { name: "Alarm kur, bu hissede 1 alarm var" });
+    await opener.click();
+    await expect(dialog.getByText("THYAO için kurulu alarmlar")).toBeVisible();
+    await dialog.getByRole("button", { name: "+%5" }).click();
+    await dialog.getByRole("button", { name: "Alarm kur" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("THYAO için aynı alarm zaten var.");
+  });
+
+  test("the bell counts fired alerts until they are opened", async ({ page }) => {
+    await useDevice(page);
+    await page.route("**/api/me/alerts/deliveries*", (route) => route.fulfill({ json: [fired("310", 5), fired("300", 90), { ...fired("test", 1), kind: "test" }] }));
+    await page.goto("/");
+    await page.getByRole("link", { name: "Alarmlar, 2 yeni" }).click();
+    const history = page.getByRole("region", { name: "Çalan alarmlar" });
+    await expect(history.getByRole("listitem")).toHaveCount(2);
+    await expect(history.getByText("Yeni", { exact: true })).toHaveCount(2);
+    await expect(page.getByRole("banner").getByRole("link", { name: "Alarmlar", exact: true })).toBeVisible();
+    await page.reload();
+    await expect(history.getByRole("listitem")).toHaveCount(2);
+    await expect(history.getByText("Yeni", { exact: true })).toHaveCount(0);
+  });
+
+  test("an alert that fires while the site is open is announced when no notification could be sent", async ({ page }) => {
+    await useDevice(page);
+    let list = [fired("300", 90, "skipped")];
+    await page.route("**/api/me/alerts/deliveries*", (route) => route.fulfill({ json: list }));
+    await page.goto("/gizlilik");
+    await expect(page.getByRole("link", { name: "Alarmlar, 1 yeni" })).toBeVisible();
+    // The first answer is the baseline: let the page take it in before the second one.
+    await page.evaluate(() => new Promise((resolve) => requestIdleCallback(resolve)));
+    list = [fired("310", 1, "skipped"), ...list];
+    await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "ALERT_FIRED" } })));
+    await expect(page.getByText("THYAO 310 TL üstüne çıktı")).toBeVisible();
+    await expect(page.getByText("THYAO 300 TL üstüne çıktı")).toHaveCount(0);
+    await page.getByRole("button", { name: "Göster", exact: true }).click();
+    await expect(page).toHaveURL(/\/hisse\/THYAO$/);
+  });
+
+  test("a one-time alert that fired is set again with one tap", async ({ page }) => {
+    await useDevice(page);
+    const done = {
+      id: "7b0c7f0e-0000-4000-8000-000000000001", ticker: "THYAO", company_name: null, kind: "price_above", threshold: 300, direction: null,
+      repeat: "once", hysteresis_pct: 1, min_severity: null, enabled: true, state: "done", trigger_count: 1,
+      last_triggered_at: CAPTURED_AT, version: 1, created_at: CAPTURED_AT, updated_at: CAPTURED_AT,
+    };
+    let current: Record<string, unknown> = done;
+    await page.route("**/api/me/alerts", (route) => route.fulfill({ json: [current] }));
+    await page.route(`**/api/me/alerts/${done.id}`, async (route) => {
+      expect(route.request().postDataJSON()).toMatchObject({ enabled: true, threshold: 300, version: 1 });
+      current = { ...done, state: "armed", trigger_count: 0, version: 2 };
+      await route.fulfill({ json: current });
+    });
+    await page.goto("/alarmlar");
+    const row = page.getByRole("region", { name: "Alarmlarınız" }).getByRole("listitem");
+    await expect(row).toContainText("Çaldı");
+    await row.getByRole("button", { name: /^Yeniden kur/ }).click();
+    await expect(row).toContainText("Bekliyor");
+    await expect(row.getByRole("button", { name: /^Durdur/ })).toBeVisible();
   });
 });
 

@@ -2,6 +2,15 @@
 
 ## Yayımlanmamış
 
+### Alarmlar: kaçan ve yanlış çalan alarmlar, sitede görünen sonuç
+
+- **Kaçan alarmlar:** akşam kurulan alarm, ertesi gün piyasa eşiğin ötesinde açılırsa da çalar. Kapanış fiyatı da denetlenir. İki fiyat arasında eşiğe değip dönen hisse de yakalanır; bildirimde gün içinde görülen fiyat yazar.
+- **Bölünme ve sermaye artırımı:** alarmın eşiği yeni fiyata göre güncellenir ve bildirilir; yanlış alarm çalmaz.
+- **Alarm kurarken:** fiyat eşiği zaten geçmişse form uyarır, yönü tek dokunuşla değiştirir. "+%3", "+%5" gibi hazır eşikler ve eşiğe kalan uzaklık görünür. Bildirimler kapalıysa kayıttan sonra açma adımı gelir.
+- **Çalan alarm sitede de görünür:** üstteki zil yeni alarmları sayar, listede "Yeni" işareti çıkar. Bildirim gönderilemediyse açık sayfada ileti belirir. `VAPID_*` anahtarları olmayan kurulumda da alarmlar denetlenir ve sitede listelenir.
+- **Alarm listesi:** durum, son fiyat ve eşiğe uzaklık yazar. Bir kez çalıp biten alarm "Yeniden kur" ile tekrar kurulur.
+- **Bildirim aboneliği** tarayıcı ya da anahtar değişince kendiliğinden yenilenir. Aynı KAP bildirimi için iki bildirim gelmez.
+
 ### Sitenin geri kalanı: kaybolan işler, sessiz hatalar ve telefonda kullanım
 
 Yeni sayfa eklenmedi; düzenleme ekranındaki özen bütün sayfalara taşındı.

@@ -62,7 +62,7 @@ Demoya hisse eklemek için `dashboard/scripts/capture-demo-data.mjs` içindeki `
 | **Ekonomik takvim** | Türkiye ve yurt dışı veri açıklamaları: gerçekleşen, tahmin ve önceki değer; önem, ülke ve konu filtreleri; arama; CSV ve `.ics` dışa aktarma |
 | **Hisse tarama** | ~630 BIST payı; değerleme, kârlılık, ölçek, teknik, performans ve analist kriterleri; 31 hazır tarama; endeks ve sektör filtreleri; beş sütun görünümü; sıralama ve CSV dışa aktarma |
 | **KAP haberleri** | Günlere göre gruplanan bildirim akışı; tarih, önem, kategori, hisse ve takip listesi filtreleri; arama ve dört sıralama; bildirimin tablolarıyla tam metni ve PDF eklerinin metni, `j`/`k` ile önceki ve sonraki bildirim |
-| **Alarmlar** | Fiyat eşiği (üstüne çıkınca / altına inince), günlük değişim ve KAP bildirimi alarmları; Web Push ile tarayıcı bildirimi. Hesap gerekmez; `VAPID_*` anahtarları tanımlı değilse alarmlar kaydedilir ama bildirim gönderilmez |
+| **Alarmlar** | Fiyat eşiği (üstüne çıkınca / altına inince), günlük değişim ve KAP bildirimi alarmları; Web Push ile tarayıcı bildirimi. Hesap gerekmez; `VAPID_*` anahtarları tanımlı değilse bildirim gönderilmez; çalan alarmlar yine sitede, üstteki zilde ve Alarmlar sayfasında görünür |
 | **Rehber, atlas, endeks ve sektörler** | Oranlar, göstergeler ve veri kuralları için kavram rehberi (`/rehber`) ve yatırım kavram atlası (`/atlas`); endeks (`/endeks`) ve sektör (`/sektor`) sayfaları |
 | **Sayfalarım ve düzenleme** | Her sayfa kişiselleştirilebilir: kartları sürükleyip taşıma, sütun genişliğini ve kart yüksekliğini kenarından ayarlama, kart gizleme ve 36 widget arasından ekleme, geri al ve varsayılana dön. "Sayfalarım"da boş sayfadan ya da şablondan kendi sayfalarınız; her kart ayrı bir hisseyi izleyebilir |
 | **Veri asistanı** | Araç çağıran dil modeli ajanı: "Bu oran nasıl hesaplandı?", "THYAO'nun son bilançosu ne söylüyor?", "Takip listemde bugün hangi KAP'lar var?" gibi soruları 14 araçla (fiyat, KAP bildirimleri, finansal tablolar, oranlar, makro…) yalnızca uygulamanın verilerinden yanıtlar; her bilgiye numaralı kaynak (hisse sayfası, KAP bildirimi, yöntem sayfası) bağlar, veri yoksa bunu söyler, al/sat önerisi vermez. Türkçe, İngilizce ve Fransızca. Başlıktaki ✦ düğmesi ya da `⌘K` aramasındaki "Asistana sor" satırı; dil modeli anahtarı tanımlı değilse gizlenir. Ayrıntılar: [Veri asistanı](#veri-asistanı) |
@@ -358,7 +358,7 @@ Tüm ayarlar açıklamalarıyla [`.env.example`](./.env.example) dosyasındadır
 | `APP_ENV`, `DOMAIN`, `POSTGRES_PASSWORD` | Ortam (`development`, `production`), Caddy'nin alan adı, veritabanı parolası |
 | `DATABASE_URL`, `DATABASE_URL_SYNC` | PostgreSQL bağlantıları (async uygulama / Alembic) |
 | `ADMIN_API_KEY` | `X-Admin-Key` ile korunan yönetim uç noktaları; production'da zorunlu |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push alarmları (`python scripts/generate_vapid_keys.py`); boşsa bildirim gönderilmez |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push alarmları (`python scripts/generate_vapid_keys.py`); boşsa bildirim gönderilmez, çalan alarmlar yalnız sitede görünür |
 | `CORS_ORIGINS` | İzin verilen origin'ler |
 | `TRUSTED_PROXIES` | `X-Forwarded-For` başlığına güvenilen proxy adresleri (istemci bazlı oran sınırı) |
 | `RATE_LIMIT_DEFAULT`, `RATE_LIMIT_ADMIN` | İstemci başına genel ve yönetim uç noktası sınırları |

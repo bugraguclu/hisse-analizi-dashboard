@@ -1625,7 +1625,7 @@ async def _quotes_loop(stop: asyncio.Event) -> None:
 
 
 async def evaluate_price_alerts(now: datetime) -> dict[str, int] | None:
-    """Price / daily-change alert rules against the quotes just stored (session hours only)."""
+    """Price / daily-change alert rules against the quotes just stored (session hours and the closing price)."""
     from src.services.alert_service import evaluate_quote_rules
 
     try:
