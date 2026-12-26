@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 // The web model is the reference: the phone must list the same stocks in the same order.
 import * as web from "../../dashboard/src/components/tarama/model.ts";
+import { ATLAS_CONCEPTS } from "../../dashboard/src/lib/atlas.ts";
+import { readExternalAppUrl, routeForAction } from "./externalLinking.ts";
 import {
   DEFAULT_SCREENER_STATE,
   filterScreenerRows,
   PRESET_VIEWS,
   rowSignals,
   SCREENER_PRESETS,
+  screenerStateFromLink,
   sortLabel,
   sortOptionsForView,
   sortScreenerRows,
@@ -162,5 +165,37 @@ describe("sort menu", () => {
     assert.deepEqual(primary.slice(0, 3), ["symbol", "close", "change_pct"]);
     assert.ok(primary.includes("rsi"));
     assert.equal(new Set([...primary, ...other]).size, primary.length + other.length);
+  });
+});
+
+describe("Tarama links", () => {
+  const paramsOf = (href: string) => {
+    const reading = readExternalAppUrl(`https://hisseanalizi.com${href}`);
+    assert.ok(reading && "action" in reading, href);
+    return routeForAction(reading.action).params;
+  };
+
+  test("the site's own links open the same screen on the phone", () => {
+    const hrefs = ATLAS_CONCEPTS.flatMap((concept) => concept.actions.map((action) => action.href)).filter((href) =>
+      href.startsWith("/tarama?"),
+    );
+    assert.ok(hrefs.length > 5);
+    for (const href of hrefs) {
+      const linked = screenerStateFromLink(paramsOf(href));
+      const expected = web.parseState(new URLSearchParams(href.split("?")[1]));
+      assert.ok(linked, href);
+      assert.deepEqual(
+        [linked.presets, linked.view, linked.sort, linked.dir, linked.sector, linked.index],
+        [expected.presets, expected.view, expected.sort, expected.dir, expected.sector, expected.index],
+        href,
+      );
+    }
+  });
+
+  test("a link starts from the defaults; one that asks for nothing changes nothing", () => {
+    assert.deepEqual(screenerStateFromLink({ index: "xu030" }), { ...DEFAULT_SCREENER_STATE, index: "XU030" });
+    assert.deepEqual(screenerStateFromLink({ sort: "rsi" }), { ...DEFAULT_SCREENER_STATE, sort: "rsi", dir: "desc" });
+    assert.equal(screenerStateFromLink({}), null);
+    assert.equal(screenerStateFromLink({ preset: "", q: " ", view: "toString", sort: "constructor" }), null);
   });
 });

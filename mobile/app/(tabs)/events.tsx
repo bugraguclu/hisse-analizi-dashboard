@@ -17,7 +17,7 @@ import {
 import { mobileApi, type EventItemPayload } from "../../lib/api";
 import { formatIstanbulTime, parseIsoOrEpoch } from "../../lib/format";
 import { BorderRadius, FontSize, Spacing, Type, useIsDarkTheme, useThemeColors, type ThemeColors } from "../../lib/theme";
-import { useResource } from "../../lib/useResource";
+import { isFetching, useResource } from "../../lib/useResource";
 
 type SeverityFilter = "" | "high" | "watch";
 
@@ -91,16 +91,17 @@ function isKapUrl(url: string | undefined): url is string {
 }
 
 export default function EventsScreen() {
-  const params = useLocalSearchParams<{ ticker?: string; severity?: string; category?: string }>();
+  const params = useLocalSearchParams<{ ticker?: string; severity?: string; category?: string; at?: string }>();
   const router = useRouter();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const toFilter = (v?: string): SeverityFilter => (v === "high" || v === "watch" ? v : "");
   const [severity, setSeverity] = useState<SeverityFilter>(toFilter(params.severity));
-  // A deep link that arrives while this tab is already open replaces the params in place.
-  useEffect(() => setSeverity(toFilter(params.severity)), [params.severity]);
+  // A deep link that arrives while this tab is already open replaces the params in place;
+  // `at` changes when the same link is opened again.
+  useEffect(() => setSeverity(toFilter(params.severity)), [params.at, params.severity]);
   const [tickerFilter, setTickerFilter] = useState(params.ticker ?? "");
-  useEffect(() => setTickerFilter(params.ticker ?? ""), [params.ticker]);
+  useEffect(() => setTickerFilter(params.ticker ?? ""), [params.at, params.ticker]);
 
   const events = useResource({
     key: `events:${tickerFilter}:${severity}:${params.category ?? ""}`,
@@ -110,7 +111,7 @@ export default function EventsScreen() {
     isEmpty: (res) => !res.items || res.items.length === 0,
   });
 
-  const pull = usePullToRefresh(events.reload, events.refreshing);
+  const pull = usePullToRefresh(events.reload, isFetching(events));
 
   const sections = useMemo(() => {
     const now = Date.now();

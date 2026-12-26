@@ -384,6 +384,7 @@ export function PillButton({
     <Touchable
       onPress={onPress}
       disabled={disabled}
+      hitSlop={{ top: 5, bottom: 5 }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
@@ -440,6 +441,8 @@ export function SegmentedControl<T extends string>({
   }, [anim, index]);
 
   const height = size === "sm" ? 30 : 34;
+  // The track stays slim; touches around it count, up to the 44pt target.
+  const slop = (44 - height) / 2 + pad;
 
   return (
     <View
@@ -467,6 +470,7 @@ export function SegmentedControl<T extends string>({
           <Pressable
             key={opt.id}
             style={styles.segItem}
+            hitSlop={{ top: slop, bottom: slop }}
             onPress={() => {
               if (!active) {
                 haptic.selection();

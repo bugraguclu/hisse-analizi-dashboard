@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createSnapshotCache, type KeyValueStore } from "./cache.ts";
-import { formatCompactMoney, formatPercent, formatSignedPercent } from "./format.ts";
+import { formatCompactCount, formatCompactMoney, formatCompactTry, formatPercent, formatSignedPercent } from "./format.ts";
 import {
   extractMovingAverageRows,
   parseChartHistory,
@@ -87,6 +87,13 @@ describe("formatting", () => {
     // Turkish puts the sign before "%"; a value that rounds to zero carries no sign.
     assert.equal(formatPercent(-1.88, 1), "−%1,9");
     assert.equal(formatPercent(-0.001, 2), "%0,00");
+  });
+
+  test("thousands are written out, so they are not read as billions", () => {
+    assert.equal(formatCompactCount(850_000), "850,0 bin");
+    assert.equal(formatCompactTry(-850_000), "−850,0 bin ₺");
+    assert.equal(formatCompactMoney(850_000, "USD"), "$850,0 bin");
+    assert.equal(formatCompactCount(8_500_000), "8,50 Mn");
   });
 });
 

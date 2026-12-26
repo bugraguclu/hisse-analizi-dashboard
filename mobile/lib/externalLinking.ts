@@ -13,10 +13,23 @@ export type AppDeepLinkAction =
   | { kind: "markets" }
   | { kind: "watchlists"; listId?: string }
   | { kind: "stock"; ticker: string; section: StockSection; fromNotification?: boolean }
-  | { kind: "tarama"; preset?: string; sector?: string; index?: string; q?: string }
+  | {
+      kind: "tarama";
+      preset?: string;
+      sector?: string;
+      index?: string;
+      q?: string;
+      view?: string;
+      sort?: string;
+      dir?: string;
+    }
   | { kind: "events"; ticker?: string; severity?: string; category?: string; fromNotification?: boolean }
   | { kind: "makro"; piyasa?: string }
-  | { kind: "search"; query?: string };
+  | { kind: "search"; query?: string }
+  | { kind: "atlas"; slug?: string }
+  | { kind: "index"; slug?: string }
+  | { kind: "sector"; slug?: string }
+  | { kind: "alerts"; ticker?: string };
 
 export type ExternalLinkRejection =
   | { reason: "tooLong" }
@@ -32,6 +45,22 @@ export type ExternalLinkReading =
 export const APP_SCHEME = "hisseanalizi";
 const MAX_URL_LENGTH = 4096;
 const TICKER_RE = /^[A-Z0-9]{2,10}$/;
+/** Web page slugs ("bist-100", "fk-orani") and index codes ("xu100"); the screen decides whether it exists. */
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_SLUG_LENGTH = 80;
+/** Site sections with a list page and a `/[slug]` detail page. */
+const SLUG_SECTIONS: Readonly<Record<string, "atlas" | "index" | "sector">> = {
+  atlas: "atlas",
+  endeks: "index",
+  sektor: "sector",
+};
+/** Section anchors of the site's /makro page → the `piyasa` value that opens the matching tab. */
+const MAKRO_ANCHORS: Readonly<Record<string, string>> = {
+  "para-politikasi": "faiz",
+  enflasyon: "enflasyon",
+  piyasalar: "piyasalar",
+  takvim: "takvim",
+};
 const STOCK_SECTIONS = new Set<StockSection>(["hisse", "teknik", "temel", "analiz"]);
 const ALLOWED_WEB_HOSTS = new Set(["hisse-analizi.duckdns.org", "hisseanalizi.com", "www.hisseanalizi.com"]);
 
@@ -56,6 +85,11 @@ export function normalizeTicker(raw: string): string | null {
   }
   const candidate = decoded.trim().toUpperCase();
   return TICKER_RE.test(candidate) ? candidate : null;
+}
+
+function normalizeSlug(raw: string): string | null {
+  const slug = raw.toLowerCase();
+  return slug.length <= MAX_SLUG_LENGTH && SLUG_RE.test(slug) ? slug : null;
 }
 
 /** True when `rawUrl` targets this app via custom scheme or an allowed Universal Link host. */
@@ -142,18 +176,29 @@ export function readExternalAppUrl(rawUrl: string): ExternalLinkReading | null {
   }
 
   if (head === "tarama" || head === "screener") {
+    // The site writes `?screen=a,b` and `?idx=`; the Tarama tab opens with one quick screen.
+    const preset =
+      url.searchParams.get("preset") ??
+      url.searchParams.get("tarama") ??
+      url.searchParams.get("screen")?.split(",")[0] ??
+      null;
     return {
       action: {
         kind: "tarama",
-        preset: cleanValue(url.searchParams.get("preset") ?? url.searchParams.get("tarama"), 64) || undefined,
+        preset: cleanValue(preset, 64) || undefined,
         sector: cleanValue(url.searchParams.get("sector") ?? url.searchParams.get("sektor"), 80) || undefined,
-        index: cleanValue(url.searchParams.get("index") ?? url.searchParams.get("endeks"), 24) || undefined,
+        index: cleanValue(
+          url.searchParams.get("index") ?? url.searchParams.get("endeks") ?? url.searchParams.get("idx"),
+          24,
+        ) || undefined,
         q: cleanValue(url.searchParams.get("q"), 40) || undefined,
+        view: cleanValue(url.searchParams.get("view"), 24) || undefined,
+        sort: cleanValue(url.searchParams.get("sort"), 24) || undefined,
+        dir: cleanValue(url.searchParams.get("dir"), 8) || undefined,
       },
       source,
     };
   }
-
 
   if (head === "events" || head === "kap" || head === "takvim") {
     const rawTicker = url.searchParams.get("ticker") ?? url.searchParams.get("hisse");
@@ -174,10 +219,12 @@ export function readExternalAppUrl(rawUrl: string): ExternalLinkReading | null {
   }
 
   if (head === "makro" || head === "macro") {
+    const anchor = url.hash.slice(1).toLowerCase();
+    const piyasa = cleanValue(url.searchParams.get("piyasa") ?? url.searchParams.get("market"), 32);
     return {
       action: {
         kind: "makro",
-        piyasa: cleanValue(url.searchParams.get("piyasa") ?? url.searchParams.get("market"), 32) || undefined,
+        piyasa: piyasa || (Object.hasOwn(MAKRO_ANCHORS, anchor) ? MAKRO_ANCHORS[anchor] : undefined),
       },
       source,
     };
@@ -193,6 +240,20 @@ export function readExternalAppUrl(rawUrl: string): ExternalLinkReading | null {
     };
   }
 
+  if (Object.hasOwn(SLUG_SECTIONS, head) && segments.length <= 2) {
+    const slug = segments[1] === undefined ? undefined : normalizeSlug(segments[1]);
+    if (slug !== null) return { action: { kind: SLUG_SECTIONS[head], slug }, source };
+  }
+
+  if (head === "alarmlar") {
+    const rawTicker = url.searchParams.get("ticker");
+    const ticker = rawTicker ? normalizeTicker(rawTicker) : null;
+    if (rawTicker && !ticker) {
+      return { rejected: { reason: "invalidTicker", ticker: cleanValue(rawTicker, 40) } };
+    }
+    return { action: { kind: "alerts", ticker: ticker ?? undefined }, source };
+  }
+
   return { rejected: { reason: "unknownRoute", path: `/${segments.join("/")}`.slice(0, 120) } };
 }
 
@@ -203,6 +264,10 @@ export interface ResolvedRoute {
   isTabRoot: boolean;
   /** True when opened from a notification so the stack ensures a tab home underneath. */
   ensureHomeUnderneath: boolean;
+}
+
+function slugRoute(base: string, slug: string | undefined): ResolvedRoute {
+  return { pathname: slug ? `${base}/${slug}` : base, params: {}, isTabRoot: false, ensureHomeUnderneath: false };
 }
 
 /** Maps a validated `AppDeepLinkAction` into an Expo Router href + stack behavior. */
@@ -219,10 +284,10 @@ export function routeForAction(action: AppDeepLinkAction): ResolvedRoute {
       };
     case "tarama": {
       const params: Record<string, string> = {};
-      if (action.preset) params.preset = action.preset;
-      if (action.sector) params.sector = action.sector;
-      if (action.index) params.index = action.index;
-      if (action.q) params.q = action.q;
+      for (const key of ["preset", "sector", "index", "q", "view", "sort", "dir"] as const) {
+        const value = action[key];
+        if (value) params[key] = value;
+      }
       return { pathname: "/(tabs)/tarama", params, isTabRoot: true, ensureHomeUnderneath: false };
     }
     case "events": {
@@ -258,7 +323,31 @@ export function routeForAction(action: AppDeepLinkAction): ResolvedRoute {
         isTabRoot: false,
         ensureHomeUnderneath: false,
       };
+    case "atlas":
+      return slugRoute("/atlas", action.slug);
+    case "index":
+      return slugRoute("/endeks", action.slug);
+    case "sector":
+      return slugRoute("/sektor", action.slug);
+    case "alerts":
+      return {
+        pathname: "/alarmlar",
+        params: action.ticker ? { ticker: action.ticker } : {},
+        isTabRoot: false,
+        ensureHomeUnderneath: false,
+      };
   }
+}
+
+/**
+ * Router href for a resolved route. Tab screens stay mounted, so opening the same link again changes
+ * none of its parameters; `at` lets the screen see that it was opened once more.
+ */
+export function routeHref(route: ResolvedRoute, now = Date.now()): { pathname: string; params: Record<string, string> } {
+  return {
+    pathname: route.pathname,
+    params: route.isTabRoot ? { ...route.params, at: String(now) } : route.params,
+  };
 }
 
 export function describeLinkRejection(rejection: ExternalLinkRejection): { title: string; message: string } {

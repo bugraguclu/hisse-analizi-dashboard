@@ -1,5 +1,6 @@
 import React from "react";
 import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import type { NewsItem } from "../../dashboard/src/components/news/model.ts";
 import type { CompanySectorOut, SectorMetricKey } from "../../dashboard/src/types/index.ts";
 import {
   EMPTY_VALUE,
@@ -36,7 +37,6 @@ import {
   type StatementTable,
   type StockFastInfo,
   type StockKapItem,
-  type StockNewsItem,
   type StockQuote,
   type TimeframeSignal,
 } from "../lib/stockParsers";
@@ -53,6 +53,7 @@ import {
   type ScoredMetric,
 } from "../lib/scorecard";
 import { BorderRadius, FontSize, Spacing, useThemeColors, type ThemeColors } from "../lib/theme";
+import { NewsList } from "./NewsList";
 import { EmptyCard, ErrorCard, LoadingBlock, MetricTile, SectionCard } from "./StatusViews";
 
 export function signalColor(level: SignalLevel | null, colors: ThemeColors): string {
@@ -71,8 +72,9 @@ export function QuoteStatsPanel({
   fastInfo: StockFastInfo | null;
   ratios: RatioSet | null;
 }) {
-  const pe = ratios?.values.pe_ratio ?? fastInfo?.pe ?? null;
-  const pb = ratios?.values.pb_ratio ?? fastInfo?.pb ?? null;
+  // Same order as the Analiz tab: the multiples at the latest price first.
+  const pe = fastInfo?.pe ?? ratios?.values.pe_ratio ?? null;
+  const pb = fastInfo?.pb ?? ratios?.values.pb_ratio ?? null;
   const dayRange =
     quote?.low != null && quote?.high != null
       ? `${formatNumber(quote.low)} – ${formatNumber(quote.high)}`
@@ -216,11 +218,14 @@ export function DividendsPanel({
 const SEVERITY_LABELS: Record<string, string> = { HIGH: "Yüksek önem", WATCH: "Takip", INFO: "Bilgi" };
 
 export function KapAndNewsPanel({
+  ticker,
   kap,
   news,
 }: {
-  kap: readonly StockKapItem[];
-  news: readonly StockNewsItem[];
+  ticker: string;
+  /** `null` when the request failed: the section is left out instead of claiming there is nothing. */
+  kap: readonly StockKapItem[] | null;
+  news: readonly NewsItem[] | null;
 }) {
   const colors = useThemeColors();
   const openUrl = (url: string | null) => {
@@ -230,71 +235,61 @@ export function KapAndNewsPanel({
 
   return (
     <>
-      <SectionCard title="KAP Bildirimleri" subtitle={kap.length > 0 ? `Son ${kap.length} kayıt` : null}>
-        {kap.length === 0 ? (
-          <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>
-            Yakın dönem KAP bildirimi bulunamadı.
-          </Text>
-        ) : (
-          <View style={styles.listWrap}>
-            {kap.slice(0, 6).map((item, idx) => (
-              <TouchableOpacity
-                key={item.id ?? `${item.time}-${idx}`}
-                disabled={!item.url}
-                onPress={() => openUrl(item.url)}
-                style={[styles.feedRow, { borderBottomColor: colors.border }]}
-              >
-                <View style={styles.feedMeta}>
-                  <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                    {formatIstanbulDateTime(item.publishedAt ?? item.time)}
-                  </Text>
-                  {item.severity ? (
-                    <Text
-                      style={{
-                        fontSize: 10,
-                        fontWeight: "700",
-                        color:
-                          item.severity === "HIGH" ? colors.down : item.severity === "WATCH" ? colors.warn : colors.accent,
-                      }}
-                    >
-                      {SEVERITY_LABELS[item.severity] ?? item.severity}
+      {kap ? (
+        <SectionCard title="KAP Bildirimleri" subtitle={kap.length > 0 ? `Son ${kap.length} kayıt` : null}>
+          {kap.length === 0 ? (
+            <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>
+              Yakın dönem KAP bildirimi bulunamadı.
+            </Text>
+          ) : (
+            <View style={styles.listWrap}>
+              {kap.slice(0, 6).map((item, idx) => (
+                <TouchableOpacity
+                  key={item.id ?? `${item.time}-${idx}`}
+                  disabled={!item.url}
+                  onPress={() => openUrl(item.url)}
+                  style={[styles.feedRow, { borderBottomColor: colors.border }]}
+                >
+                  <View style={styles.feedMeta}>
+                    <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+                      {formatIstanbulDateTime(item.publishedAt ?? item.time)}
                     </Text>
-                  ) : null}
-                </View>
-                <Text style={{ color: colors.textPrimary, fontSize: FontSize.sm }} numberOfLines={2}>
-                  {item.summary ?? item.title}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-      </SectionCard>
+                    {item.severity ? (
+                      <Text
+                        style={{
+                          fontSize: 10,
+                          fontWeight: "700",
+                          color:
+                            item.severity === "HIGH" ? colors.down : item.severity === "WATCH" ? colors.warn : colors.accent,
+                        }}
+                      >
+                        {SEVERITY_LABELS[item.severity] ?? item.severity}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text style={{ color: colors.textPrimary, fontSize: FontSize.sm }} numberOfLines={2}>
+                    {item.summary ?? item.title}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+        </SectionCard>
+      ) : null}
 
-      <SectionCard title="Şirket Haberleri">
-        {news.length === 0 ? (
-          <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>
-            Son 72 saatte kayıtlı şirket haberi bulunamadı.
-          </Text>
-        ) : (
-          <View style={styles.listWrap}>
-            {news.slice(0, 5).map((item, idx) => (
-              <TouchableOpacity
-                key={`${item.time}-${idx}`}
-                disabled={!item.url}
-                onPress={() => openUrl(item.url)}
-                style={[styles.feedRow, { borderBottomColor: colors.border }]}
-              >
-                <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                  {[item.source, formatIstanbulDateTime(item.publishedAt)].filter(Boolean).join(" · ")}
-                </Text>
-                <Text style={{ color: colors.textPrimary, fontSize: FontSize.sm }} numberOfLines={2}>
-                  {item.title}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-      </SectionCard>
+      {news ? (
+        <SectionCard title="Şirket Haberleri">
+          {news.length === 0 ? (
+            <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>
+              Son 72 saatte kayıtlı şirket haberi bulunamadı.
+            </Text>
+          ) : (
+            <View style={styles.newsList}>
+              <NewsList items={news} hideTicker={ticker} />
+            </View>
+          )}
+        </SectionCard>
+      ) : null}
     </>
   );
 }
@@ -529,7 +524,7 @@ const RATIO_GROUPS: readonly {
     title: "Finansal Yapı ve Büyüme",
     items: [
       { key: "current_ratio", label: "Cari Oran", kind: "ratio" },
-      { key: "debt_to_equity", label: "Borç / Özkaynak", kind: "ratio" },
+      { key: "debt_to_equity", label: "Yükümlülük / Özkaynak", kind: "ratio" },
       { key: "net_debt_ebitda", label: "Net Borç / FAVÖK", kind: "ratio" },
       { key: "revenue_growth_yoy", label: "Hasılat Büyümesi (YoY)", kind: "pct" },
       { key: "net_income_growth_yoy", label: "Net Kâr Büyümesi (YoY)", kind: "pct" },
@@ -964,7 +959,7 @@ export function SectorComparisonPanel({
         <View style={[styles.tableHeader, { borderBottomColor: colors.border }]}>
           <Text style={[styles.th, { flex: 1.3, color: colors.textMuted }]}>Metrik</Text>
           <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>{currentTicker}</Text>
-          <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>Sektör Med.</Text>
+          <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>Sektör medyanı</Text>
         </View>
         {SECTOR_METRICS.map((m) => {
           const item = sector.metrics[m.key];
@@ -1041,7 +1036,7 @@ const METRIC_TITLE: Record<MetricId, string> = {
   revGrowth: "Satış büyümesi",
   niGrowth: "Net kâr büyümesi",
   current: "Cari oran",
-  de: "Borç / Özkaynak",
+  de: "Yükümlülük / Özkaynak",
   nde: "Net borç / FAVÖK",
   pe: "F/K",
   pb: "PD/DD",
@@ -1080,7 +1075,7 @@ function scoreReading(metric: ScoredMetric, card: Scorecard): string {
     case "current":
       return `1 TL kısa vadeli borca karşılık ${formatNumber(value, 2)} TL dönen varlık`;
     case "de":
-      return `1 TL özkaynağa karşılık ${formatNumber(value, 2)} TL toplam borç`;
+      return `1 TL özkaynağa karşılık ${formatNumber(value, 2)} TL yükümlülük`;
     case "nde":
       return `Net borç, ${formatNumber(value, 2)} yıllık FAVÖK kadar`;
     case "pe":
@@ -1274,6 +1269,11 @@ const styles = StyleSheet.create({
   },
   listWrap: {
     gap: Spacing.xs,
+  },
+  // The list pads its own rows and day bands, so it runs to the card edges.
+  newsList: {
+    marginHorizontal: -Spacing.lg,
+    marginBottom: -Spacing.md,
   },
   feedRow: {
     paddingVertical: Spacing.xs,
