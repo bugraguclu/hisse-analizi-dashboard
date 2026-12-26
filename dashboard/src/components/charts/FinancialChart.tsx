@@ -2127,7 +2127,7 @@ function EventTooltip({
         </button>
       ) : null}
       <ul className="max-h-60 space-y-2 overflow-y-auto pr-4 scrollbar-thin">
-        {events.slice(0, 6).map((event) => {
+        {events.map((event) => {
           const slot = EVENT_SLOT[event.kind];
           const color = slot === null ? "var(--muted-foreground)" : SERIES_CSS_VAR[slot];
           return (

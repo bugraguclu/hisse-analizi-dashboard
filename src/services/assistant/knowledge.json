@@ -1384,7 +1384,7 @@
       "id": "mum-grafik",
       "category": "teknik-analiz",
       "title": "Mum grafik nasıl okunur?",
-      "answer": "Her mum bir zaman dilimini (örneğin bir günü) anlatır ve dört bilgi taşır: açılış, kapanış, en yüksek ve en düşük fiyat. Kalın gövde açılışla kapanış arasını gösterir; yeşil mum fiyatın o dönemde yükseldiğini, kırmızı mum düştüğünü anlatır (Görünüm menüsünde mavi / turuncu seçiliyse yükselen mum mavi, düşen mum turuncudur). Gövdenin üstündeki ve altındaki ince çizgiler (fitiller) o dönemde görülen en yüksek ve en düşük fiyattır.",
+      "answer": "Her mum bir zaman dilimini (örneğin bir günü) anlatır ve dört bilgi taşır: açılış, kapanış, en yüksek ve en düşük fiyat. Kalın gövde açılışla kapanış arasını gösterir; yeşil mum fiyatın o dönemde yükseldiğini, kırmızı mum düştüğünü anlatır (internet sitesinde yükseliş ve düşüş renkleri mavi / turuncu seçildiyse yükselen mum mavi, düşen mum turuncudur). Gövdenin üstündeki ve altındaki ince çizgiler (fitiller) o dönemde görülen en yüksek ve en düşük fiyattır.",
       "keywords": [
         "mum grafik",
         "mum grafik nasıl okunur",
@@ -2301,7 +2301,7 @@
       "id": "ekran-okuma",
       "category": "temel",
       "title": "Hisse ekranındaki sayılar ne demek? (son fiyat, değişim, önceki kapanış)",
-      "answer": "Son fiyat, hissenin en son el değiştirdiği fiyattır. Önceki kapanış, bir önceki işlem gününün bitiş fiyatıdır; günlük değişim yüzdesi son fiyatın buna göre ne kadar arttığını ya da azaldığını gösterir. Açılış günün ilk fiyatı, en yüksek ve en düşük ise gün içinde görülen uç fiyatlardır. Yeşil renk yükselişi, kırmızı düşüşü anlatır; Görünüm menüsünde mavi / turuncu seçiliyse mavi yükselişi, turuncu düşüşü gösterir.",
+      "answer": "Son fiyat, hissenin en son el değiştirdiği fiyattır. Önceki kapanış, bir önceki işlem gününün bitiş fiyatıdır; günlük değişim yüzdesi son fiyatın buna göre ne kadar arttığını ya da azaldığını gösterir. Açılış günün ilk fiyatı, en yüksek ve en düşük ise gün içinde görülen uç fiyatlardır. Yeşil renk yükselişi, kırmızı düşüşü anlatır; internet sitesinde yükseliş ve düşüş renkleri mavi / turuncu seçildiyse mavi yükselişi, turuncu düşüşü gösterir.",
       "keywords": [
         "son fiyat",
         "önceki kapanış",

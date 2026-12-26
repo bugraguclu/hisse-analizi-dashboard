@@ -42,7 +42,6 @@ from typing import Any
 
 import structlog
 from sqlalchemy import func, select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.adapters.tradingview_chart import close_chart_client
@@ -252,11 +251,13 @@ class WorkerLock:
                 continue
             while not stop.is_set():
                 try:
-                    if not await self.try_acquire():
-                        raise RuntimeError("another worker took over")
-                    break
-                except (OSError, SQLAlchemyError):
+                    acquired = await self.try_acquire()
+                except Exception:  # noqa: BLE001 - asyncpg's own errors while the database restarts
                     await sleep_or_stop(stop, self.RETRY_SECONDS)
+                    continue
+                if not acquired:
+                    raise RuntimeError("another worker took over")
+                break
 
 
 async def main() -> int:

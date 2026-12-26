@@ -183,9 +183,9 @@ export interface EventBadgeStyle {
   lane?: { height: number; color: string };
 }
 
-const BADGE_RADIUS = 9;
+const BADGE_RADIUS = 8;
 const BADGE_GAP = 2;
-/** Badges on one bar beyond this collapse into a "+n" badge. */
+/** Badges at one place beyond this collapse into a "+n" badge. */
 const BADGE_STACK = 3;
 const HIT_SLOP = 3;
 
@@ -194,7 +194,8 @@ interface PlacedBadge {
   x: number;
   y: number;
   label: string;
-  extra: number;
+  /** Ids of every event the badge stands for. */
+  members: string[];
 }
 
 /**
@@ -228,12 +229,11 @@ export class EventBadgesPrimitive extends BasePrimitive {
     return hit ? { x: hit.x, y: hit.y } : null;
   }
 
-  /** Ids of the events stacked on the badge (a "+n" badge stands for the rest of its bar). */
+  /** Ids of the events stacked on the badge (a "+n" badge stands for those that do not fit). */
   groupOf(id: string): string[] {
     const hit = this.placed.find((placed) => placed.badge.id === id);
     if (!hit) return [];
-    if (hit.extra === 0) return [id];
-    return this.badges.filter((badge) => badge.index === hit.badge.index).slice(BADGE_STACK - 1).map((badge) => badge.id);
+    return hit.members;
   }
 
   hitTest(x: number, y: number): PrimitiveHoveredItem | null {
@@ -263,30 +263,37 @@ export class EventBadgesPrimitive extends BasePrimitive {
         context.fillStyle = lane.color;
         context.fillRect(0, Math.round(mediaSize.height - lane.height) - 0.5, mediaSize.width, 1);
       }
-      for (const [index, list] of byIndex) {
+      const step = 2 * BADGE_RADIUS + BADGE_GAP;
+      // In the lane the badges run sideways (the strip is one badge tall): bars closer than one badge
+      // share a place, and each place stops where the next one starts.
+      const places: { x: number; list: EventBadge[] }[] = [];
+      for (const [index, list] of [...byIndex].sort(([left], [right]) => left - right)) {
         const x = timeScale.logicalToCoordinate(index as Logical);
-        if (x === null || x < -BADGE_RADIUS || x > mediaSize.width + BADGE_RADIUS) continue;
-        const shown = list.length > BADGE_STACK ? list.slice(0, BADGE_STACK - 1) : list;
-        // In the lane the stack runs sideways (the strip is one badge tall).
-        const step = 2 * BADGE_RADIUS + BADGE_GAP;
-        const at = (i: number) => (lane ? { x: x + i * step, y: baseY } : { x, y: baseY - i * step });
-        shown.forEach((badge, i) => this.placed.push({ badge, ...at(i), label: badge.letter, extra: 0 }));
-        if (list.length > BADGE_STACK) {
-          const first = list[BADGE_STACK - 1];
-          this.placed.push({
-            badge: first,
-            ...at(BADGE_STACK - 1),
-            label: `+${list.length - (BADGE_STACK - 1)}`,
-            extra: list.length - (BADGE_STACK - 1),
-          });
-        }
+        if (x === null) continue;
+        const last = places.at(-1);
+        if (lane && last && x - last.x < step) last.list.push(...list);
+        else places.push({ x, list: [...list] });
       }
+      places.forEach(({ x, list }, place) => {
+        if (x < -BADGE_STACK * step || x > mediaSize.width + BADGE_RADIUS) return;
+        const next = lane ? places[place + 1] : undefined;
+        const room = next ? Math.max(1, Math.min(BADGE_STACK, Math.floor((next.x - x) / step))) : BADGE_STACK;
+        const at = (i: number) => (lane ? { x: x + i * step, y: baseY } : { x, y: baseY - i * step });
+        const shown = list.length > room ? list.slice(0, room - 1) : list;
+        shown.forEach((badge, i) => this.placed.push({ badge, ...at(i), label: badge.letter, members: [badge.id] }));
+        const rest = list.slice(shown.length);
+        if (rest.length > 0) {
+          this.placed.push({ badge: rest[0], ...at(shown.length), label: `+${rest.length}`, members: rest.map((badge) => badge.id) });
+        }
+      });
       context.textAlign = "center";
       context.textBaseline = "middle";
       for (const placed of this.placed) {
         const active = placed.badge.id === this.active;
+        // A disc; "+11" needs a little more width.
+        const half = BADGE_RADIUS + 3 * Math.max(0, placed.label.length - 2);
         context.beginPath();
-        context.arc(placed.x, placed.y, BADGE_RADIUS, 0, Math.PI * 2);
+        context.roundRect(placed.x - half, placed.y - BADGE_RADIUS, 2 * half, 2 * BADGE_RADIUS, BADGE_RADIUS);
         context.fillStyle = active ? placed.badge.color : this.style.card;
         context.fill();
         context.lineWidth = active ? 1.5 : 1.25;

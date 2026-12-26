@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 import uuid
 from collections.abc import AsyncIterator
 from typing import Literal
@@ -23,7 +24,7 @@ from starlette.background import BackgroundTask
 
 from src.api.limiter import limiter
 from src.core.config import settings
-from src.core.shared_store import KEY_PREFIX, SharedStore, StoreUnavailable, shared_store
+from src.core.shared_store import KEY_PREFIX, RETRY_SECONDS, SharedStore, StoreUnavailable, shared_store
 from src.services.assistant import engine, guardrails
 from src.services.assistant.llm import configured_model
 
@@ -97,8 +98,20 @@ class _Slot:
             return
         owner.used -= 1
         if self.token is not None:
-            token = self.token
-            owner.store.background(owner.store.run(lambda redis: redis.zrem(_SLOTS_KEY, token)))
+            owner.store.background(self._free(owner.store, self.token))
+
+    @staticmethod
+    async def _free(store: SharedStore, token: str) -> None:
+        """Repeated while the store is down: a finished answer must not keep its place until the lease ends."""
+        give_up = time.monotonic() + settings.assistant_total_timeout_seconds + _SLOT_LEASE_MARGIN_SECONDS
+        while True:
+            try:
+                await store.run(lambda redis: redis.zrem(_SLOTS_KEY, token))
+                return
+            except StoreUnavailable:
+                if time.monotonic() >= give_up:
+                    raise
+                await asyncio.sleep(RETRY_SECONDS)
 
     async def aclose(self) -> None:  # on the event loop; Starlette runs plain functions in a thread
         self.release()

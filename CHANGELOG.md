@@ -15,6 +15,15 @@
 - **Worker** başlarken veritabanında kilit alır; yanlışlıkla açılan ikinci worker aynı işi tekrarlamaz, ilki kapanınca devralır.
 - **iOS uygulaması:** simge ve açılış ekranı eklendi; Ayarlar'a "Gizlilik" satırı kondu. Gizlilik bildirimi notları, alarmları, cihaz anahtarını, arama metnini ve sunucu kayıtlarını beyan ediyor. Kullanılmayan `expo-notifications` paketi kaldırıldı. `mobile/eas.json` derleme profillerini, [docs/ios-yayin.md](docs/ios-yayin.md) App Store adımlarını ve kalan eksikleri içerir; yayın kontrolü bu dosyaları da denetler.
 
+### Tek yazı ölçeği, ortak düğmeler ve görsel testler
+
+- **Yazı boyutları:** 22 farklı boyut yerine 8 basamaklı tek ölçek; en küçük yazı 11 piksel. Ölçek dışı boyut eklenirse `check:content` hata verir (`dashboard/scripts/type-scale.mjs`, `--write` düzeltir).
+- **Düğmeler** ortak bileşene geçti (`components/ui/button.tsx`): aynı boyut, aynı odak çerçevesi, dokunmatik ekranda en az 44 piksellik alan. Silme düğmeleri kırmızı. Bilerek ayrı bırakılanlar ve başka dallarda düzenlendiği için bekleyen 20 dosya `button-usage.test.ts` içinde listelenir.
+- Tema ve renk seçiminde klavye odağı görünmüyordu; düzeltildi. Atlas, endeks ve sektör aramalarındaki çift temizleme işareti teke indi.
+- **Fiyat grafiği:** birbirine çok yakın günlerin KAP, temettü ve bilanço işaretleri üst üste binmiyor; sığmayanlar "+3" gibi tek işarette toplanıyor.
+- **Görsel karşılaştırma testi:** 19 sayfa, masaüstü ve telefon, açık ve koyu temada iki sürüm arasında karşılaştırılır (`npm run test:visual:base`, `npm run test:visual`). Pull request'lerde fark uyarı ve rapor olarak görünür, birleştirmeyi engellemez.
+- Arama metni ve takip listesindeki kodlar, bir istek başarısız olduğunda da sunucu kaydına yazılmaz.
+
 ### Fiyat alarmı yeniden kurulunca bildirim gitmiyordu
 
 - Günlük değişim alarmının koşulu değiştirilince alarm aynı gün yeni koşul için yeniden çalabilir.

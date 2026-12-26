@@ -500,7 +500,7 @@ export function AssistantPanel() {
                         ) : null}
                         {turn.state === "stopped" ? <p className="mt-1 text-xs text-muted-foreground">{t("assistant.stopped")}</p> : null}
                         {turn.state === "error" ? (
-                          <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 rounded-md border border-down/30 bg-down/5 px-3 py-2 text-xs text-foreground">
+                          <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-foreground">
                             <span className="flex-1">{turn.error}</span>
                             <Button variant="outline" size="sm" onClick={() => retry(turn)} disabled={streaming}>
                               <RotateCcw aria-hidden="true" />

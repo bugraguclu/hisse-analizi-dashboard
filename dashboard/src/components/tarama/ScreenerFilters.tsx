@@ -493,7 +493,7 @@ function RangeField({ rangeKey, bounds, onCommit }: { rangeKey: RangeKey; bounds
         ))}
       </div>
       {error && (
-        <p id={errorId} role="alert" className="col-span-2 text-right text-2xs text-down">
+        <p id={errorId} role="alert" className="col-span-2 text-right text-2xs text-destructive">
           {error}
         </p>
       )}

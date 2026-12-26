@@ -55,6 +55,7 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
         lead: "Bunlar kullandığınız tarayıcıya kaydedilir ve siz silene kadar orada kalabilir.",
         items: [
           "Takip listeleri, son baktığınız hisseler, sayfa düzenleri, grafik ayarları, çizimler ve girdiğiniz ortalama maliyetler.",
+          "Fiyatları ve KAP sayfasındaki filtre sayılarını göstermek için takip listenizdeki hisse kodları sunucumuza gönderilir, ama orada kaydedilmez.",
           "Dil ve tema gibi tercihler.",
           "Notlarınızın ve alarmlarınızın bir kopyası ile bağlantı yokken yapıp henüz gönderilmemiş değişiklikler.",
           "Çevrimdışı kullanım için son piyasa özeti ve açtığınız sayfaların kopyaları (en çok 40 sayfa).",
@@ -178,6 +179,7 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
         lead: "These are saved in the browser you use and can stay there until you delete them.",
         items: [
           "Watchlists, recently viewed stocks, page layouts, chart settings, drawings and the average costs you enter.",
+          "To show prices and the filter counts on the KAP page, the tickers in your watchlist are sent to our server but are not saved there.",
           "Preferences such as language and theme.",
           "A copy of your notes and alerts, and changes made offline that have not been sent yet.",
           "The latest market summary and copies of pages you opened (up to 40), for offline use.",
@@ -282,7 +284,7 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
   fr: {
     title: "Confidentialité",
     description: "Ce qui est enregistré quand vous utilisez ce site web et l'application iOS, où, qui le reçoit et comment le supprimer.",
-    updated: "Dernière mise à jour",
+    updated: "Dernière mise à jour\u00a0",
     sections: [
       {
         id: "summary",
@@ -301,6 +303,7 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
         lead: "Ces éléments sont enregistrés dans le navigateur utilisé et peuvent y rester jusqu'à ce que vous les supprimiez.",
         items: [
           "Listes de suivi, dernières actions consultées, mises en page, réglages des graphiques, dessins et coûts moyens saisis.",
+          "Pour afficher les cours et les compteurs de filtres de la page KAP, les codes de votre liste de suivi sont envoyés à notre serveur, mais n'y sont pas enregistrés.",
           "Préférences comme la langue et le thème.",
           "Une copie de vos notes et alertes, et les modifications faites hors ligne qui n'ont pas encore été envoyées.",
           "Le dernier résumé du marché et des copies des pages ouvertes (40 au maximum), pour l'utilisation hors ligne.",
@@ -342,7 +345,7 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
           "Avec ce numéro sont conservés : le nombre de pages ouvertes ce jour-là, le temps d'affichage du site, l'heure de la première et de la dernière visite, et si vous étiez déjà venu.",
           "Le nombre d'ouvertures de chaque rubrique est compté à part. L'action consultée n'est pas inscrite dans le compteur.",
           "Les données du compteur ne contiennent ni adresse IP, ni informations sur le navigateur, ni clé d'appareil.",
-          "Le compteur ne fonctionne pas si « Do Not Track » ou « Global Privacy Control » est activé dans votre navigateur.",
+          "Le compteur ne fonctionne pas si «\u00a0Do Not Track\u00a0» ou «\u00a0Global Privacy Control\u00a0» est activé dans votre navigateur.",
           "Aucune durée de suppression n'est encore fixée pour ces données.",
         ],
       },
@@ -393,9 +396,9 @@ export const PRIVACY: Record<Locale, PrivacyContent> = {
         title: "Comment supprimer vos données",
         lead: "Sur le site web, suivez cet ordre. Si vous effacez d'abord les données du navigateur, la clé d'appareil est perdue : vous n'avez plus accès à vos notes et alertes sur le serveur, et elles y restent.",
         items: [
-          "Notes : sur la page de l'action, appuyez sur « Modifier » à côté de la note, puis sur « Supprimer la note ». Une copie peut rester quelques jours de plus dans la trace qui évite de traiter deux fois la même demande.",
-          "Alertes : appuyez sur « Supprimer » dans la page Alertes. « Désactiver sur cet appareil », sur la même page, supprime aussi votre adresse de notification.",
-          "Sauvegardes locales : supprimez-les dans la liste de la fenêtre « Espace et sauvegarde ».",
+          "Notes : sur la page de l'action, appuyez sur «\u00a0Modifier\u00a0» à côté de la note, puis sur «\u00a0Supprimer la note\u00a0». Une copie peut rester quelques jours de plus dans la trace qui évite de traiter deux fois la même demande.",
+          "Alertes : appuyez sur «\u00a0Supprimer\u00a0» dans la page Alertes. «\u00a0Désactiver sur cet appareil\u00a0», sur la même page, supprime aussi votre adresse de notification.",
+          "Sauvegardes locales : supprimez-les dans la liste de la fenêtre «\u00a0Espace et sauvegarde\u00a0».",
           "Le reste : supprimez les données et les cookies de ce site dans les réglages de votre navigateur.",
           "L'empreinte de la clé d'appareil reste sur le serveur. Elle ne contient ni votre nom ni vos coordonnées.",
         ],
