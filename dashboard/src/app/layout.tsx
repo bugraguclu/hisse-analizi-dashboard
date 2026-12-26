@@ -14,7 +14,6 @@ import { openGraph } from "@/lib/page-metadata";
 import { requestLocale } from "@/lib/request-locale";
 import { siteOrigin } from "@/lib/schema";
 import { startupBootstrapScript } from "@/lib/startup-recovery";
-import { trendColorsBootstrapScript } from "@/lib/trend-colors";
 
 // Type system (mapped to font-sans / font-mono / font-display in globals.css):
 // Plex Sans for UI text, Plex Mono for figures and tickers, Newsreader for page titles.
@@ -93,7 +92,6 @@ export default async function RootLayout({
           id="hisse-startup-recovery"
           dangerouslySetInnerHTML={{ __html: startupBootstrapScript(locale) }}
         />
-        <script id="hisse-trend-colors" dangerouslySetInnerHTML={{ __html: trendColorsBootstrapScript() }} />
       </head>
       <body className="min-h-full">
         <Providers initialLocale={locale} customLayouts={customLayouts}>

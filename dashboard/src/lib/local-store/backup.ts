@@ -31,7 +31,6 @@ import {
   MARKET_STRIP_PAUSED_STORAGE_KEY,
   MAX_BACKUP_BYTES,
   THEME_STORAGE_KEY,
-  TREND_COLORS_STORAGE_KEY,
   WATCHLISTS_STORAGE_KEY,
   WIDGET_LAYOUTS_STORAGE_KEY,
   WORKSPACE_BACKUP_FORMAT,
@@ -49,7 +48,6 @@ import {
   sanitizeLocaleValue,
   sanitizeStoredLayout,
   sanitizeThemeValue,
-  sanitizeTrendColorsValue,
   sanitizeWatchlists,
   sanitizeWidgetStore,
   type LocalStoreMeta,
@@ -169,7 +167,6 @@ export function summarizeWorkspaceData(data: WorkspaceData, exportedAt: string |
     data.preferences.marketStripPaused !== undefined,
     data.preferences.locale !== undefined,
     data.preferences.theme !== undefined,
-    data.preferences.trendColors !== undefined,
   ].filter(Boolean).length;
 
   const widgetLayoutPages = Object.keys(data.widgets?.layouts ?? {}).filter((key) => key !== "workspaceMigrated");
@@ -364,11 +361,6 @@ export function validateWorkspaceBackup(rawContents: string): BackupValidationRe
       if (!clean) return { valid: false, reason: "invalid-preferences" };
       preferences.theme = clean;
     }
-    if (prefs.trendColors !== undefined) {
-      const clean = sanitizeTrendColorsValue(prefs.trendColors);
-      if (!clean) return { valid: false, reason: "invalid-preferences" };
-      preferences.trendColors = clean;
-    }
   }
 
   // 7. Device key
@@ -447,7 +439,6 @@ function isPersonalStorageKey(key: string): boolean {
     key === MARKET_STRIP_PAUSED_STORAGE_KEY ||
     key === LOCALE_STORAGE_KEY ||
     key === THEME_STORAGE_KEY ||
-    key === TREND_COLORS_STORAGE_KEY ||
     key === DEVICE_KEY_STORAGE_KEY ||
     key === NOTES_STORAGE_KEY
   );
@@ -488,10 +479,9 @@ function writeWorkspaceData(
   // Remove previous personal keys that are not present in the imported snapshot.
   for (const key of storage.keys()) {
     if (isPersonalStorageKey(key)) {
-      // Preserve locale/theme/rise-fall colours if the backup did not include them.
+      // Preserve locale/theme if the backup did not include them.
       if (key === LOCALE_STORAGE_KEY && data.preferences.locale === undefined) continue;
       if (key === THEME_STORAGE_KEY && data.preferences.theme === undefined) continue;
-      if (key === TREND_COLORS_STORAGE_KEY && data.preferences.trendColors === undefined) continue;
       // An older backup without a device key must not orphan this browser's alerts.
       if (key === DEVICE_KEY_STORAGE_KEY && data.deviceKey === undefined) continue;
       // Notes live on the server too; a backup without them leaves the local copy alone.
@@ -549,9 +539,6 @@ function writeWorkspaceData(
   }
   if (data.preferences.theme) {
     storage.setItem(THEME_STORAGE_KEY, data.preferences.theme);
-  }
-  if (data.preferences.trendColors) {
-    storage.setItem(TREND_COLORS_STORAGE_KEY, data.preferences.trendColors);
   }
 
   // 7. Device key (restoring it brings back that device's alerts and notes)
