@@ -226,7 +226,7 @@ Görüntüler 26 Eylül 2026'da canlı siteden alındı. GitHub'ı koyu temada k
 
 ## Veri kaynakları
 
-Veriler PostgreSQL'de köken bilgisiyle (`source`, `fetched_at`, verinin kendi tarihi) saklanır ve **depo öncelikli** servis edilir: depo tazeyse oradan okunur, değilse canlı çekilip depoya yazılır; sağlayıcı yanıt vermezse son iyi kopya `stale: true` ile döner. Depo öncelikli uçların yanıtları (piyasa, teknik ve temel analiz, referans verileri, `/prices`, TCMB serileri) bir `meta` bloğu taşır: `source`, `source_url`, `as_of`, `fetched_at`, `age_seconds`, `served_from` (`live`, `store` veya `stale`), `stale`, `delay_seconds`, `notes`. Ayrıntılar: [docs/data-platform.md](./docs/data-platform.md).
+Veriler PostgreSQL'de köken bilgisiyle (`source`, `fetched_at`, verinin kendi tarihi) saklanır ve **depo öncelikli** servis edilir: depo tazeyse oradan okunur, değilse canlı çekilip depoya yazılır; sağlayıcı yanıt vermezse son iyi kopya `stale: true` ile döner. Depo öncelikli uçların yanıtları (piyasa, teknik ve temel analiz, referans verileri, `/prices`, TCMB serileri) bir `meta` bloğu taşır: `source`, `source_url`, `as_of`, `fetched_at`, `age_seconds`, `served_from` (`live`, `store` veya `stale`), `stale`, `delay_seconds`, `notes`. Ayrıntılar: [docs/data-platform.md](./docs/data-platform.md). Yük altındaki davranış ve büyüme adımları: [docs/olcekleme.md](./docs/olcekleme.md).
 
 | Veri | Birincil kaynak | Doğrulama / yedek |
 |---|---|---|

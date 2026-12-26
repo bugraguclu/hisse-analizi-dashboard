@@ -49,7 +49,9 @@ services:
 
   app:
     build: .
-    command: uvicorn src.api.app:app --host 0.0.0.0 --port 8000
+    # One process on purpose: caches and rate limits live in its memory (docs/olcekleme.md).
+    # The app logs every request itself, so uvicorn's access log is off.
+    command: uvicorn src.api.app:app --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 30 --no-access-log
     ports:
       - "8000:8000"
     env_file: .env
@@ -59,6 +61,10 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-${NVIDIA_API_KEY:-}}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://integrate.api.nvidia.com/v1}
       LLM_MODEL: ${LLM_MODEL:-nvidia/nemotron-3-ultra-550b-a55b}
+      # Under overload answer 503 quickly instead of queueing (API only; the worker's bulk
+      # jobs keep the unlimited defaults).
+      DB_POOL_TIMEOUT_SECONDS: ${API_DB_POOL_TIMEOUT_SECONDS:-5}
+      DB_STATEMENT_TIMEOUT_MS: ${API_DB_STATEMENT_TIMEOUT_MS:-15000}
     depends_on:
       migrate:
         condition: service_completed_successfully

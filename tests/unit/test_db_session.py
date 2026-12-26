@@ -17,7 +17,7 @@ def test_build_engine_kwargs_omits_pg_only_options_for_sqlite():
         assert "max_overflow" not in kwargs
         assert "pool_timeout" not in kwargs
         assert "pool_recycle" not in kwargs
-        assert "connect_args" not in kwargs
+        assert kwargs["connect_args"] == {"server_settings": {"jit": "off", "application_name": "hisse-analizi"}}
         assert "poolclass" not in kwargs
 
     file_lock_kwargs = db_session.build_engine_kwargs("sqlite+aiosqlite:///test.db", for_locks=True)
@@ -55,7 +55,7 @@ def test_build_engine_kwargs_applies_pool_and_timeouts_for_asyncpg(monkeypatch):
     assert kwargs["pool_pre_ping"] is True
     assert kwargs["connect_args"] == {
         "command_timeout": 25.0,
-        "server_settings": {"statement_timeout": "19000"},
+        "server_settings": {"jit": "off", "application_name": "hisse-analizi", "statement_timeout": "19000"},
     }
 
     lock_kwargs = db_session.build_engine_kwargs(url, for_locks=True)
@@ -66,7 +66,7 @@ def test_build_engine_kwargs_applies_pool_and_timeouts_for_asyncpg(monkeypatch):
     assert "pool_timeout" not in lock_kwargs
     assert lock_kwargs["connect_args"] == {
         "command_timeout": 25.0,
-        "server_settings": {"statement_timeout": "19000"},
+        "server_settings": {"jit": "off", "application_name": "hisse-analizi", "statement_timeout": "19000"},
     }
 
 
@@ -75,4 +75,4 @@ def test_build_engine_kwargs_omits_zero_timeouts_on_asyncpg(monkeypatch):
     monkeypatch.setattr(db_session.settings, "db_statement_timeout_ms", 0)
 
     kwargs = db_session.build_engine_kwargs("postgresql+asyncpg://u:p@localhost:5432/db")
-    assert "connect_args" not in kwargs
+    assert kwargs["connect_args"] == {"server_settings": {"jit": "off", "application_name": "hisse-analizi"}}

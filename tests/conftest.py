@@ -9,6 +9,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///test.db")
 os.environ.setdefault("DATABASE_URL_SYNC", "sqlite:///test.db")
+# Endpoint tests must see their own (mocked) data, not another test's cached answer;
+# tests/unit/test_response_cache.py turns the cache on for itself.
+os.environ.setdefault("RESPONSE_CACHE_ENABLED", "false")
 
 import pytest  # noqa: E402
 

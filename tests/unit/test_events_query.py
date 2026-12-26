@@ -9,13 +9,15 @@ from src.core.enums import EventCategory, EventType, Severity
 from src.db.repository import (
     EventFilters,
     build_event_count_query,
-    build_event_facet_query,
+    build_event_facets_query,
     build_event_page_query,
+    build_ticker_facet_query,
     escape_like,
     fold_search_text,
 )
 
-DISCLOSURE_KEY = "coalesce(normalized_events.event_url, CAST(normalized_events.id AS VARCHAR))"
+# Grouped and counted by the hash of the key (sorting the URLs themselves is ~15x slower).
+DISCLOSURE_KEY = "hashtextextended(coalesce(normalized_events.event_url, CAST(normalized_events.id AS VARCHAR)), %(hashtextextended_1)s)"
 
 
 def compile_sql(stmt) -> tuple[str, dict]:
@@ -88,24 +90,17 @@ def test_count_query_counts_disclosures_not_company_rows():
     assert "LIMIT" not in sql and "ORDER BY" not in sql
 
 
-def test_facet_queries_ignore_their_own_filter_only():
+def test_facets_are_counted_in_one_pass_over_the_rows():
     filters = EventFilters(categories=[EventCategory.DIVIDEND], severities=[Severity.HIGH], ticker="THYAO")
-
-    category_sql, _ = compile_sql(build_event_facet_query(filters, "category"))
-    assert "GROUP BY normalized_events.category" in category_sql
-    assert "normalized_events.category IN" not in category_sql
-    assert "normalized_events.severity IN" in category_sql and "companies.ticker =" in category_sql
-    assert f"count(DISTINCT {DISCLOSURE_KEY})" in category_sql
-
-    severity_sql, _ = compile_sql(build_event_facet_query(filters, "severity"))
-    assert "GROUP BY normalized_events.severity" in severity_sql
-    assert "normalized_events.severity IN" not in severity_sql
-    assert "normalized_events.category IN" in severity_sql
+    sql, _ = compile_sql(build_event_facets_query(filters))
+    assert sql.count("FROM normalized_events") == 1
+    assert "WITH matching AS MATERIALIZED" in sql
+    assert "companies.ticker =" in sql  # a filter every facet applies
 
 
 def test_ticker_facet_counts_only_the_asked_codes_and_ignores_the_ticker_filter():
     filters = EventFilters(tickers=["THYAO"], categories=[EventCategory.DIVIDEND])
-    sql, params = compile_sql(build_event_facet_query(filters, "ticker", tickers=["garan", "THYAO", "garan", " "]))
+    sql, params = compile_sql(build_ticker_facet_query(filters, ["garan", "THYAO", "garan", " "]))
     assert "GROUP BY companies.ticker" in sql
     assert f"count(DISTINCT {DISCLOSURE_KEY})" in sql
     assert "normalized_events.category IN" in sql

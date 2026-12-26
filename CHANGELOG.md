@@ -54,6 +54,17 @@ Karne önceden her alan için tek bir puan ve küçük bir rakam satırı göste
 - **Varsayılan düzen:** Genel Bakış'ta sinyaller analist görüşlerinin altına, oranlar tam genişliğe geçti. Temel Analiz'de rapor takvimi sağ sütuna taşındı. Kombine'de karneyle büyük ölçüde aynı rakamları gösteren oranlar kartı kaldırıldı; kart galerisinden eklenebilir. Kişiselleştirilmiş sayfalar değişmez.
 - Aynı kurallar iOS uygulamasında ve veri asistanında da geçerli. Kurallar `dashboard/src/components/stock/scorecard.ts` dosyasında; iki kopyanın ölçekleri testlerle karşılaştırılır.
 
+### Ölçekleme: yük altında ayakta kalma
+
+120.000 bildirimlik sentetik veriyle ölçüldü; ayrıntılar ve büyüme adımları: [docs/olcekleme.md](./docs/olcekleme.md).
+
+- **KAP akışı** 50 eşzamanlı kullanıcıda saniyede 2 isteğe düşüyor, filtre sayaçları 500 veriyordu. Sorgular yeniden yazıldı (ilk sayfa 1.700 ms → 5 ms).
+- **Ortak yanıt önbelleği:** herkese açık okuma uçlarının yanıtı 10–60 sn paylaşılır; `ETag` ile değişmeyen veri yeniden indirilmez. Kişisel ve yönetici uçları önbelleğe girmez.
+- **Veritabanı:** dış sağlayıcı beklenirken bağlantı tutulmaz; aşırı yükte `503` + `Retry-After` döner.
+- **Hız sınırı:** önbellekten gelen yanıtların ayrı ve geniş bir sınırı var (`RATE_LIMIT_CACHED`). Caddy'nin önünde başka vekil varsa ziyaretçi adresi `FRONT_PROXY_CIDRS` ile çözülür.
+- **Push** bildirimleri paralel gönderilir (`PUSH_CONCURRENCY`).
+- `dashboard` servisi `--scale` ile çoğaltılabilir. `scripts/load_test.mjs` ölçümü tekrarlar. Veritabanı göçü yok.
+
 ### KAP bildirimlerinin önemini yapay zekâ belirliyor (PDF ekleri ve taranmış belgeler dahil)
 
 Önem düzeyi (Yüksek / İzle / Bilgi) önceden yalnızca başlıktaki anahtar kelimelere bakılarak veriliyordu. Bu yüzden 90 günde 836 bildirim "Yüksek" sayılmıştı ve bunların 449'u rutin geri alım bildirimleriydi. PDF eklerinin içeriği önem kararına hiç girmiyordu.

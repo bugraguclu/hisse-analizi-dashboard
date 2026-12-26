@@ -5,6 +5,8 @@ Skipped when TEST_DATABASE_URL is unreachable (see tests/conftest.py).
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import uuid
 from datetime import datetime, timedelta
@@ -406,6 +408,39 @@ async def test_crash_mid_send_is_not_resent_and_expired_deliveries_are_dropped(p
     sender = FakeSender()
     await _process(pg, sender)
     assert sender.calls == [] and (await _delivery(pg, delivery_id)).last_error == "expired before it could be sent"
+
+
+async def test_a_backlog_is_sent_in_parallel_exactly_once_and_a_slow_endpoint_blocks_only_its_lane(pg, monkeypatch):
+    await pg.client.put("/me/push/subscription", json=SUB, headers=headers())
+    async with pg.sessions() as db:
+        device_id = (await db.execute(select(Device.id))).scalar_one()
+        for index in range(23):
+            await alert_service.enqueue_delivery(
+                db, device_id=device_id, rule_id=None, dedup_key=f"bulk:{index}", kind="test", ticker=None,
+                title=str(index), body="B", url="/alarmlar", ttl_seconds=600,
+            )
+        await db.commit()
+    sent: list[str] = []
+    others_done = asyncio.Event()
+
+    async def sender(target, payload, ttl, topic):
+        title = json.loads(payload)["title"]
+        if title == "0":  # unresponsive until every other lane is through
+            await asyncio.wait_for(others_done.wait(), timeout=20)
+        sent.append(title)
+        if len(sent) >= 18:  # all but this lane's own batch
+            others_done.set()
+        return SendResult("sent", 201, None)
+
+    import src.workers.push_worker as push_worker
+
+    monkeypatch.setattr(push_worker, "async_session_factory", pg.sessions)
+    monkeypatch.setattr(push_worker, "PushService", lambda db: PushService(db, sender=sender))
+    monkeypatch.setattr(settings, "push_batch_size", 5)
+    monkeypatch.setattr(settings, "push_concurrency", 3)
+    assert await push_worker.process_push_backlog() == 23
+    assert sorted(sent, key=int) == [str(index) for index in range(23)]
+    assert await count(pg.sessions, AlertDelivery, AlertDelivery.status == "sent") == 23
 
 
 async def test_test_push_endpoint_requires_a_subscription(pg, monkeypatch):

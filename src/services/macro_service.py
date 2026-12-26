@@ -437,6 +437,7 @@ async def get_tcmb_store_first(session: AsyncSession) -> dict[str, Any]:
                 served_from="store",
             ),
         )
+    await snapshots._release_read_tx(session)
     live = await _call_live(macro_adapter.get_tcmb_rates(), _MSG_TCMB)
     if upstream_failure(live) is None:
         await _store_call(session, lambda: _write_through_tcmb_rates(session, live), None, op="tcmb_rates.write")
@@ -541,6 +542,7 @@ async def get_policy_rate_store_first(
                 source="tcmb", source_url=payload["source_url"], as_of=payload["as_of"], fetched_at=rows[-1].fetched_at, served_from="store"
             ),
         )
+    await snapshots._release_read_tx(session)
     live_fetch = fetch or macro_adapter.get_policy_rate
     live = await _call_live(live_fetch(), _MSG_TCMB)
     if upstream_failure(live) is None:
@@ -660,6 +662,7 @@ async def get_inflation_store_first(
                 source="tuik", source_url=payload["source_url"], as_of=payload["as_of"], fetched_at=oldest_fetched_at, served_from="store"
             ),
         )
+    await snapshots._release_read_tx(session)
     live_fetch = fetch or macro_adapter.get_inflation
     live = await _call_live(live_fetch(), _MSG_INFLATION)
     if upstream_failure(live) is None:

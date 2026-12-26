@@ -31,12 +31,13 @@ def build_engine_kwargs(database_url: str, *, for_locks: bool = False) -> dict[s
         connect_args: dict[str, Any] = {}
         if settings.db_command_timeout_seconds > 0:
             connect_args["command_timeout"] = settings.db_command_timeout_seconds
+        # JIT compilation only pays off for long analytical queries; on the API's short ones
+        # it added 100-400 ms per call.
+        server_settings = {"jit": "off", "application_name": "hisse-analizi"}
         if settings.db_statement_timeout_ms > 0:
-            connect_args["server_settings"] = {
-                "statement_timeout": str(int(settings.db_statement_timeout_ms)),
-            }
-        if connect_args:
-            kwargs["connect_args"] = connect_args
+            server_settings["statement_timeout"] = str(int(settings.db_statement_timeout_ms))
+        connect_args["server_settings"] = server_settings
+        kwargs["connect_args"] = connect_args
 
     if for_locks:
         kwargs["poolclass"] = NullPool

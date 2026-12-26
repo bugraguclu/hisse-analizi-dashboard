@@ -74,6 +74,11 @@ jobs:
           POSTGRES_PASSWORD=dummy ADMIN_API_KEY=dummy CORS_ORIGINS=http://localhost:3000 DOMAIN=example.com \
             docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
 
+      - name: Validate Caddyfile
+        run: |
+          docker run --rm -e DOMAIN=example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
   frontend:
     name: Frontend · Node.js 24
     runs-on: ubuntu-latest

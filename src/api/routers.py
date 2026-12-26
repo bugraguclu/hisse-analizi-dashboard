@@ -71,8 +71,6 @@ from src.schemas.events import (
 DB = Annotated[AsyncSession, Depends(get_db)]
 logger = structlog.get_logger(__name__)
 
-logger = structlog.get_logger(__name__)
-
 router = APIRouter()
 admin_router = APIRouter(
     prefix="/admin",
@@ -336,6 +334,8 @@ async def get_event_content(request: Request, event_id: uuid.UUID, db: DB):
     index = disclosure_id(event.event_url or "") if event.source_code == "kap" else None
     if index is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bu olay için bildirim içeriği yok.")
+    event_url = event.event_url
+    await db.commit()  # end the read transaction: no connection held while KAP answers
     try:
         content = await fetch_disclosure_content(index)
     except KapUnavailableError as e:
@@ -347,9 +347,9 @@ async def get_event_content(request: Request, event_id: uuid.UUID, db: DB):
         )
     fetched_at = utcnow()
     # An attachment that failed for a passing reason: serve what we have, store nothing.
-    if await store_content(repo, event.event_url or "", content, fetched_at):
+    if await store_content(repo, event_url or "", content, fetched_at):
         await db.commit()
-    return _content_out(event_id, event.event_url, content.to_json(), fetched_at)
+    return _content_out(event_id, event_url, content.to_json(), fetched_at)
 
 
 class PriceLatestOut(PriceOut):
@@ -395,6 +395,7 @@ async def list_prices(
     company = await _company_or_404(db, ticker)
     if since and until and since > until:
         raise _bad_request("'since' değeri 'until' değerinden sonra olamaz.")
+    await db.commit()  # end the read transaction: the refresh may wait for a provider
     _meta_headers(response, await _refresh_daily_store(company.ticker, interval))
     return await PriceDataRepository(db).get_list(
         ticker=company.ticker, since=since, until=until, interval=interval, limit=limit
@@ -407,6 +408,7 @@ async def latest_price(
 ):
     """Latest stored row (store-first, + ``meta``); ``null`` when the company has no price data yet."""
     company = await _company_or_404(db, ticker)
+    await db.commit()  # end the read transaction: the refresh may wait for a provider
     meta = await _refresh_daily_store(company.ticker, interval)
     _meta_headers(response, meta)
     row = await PriceDataRepository(db).get_latest(company.ticker, interval=interval)
