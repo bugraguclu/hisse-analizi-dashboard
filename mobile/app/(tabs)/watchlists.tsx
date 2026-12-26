@@ -37,6 +37,7 @@ import { foldText, type ScreenerStockRow } from "../../lib/screener";
 import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../../lib/theme";
 import { useMarketUniverse } from "../../lib/useMarketUniverse";
 import { useStockActions } from "../../lib/useStockActions";
+import { isFetching } from "../../lib/useResource";
 
 type SortMode = "manual" | "change" | "alpha";
 
@@ -61,7 +62,7 @@ export default function WatchlistsScreen() {
   const [editing, setEditing] = useState(false);
   const [sort, setSort] = useState<SortMode>("manual");
   const [undo, setUndo] = useState<{ ticker: string; index: number } | null>(null);
-  const pull = usePullToRefresh(universe.reload, universe.refreshing);
+  const pull = usePullToRefresh(universe.reload, isFetching(universe));
   const activeList = watchlists[0];
   const tickers = activeList?.tickers ?? [];
 

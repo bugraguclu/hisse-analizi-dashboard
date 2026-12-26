@@ -344,12 +344,15 @@ class FundamentalsRepository:
             q = q.execution_options(populate_existing=True)
         return list((await self.session.execute(q)).scalars().all())
 
-    async def latest_ttm_earnings(self, tickers: Iterable[str] | None = None) -> dict[str, float]:
+    async def latest_ttm_earnings(
+        self, tickers: Iterable[str] | None = None, *, since_period: str | None = None
+    ) -> dict[str, float]:
         """Trailing-twelve-month parent net income (TL) of each company's newest TTM ratio row.
 
         The figure the stored ``pe_ratio`` divides by (``analysis_service.compute_financial_ratios``:
         ``net_income_parent``, else ``net_income``), so a live P/E = live market cap / this value
-        matches the ratios card. Companies whose newest TTM row has no flows are left out.
+        matches the ratios card. Companies whose newest TTM row has no flows are left out, and
+        with ``since_period`` ("YYYY/MM") those that stopped reporting before it.
         """
         flows = FinancialRatio.inputs_json["flows"]
         earnings = func.coalesce(flows["net_income_parent"].astext, flows["net_income"].astext)
@@ -362,6 +365,8 @@ class FundamentalsRepository:
         )
         if tickers is not None:
             q = q.where(Company.ticker.in_(list(tickers)))
+        if since_period is not None:
+            q = q.where(FinancialRatio.period >= since_period)
         result: dict[str, float] = {}
         for ticker, raw in (await self.session.execute(q)).all():
             try:

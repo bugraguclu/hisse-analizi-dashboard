@@ -44,7 +44,7 @@ CATEGORIES: tuple[Category, ...] = (
     )),
     Category("health", "Finansal sağlık", (
         Metric("current", "current_ratio", "Cari oran", "higher", (2, 1.5, 1, 0.8)),
-        Metric("de", "debt_to_equity", "Borç/Özkaynak", "lower", (0.5, 1, 2, 3)),
+        Metric("de", "debt_to_equity", "Yükümlülük/Özkaynak", "lower", (0.5, 1, 2, 3)),
         Metric("nde", "net_debt_ebitda", "Net borç/FAVÖK", "lower", (0, 1, 2.5, 4)),
     )),
     Category("valuation", "Değerleme", (

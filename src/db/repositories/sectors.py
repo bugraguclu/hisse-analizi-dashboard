@@ -12,7 +12,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.db.models import Company, FinancialRatio
@@ -67,6 +67,14 @@ def _revenue(text: str | None, financial_template: str | None) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _finite(text: str | None) -> float | None:
+    try:
+        number = float(text) if text is not None else None
+    except ValueError:
+        return None
+    return number if number is not None and math.isfinite(number) else None
+
+
 class SectorRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -80,6 +88,25 @@ class SectorRepository:
         )
         rows = (await self.session.execute(stmt)).all()
         return [ListedStock(id=row.id, ticker=row.ticker, name=row.display_name, sector=row.sector) for row in rows]
+
+    async def book_equity(self, *, since_period: str) -> dict[str, float]:
+        """Parent equity (TL) on each company's newest balance sheet, by ticker (total equity when
+        the statement has no parent line)."""
+        inputs = FinancialRatio.inputs_json
+        equity = func.coalesce(
+            inputs[("valuation_stocks", "parent_equity")].astext,
+            inputs[("stocks", "parent_equity")].astext,
+            inputs[("stocks", "total_equity")].astext,
+        )
+        stmt = (
+            select(Company.ticker, equity.label("equity"))
+            .join(Company, Company.id == FinancialRatio.company_id)
+            .where(FinancialRatio.period >= since_period, equity.is_not(None))
+            .distinct(FinancialRatio.company_id)
+            .order_by(FinancialRatio.company_id, FinancialRatio.period.desc(), FinancialRatio.basis.desc())
+        )
+        rows = (await self.session.execute(stmt)).all()
+        return {ticker: value for ticker, text in rows if (value := _finite(text)) is not None}
 
     async def ratio_rows(self, company_ids: Iterable[uuid.UUID], *, since_period: str) -> list[RatioRow]:
         """Ratio rows of ``company_ids`` for periods ``>= since_period`` ("YYYY/MM" sorts as text)."""

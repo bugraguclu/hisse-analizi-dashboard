@@ -99,10 +99,29 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    # The image's HEALTHCHECK probes the API on :8000, which the worker does not
-    # serve — it would always report "unhealthy".
+    # Replaces the image's HEALTHCHECK, which probes the API on :8000. Same rule as
+    # run_workers.check_heartbeat (file rewritten every WORKER_HEARTBEAT_INTERVAL_SECONDS),
+    # but standard library only: importing the app every minute would be expensive.
+    # An empty WORKER_HEARTBEAT_PATH means no heartbeat is written, so there is nothing to check.
     healthcheck:
-      disable: true
+      test:
+        - CMD
+        - python
+        - -ISc
+        - |
+          import json, os, sys, time
+          path = os.environ.get("WORKER_HEARTBEAT_PATH", "/tmp/hisse-worker-heartbeat").strip()
+          if not path:
+              sys.exit(0)
+          with open(path, encoding="utf-8") as f:
+              beat = json.load(f)
+          limit = max(90.0, 3 * float(os.environ.get("WORKER_HEARTBEAT_INTERVAL_SECONDS") or 30))
+          fresh = -5 <= time.time() - beat["epoch"] <= limit
+          sys.exit(0 if fresh and "crashed" not in beat["loops"].values() else 1)
+      interval: 60s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
     restart: unless-stopped
     deploy:
       replicas: 1

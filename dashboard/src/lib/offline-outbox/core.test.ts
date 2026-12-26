@@ -82,6 +82,23 @@ function fakeNotesServer() {
   };
 }
 
+describe("an edit form opened before the create was answered", () => {
+  const edit = () => draft({ entity: "alert:a1", kind: "alert.update", target: "a1", payload: { threshold: 400 } });
+
+  test("takes the version the server gave once the create has left the queue", () => {
+    assert.equal(planEnqueue([], edit(), 1).put[0].base, 1);
+  });
+
+  test("still chains on a create that is waiting, and keeps a version it knows", async () => {
+    const store = createMemoryOutboxStore();
+    await enqueue(store, draft({ entity: "alert:a1", kind: "alert.create", target: "a1", payload: { threshold: 350 } }));
+    const [waiting] = await store.list();
+    const chained = planEnqueue([{ ...waiting, attempts: 1 }], edit(), 7).put[0];
+    assert.deepEqual([chained.base, chained.baseFrom], [null, "previous"]);
+    assert.equal(planEnqueue([], { ...edit(), base: 3 }, 1).put[0].base, 3);
+  });
+});
+
 describe("outbox replay", () => {
   test("offline edits sync in order, each chained on the previous version", async () => {
     const store = createMemoryOutboxStore();

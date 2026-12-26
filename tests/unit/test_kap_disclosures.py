@@ -482,6 +482,16 @@ async def test_missing_or_oversized_files_are_settled_without_a_cooldown(monkeyp
     assert fundamentals_common.kap_gate.blocked_for() == 0.0
 
 
+async def test_a_file_kap_cannot_serve_does_not_pause_other_kap_requests(monkeypatch):
+    client = FakeFileClient(_detail_with(("eeeeeeee01", "bozuk.pdf")), {"eeeeeeee01": 500})
+    monkeypatch.setattr(kap, "_get_client", lambda: client)
+
+    content = await kap.fetch_disclosure_content("1700907")
+
+    assert content.attachments[0]["status"] == "failed" and not content.attachments_settled
+    assert fundamentals_common.kap_gate.blocked_for() == 0.0
+
+
 async def test_a_kap_outage_during_a_download_is_retried_on_a_later_view(monkeypatch):
     client = FakeFileClient(
         _detail_with(("dddddddd01", "ek.pdf")),

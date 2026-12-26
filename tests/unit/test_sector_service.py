@@ -291,3 +291,70 @@ def test_sector_routes_map_errors(client, monkeypatch):
     response = client.get("/sectors")
     assert response.status_code == 503
     assert response.json()["detail"] == "Sektör verileri şu anda alınamıyor"
+
+
+# ---------------------------------------------------------------------------
+# Screener rows valued like the stock page
+# ---------------------------------------------------------------------------
+
+def _valuation(**overrides) -> DbInputs:
+    return DbInputs(
+        stocks=[_stock("AAA", "BANKALAR")],
+        ratios={"AAA": {"roe": 21.456, "ev_ebitda": -3.0}},
+        ratio_periods={"AAA": "2026/09"},
+        loaded_at=datetime(2026, 9, 27),
+        **{"earnings": {"AAA": 50.0}, "equity": {"AAA": 400.0}, "capital": {"AAA": 100.0}, **overrides},
+    )
+
+
+def _scan(**overrides) -> dict:
+    # Provider: 98 shares (treasury left out), valued at the previous close of 10.
+    row = {"symbol": "AAA", "close": 11.0, "change_pct": 10.0, "market_cap": 980.0, "pe": 30.0, "pb": 9.0,
+           "roe": 1.0, "net_margin": 2.0, "ev_ebitda": 4.0}
+    return {**row, **overrides}
+
+
+def test_screener_rows_use_the_stock_page_definitions():
+    from src.services import market_service
+
+    row = _scan()
+    (valued,) = sector_service.apply_store_valuation([row], _valuation())
+    cap = market_service.share_count(None, 100.0).market_cap(11.0)
+    assert valued["market_cap"] == cap == 1100
+    assert valued["pe"] == market_service.price_to_earnings(cap, 50.0, None)[0] == 22.0
+    assert valued["pb"] == market_service.price_to_book(cap, 400.0, None)[0] == 2.75
+    assert valued["roe"] == 21.46
+    assert "net_margin" not in valued  # the store has statements but no margin (a bank)
+    assert "ev_ebitda" not in valued  # negative multiple
+    assert row == _scan()  # the cached scan is not modified
+
+
+@pytest.mark.parametrize(("earnings", "pe", "loss"), [(-5.0, None, True), (0.0, None, None), (50.0, 22.0, None)])
+def test_screener_loss_flag_follows_the_stored_earnings(earnings, pe, loss):
+    (valued,) = sector_service.apply_store_valuation([_scan(loss=True)], _valuation(earnings={"AAA": earnings}))
+    assert (valued.get("pe"), valued.get("loss")) == (pe, loss)
+
+
+def test_screener_uses_the_market_share_count_after_a_bonus_issue():
+    # 200 shares trade, the last balance sheet still says 100.
+    (valued,) = sector_service.apply_store_valuation([_scan(market_cap=2000.0)], _valuation())
+    assert valued["market_cap"] == 2200
+
+
+def test_screener_keeps_provider_figures_without_stored_statements():
+    row = _scan(symbol="ZZZ")
+    assert sector_service.apply_store_valuation([row], _valuation()) == [row]
+    (partial,) = sector_service.apply_store_valuation([_scan()], _valuation(earnings={}, equity={}))
+    assert (partial["pe"], partial["pb"], partial["market_cap"]) == (30.0, 9.0, 1100)
+
+
+def test_screener_negative_equity_has_no_price_to_book():
+    (valued,) = sector_service.apply_store_valuation([_scan()], _valuation(equity={"AAA": -10.0}))
+    assert "pb" not in valued
+
+
+def test_screener_rows_survive_missing_prices():
+    rows = [{"symbol": "AAA"}, {"symbol": "AAA", "close": None, "change_pct": -100.0}, "bozuk"]
+    valued = sector_service.apply_store_valuation(rows, _valuation())
+    assert valued[2] == "bozuk"
+    assert all("market_cap" not in row for row in valued[:2])

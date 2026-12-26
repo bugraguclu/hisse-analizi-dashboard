@@ -121,15 +121,18 @@ async def _request(method: Literal["GET", "POST"], url: str, *, referer: str, js
 async def _request_file(url: str, *, referer: str, max_bytes: int) -> bytes:
     """Download one KAP file under the same spacing/cooldown as :func:`_request`.
 
-    Only failures that look like a block or an outage (network errors, 403/429, 5xx) start
-    the cooldown; a missing or oversized file raises :class:`AttachmentError` instead.
+    Only failures that look like a block (network errors, 403/429) start the cooldown: a 5xx
+    may be this one file's, and the cooldown stops every KAP request of the process. A missing
+    or oversized file raises :class:`AttachmentError` instead.
     """
     gate = fundamentals_common.kap_gate
     try:
         async with gate.slot(min_interval=_MIN_REQUEST_INTERVAL_SECONDS):
             try:
                 async with _get_client().stream("GET", url, headers={"Referer": referer, "Accept": "*/*"}) as resp:
-                    if resp.status_code in (403, 429) or resp.status_code >= 500:
+                    if resp.status_code >= 500:
+                        raise KapUnavailableError(f"KAP file answered {resp.status_code}")
+                    if resp.status_code in (403, 429):
                         resp.raise_for_status()
                     if resp.status_code >= 400:
                         raise AttachmentError("unreadable", f"KAP file answered {resp.status_code}")
@@ -144,7 +147,7 @@ async def _request_file(url: str, *, referer: str, max_bytes: int) -> bytes:
                             raise AttachmentError("too_large", f"over {max_bytes} bytes")
                         chunks.append(chunk)
                     return b"".join(chunks)
-            except AttachmentError:
+            except (AttachmentError, KapUnavailableError):
                 raise
             except Exception as e:
                 gate.block(f"{type(e).__name__}: {e}")

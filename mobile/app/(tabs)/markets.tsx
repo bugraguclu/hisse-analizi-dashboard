@@ -3,7 +3,9 @@ import { useRouter } from "expo-router";
 import { RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Constants from "expo-constants";
+import { indexByCode } from "../../../dashboard/src/lib/discovery.ts";
 import BottomSheetModal from "../../components/BottomSheetModal";
+import { openScreener } from "../../components/discovery/links";
 import { DragGrip, ReorderableList } from "../../components/Reorderable";
 import { ErrorCard, FreshnessBanner } from "../../components/StatusViews";
 import { SheetNoDrag } from "../../components/SwipeDismissSheet";
@@ -12,7 +14,6 @@ import {
   ChangePill,
   changeTone,
   haptic,
-  Icon,
   IconButton,
   ListRow,
   PillButton,
@@ -28,6 +29,7 @@ import {
 } from "../../components/ui";
 import { useAppContext } from "../../contexts/AppContext";
 import { mobileApi, type MarketIndexQuote } from "../../lib/api";
+import { getAssistantStatus } from "../../lib/assistantClient";
 import { formatCompactTry, formatNumber, formatPrice, formatSignedPercent } from "../../lib/format";
 import {
   DEFAULT_HOME_SECTIONS,
@@ -56,6 +58,14 @@ const MACRO_LINKS: readonly { label: string; hint: string; params: Record<string
   { label: "Enflasyon", hint: "TÜFE, ÜFE ve piyasa beklentisi", params: { piyasa: "tufe" } },
   { label: "USD / TRY", hint: "Kur geçmişi", params: { piyasa: "usdtry" } },
   { label: "Makro özet", hint: "Faiz, kur, büyüme", params: {} },
+];
+
+const DISCOVER_LINKS: readonly { label: string; hint: string; path: string }[] = [
+  { label: "Endeksler", hint: "BIST endeksleri ve içindeki hisseler", path: "/endeks" },
+  { label: "Sektörler", hint: "KAP sektörleri ve şirketleri", path: "/sektor" },
+  { label: "Haberler", hint: "Şirketlerle ilgili son haberler", path: "/haberler" },
+  { label: "Kavram Atlası", hint: "F/K, RSI, temettü verimi ve diğer kavramlar", path: "/atlas" },
+  { label: "Alarmlar", hint: "Fiyat ve KAP alarmları", path: "/alarmlar" },
 ];
 
 function todayLabel(): string {
@@ -90,6 +100,12 @@ export default function MarketsScreen() {
     isEmpty: (data) => !data.indices || data.indices.length === 0,
   });
   const universe = useMarketUniverse();
+  // While the status is loading or unavailable the assistant entry simply stays hidden.
+  const assistant = useResource({
+    key: "assistant:status",
+    foregroundStaleMs: 10 * 60_000,
+    fetcher: (signal) => getAssistantStatus(signal),
+  });
 
   const indices = overview.data?.indices ?? [];
   const hero = indices.find((i) => i.code === HERO_INDEX) ?? indices[0] ?? null;
@@ -111,8 +127,14 @@ export default function MarketsScreen() {
   }, overview.refreshing || universe.refreshing);
 
   const openStock = (ticker: string) => router.push(`/stock/${ticker}` as never);
-  const openIndex = (code: string) =>
-    router.push({ pathname: "/(tabs)/tarama", params: { index: code } } as never);
+  /** Indices without a page of their own open as a Tarama filter. */
+  const openIndex = (code: string) => {
+    const page = indexByCode(code);
+    if (page) router.push(`/endeks/${page.slug}` as never);
+    else openScreener({ index: code });
+  };
+  const indexActionLabel = (code: string, name: string) =>
+    indexByCode(code) ? `${name} endeksini aç` : `${name} hisselerini tara`;
 
   const renderSection = (id: HomeSectionId): React.ReactNode => {
     switch (id) {
@@ -128,7 +150,7 @@ export default function MarketsScreen() {
             ) : (
               <Card style={{ gap: Spacing.md }}>
                 {hero ? (
-                  <Touchable onPress={() => openIndex(hero.code)} scaleTo={0.99} accessibilityRole="button" accessibilityLabel={`${hero.name} hisselerini tara`}>
+                  <Touchable onPress={() => openIndex(hero.code)} scaleTo={0.99} accessibilityRole="button" accessibilityLabel={indexActionLabel(hero.code, hero.name)}>
                     <View style={styles.heroTop}>
                       <View style={{ gap: 2 }}>
                         <Text style={[styles.heroLabel, { color: colors.textSecondary }]}>{hero.code === "XU100" ? "BIST 100" : hero.code}</Text>
@@ -153,7 +175,7 @@ export default function MarketsScreen() {
                     {secondary.map((idx) => {
                       const tone = changeTone(idx.change_pct, colors);
                       return (
-                        <Touchable key={idx.code} style={styles.secondaryCell} onPress={() => openIndex(idx.code)} accessibilityRole="button" accessibilityLabel={`${idx.code} endeksi`}>
+                        <Touchable key={idx.code} style={styles.secondaryCell} onPress={() => openIndex(idx.code)} accessibilityRole="button" accessibilityLabel={indexActionLabel(idx.code, idx.code)}>
                           <Text style={[styles.secondaryCode, { color: colors.textMuted }]}>{idx.code}</Text>
                           <Text style={[Type.number, styles.secondaryValue, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
                             {formatNumber(idx.price, 0)}
@@ -274,7 +296,7 @@ export default function MarketsScreen() {
                   title={item.code}
                   subtitle={item.name !== item.code ? item.name : null}
                   onPress={() => openIndex(item.code)}
-                  accessibilityLabel={`${item.code} endeksindeki hisseleri tara`}
+                  accessibilityLabel={indexActionLabel(item.code, item.code)}
                   isLast={i === visibleIndices.length - 1}
                   trailing={
                     <View style={styles.rowTrailing}>
@@ -329,11 +351,37 @@ export default function MarketsScreen() {
         <ScreenHeader
           title="Piyasa"
           subtitle={todayLabel()}
-          right={<IconButton icon="gearshape" label="Ayarlar" onPress={() => setSettingsOpen(true)} />}
+          right={
+            <>
+              {assistant.data?.enabled ? (
+                <IconButton
+                  icon="bubble.left.and.text.bubble.right"
+                  label="Asistana sor"
+                  onPress={() => router.push("/asistan" as never)}
+                />
+              ) : null}
+              <IconButton icon="gearshape" label="Ayarlar" onPress={() => setSettingsOpen(true)} />
+            </>
+          }
         />
         <SearchTrigger placeholder="Hisse, şirket veya endeks ara" onPress={() => router.push("/search" as never)} />
 
         {homeSections.filter((s) => s.visible).map((s) => renderSection(s.id))}
+
+        <SectionHeader title="Keşfet" />
+        <Card padded={false}>
+          {DISCOVER_LINKS.map((item, i) => (
+            <ListRow
+              key={item.path}
+              title={item.label}
+              subtitle={item.hint}
+              showChevron
+              isLast={i === DISCOVER_LINKS.length - 1}
+              onPress={() => router.push(item.path as never)}
+              accessibilityLabel={`${item.label}: ${item.hint}`}
+            />
+          ))}
+        </Card>
 
         <View style={styles.footer}>
           <PillButton label="Ana sayfayı düzenle" icon="slider.horizontal.3" onPress={() => setEditorOpen(true)} />

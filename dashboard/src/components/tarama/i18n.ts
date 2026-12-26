@@ -367,7 +367,7 @@ const dict = {
 
   // Status, warnings, errors
   "status.updated": { tr: "Güncelleme {time}", en: "Updated {time}", fr: "Mis à jour {time}" },
-  "status.sources": { tr: "Kaynak: TradingView, İş Yatırım, Borsa İstanbul", en: "Sources: TradingView, İş Yatırım, Borsa Istanbul", fr: "Sources : TradingView, İş Yatırım, Borsa Istanbul" },
+  "status.sources": { tr: "Kaynak: KAP, TradingView, İş Yatırım, Borsa İstanbul", en: "Sources: KAP, TradingView, İş Yatırım, Borsa Istanbul", fr: "Sources : KAP, TradingView, İş Yatırım, Borsa Istanbul" },
   "warn.sectors": {
     tr: "KAP sektörleri şu an alınamıyor; sektör filtresi ve sektöre göre taramalar geçici olarak çalışmıyor.",
     en: "KAP sectors are unavailable right now; the sector filter and the sector screens are temporarily off.",

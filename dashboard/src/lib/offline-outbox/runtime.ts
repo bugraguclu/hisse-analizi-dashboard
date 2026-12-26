@@ -51,6 +51,7 @@ function ensureChannel(): void {
   if (channel || typeof BroadcastChannel === "undefined") return;
   channel = new BroadcastChannel(OUTBOX_CHANNEL);
   channel.onmessage = (event: MessageEvent<OutboxMessage>) => {
+    if (event.data.type === "applied") rememberVersions(event.data.applied);
     for (const listener of listeners) listener(event.data);
   };
 }
@@ -66,6 +67,16 @@ export function subscribeOutbox(listener: (message: OutboxMessage) => void): () 
   ensureChannel();
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/** Versions the server answered with, by entity (see `confirmedVersion` in planEnqueue). */
+const confirmedVersions = new Map<string, number>();
+
+function rememberVersions(applied: readonly AppliedResult[]): void {
+  for (const { entry, data } of applied) {
+    if (typeof data?.version === "number") confirmedVersions.set(entry.entity, data.version);
+    else confirmedVersions.delete(entry.entity);
+  }
 }
 
 // --- Queue operations -------------------------------------------------------------------
@@ -95,7 +106,7 @@ export async function enqueueMutation(input: DraftInput): Promise<void> {
   await withLock(async () => {
     const existing = await getStore().list();
     const draft: OutboxDraft = { ...input, id: newOutboxId(), seq: nextSeq(existing), createdAt: Date.now() };
-    await getStore().apply(planEnqueue(existing, draft));
+    await getStore().apply(planEnqueue(existing, draft, confirmedVersions.get(draft.entity)));
   });
   emit({ type: "changed" });
   void registerBackgroundSync();
@@ -136,7 +147,11 @@ export function flushOutbox(): Promise<ReplaySummary | null> {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return Promise.resolve(null);
   }
-  flushing = withLock(() => replayOutbox(getStore(), fetch.bind(globalThis)))
+  flushing = withLock(async () => {
+    const summary = await replayOutbox(getStore(), fetch.bind(globalThis));
+    rememberVersions(summary.applied); // before the lock is free: the next enqueue may need it
+    return summary;
+  })
     .then((summary) => {
       if (summary.applied.length) emit({ type: "applied", applied: summary.applied });
       if (summary.sent || summary.conflicts || summary.rejected || summary.transient) emit({ type: "changed" });

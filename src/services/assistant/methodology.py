@@ -40,8 +40,8 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
         how=(
             "Piyasa değeri = son fiyat × pay adedi (ödenmiş sermaye; bedelsiz/bedelli sonrası piyasa pay adedi). "
             "Net kâr son 12 ay (TTM) ana ortaklık payıdır. Net kâr sıfır veya negatifse F/K hesaplanmaz (zarar). "
-            "Hisse sayfasındaki fiyat özeti F/K'yı TradingView'in konsolide TTM çarpanından alır; temel analiz "
-            "oranları KAP tablolarından hesaplanır, bu yüzden iki değer çeyrek açıklama dönemlerinde biraz farklı olabilir."
+            "Hisse sayfası, temel analiz oranları, Hisse Tarama ve sektör medyanı aynı tanımı kullanır: fiyat piyasadan, "
+            "kâr KAP tablolarından gelir. Kayıtlı tablosu olmayan şirkette TradingView'in F/K'sı gösterilir."
         ),
         url="/atlas/fk-orani",
         keywords=("f/k", "fk", "p/e", "pe", "fiyat kazanc", "carpan", "pe ratio"),
@@ -79,11 +79,11 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
     ),
     MethodologyEntry(
         id="borc-ozkaynak",
-        title="Borç / Özkaynak",
-        formula="Borç / Özkaynak = Toplam Yükümlülükler / Toplam Özkaynaklar",
-        how="Son bilanço kalemleriyle hesaplanır; özkaynak negatifse hesaplanmaz. Bankalarda gösterilmez.",
+        title="Yükümlülük / Özkaynak (borç/özkaynak)",
+        formula="Yükümlülük / Özkaynak = Toplam Yükümlülükler / Toplam Özkaynaklar",
+        how="Yalnızca finansal borcu değil bütün yükümlülükleri sayar. Son bilanço kalemleriyle hesaplanır; özkaynak negatifse hesaplanmaz. Bankalarda gösterilmez.",
         url="/atlas/borc-ozkaynak",
-        keywords=("borc ozkaynak", "debt to equity", "d/e", "kaldirac"),
+        keywords=("borc ozkaynak", "yukumluluk ozkaynak", "debt to equity", "d/e", "kaldirac"),
     ),
     MethodologyEntry(
         id="roe",
@@ -144,7 +144,7 @@ ENTRIES: tuple[MethodologyEntry, ...] = (
             "Kârlılık: ROE ≥30→5, ≥20→4, ≥10→3, ≥0→2, aksi 1; net marj ≥15→5, ≥8→4, ≥3→3, ≥0→2. "
             "Büyüme: hasılat ve net kâr büyümesi, dönem sonu ayının yıllık TÜFE'si düşüldükten sonra ≥20→5, ≥10→4, ≥0→3, ≥-10→2; "
             "yani 3 ve üzeri, enflasyonun üstünde büyüme demektir. "
-            "Finansal sağlık: cari oran ≥2→5, ≥1,5→4, ≥1→3, ≥0,8→2; borç/özkaynak ≤0,5→5, ≤1→4, ≤2→3, ≤3→2; "
+            "Finansal sağlık: cari oran ≥2→5, ≥1,5→4, ≥1→3, ≥0,8→2; yükümlülük/özkaynak ≤0,5→5, ≤1→4, ≤2→3, ≤3→2; "
             "net borç/FAVÖK ≤0→5, ≤1→4, ≤2,5→3, ≤4→2. "
             "Değerleme: F/K ≤8→5, ≤12→4, ≤18→3, ≤25→2 (zarar eden şirkette 1); PD/DD ≤1→5, ≤2→4, ≤3→3, ≤5→2 (negatifse 1). "
             "Banka ve finans şirketlerinde marj, hasılat büyümesi, cari oran ve borç oranları hesaplanmaz; finansal sağlık puanlanmaz. "

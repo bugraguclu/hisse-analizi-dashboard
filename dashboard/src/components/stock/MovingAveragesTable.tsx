@@ -56,7 +56,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
               ) : null}
             </p>
           ) : null}
-          <div className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5">
+          <div role="region" aria-label={t("ma.title")} tabIndex={0} className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin sm:-mx-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             <table className="w-full min-w-[30rem] text-xs">
               <thead>
                 <tr className="border-b border-border/50 text-[11px] text-muted-foreground">

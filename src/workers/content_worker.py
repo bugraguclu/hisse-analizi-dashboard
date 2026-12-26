@@ -58,6 +58,8 @@ Ocr = Callable[[str, kap.DisclosureContent], Awaitable[tuple[kap.DisclosureConte
 
 #: Scanned attachments read per disclosure (each costs a KAP download and model calls).
 MAX_OCR_ATTACHMENTS = 2
+#: This many disclosures in a row without an answer means KAP is down, not the disclosures.
+MAX_UNAVAILABLE_IN_A_ROW = 3
 
 # Attachment statuses that did not download anything.
 _NO_DOWNLOAD = frozenset({"unsupported", "skipped"})
@@ -128,6 +130,7 @@ async def run_content_cycle(
             limit=settings.kap_content_batch_size,
         )
     stats.queued = len(urls)
+    unavailable_in_a_row = 0
 
     for url in urls:
         if stop.is_set():
@@ -152,14 +155,22 @@ async def run_content_cycle(
             content = await fetch(index)
         except kap.KapUnavailableError as e:
             logger.warning("kap_content_prefetch_unavailable", index=index, error=str(e)[:200])
-            stats.blocked = True
-            break
+            unavailable_in_a_row += 1
+            if kap.cooling_down() or unavailable_in_a_row >= MAX_UNAVAILABLE_IN_A_ROW:
+                stats.blocked = True
+                break
+            # KAP answers, only not for this one: retry it later instead of holding up older ones.
+            await _mark_attempt(session_factory, url, count=False)
+            stats.failed += 1
+            await pause(settings.kap_content_request_interval_seconds)
+            continue
         except Exception as e:  # noqa: BLE001 - an unparseable disclosure must not stop the loop
             logger.warning("kap_content_prefetch_failed", index=index, error=f"{type(e).__name__}: {e}"[:200])
             await _mark_attempt(session_factory, url)
             stats.failed += 1
             await pause(settings.kap_content_request_interval_seconds)
             continue
+        unavailable_in_a_row = 0
         content, scan_requests = await ocr(index, content)
 
         async with session_factory() as session:
@@ -186,10 +197,10 @@ async def run_content_cycle(
 
 
 async def _mark_attempt(
-    session_factory: async_sessionmaker[AsyncSession], url: str, *, attempts: int | None = None
+    session_factory: async_sessionmaker[AsyncSession], url: str, *, attempts: int | None = None, count: bool = True
 ) -> None:
     async with session_factory() as session:
-        await NormalizedEventRepository(session).mark_content_attempt(url, utcnow(), attempts=attempts)
+        await NormalizedEventRepository(session).mark_content_attempt(url, utcnow(), attempts=attempts, count=count)
         await session.commit()
 
 

@@ -81,6 +81,8 @@ export interface StockFastInfo {
   amount: number | null;
   marketCap: number | null;
   pe: number | null;
+  /** "statements_ttm": earnings from KAP statements; "provider": the data provider's own ratio. */
+  peSource: string | null;
   pb: number | null;
   yearHigh: number | null;
   yearLow: number | null;
@@ -136,6 +138,7 @@ export function parseFastInfo(resp: unknown): StockFastInfo | null {
     amount: pos(fi.amount),
     marketCap: pos(fi.market_cap),
     pe: toFiniteNumber(fi.pe_ratio),
+    peSource: asStr(fi.pe_source),
     pb: toFiniteNumber(fi.pb_ratio),
     yearHigh: pos(fi.year_high),
     yearLow: pos(fi.year_low),
@@ -897,29 +900,4 @@ export function parseMergedKap(dbResp: unknown, liveResp: unknown, limit = 10): 
     });
   }
   return merged.sort((a, b) => b.time - a.time).slice(0, limit);
-}
-
-export interface StockNewsItem {
-  title: string;
-  url: string | null;
-  source: string | null;
-  publishedAt: string | null;
-  time: number;
-}
-
-export function parseStockNews(resp: unknown, limit = 8): StockNewsItem[] {
-  const out: StockNewsItem[] = [];
-  for (const row of records(resp, "news")) {
-    const title = asStr(row.title);
-    if (!title) continue;
-    const publishedAt = asStr(row.published_at);
-    out.push({
-      title,
-      url: safeUrl(row.url),
-      source: asStr(row.source),
-      publishedAt,
-      time: parseIsoOrEpoch(publishedAt) ?? 0,
-    });
-  }
-  return out.sort((a, b) => b.time - a.time).slice(0, limit);
 }

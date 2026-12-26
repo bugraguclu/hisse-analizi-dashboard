@@ -313,7 +313,7 @@ bash setup.sh <alan-adı> [duckdns-token]
 2. DuckDNS token'ı verildiyse alan adını sunucunun IP adresine yönlendirir ve 5 dakikada bir günceller.
 3. Depoyu `~/hisse-analizi-dashboard` altına klonlar ya da günceller. `.env` dosyasını ilk çalıştırmada rastgele veritabanı parolası ve `ADMIN_API_KEY` ile oluşturur; sonraki çalıştırmalarda bu değerler korunur.
 4. Üretim yığınını derleyip başlatır, API hazır olunca seed'i çalıştırır.
-5. Veritabanını her gece 04:30'da `~/backups` altına yedekleyen cron işini kurar (14 gün saklanır).
+5. İki cron işi kurar: veritabanını her gece 04:30'da `~/backups` altına yedekleyen iş (14 gün saklanır) ve sistemi 5 dakikada bir denetleyen bekçi. Bekçi, `.env` içinde bir uyarı kanalı tanımlanana kadar mesaj göndermez (bkz. [Yedek ve uyarılar](#yedek-ve-uyarılar)).
 
 Betiğin yapamadığı iki adım var:
 
@@ -337,8 +337,16 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec app python 
 - Üretim katmanı `APP_ENV=production` ayarlar. Uygulama eksik veya 24 karakterden kısa `ADMIN_API_KEY`, zayıf veritabanı parolası ya da `*` CORS ile başlamayı reddeder.
 - `DOMAIN` için DNS kaydı ilk başlatmadan önce sunucuyu göstermelidir. Caddy sertifikayı Let's Encrypt'ten alır ve kendisi yeniler; iletişim e-postası gerekmez.
 - Dışarı yalnızca Caddy açılır. Veritabanı, API ve Next.js yalnızca compose ağında erişilebilir; API dışarıdan yalnızca `https://<DOMAIN>/api/...` üzerinden çağrılır, yönetim uçları ve Swagger dışarı açılmaz.
-- Yedekleme: `scripts/backup.sh [dizin] [gün]` (gzip, zaman damgalı, varsayılan 14 gün saklama) ve `scripts/restore.sh`. Elle kurulumda gece yedeğini cron'a ekleyin.
+- Elle kurulumda yedek ve bekçi cron'a kendiliğinden eklenmez; satırlar `deploy/setup-oracle.sh` içindedir.
 - Yayından sonra `https://<DOMAIN>/api/health/ready`, ana sayfa, `/events` ve birkaç hisse sayfasını kontrol edin.
+
+### Yedek ve uyarılar
+
+- **Yedek:** `scripts/backup.sh [dizin] [gün]` veritabanını kopyalar, dosyanın eksiksiz olduğunu denetler ve eski yedekleri siler. İsteğe bağlı olarak yedeği geçici bir veritabanına geri yükleyip dener (`BACKUP_VERIFY`) ve [age](https://github.com/FiloSottile/age) ile şifrelenmiş kopyasını rclone ile başka bir yere gönderir (`BACKUP_RCLONE_REMOTE`, `BACKUP_AGE_RECIPIENT`). Gizli anahtar sunucuya konmaz.
+- **Uyarılar:** `scripts/watchdog.py` Docker'ı, veritabanını, API'yi, siteyi, arka plan işlerini, yedeği ve diski denetler. Sorunu bir kez, sürdükçe günde bir, bitince bir kez daha bildirir. Kanallar: ntfy, Telegram, e-posta, webhook (`ALERT_*`). `--dry-run` sonucu gösterir, `--test-message` deneme mesajı gönderir.
+- **Geri yükleme:** `scripts/restore.sh --target-db <yeni-ad> <dosya>` yedeği yeni bir veritabanına yükler; dolu bir veritabanının üzerine yazmaz. Provayı ayda bir kendi bilgisayarınızda yapın.
+
+Sunucu dışı kopya, geri yükleme denemesi ve uyarı mesajları ayarlanana kadar kapalıdır. Kurulum, prova adımları ve her uyarının anlamı: [docs/yedek-ve-uyarilar.md](./docs/yedek-ve-uyarilar.md).
 
 ## Yapılandırma
 
@@ -355,6 +363,7 @@ Tüm ayarlar açıklamalarıyla [`.env.example`](./.env.example) dosyasındadır
 | `RATE_LIMIT_DEFAULT`, `RATE_LIMIT_ADMIN` | İstemci başına genel ve yönetim uç noktası sınırları |
 | `LLM_API_KEY` (ya da `NVIDIA_API_KEY`), `LLM_BASE_URL`, `LLM_MODEL` | Veri asistanının OpenAI uyumlu sohbet uç noktası (varsayılan NVIDIA, `nvidia/nemotron-3-ultra-550b-a55b`); anahtar boşsa asistan kapalıdır. `ASSISTANT_RATE_LIMIT` (IP başına, varsayılan `6/minute;60/day`) ve `ASSISTANT_*` süre/tur sınırları |
 | `SMTP_*`, `ENABLE_REAL_EMAIL` | İsteğe bağlı gerçek e-posta gönderimi (varsayılan: kuru çalıştırma) |
+| `BACKUP_*`, `ALERT_*` | Sunucu dışı yedek, geri yükleme denemesi ve uyarı kanalları (varsayılan: kapalı) |
 | `MARKET_*`, `FUNDAMENTALS_*`, `REFERENCE_*`, `MACRO_*`, `QUALITY_*` | Veri platformu: worker zamanlamaları, depo tazelik pencereleri, KAP/İş Yatırım istek aralıkları, kalite eşikleri (`MACRO_EVDS_API_KEY` ile EVDS3 açılır) |
 | `API_URL`, `TRUSTED_PROXY_HOPS` | Next.js → FastAPI adresi ve Next.js önündeki proxy sayısı ([`dashboard/.env.example`](./dashboard/.env.example)) |
 
@@ -387,7 +396,7 @@ Docker ile çalışırken `docker compose -f docker-compose.yml -f docker-compos
 ## Testler ve kontroller
 
 ```bash
-ruff check src tests
+ruff check src tests scripts/watchdog.py
 mypy src
 SKIP_NETWORK_TESTS=1 pytest -q
 
@@ -398,6 +407,7 @@ npx tsc --noEmit
 npm test && npm run test:gates
 npm run build
 npm run check:budgets && npm run check:ios
+npm run test:e2e        # üretim derlemesini tarayıcıda dener (ilk kurulumda: npx playwright install chromium)
 npm audit --omit=dev --audit-level=high
 
 cd ../mobile
@@ -405,7 +415,7 @@ npm ci
 npm run check
 ```
 
-`pg_session` fixture'ı ([`tests/conftest.py`](./tests/conftest.py)) gerçek PostgreSQL davranışını ayrı bir şemada test eder (`TEST_DATABASE_URL`, varsayılan `hisse_analizi_test`); veritabanı yoksa bu testler atlanır. Test veritabanını bir kez oluşturmak için: `docker compose exec db createdb -U hisse hisse_analizi_test`. CI aynı kontrollere ek olarak migration gidiş-dönüş testini (`upgrade → downgrade base → upgrade`), Compose doğrulamasını, iki Docker imajının derlenmesini ve iOS uygulamasının Expo dışa aktarımı ile simülatör derlemesini çalıştırır. Canlı sağlayıcı testleri `tests/integration` altındadır (`SKIP_NETWORK_TESTS=1` ile atlanır).
+`pg_session` fixture'ı ([`tests/conftest.py`](./tests/conftest.py)) gerçek PostgreSQL davranışını ayrı bir şemada test eder (`TEST_DATABASE_URL`, varsayılan `hisse_analizi_test`); veritabanı yoksa bu testler atlanır. Test veritabanını bir kez oluşturmak için: `docker compose exec db createdb -U hisse hisse_analizi_test`. CI aynı kontrollere ek olarak migration gidiş-dönüş testini (`upgrade → downgrade base → upgrade`), yedek alma ve geri yükleme denemesini (`scripts/check-backup-roundtrip.sh`), kabuk betiklerinin denetimini (`shellcheck`), Compose doğrulamasını, iki Docker imajının derlenmesini ve iOS uygulamasının Expo dışa aktarımı ile simülatör derlemesini çalıştırır. Tarayıcı testleri ([`dashboard/e2e`](./dashboard/e2e)) backend istemez: kayıtlı yanıtları oynatan küçük bir sunucuyla çalışır, sayfaları, temel akışları ve erişilebilirliği (axe, WCAG 2.1 AA) dener. Canlı sağlayıcı testleri `tests/integration` altındadır (`SKIP_NETWORK_TESTS=1` ile atlanır).
 
 ## API
 
@@ -440,11 +450,11 @@ OpenAPI sözleşmesi çalışma zamanında üretilir: Swagger `/docs`, ReDoc `/r
 │   └── demo/             statik demonun kayıtlı API yanıtları
 ├── mobile/               iOS uygulaması (Expo Router)
 ├── tests/                birim ve entegrasyon testleri (pytest)
-├── scripts/              seed, yedekleme, geri yükleme, bakım ve yayın kontrol betikleri
+├── scripts/              seed, yedekleme, geri yükleme, bekçi, bakım ve yayın kontrol betikleri
 ├── deploy/               Caddyfile ve sunucu kurulum betiği
 ├── vendor/               tradingview-screener kopyası (PyPI'dan kaldırıldı)
 ├── .github/workflows/    CI ve GitHub Pages demo yayını
-└── docs/                 veri platformu dokümanı, inceleme ve denetim notları, README görselleri
+└── docs/                 veri platformu dokümanı, yedek ve uyarı kılavuzu, inceleme ve denetim notları, README görselleri
 ```
 
 ## Bilinen sınırlar

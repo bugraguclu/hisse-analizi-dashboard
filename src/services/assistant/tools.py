@@ -261,8 +261,8 @@ async def get_financial_ratios(args: dict[str, Any], ctx: ToolContext) -> dict[s
 RATIO_NAMES = {
     "gross_margin": "Brüt kâr marjı (%)", "operating_margin": "Esas faaliyet kâr marjı (%)",
     "ebitda_margin": "FAVÖK marjı (%)", "net_margin": "Net kâr marjı (%)",
-    "roe": "Özsermaye kârlılığı ROE (%)", "roa": "Aktif kârlılığı ROA (%)",
-    "current_ratio": "Cari oran", "net_debt_ebitda": "Net borç / FAVÖK", "debt_to_equity": "Borç / Özkaynak",
+    "roe": "Özkaynak kârlılığı ROE (%)", "roa": "Aktif kârlılığı ROA (%)",
+    "current_ratio": "Cari oran", "net_debt_ebitda": "Net borç / FAVÖK", "debt_to_equity": "Yükümlülük / Özkaynak (borç/özkaynak)",
     "pe_ratio": "F/K = piyasa değeri / net kâr (TTM)", "pb_ratio": "PD/DD = piyasa değeri / defter değeri (özkaynak)",
     "ps_ratio": "F/S = piyasa değeri / satışlar", "ev_ebitda": "FD/FAVÖK",
     "revenue_growth_yoy": "Hasılat büyümesi, yıllık (%)", "net_income_growth_yoy": "Net kâr büyümesi, yıllık (%)",
@@ -890,7 +890,7 @@ RANK_METRICS: dict[str, str] = {
     "change_pct": "günlük değişim (%)", "perf_1m": "1 aylık getiri (%)", "perf_ytd": "yılbaşından beri getiri (%)",
     "perf_1y": "1 yıllık getiri (%)", "foreign_ratio": "yabancı payı (%)", "net_margin": "net kâr marjı (%)",
     "ebitda_margin": "FAVÖK marjı (%)", "roe": "özkaynak kârlılığı ROE (%)", "roa": "aktif kârlılığı ROA (%)",
-    "debt_to_equity": "borç/özkaynak", "net_debt_ebitda": "net borç/FAVÖK", "ev_ebitda": "FD/FAVÖK",
+    "debt_to_equity": "yükümlülük/özkaynak (borç/özkaynak)", "net_debt_ebitda": "net borç/FAVÖK", "ev_ebitda": "FD/FAVÖK",
     "ps_ratio": "F/S", "revenue_growth_yoy": "yıllık hasılat büyümesi (%)", "net_income_growth_yoy": "yıllık net kâr büyümesi (%)",
 }
 #: Everyday names for sectors whose KAP name shares no word with them.

@@ -72,7 +72,7 @@ function PageLink({
   );
   if (disabled) {
     return (
-      <span aria-disabled="true" aria-label={label} className={cn(className, "pointer-events-none opacity-35")}>
+      <span role="link" aria-disabled="true" aria-label={label} className={cn(className, "pointer-events-none opacity-35")}>
         {children}
       </span>
     );

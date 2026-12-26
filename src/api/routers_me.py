@@ -202,6 +202,10 @@ async def _rule_with_company(db: AsyncSession, device_id: uuid.UUID, rule_id: uu
 
 
 def _apply_fields(rule: AlertRule, body: AlertRuleFields, company: Company) -> None:
+    condition = (rule.company_id, rule.kind, rule.threshold, rule.direction)
+    if condition != (company.id, body.kind, body.threshold, body.direction):
+        # A daily-change rule fires once a day; a different condition has not fired yet.
+        rule.last_triggered_at = None
     rule.company_id = company.id
     rule.kind = body.kind
     rule.threshold = body.threshold

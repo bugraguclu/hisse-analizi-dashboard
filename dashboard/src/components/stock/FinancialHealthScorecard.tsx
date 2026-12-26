@@ -234,7 +234,7 @@ function Method({ card }: { card: Scorecard }) {
   return (
     <div className="mt-3 space-y-3 border-t border-border pt-3 text-[11px] leading-relaxed text-muted-foreground">
       <p>{t("score.methodIntro")}</p>
-      <div className="overflow-x-auto overflow-y-hidden scrollbar-thin">
+      <div role="region" aria-label={t("score.metric")} tabIndex={0} className="overflow-x-auto overflow-y-hidden scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
         <table className="w-full min-w-[30rem] border-collapse text-left">
           <thead>
             <tr className="border-b border-border">

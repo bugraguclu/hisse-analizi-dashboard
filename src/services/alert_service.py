@@ -4,8 +4,9 @@ Deliveries are written with ``INSERT ... ON CONFLICT (device_id, dedup_key) DO
 NOTHING``; the dedup key names the triggering fact, so re-running an evaluation
 (worker restart, retried outbox entry) never creates a second notification:
 
-* price crossing — ``price:<rule>:<n>`` (n = the rule's n-th crossing)
-* daily change   — ``change:<rule>:<session date>`` (at most once per session)
+* price crossing — ``price:<rule>:<version>:<n>`` (n = the n-th crossing since it was saved)
+* daily change   — ``change:<rule>:<version>:<session date>`` (at most once per session
+  for the same condition; changing the condition starts over)
 * KAP disclosure — ``kap:<rule>:<normalized event id>``
 
 Price rules fire on a *crossing*: a new rule first records which side of the
@@ -246,14 +247,15 @@ async def evaluate_quote_rules(session: AsyncSession, now: datetime) -> dict[str
             values["armed"] = decision.armed
             if decision.fire:
                 fire = True
-                dedup = f"price:{rule.id}:{rule.trigger_count + 1}"
+                # Saving a rule again resets trigger_count, so the version keeps the key unique.
+                dedup = f"price:{rule.id}:{rule.version}:{rule.trigger_count + 1}"
                 title = text(locale, rule.kind, ticker=ticker, threshold=format_number(rule.threshold, locale))
         elif rule.kind == "change_pct" and rule.threshold is not None and change_pct is not None:
             change = Decimal(change_pct)
             already_today = rule.last_triggered_at is not None and _istanbul(rule.last_triggered_at).date() == today
             if not already_today and change_triggered(rule.direction, Decimal(rule.threshold), change):
                 fire = True
-                dedup = f"change:{rule.id}:{today.isoformat()}"
+                dedup = f"change:{rule.id}:{rule.version}:{today.isoformat()}"
                 key = "change_up" if change >= 0 else "change_down"
                 title = text(locale, key, ticker=ticker, change=format_number(abs(change), locale))
 

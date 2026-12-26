@@ -68,12 +68,26 @@ const TCMB_EVENT_LABELS: Record<string, string> = {
   financial_stability_report: "Finansal İstikrar Raporu",
 };
 
+/** `piyasa` values that name a section; any other value is an instrument on the markets tab. */
+const SECTION_TABS = new Map<string, MacroTab>([
+  ["enflasyon", "policy"],
+  ["tufe", "policy"],
+  ["faiz", "policy"],
+  ["tcmb", "policy"],
+  ["piyasalar", "markets"],
+  ["takvim", "calendar"],
+]);
+const DEFAULT_MARKET_KEY = "usdtry";
+
 function initialTabForParam(piyasa?: string): MacroTab {
-  if (!piyasa) return "summary";
-  const norm = piyasa.trim().toLowerCase();
-  if (norm === "enflasyon" || norm === "tufe" || norm === "faiz" || norm === "tcmb") return "policy";
-  if (norm === "takvim") return "calendar";
-  return "markets";
+  const norm = piyasa?.trim().toLowerCase();
+  if (!norm) return "summary";
+  return SECTION_TABS.get(norm) ?? "markets";
+}
+
+function initialMarketForParam(piyasa?: string): string {
+  const norm = piyasa?.trim().toLowerCase();
+  return norm && !SECTION_TABS.has(norm) ? norm : DEFAULT_MARKET_KEY;
 }
 
 export default function MakroScreen() {
@@ -85,9 +99,7 @@ export default function MakroScreen() {
   const [tab, setTab] = useState<MacroTab>(() => initialTabForParam(params.piyasa));
   const [historyRange, setHistoryRange] = useState<MacroHistoryRange>("3y");
   const [marketPeriod, setMarketPeriod] = useState<MacroMarketPeriod>("1y");
-  const [selectedMarketKey, setSelectedMarketKey] = useState<string>(
-    params.piyasa?.trim().toLowerCase() || "usdtry",
-  );
+  const [selectedMarketKey, setSelectedMarketKey] = useState<string>(() => initialMarketForParam(params.piyasa));
   const [calendarCountry, setCalendarCountry] = useState<"ALL" | "TR" | "US">("ALL");
   const [highImportanceOnly, setHighImportanceOnly] = useState(false);
   const [calendarLimit, setCalendarLimit] = useState(30);
@@ -116,7 +128,7 @@ export default function MakroScreen() {
     }
     if (appliedMarketParamRef.current !== norm && overview.data?.markets && overview.data.markets.length > 0) {
       appliedMarketParamRef.current = norm;
-      setSelectedMarketKey(resolveRequestedMarketKey(norm, overview.data.markets));
+      setSelectedMarketKey(resolveRequestedMarketKey(initialMarketForParam(norm), overview.data.markets));
     }
   }, [overview.data?.markets, params.piyasa]);
 

@@ -137,7 +137,7 @@ const dict = {
   "ratios.roe": { tr: "Özkaynak kârlılığı (ROE)", en: "Return on equity (ROE)", fr: "Rentabilité des capitaux (ROE)" },
   "ratios.roa": { tr: "Aktif kârlılığı (ROA)", en: "Return on assets (ROA)", fr: "Rentabilité des actifs (ROA)" },
   "ratios.currentRatio": { tr: "Cari oran", en: "Current ratio", fr: "Ratio de liquidité" },
-  "ratios.debtToEquity": { tr: "Borç / Özkaynak", en: "Debt / Equity", fr: "Dette / Fonds propres" },
+  "ratios.debtToEquity": { tr: "Yükümlülük / Özkaynak", en: "Liabilities / Equity", fr: "Passifs / Capitaux propres" },
   "ratios.netDebtEbitda": { tr: "Net borç / FAVÖK", en: "Net debt / EBITDA", fr: "Dette nette / EBITDA" },
   "ratios.revenueGrowth": { tr: "Satış büyümesi", en: "Revenue growth", fr: "Croissance du CA" },
   "ratios.netIncomeGrowth": { tr: "Net kâr büyümesi", en: "Net income growth", fr: "Croissance du résultat net" },
@@ -235,9 +235,9 @@ const dict = {
     fr: "{v} TRY d'actifs courants pour 1 TRY dû à moins d'un an",
   },
   "score.read.de": {
-    tr: "1 TL özkaynağa karşılık {v} TL toplam borç",
+    tr: "1 TL özkaynağa karşılık {v} TL yükümlülük",
     en: "{v} TRY of total liabilities per 1 TRY of equity",
-    fr: "{v} TRY de dettes totales pour 1 TRY de fonds propres",
+    fr: "{v} TRY de passifs pour 1 TRY de capitaux propres",
   },
   "score.read.nde": {
     tr: "Net borç, {v} yıllık FAVÖK kadar",
@@ -295,9 +295,9 @@ const dict = {
   "score.metric": { tr: "Gösterge", en: "Metric", fr: "Indicateur" },
   "score.realSuffix": { tr: "enflasyon düşülmüş", en: "after inflation", fr: "après inflation" },
   "score.footerSources": {
-    tr: "Oranlar KAP'taki finansal tablolardan, F/K ve PD/DD piyasa verisinden, enflasyon TÜİK'ten.",
-    en: "Ratios come from statements filed with KAP, P/E and P/B from market data, inflation from TurkStat.",
-    fr: "Ratios issus des états déposés au KAP, PER et C/VC des données de marché, inflation de TurkStat.",
+    tr: "Oranlar KAP'taki finansal tablolardan, F/K ve PD/DD'deki fiyat piyasa verisinden, enflasyon TÜİK'ten.",
+    en: "Ratios come from statements filed with KAP, the price in P/E and P/B from market data, inflation from TurkStat.",
+    fr: "Ratios issus des états déposés au KAP, cours du PER et du C/VC des données de marché, inflation de TurkStat.",
   },
   "score.footerPrevious": { tr: "Geçen yıl: {period}.", en: "Year ago: {period}.", fr: "Il y a un an : {period}." },
   "score.footerSector": {
@@ -451,9 +451,9 @@ const dict = {
   "profile.yearRange": { tr: "52 haftalık aralık", en: "52-week range", fr: "Fourchette 52 semaines" },
   "profile.fromHigh": { tr: "Zirveye göre {value}", en: "{value} from high", fr: "{value} vs plus haut" },
   "profile.footer": {
-    tr: "Kaynak: KAP (şirket künyesi), TradingView (piyasa verisi, F/K, PD/DD) ve KAP tabloları (F/S, FD/FAVÖK). Negatif çarpanlar gösterilmez.",
-    en: "Source: KAP (company card), TradingView (market data, P/E, P/B) and KAP statements (P/S, EV/EBITDA). Negative multiples are hidden.",
-    fr: "Source : KAP (fiche société), TradingView (marché, PER, C/VC) et états KAP (Cours/CA, VE/EBITDA). Multiples négatifs masqués.",
+    tr: "Kaynak: KAP (şirket künyesi ve finansal tablolar), TradingView (fiyat). Çarpanlar güncel fiyatla son 12 ayın tablolarından hesaplanır; negatif çarpanlar gösterilmez.",
+    en: "Source: KAP (company card and statements), TradingView (price). Multiples use the current price and the last 12 months of statements; negative ones are hidden.",
+    fr: "Source : KAP (fiche société et états financiers), TradingView (cours). Multiples calculés avec le cours actuel et les 12 derniers mois ; les négatifs sont masqués.",
   },
 
   // Technical page
@@ -626,8 +626,8 @@ const dict = {
   "peers.openScreener": { tr: "Hisse Tarama'da aç", en: "Open in the screener", fr: "Ouvrir dans le filtre" },
   "peers.caption": {
     tr: "{ticker} ile {sector} sektöründeki şirketler ve sektör medyanı",
-    en: "{ticker}, the companies in {sector} and the sector average",
-    fr: "{ticker}, les sociétés du secteur {sector} et la moyenne du secteur",
+    en: "{ticker}, the companies in {sector} and the sector median",
+    fr: "{ticker}, les sociétés du secteur {sector} et la médiane du secteur",
   },
   "peers.stock": { tr: "Hisse", en: "Stock", fr: "Action" },
   "peers.thisStock": { tr: "(bu hisse)", en: "(this stock)", fr: "(cette action)" },
@@ -643,9 +643,9 @@ const dict = {
   "peers.col.roe": { tr: "ROE", en: "ROE", fr: "ROE" },
   "peers.col.dividendYield": { tr: "Temettü verimi", en: "Div. yield", fr: "Rendement" },
   "peers.footer": {
-    tr: "Sektör = KAP sektörü; ortalama = medyan, en az 3 şirketle. F/K, PD/DD ve FD/FAVÖK'te yalnızca pozitif değerler, temettü veriminde yalnızca ödeyenler sayılır. Piyasa değeri, F/K, PD/DD ve temettü verimi Hisse Tarama verisinden; FD/FAVÖK, marj ve ROE son finansal tablolardan.",
-    en: "Sector = KAP sector; average = median, with at least 3 companies. P/E, P/B and EV/EBITDA count positive values only, dividend yield counts payers only. Market cap, P/E, P/B and dividend yield come from the screener data; EV/EBITDA, margin and ROE from the latest financial statements.",
-    fr: "Secteur = secteur KAP ; moyenne = médiane, avec au moins 3 sociétés. PER, C/VC et VE/EBITDA ne comptent que les valeurs positives, le rendement que les sociétés qui versent. Capitalisation, PER, C/VC et rendement viennent des données du filtre ; VE/EBITDA, marge et ROE des derniers états financiers.",
+    tr: "Sektör = KAP sektörü; medyan en az 3 şirketle hesaplanır. F/K, PD/DD ve FD/FAVÖK'te yalnızca pozitif değerler, temettü veriminde yalnızca ödeyenler sayılır. Çarpanlar piyasa fiyatı ve son finansal tablolardan, marj ve ROE finansal tablolardan, temettü verimi TradingView'den.",
+    en: "Sector = KAP sector; the median needs at least 3 companies. P/E, P/B and EV/EBITDA count positive values only, dividend yield counts payers only. Multiples combine the market price with the latest statements, margin and ROE come from the statements, dividend yield from TradingView.",
+    fr: "Secteur = secteur KAP ; la médiane demande au moins 3 sociétés. PER, C/VC et VE/EBITDA ne comptent que les valeurs positives, le rendement que les sociétés qui versent. Les multiples combinent le cours et les derniers états, marge et ROE viennent des états, le rendement de TradingView.",
   },
 
   // Similar companies (GET /fundamentals/{t}/peers)
@@ -708,11 +708,11 @@ const dict = {
   "similar.metric.ebitda_margin": { tr: "FAVÖK marjı", en: "EBITDA margin", fr: "marge d'EBITDA" },
   "similar.metric.net_margin": { tr: "net marj", en: "net margin", fr: "marge nette" },
   "similar.metric.roe": { tr: "ROE", en: "ROE", fr: "ROE" },
-  "similar.metric.debt_to_equity": { tr: "borç/özkaynak", en: "debt/equity", fr: "dette/fonds propres" },
+  "similar.metric.debt_to_equity": { tr: "yükümlülük/özkaynak", en: "liabilities/equity", fr: "passifs/capitaux propres" },
   "similar.metric.revenue_growth_yoy": { tr: "satış büyümesi", en: "revenue growth", fr: "croissance du CA" },
   "similar.col.revenue": { tr: "Satışlar", en: "Revenue", fr: "CA" },
   "similar.col.ebitdaMargin": { tr: "FAVÖK marjı", en: "EBITDA margin", fr: "Marge EBITDA" },
-  "similar.col.debtToEquity": { tr: "Borç/Özk.", en: "Debt/Eq.", fr: "Dette/FP" },
+  "similar.col.debtToEquity": { tr: "Yük./Özk.", en: "Liab./Eq.", fr: "Passifs/CP" },
   "similar.col.growth": { tr: "Satış büyümesi", en: "Rev. growth", fr: "Croiss. CA" },
   "similar.unavailable": {
     tr: "Bu hissenin değeri olmadığı için karşılaştırılmadı: {metrics}.",

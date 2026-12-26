@@ -46,7 +46,6 @@ from src.db.models import (
     AuditLog,
     Company,
     EventOutbox,
-    FinancialRatio,
     FinancialStatement,
     NormalizedEvent,
     Notification,
@@ -1514,32 +1513,6 @@ class FinancialStatementRepository:
             q = q.where(FinancialStatement.source == source)
         q = q.order_by(FinancialStatement.period.desc(), FinancialStatement.source, FinancialStatement.statement_type)
         result = await self.session.execute(q)
-        return result.scalars().all()
-
-
-class FinancialRatioRepository:
-    def __init__(self, session: AsyncSession):
-        self.session = session
-
-    async def upsert(self, **kwargs: Any) -> FinancialRatio:
-        """Atomic upsert using ON CONFLICT on (company_id, period, basis); ``basis`` defaults to annual."""
-        values = {"basis": "annual", **kwargs}
-        set_fields = {k: v for k, v in values.items() if k not in ("company_id", "period", "basis")}
-        set_fields["calculated_at"] = func.now()
-        stmt = (
-            pg_insert(FinancialRatio)
-            .values(**values)
-            .on_conflict_do_update(constraint="uq_financial_ratios_period_basis", set_=set_fields)
-            .returning(FinancialRatio)
-        )
-        result = await self.session.execute(stmt)
-        return result.scalar_one()
-
-    async def get_for_company(self, company_id: uuid.UUID, basis: str | None = None) -> Sequence[FinancialRatio]:
-        q = select(FinancialRatio).where(FinancialRatio.company_id == company_id)
-        if basis:
-            q = q.where(FinancialRatio.basis == basis)
-        result = await self.session.execute(q.order_by(FinancialRatio.period.desc(), FinancialRatio.basis))
         return result.scalars().all()
 
 
