@@ -208,6 +208,7 @@ class WorkerRateLimitTest(unittest.TestCase):
             self.assertEqual(news_worker._cooldown(900, 1, None), 1800)
             self.assertEqual(news_worker._cooldown(900, 2, None), 3600)
             self.assertEqual(news_worker._cooldown(900, 9, None), 4 * 3600)
+            self.assertEqual(news_worker._cooldown(900, 2000, None), 4 * 3600)
             self.assertEqual(news_worker._cooldown(900, 1, 5000), 5000)
 
 

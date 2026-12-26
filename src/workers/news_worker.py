@@ -175,7 +175,7 @@ _COOLDOWN_MAX = 4 * 3600.0
 def _cooldown(interval: float, streak: int, retry_after: float | None) -> float:
     """429 molası: ilk ``news_rate_limit_cooldown_seconds``, her ardışık 429 turunda ikiye katlanır (en çok 4 sa);
     sunucunun Retry-After süresinden ve normal aralıktan kısa olmaz."""
-    base = min(_COOLDOWN_MAX, float(settings.news_rate_limit_cooldown_seconds) * 2 ** max(0, streak - 1))
+    base = min(_COOLDOWN_MAX, float(settings.news_rate_limit_cooldown_seconds) * 2 ** min(max(0, streak - 1), 20))
     base = max(base, retry_after or 0.0, interval)
     return float(base * random.uniform(1, 1 + _JITTER))
 
@@ -183,7 +183,7 @@ def _cooldown(interval: float, streak: int, retry_after: float | None) -> float:
 def _next_delay(interval: float, consecutive_failures: int) -> float:
     base = interval
     if consecutive_failures:
-        base = min(interval, _MIN_BACKOFF * 2 ** (consecutive_failures - 1))
+        base = min(interval, _MIN_BACKOFF * 2 ** min(consecutive_failures - 1, 20))
     return max(1.0, base * random.uniform(1 - _JITTER, 1 + _JITTER))
 
 

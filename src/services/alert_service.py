@@ -587,7 +587,11 @@ async def enqueue_kap_alerts(session: AsyncSession, event: KapEvent) -> int:
             await session.execute(
                 update(AlertRule)
                 .where(AlertRule.id == rule_id)
-                .values(trigger_count=AlertRule.trigger_count + 1, last_triggered_at=func.now())
+                # updated_at stays the time the user saved the rule: the KAP poller skips what was
+                # published before it, so moving it here would silence the next disclosures.
+                .values(
+                    trigger_count=AlertRule.trigger_count + 1, last_triggered_at=func.now(), updated_at=AlertRule.updated_at
+                )
                 .execution_options(synchronize_session=False)
             )
     return created

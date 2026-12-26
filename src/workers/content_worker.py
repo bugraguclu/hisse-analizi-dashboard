@@ -169,29 +169,42 @@ async def run_content_cycle(
             await pause(settings.kap_content_request_interval_seconds)
             continue
         unavailable_in_a_row = 0
-        content, scan_requests = await ocr(index, content)
-
-        async with session_factory() as session:
-            repo = NormalizedEventRepository(session)
-            if await store_content(repo, url, content, utcnow()):
-                stats.stored += 1
-            else:
-                # An attachment download failed now: keep the readable part searchable and
-                # retry the whole disclosure later.
-                payload = content.to_json()
-                body = blocks_to_text(payload["blocks"], payload["attachments"])
-                if body:
-                    await repo.save_partial_body_text(url, body)
-                # A download that KAP refused (WAF/5xx, now cooling down) is KAP's failure,
-                # not the disclosure's: delay the retry without counting it.
-                await repo.mark_content_attempt(url, utcnow(), count=not kap.cooling_down())
-                stats.partial += 1
-            await session.commit()
+        try:
+            content, scan_requests = await ocr(index, content)
+            stored = await _store(session_factory, url, content)
+        except Exception as e:  # noqa: BLE001 - e.g. text the database refuses: it would head the queue forever
+            logger.warning("kap_content_store_failed", index=index, error=f"{type(e).__name__}: {e}"[:200])
+            await _mark_attempt(session_factory, url)
+            stats.failed += 1
+            await pause(settings.kap_content_request_interval_seconds * kap_requests(content))
+            continue
+        if stored:
+            stats.stored += 1
+        else:
+            stats.partial += 1
         if not content.attachments_settled:  # KAP failed a download: back off
             stats.blocked = True
             break
         await pause(settings.kap_content_request_interval_seconds * (kap_requests(content) + scan_requests))
     return stats
+
+
+async def _store(session_factory: async_sessionmaker[AsyncSession], url: str, content: kap.DisclosureContent) -> bool:
+    """Store the content; False when an attachment download failed now and only the readable
+    part was kept (searchable) for a later retry of the whole disclosure."""
+    async with session_factory() as session:
+        repo = NormalizedEventRepository(session)
+        stored = await store_content(repo, url, content, utcnow())
+        if not stored:
+            payload = content.to_json()
+            body = blocks_to_text(payload["blocks"], payload["attachments"])
+            if body:
+                await repo.save_partial_body_text(url, body)
+            # A download that KAP refused (WAF/5xx, now cooling down) is KAP's failure,
+            # not the disclosure's: delay the retry without counting it.
+            await repo.mark_content_attempt(url, utcnow(), count=not kap.cooling_down())
+        await session.commit()
+    return stored
 
 
 async def _next_queued(session_factory: async_sessionmaker[AsyncSession], seen: set[str]) -> str | None:

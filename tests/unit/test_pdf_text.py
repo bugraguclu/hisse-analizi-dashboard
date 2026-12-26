@@ -1,5 +1,7 @@
 """PDF attachment text extraction (src/parsers/pdf_text.py) on small hand-built PDFs."""
 
+import time
+
 import pytest
 
 from src.parsers import pdf_text
@@ -82,6 +84,28 @@ def test_tidy_drops_the_shared_left_margin_and_extra_blank_lines():
     text = "      Baslik\n\n\n\n      Govde   \n         girintili "
 
     assert pdf_text._tidy(text) == "Baslik\n\nGovde\n   girintili"
+
+
+def test_half_surrogates_become_storable_text():
+    text = pdf_text._tidy("Oran \ud835 ve \ud835\udc00")  # a formula font: one lone half, one pair
+
+    assert text == "Oran \ufffd ve \U0001d400"
+    text.encode("utf-8")  # what PostgreSQL and the JSON response do
+
+
+def test_long_runs_of_spaces_are_tidied_in_linear_time():
+    started = time.process_time()
+    text = pdf_text._tidy("\n".join("a" + " " * 10_000 + "b" for _ in range(30)))
+
+    assert text.count("\n") == 29 and time.process_time() - started < 2  # was 0.4 s per line
+
+
+def test_a_page_with_huge_drawing_instructions_is_skipped(monkeypatch):
+    monkeypatch.setattr(pdf_text, "_MAX_PAGE_CONTENT_BYTES", 200)
+    pdf = extract_pdf_text(make_pdf(["Birinci"], ["x" * 300], ["Son sayfa"]))
+
+    assert pdf.pages_with_text == 2 and pdf.truncated
+    assert "Birinci" in pdf.text and "Son sayfa" in pdf.text and "xxx" not in pdf.text
 
 
 # --- scanned pages (vision model input) ------------------------------------------------

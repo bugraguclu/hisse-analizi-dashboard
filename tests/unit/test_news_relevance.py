@@ -263,6 +263,7 @@ def test_worker_backoff_grows_then_caps_at_interval(monkeypatch):
     assert news_worker._next_delay(900, 1) == 60
     assert news_worker._next_delay(900, 3) == 240
     assert news_worker._next_delay(900, 10) == 900
+    assert news_worker._next_delay(900, 2000) == 900  # ten days of failures must not overflow
 
 
 async def test_news_loop_survives_failures_and_stops_on_event(monkeypatch):

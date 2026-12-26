@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import select
 
 from src.adapters.base import RawEventData
+from src.adapters.kap import KapUnavailableError, event_from_item
 from src.db.models import AlertRule, Device, EventOutbox, NormalizedEvent
 from src.workers import polling_worker as pw
 from tests.unit.kap_event_fixtures import add_company, kap_source, kap_url
@@ -156,6 +157,29 @@ async def test_all_companies_failing_counts_as_source_failure(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_failing_shared_list_is_not_asked_for_again_by_every_company(monkeypatch):
+    poll = pw._poll_company
+    _setup_cycle(monkeypatch, {f"T{i:03d}": (True, None) for i in range(60)})
+    monkeypatch.setattr(pw, "_poll_company", poll)
+    asked: list[str] = []
+
+    class Adapter:
+        def __init__(self, ticker):
+            self.ticker = ticker
+
+        async def fetch(self, state):
+            asked.append(self.ticker)
+            await asyncio.sleep(0)
+            raise KapUnavailableError("HTTPStatusError: 500")
+
+    monkeypatch.setattr(pw, "KAPAdapter", Adapter)
+    summary = await pw.run_source_cycle("kap")
+    assert len(asked) <= pw.settings.worker_max_concurrency  # the first ones share one request
+    assert (summary["failed"], summary["succeeded"]) == (60, 0)
+    assert _FakeStateRepo.calls[0][0] == "failure" and "HTTPStatusError: 500" in _FakeStateRepo.calls[0][1]
+
+
+@pytest.mark.asyncio
 async def test_locked_source_is_skipped(monkeypatch):
     _setup_cycle(monkeypatch, {"THYAO": (True, None)}, lock=False)
     summary = await pw.run_source_cycle("kap")
@@ -262,3 +286,24 @@ async def test_a_new_alert_is_not_flooded_with_earlier_disclosures(pg_factory, m
         query = select(NormalizedEvent.event_url).join(EventOutbox, EventOutbox.normalized_event_id == NormalizedEvent.id)
         urls = set((await session.execute(query)).scalars())
     assert urls == {kap_url(int(i)) for i in alerting}
+
+
+async def test_a_renamed_or_redated_disclosure_is_not_a_second_one(pg_factory):
+    item = {"disclosureIndex": 1708751, "stockCodes": "THYAO", "publishDate": "08.12.2026 17:08:17",
+            "summary": "Kasım 2026 Trafik Sonuçları"}
+    async with pg_factory() as session:
+        source = await kap_source(session)
+        company = await add_company(session, "THYAO")
+        other = await add_company(session, "PGSUS")
+        await session.commit()
+        service = pw.EventService(session)
+
+        async def store(company, **changes):
+            event = event_from_item({**item, "subject": "Özel Durum Açıklaması (Genel)", **changes})
+            return (await service.process_raw_events([event], source, company))["outbox_created"]
+
+        assert await store(company) == 1
+        assert await store(company, subject="Özel Durum Açıklaması") == 0  # KAP renamed the form
+        assert await store(company, publishDate="08.12.2026 17:08:20") == 0
+        assert await store(other) == 1  # one row per concerned company stays
+        assert await store(company, disclosureIndex=1708752) == 1  # same title, another disclosure

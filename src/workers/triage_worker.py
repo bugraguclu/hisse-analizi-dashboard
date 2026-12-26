@@ -16,7 +16,9 @@ rule severity; a later verdict that *raises* the importance still pushes to the 
 now matches (once per rule, ``KAP_TRIAGE_LATE_ALERT_MINUTES``) and sends the outbox entry
 through the notifier again for the e-mail rules. An answer out of schema
 counts as an attempt (``KAP_TRIAGE_MAX_ATTEMPTS``); a provider failure (rate limit,
-timeout) does not, and pauses the loop for ``KAP_TRIAGE_BUSY_SECONDS``.
+timeout) does not, and pauses the loop for ``KAP_TRIAGE_BUSY_SECONDS``. A disclosure the
+provider refuses or times out on while it answers the next one is at fault itself: that
+counts, so it cannot hold up the older ones for good.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 import structlog
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.config import settings
@@ -45,6 +47,11 @@ from src.workers.polling_worker import sleep_or_stop
 logger = structlog.get_logger(__name__)
 
 Pause = Callable[[float], Awaitable[None]]
+
+#: Provider failures that say nothing about the disclosure: stop at once.
+_PROVIDER_DOWN = frozenset({"llm_busy", "llm_auth"})
+#: This many disclosures in a row without an answer means the provider is down, not they.
+MAX_UNANSWERED_IN_A_ROW = 3
 
 
 @dataclass
@@ -78,6 +85,12 @@ async def _requeue_alerts(session: AsyncSession, event_ids: Sequence[uuid.UUID])
     )
 
 
+async def _mark_attempt(session_factory: async_sessionmaker[AsyncSession], url: str) -> None:
+    async with session_factory() as session:
+        await NormalizedEventRepository(session).mark_triage_attempt(url)
+        await session.commit()
+
+
 async def triage_disclosure(
     chat: JsonChat,
     url: str,
@@ -107,9 +120,7 @@ async def triage_disclosure(
         verdict = await triage(chat, inp)
     except TriageError as e:
         logger.warning("kap_triage_unusable", url=url, error=str(e)[:200])
-        async with session_factory() as session:
-            await NormalizedEventRepository(session).mark_triage_attempt(url)
-            await session.commit()
+        await _mark_attempt(session_factory, url)
         stats.failed += 1
         return None
 
@@ -128,7 +139,15 @@ async def triage_disclosure(
         if raised and recent and not released and not await outbox.pending_for(ids):
             # The alerts already went out with the lower rule severity: push to the rules
             # the disclosure matches now (deduplicated per device and event).
-            for row in rows:
+            # A row without an entry was published before the alert was saved: it stays silent.
+            announced = set(
+                (
+                    await session.execute(
+                        select(EventOutbox.normalized_event_id).where(EventOutbox.normalized_event_id.in_(ids))
+                    )
+                ).scalars()
+            )
+            for row in (r for r in rows if r.id in announced):
                 stats.late_alerts += await enqueue_kap_alerts(
                     session,
                     KapEvent(
@@ -173,6 +192,7 @@ async def run_triage_cycle(
             limit=settings.kap_triage_batch_size,
         )
     stats.queued = len(urls)
+    unanswered: list[str] = []
     for url in urls:
         if stop.is_set():
             break
@@ -180,10 +200,22 @@ async def run_triage_cycle(
             verdict = await triage_disclosure(chat, url, session_factory=session_factory, stats=stats)
         except LLMError as e:
             logger.warning("kap_triage_provider_failed", url=url, code=e.code, status=e.status)
-            stats.busy = True
-            break
-        if verdict is None or verdict.source == "ai":
+            unanswered.append(url)
+            if e.code in _PROVIDER_DOWN or len(unanswered) >= MAX_UNANSWERED_IN_A_ROW:
+                break
             await pause(settings.kap_triage_interval_seconds)
+            continue
+        except Exception as e:  # noqa: BLE001 - e.g. an answer the database refuses must not stop the others
+            logger.warning("kap_triage_failed", url=url, error=f"{type(e).__name__}: {e}"[:200])
+            await _mark_attempt(session_factory, url)
+            stats.failed += 1
+            continue
+        if verdict is None or verdict.source == "ai":
+            for failed_url in unanswered:  # the provider does answer: these failed on their own
+                await _mark_attempt(session_factory, failed_url)
+            unanswered.clear()
+            await pause(settings.kap_triage_interval_seconds)
+    stats.busy = bool(unanswered)
     return stats
 
 

@@ -174,6 +174,8 @@ async def _poll_company(
         log("poll_company_error", source=source.code, ticker=ticker, error=str(e))
         stats["ok"] = False
         stats["error"] = f"{type(e).__name__}: {e}"[:500]
+        if isinstance(e, KapUnavailableError):
+            stats["source_unavailable"] = True
     return stats
 
 
@@ -232,6 +234,7 @@ async def run_source_cycle(
             return summary
 
         semaphore = asyncio.Semaphore(max(1, settings.worker_max_concurrency))
+        unavailable: list[str] = []  # the shared KAP list failed: asking again per company is no use
 
         async def poll_one(company: Company) -> dict[str, Any]:
             if stop is not None and stop.is_set():
@@ -239,7 +242,11 @@ async def run_source_cycle(
             async with semaphore:
                 if stop is not None and stop.is_set():
                     return {"ticker": company.ticker, "skipped": "shutdown"}
+                if unavailable:
+                    return {"source": source.code, "ticker": company.ticker, "ok": False, "error": unavailable[0]}
                 result = await _poll_company(source, company, state, days, started_at)
+                if result.pop("source_unavailable", False):
+                    unavailable.append(result["error"])
                 if source.code not in _SHARED_FETCH_SOURCES:
                     await asyncio.sleep(_INTER_COMPANY_DELAY_SECONDS)  # be gentle with upstream
                 return result

@@ -257,3 +257,24 @@ def test_a_long_disclosure_keeps_its_attachment_text_in_the_body():
     body = blocks_to_text(blocks, [{"name": "ek.pdf", "text": "b" * MAX_BODY_TEXT * 2}])
     assert body.startswith("a" * (MAX_BODY_TEXT // 2)) and len(body) == MAX_BODY_TEXT
     assert blocks_to_text([{"type": "text", "text": "kısa"}]) == "kısa"
+
+
+@pytest.mark.parametrize("broken", ["store", "ocr"])
+async def test_content_that_cannot_be_stored_does_not_hold_up_older_ones(pg_factory, broken):
+    await _seed(pg_factory, 71, 72)
+    bad = _content("71")
+    if broken == "store":
+        bad.blocks = [{"type": "text", "text": "NUL \x00 karakteri"}]  # PostgreSQL refuses it
+    fetch = Fetcher({"71": bad})
+
+    async def ocr(index, content):
+        if broken == "ocr" and index == "71":
+            raise ValueError("unexpected answer")
+        return content, 0
+
+    stats = await content_worker.run_content_cycle(
+        asyncio.Event(), fetch=fetch, ocr=ocr, pause=Pauses(), session_factory=pg_factory
+    )
+
+    assert fetch.calls == ["71", "72"] and (stats.stored, stats.failed) == (1, 1)
+    assert (await _rows(pg_factory, 71))[0].content_attempts == 1

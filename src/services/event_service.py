@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import structlog
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters.base import PriceRecord, RawEventData
@@ -13,7 +14,7 @@ from src.adapters.kap import disclosure_metadata, event_from_item
 from src.core.config import settings
 from src.core.enums import EventCategory, EventType, Severity
 from src.core.time import utcnow
-from src.db.models import Company, Source
+from src.db.models import Company, NormalizedEvent, Source
 from src.db.repositories.market import BarUpsertStats, upsert_bars
 from src.db.repository import (
     NormalizedEventRepository,
@@ -402,6 +403,14 @@ class EventService:
     def _classify_severity(self, title: str, summary: str | None, source_code: str) -> Severity:
         return classify_severity(title, summary, source_code)
 
+    async def _already_stored(self, company: Company, event_data: RawEventData) -> bool:
+        """The disclosure is stored under its KAP number: the hash is new only because KAP
+        changed the form name or the publication time in the list, not a second disclosure."""
+        query = select(NormalizedEvent.id).where(
+            NormalizedEvent.event_url == event_data.canonical_url, NormalizedEvent.company_id == company.id
+        )
+        return (await self.session.execute(query.limit(1))).first() is not None
+
     async def process_raw_events(
         self,
         events: list[RawEventData],
@@ -445,6 +454,9 @@ class EventService:
                 stats["duplicates"] += 1
                 continue
             stats["new_raw"] += 1
+            if source_code == "kap" and event_data.external_id and await self._already_stored(company, event_data):
+                stats["duplicates"] += 1
+                continue
 
             severity = rule_severity(event_data.title, event_data.summary, source_code)
             category = classify_category(event_data.title, event_data.summary)

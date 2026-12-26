@@ -6,7 +6,7 @@ mode keeps table columns aligned, so MKK ownership tables and similar grids stay
 in a monospace block.
 
 Attachments are untrusted input: the caller caps the download size, and this module caps
-the page count and the output length. A PDF that is only scanned images yields no text
+the page count, the size of one page's instructions and the output length. A PDF that is only scanned images yields no text
 (``pages_with_text == 0``); reading those needs OCR / a vision model and is out of scope.
 """
 
@@ -26,13 +26,15 @@ logger = structlog.get_logger(__name__)
 
 PDF_MAGIC = b"%PDF-"
 
-_TRAILING_SPACE_RE = re.compile(r"[ \t]+$", re.MULTILINE)  # NBSPs are plain spaces by then
 _BLANK_LINES_RE = re.compile(r"\n{3,}")
 # Layout mode reproduces justified prose ("BU    DUYURU,    BU"). A line whose widest
 # inner gap is short is prose: its gaps collapse to one space. Table rows keep their
 # alignment because at least one column gap is wide.
 _INNER_GAP_RE = re.compile(r"(?<=\S) {2,}(?=\S)")
 _COLUMN_GAP = 6
+# Decoded drawing instructions of one page. pypdf needs ~17 MB of memory per MB of them, and a
+# 200 KB file can unpack to 75 MB; text pages stay far below this, vector maps do not.
+_MAX_PAGE_CONTENT_BYTES = 8_000_000
 
 
 class PdfTextError(ValueError):
@@ -65,10 +67,17 @@ def _unjustify(line: str) -> str:
 
 def _tidy(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "").replace("\u00a0", " ")
-    text = _TRAILING_SPACE_RE.sub("", text)
-    text = "\n".join(_unjustify(line) for line in text.split("\n"))
+    # pypdf decodes with "surrogatepass": halves of a pair are joined, a lone one (which neither
+    # PostgreSQL nor a JSON response can carry) becomes U+FFFD.
+    text = text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    text = "\n".join(_unjustify(line.rstrip(" \t")) for line in text.split("\n"))
     text = _BLANK_LINES_RE.sub("\n\n", text)
     return _dedent(text).strip("\n")
+
+
+def _too_heavy(page: PageObject) -> bool:
+    contents = page.get_contents()
+    return contents is not None and len(contents.get_data()) > _MAX_PAGE_CONTENT_BYTES
 
 
 def _page_text(page: PageObject) -> str:
@@ -103,7 +112,13 @@ def extract_pdf_text(data: bytes, *, max_pages: int = 20, max_chars: int = 30_00
     truncated = page_count > max_pages
     for number in range(min(page_count, max_pages)):
         try:
-            text = _tidy(_page_text(reader.pages[number]))
+            page = reader.pages[number]
+            if _too_heavy(page):
+                logger.info("pdf_page_too_heavy", page=number + 1)
+                truncated = True
+                text = ""
+            else:
+                text = _tidy(_page_text(page))
         except Exception as e:
             logger.info("pdf_page_unreadable", page=number + 1, error=f"{type(e).__name__}: {e}"[:200])
             text = ""
