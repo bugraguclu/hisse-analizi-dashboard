@@ -3,11 +3,11 @@
 import { Popover } from "@base-ui/react/popover";
 import { useTheme } from "next-themes";
 import { SunMoon } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { MotionPopoverPopup } from "@/components/ui/motion-surface";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TrendColorsPicker } from "@/components/ui/trend-colors-picker";
 import { useLocale } from "@/lib/locale-context";
-import { cn } from "@/lib/utils";
 
 /** Theme and rise/fall colours behind one header button, so the bar gains no extra control. */
 export function AppearanceMenu({ className }: { className?: string }) {
@@ -19,15 +19,9 @@ export function AppearanceMenu({ className }: { className?: string }) {
       <Popover.Trigger
         aria-label={t("appearance.title")}
         title={t("appearance.title")}
-        className={cn(
-          "relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground motion-press-subtle",
-          "pointer-coarse:h-10 pointer-coarse:w-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-0.5 pointer-coarse:after:content-['']",
-          "hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-          "data-[popup-open]:bg-muted data-[popup-open]:text-foreground",
-          className,
-        )}
+        className={buttonVariants({ variant: "ghost", size: "icon", className })}
       >
-        <SunMoon aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
+        <SunMoon aria-hidden="true" strokeWidth={1.75} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} collisionPadding={12} className="z-50">

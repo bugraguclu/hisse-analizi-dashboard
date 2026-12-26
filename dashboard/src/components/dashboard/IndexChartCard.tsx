@@ -211,7 +211,7 @@ export function IndexChartCard({ className }: { className?: string }) {
       <div className="shrink-0 px-4 pt-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0" aria-busy={levelPending || undefined}>
-            <Heading id={headingId} className="text-[13px] font-semibold text-foreground">
+            <Heading id={headingId} className="text-ui font-semibold text-foreground">
               BIST 100
             </Heading>
             {levelPending ? (
@@ -221,7 +221,7 @@ export function IndexChartCard({ className }: { className?: string }) {
               </div>
             ) : (
               <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 motion-data-in">
-                <span className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-foreground">{level === null ? formatNumber(null) : formatLevel(level)}</span>
+                <span className="font-mono text-title font-semibold tracking-tight tabular-nums text-foreground">{level === null ? formatNumber(null) : formatLevel(level)}</span>
                 {unitTag}
                 <ChangeLine change={headerChange} percent={headerPercent} formatChange={formatChange} />
                 <span className="text-xs text-muted-foreground">
@@ -231,7 +231,7 @@ export function IndexChartCard({ className }: { className?: string }) {
               </div>
             )}
             {updatedAt !== null && (
-              <p className="mt-0.5 text-[11px] text-muted-foreground slot-short:hidden">
+              <p className="mt-0.5 text-2xs text-muted-foreground slot-short:hidden">
                 {usingCachedIndexQuote && offlineSummary?.indices?.savedAt
                   ? t("offline.cachedBadge", { time: formatMarketDate(offlineSummary.indices.savedAt, "dayMonthTime") })
                   : t("dashboard.updatedAt", { time: formatMarketDate(updatedAt, "dayMonthTime") })}
@@ -239,7 +239,7 @@ export function IndexChartCard({ className }: { className?: string }) {
             )}
           </div>
           {showsPastSession && stats && (
-            <span className="rounded-md border border-border px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+            <span className="rounded-md border border-border px-2 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
               {t("chart.lastSession")} · {formatMarketDate(stats.last.time, "dayMonth")}
             </span>
           )}
@@ -291,7 +291,7 @@ export function IndexChartCard({ className }: { className?: string }) {
           headline={
             level !== null ? (
               <span className="inline-flex items-baseline gap-2 font-mono tabular-nums">
-                <span className="text-[15px] font-semibold text-foreground">{formatLevel(level)}</span>
+                <span className="text-base font-semibold text-foreground">{formatLevel(level)}</span>
                 {unitTag}
                 <ChangeLine change={headerChange} percent={headerPercent} formatChange={formatChange} />
                 {live && !hovered ? <LiveBadge label={tc("chart.live")} /> : null}
@@ -319,7 +319,7 @@ export function IndexChartCard({ className }: { className?: string }) {
           />
         )}
       </dl>
-      <div className="shrink-0 border-t border-border px-4 py-2 text-[10px] text-muted-foreground slot-short:hidden">
+      <div className="shrink-0 border-t border-border px-4 py-2 text-2xs text-muted-foreground slot-short:hidden">
         <ChartAttribution />
         <ApiDataMeta
           path={chartHistoryPath("index", SYMBOL, shownPeriod, CHART_WARMUP_BARS, history?.currency ?? currency)}

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { TRANSIENT, usePanel } from "@/components/workspace/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useMakroI18n, type MakroKey } from "./i18n";
 
 /**
@@ -41,16 +41,16 @@ export function Panel({
     <section aria-labelledby={headingId} className={cn("card-surface flex min-w-0 flex-col overflow-hidden", fill && "min-h-0", className)}>
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3">
         <div className="min-w-0">
-          <h3 id={headingId} className="text-[13px] font-semibold text-foreground">
+          <h3 id={headingId} className="text-ui font-semibold text-foreground">
             {title}
           </h3>
-          {subtitle ? <p className="mt-0.5 text-[11px] text-muted-foreground">{subtitle}</p> : null}
+          {subtitle ? <p className="mt-0.5 text-2xs text-muted-foreground">{subtitle}</p> : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       </header>
       <div className={cn("flex-1 px-4 py-3", fill && "min-h-0 overflow-y-auto scrollbar-thin", bodyClassName)}>{children}</div>
       {footer ? (
-        <footer className={cn("shrink-0 border-t border-border px-4 py-2.5 text-[11px] leading-relaxed text-muted-foreground", fill && "slot-short:hidden")}>
+        <footer className={cn("shrink-0 border-t border-border px-4 py-2.5 text-2xs leading-relaxed text-muted-foreground", fill && "slot-short:hidden")}>
           {footer}
         </footer>
       ) : null}
@@ -60,7 +60,7 @@ export function Panel({
 
 /** Small-caps data label ("POLİTİKA FAİZİ"). */
 export function DataLabel({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cn("text-[11px] font-medium text-muted-foreground", className)}>{children}</span>;
+  return <span className={cn("text-2xs font-medium text-muted-foreground", className)}>{children}</span>;
 }
 
 const SOURCE_KEYS: Record<string, MakroKey> = {
@@ -107,19 +107,12 @@ export function PanelError({ error, onRetry, className }: { error: unknown; onRe
   const { t } = useMakroI18n();
   return (
     <div {...TRANSIENT} role="alert" className={cn("flex flex-col items-center justify-center gap-2 py-8 text-center", className)}>
-      <p className="text-[13px] text-foreground">{errorMessage(error, t("common.loadError"))}</p>
+      <p className="text-ui text-foreground">{errorMessage(error, t("common.loadError"))}</p>
       {onRetry ? (
-        <button
-          type="button"
-          onClick={onRetry}
-          className={cn(
-            buttonVariants({ variant: "ghost", size: "sm" }),
-            "border border-border bg-card px-2.5 text-xs text-foreground pointer-coarse:min-h-11",
-          )}
-        >
-          <RefreshCw className="h-3 w-3" aria-hidden="true" />
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          <RefreshCw className="size-3" aria-hidden="true" />
           {t("common.retry")}
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -127,7 +120,7 @@ export function PanelError({ error, onRetry, className }: { error: unknown; onRe
 
 export function PanelEmpty({ message, className }: { message?: string; className?: string }) {
   const { t } = useMakroI18n();
-  return <p className={cn("py-8 text-center text-[13px] text-muted-foreground", className)}>{message ?? t("common.noData")}</p>;
+  return <p className={cn("py-8 text-center text-ui text-muted-foreground", className)}>{message ?? t("common.noData")}</p>;
 }
 
 /**
@@ -160,18 +153,18 @@ export function PriceChange({ value, className, withIcon = false }: { value: num
 }
 
 /**
- * Direction-only change for rates and macro releases: an arrow glyph in the muted
+ * Direction-only change for rates and macro releases: a small arrow in the muted
  * ink, because "up" is neither good nor bad for inflation, yields or unemployment.
  */
 export function NeutralChange({ value, text, className }: { value: number | null | undefined; text: string; className?: string }) {
   // The glyph follows what is printed: a move that rounds to "0 bp" is flat, not down.
   const tone = /[1-9]/.test(text) ? trendTone(value) : "flat";
-  const glyph = tone === "up" ? "▲" : tone === "down" ? "▼" : "■";
+  const glyph = tone === "up" ? "M4 1 7.5 7h-7z" : tone === "down" ? "M4 7 .5 1h7z" : "M1.5 1.5h5v5h-5z";
   return (
     <span className={cn("inline-flex items-center gap-1 font-mono tabular-nums text-muted-foreground", className)}>
-      <span aria-hidden="true" className="text-[8px] leading-none">
-        {glyph}
-      </span>
+      <svg aria-hidden="true" viewBox="0 0 8 8" className="h-2 w-2 shrink-0 fill-current">
+        <path d={glyph} />
+      </svg>
       {text}
     </span>
   );
@@ -235,20 +228,20 @@ export function StatTile({
           <div
             className={cn(
               "mt-1 truncate font-mono font-semibold tabular-nums text-foreground",
-              size === "lg" ? "text-[22px] leading-7" : "text-lg leading-6",
+              size === "lg" ? "text-xl leading-7" : "text-lg leading-6",
             )}
           >
             {value}
           </div>
           {change || meta ? (
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 self-start text-[11px]">
+            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 self-start text-2xs">
               {change}
               {meta ? <span className="text-muted-foreground">{meta}</span> : null}
             </div>
           ) : (
             <span />
           )}
-          {hint ? <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p> : <span />}
+          {hint ? <p className="mt-0.5 text-2xs text-muted-foreground">{hint}</p> : <span />}
         </>
       )}
     </div>
@@ -300,14 +293,9 @@ export function InfoPopover({ label, children, className }: { label: string; chi
     <Popover.Root>
       <Popover.Trigger
         aria-label={label}
-        className={cn(
-          "relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors motion-press-subtle",
-          "hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
-          "pointer-coarse:after:absolute pointer-coarse:after:-inset-3 pointer-coarse:after:content-['']",
-          className,
-        )}
+        className={buttonVariants({ variant: "ghost", size: "icon-xs", touch: "area", className: cn("size-5", className) })}
       >
-        <Info aria-hidden className="h-3.5 w-3.5" />
+        <Info aria-hidden />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={6} className="z-50">

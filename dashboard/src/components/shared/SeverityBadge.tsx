@@ -59,7 +59,7 @@ export function SeverityBadge({
   const key = toSeverity(severity);
   if (key === "INFO" && !showInfo) return null;
   return (
-    <span className={cn("whitespace-nowrap text-[11px] font-medium", SEVERITY_TEXT_CLASS[key], className)}>
+    <span className={cn("whitespace-nowrap text-2xs font-medium", SEVERITY_TEXT_CLASS[key], className)}>
       {t(severityKeys[key])}
     </span>
   );

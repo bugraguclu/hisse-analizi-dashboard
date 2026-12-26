@@ -185,16 +185,16 @@ export function DataStatus({ variant, className }: { variant: "inline" | "panel"
 
   return (
     <section aria-label={t("status.title")} className={cn("text-xs", className)}>
-      <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">{t("status.title")}</p>
+      <p className="mb-1.5 text-2xs font-medium text-muted-foreground">{t("status.title")}</p>
       <p className={cn("flex items-center gap-2 text-foreground", healthTextClass(health, offlineFallback))} role={liveRole}>
         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClass)} aria-hidden="true" />
         {label}
       </p>
       {offlineFallback && detail && (
-        <p className="mt-1.5 text-[11px] text-muted-foreground">{detail}</p>
+        <p className="mt-1.5 text-2xs text-muted-foreground">{detail}</p>
       )}
       {!offlineFallback && now !== null && feeds.length > 0 && (
-        <ul className="mt-2 space-y-1 text-[11px] text-muted-foreground">
+        <ul className="mt-2 space-y-1 text-2xs text-muted-foreground">
           {feeds.map((feed) => (
             <li key={feed.code} className={cn(feed.down ? "text-destructive" : feed.stale && "text-warn")}>
               <span title={feed.lastSuccess ? formatMarketDate(feed.lastSuccess, "dateTime") : undefined}>
@@ -205,10 +205,10 @@ export function DataStatus({ variant, className }: { variant: "inline" | "panel"
         </ul>
       )}
       {!offlineFallback && qualityLine && (
-        <div className="mt-2 border-t border-border/50 pt-1.5 text-[11px] text-muted-foreground">
+        <div className="mt-2 border-t border-border/50 pt-1.5 text-2xs text-muted-foreground">
           <p className={cn(quality?.fail ? "text-destructive" : quality?.warn ? "text-warn" : undefined)}>{qualityLine}</p>
           {visibleIssues.length > 0 && (
-            <ul className="mt-1 space-y-0.5 text-[10px]">
+            <ul className="mt-1 space-y-0.5 text-2xs">
               {visibleIssues.map((issue) => (
                 <li
                   key={`${issue.checkName}:${issue.subject ?? ""}`}

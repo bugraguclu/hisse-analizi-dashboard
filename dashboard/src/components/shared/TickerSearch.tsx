@@ -11,6 +11,7 @@ import { searchDiscovery } from "@/lib/discovery";
 import { useLocale } from "@/lib/locale-context";
 import type { TranslationKey } from "@/lib/i18n";
 import { STALE_TIME } from "@/lib/queryClient";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DEFAULT_TICKER, tickerFromPath, tickerHref } from "@/components/layout/nav";
 import { useOptionalShell } from "@/components/layout/shell-context";
@@ -500,36 +501,26 @@ export function TickerSearch({
             // One focus signal for pointer and keyboard alike: the border takes the focus
             // colour. No ring — a text field matches :focus-visible on a click too.
             "focus:border-ring",
-            overlay ? "h-11 pl-10 pr-12" : cn("h-8 pointer-coarse:h-11 pl-8 pr-8 md:text-[13px]", shortcutHint && "lg:pr-14"),
+            overlay ? "h-11 pl-10 pr-12" : cn("h-8 pointer-coarse:h-11 pl-8 pr-8 md:text-ui", shortcutHint && "lg:pr-14"),
           )}
         />
         {overlay ? (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("shell.closeSearch")}
-            className="motion-press-subtle absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <Button variant="close" onClick={onClose} aria-label={t("shell.closeSearch")} className="absolute right-0 top-0 size-11">
+            <X className="size-5" aria-hidden="true" />
+          </Button>
         ) : pending ? (
           <Hourglass
             aria-hidden="true"
             className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground skeleton-pulse"
           />
         ) : query ? (
-          <button
-            type="button"
-            onClick={clear}
-            aria-label={t("search.clear")}
-            className="motion-press-subtle absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground after:absolute after:-inset-2.5 after:content-[''] hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          <Button variant="ghost" size="icon-xs" touch="area" onClick={clear} aria-label={t("search.clear")} className="absolute right-1 top-1/2 -translate-y-1/2">
+            <X aria-hidden="true" />
+          </Button>
         ) : shortcutHint && shortcut ? (
           <kbd
             aria-hidden="true"
-            className="pointer-events-none absolute right-2 top-1/2 hidden h-[18px] -translate-y-1/2 items-center rounded-sm border border-border px-1.5 font-mono text-[10px] text-muted-foreground lg:flex"
+            className="pointer-events-none absolute right-2 top-1/2 hidden h-[18px] -translate-y-1/2 items-center rounded-sm border border-border px-1.5 font-mono text-2xs text-muted-foreground lg:flex"
           >
             {shortcut}
           </kbd>
@@ -552,7 +543,7 @@ export function TickerSearch({
           {showRows ? (
             <>
               {!hasQuery && (
-                <div id={headingId} className="px-3 pb-1 pt-2.5 text-[11px] font-medium text-muted-foreground">
+                <div id={headingId} className="px-3 pb-1 pt-2.5 text-2xs font-medium text-muted-foreground">
                   {t(firstGroup)}
                 </div>
               )}
@@ -571,7 +562,7 @@ export function TickerSearch({
                     {groupTitle ? (
                       <li
                         role="presentation"
-                        className="mt-1 border-t border-border px-3 pb-1 pt-2.5 text-[11px] font-medium text-muted-foreground"
+                        className="mt-1 border-t border-border px-3 pb-1 pt-2.5 text-2xs font-medium text-muted-foreground"
                       >
                         {t(groupTitle)}
                       </li>
@@ -591,7 +582,7 @@ export function TickerSearch({
                       <div className="flex w-full items-center gap-2.5">
                         <span
                           className={cn(
-                            "w-16 shrink-0 truncate font-mono text-[11px] font-semibold",
+                            "w-16 shrink-0 truncate font-mono text-2xs font-semibold",
                             isStock ? "text-foreground" : "text-primary",
                           )}
                         >
@@ -603,12 +594,12 @@ export function TickerSearch({
                           ) : (
                             <>
                               <span className="block truncate text-xs font-medium text-foreground">{item.title}</span>
-                              <span className="block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>
+                              <span className="block truncate text-2xs text-muted-foreground">{item.subtitle}</span>
                             </>
                           )}
                         </span>
                         {hasMixedKinds && (
-                          <span className="shrink-0 rounded-sm border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                          <span className="shrink-0 rounded-sm border border-border bg-muted/60 px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
                             {t(KIND_LABEL[item.kind])}
                           </span>
                         )}

@@ -5,6 +5,7 @@ import { Suspense, useMemo, useRef, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { EMPTY_VALUE, formatMarketDate, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { FOCUS_RING } from "@/components/ui/button";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { useMakroI18n, type MakroKey } from "./i18n";
 import { useMarketHistory, useMarkets } from "./queries";
@@ -50,15 +51,17 @@ function QuoteRow({ quote, selected, onSelect }: { quote: MarketQuote; selected:
         aria-pressed={selected}
         aria-label={t("mk.select", { name })}
         className={cn(
-          "grid w-full grid-cols-[minmax(0,1fr)_auto_4.75rem] items-center gap-3 px-3 py-1.5 text-left transition-colors motion-press-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
+          "grid w-full grid-cols-[minmax(0,1fr)_auto_4.75rem] items-center gap-3 px-3 py-1.5 text-left motion-press-subtle pointer-coarse:min-h-11",
+          FOCUS_RING,
+          "focus-visible:-outline-offset-2",
           selected ? "bg-muted" : "hover:bg-muted/40",
         )}
       >
         <span className="min-w-0">
-          <span className="block truncate text-[13px] font-medium text-foreground">{name}</span>
-          <span className="block truncate text-[11px] text-muted-foreground">{instrumentCode(quote.key, t)}</span>
+          <span className="block truncate text-ui font-medium text-foreground">{name}</span>
+          <span className="block truncate text-2xs text-muted-foreground">{instrumentCode(quote.key, t)}</span>
         </span>
-        <span className="font-mono text-[13px] tabular-nums text-foreground">{formatMarketValue(quote.last, quote.key, quote.unit)}</span>
+        <span className="font-mono text-ui tabular-nums text-foreground">{formatMarketValue(quote.last, quote.key, quote.unit)}</span>
         <QuoteChange quote={quote} className="justify-end text-xs" />
       </button>
     </li>
@@ -158,8 +161,8 @@ function MarketChartPanel({ selectedKey, className }: { selectedKey: string; cla
   const ticks = useMemo(() => dateTicks(points.map((p) => p.date), period, 6), [points, period]);
   const scale = useMemo(() => niceScale(points.map((p) => p.close), 6), [points]);
   const formatTick = (v: number) => (isYield ? formatPercent(v, scale?.decimals ?? 0) : formatNumber(v, scale?.decimals ?? 0));
-  // Axis as wide as its longest label (10 px sans digits ≈ 6 px) plus the tick gap.
-  const axisWidth = Math.max(36, Math.max(0, ...(scale?.ticks ?? []).map((tick) => formatTick(tick).length)) * 6 + 12);
+  // Axis as wide as its longest label (11 px sans digits ≈ 6.6 px) plus the tick gap.
+  const axisWidth = Math.max(36, Math.max(0, ...(scale?.ticks ?? []).map((tick) => formatTick(tick).length)) * 6.6 + 12);
   const name = instrumentName(selectedKey, t);
   const value = (v: number | null | undefined) => formatMarketValue(v, selectedKey, unit);
   // Yields move in basis points; prices in percent.
@@ -172,7 +175,7 @@ function MarketChartPanel({ selectedKey, className }: { selectedKey: string; cla
       title={
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span>{name}</span>
-          <span className="text-[11px] font-normal text-muted-foreground">{instrumentCode(selectedKey, t)}</span>
+          <span className="text-2xs font-normal text-muted-foreground">{instrumentCode(selectedKey, t)}</span>
         </span>
       }
       actions={
@@ -196,7 +199,7 @@ function MarketChartPanel({ selectedKey, className }: { selectedKey: string; cla
         <div>
           {quote ? (
             <>
-              <div className="font-mono text-2xl font-semibold leading-8 tabular-nums text-foreground">{value(quote.last)}</div>
+              <div className="font-mono text-xl font-semibold leading-8 tabular-nums text-foreground">{value(quote.last)}</div>
               <div className="flex items-center gap-2 text-xs">
                 <QuoteChange quote={quote} />
                 <span className="text-muted-foreground">{t("common.daily")}</span>
@@ -208,8 +211,8 @@ function MarketChartPanel({ selectedKey, className }: { selectedKey: string; cla
         </div>
         <dl className="grid grid-cols-3 gap-x-5 text-right">
           <div>
-            <dt className="text-[11px] text-muted-foreground">{t("common.periodChange")}</dt>
-            <dd className="font-mono text-[13px] tabular-nums">
+            <dt className="text-2xs text-muted-foreground">{t("common.periodChange")}</dt>
+            <dd className="font-mono text-ui tabular-nums">
               {history ? (
                 isYield ? (
                   <NeutralChange value={history.change} text={periodChange ?? EMPTY_VALUE} className="text-foreground" />
@@ -222,12 +225,12 @@ function MarketChartPanel({ selectedKey, className }: { selectedKey: string; cla
             </dd>
           </div>
           <div>
-            <dt className="text-[11px] text-muted-foreground">{t("common.high")}</dt>
-            <dd className="font-mono text-[13px] tabular-nums text-foreground">{history ? value(history.high) : EMPTY_VALUE}</dd>
+            <dt className="text-2xs text-muted-foreground">{t("common.high")}</dt>
+            <dd className="font-mono text-ui tabular-nums text-foreground">{history ? value(history.high) : EMPTY_VALUE}</dd>
           </div>
           <div>
-            <dt className="text-[11px] text-muted-foreground">{t("common.low")}</dt>
-            <dd className="font-mono text-[13px] tabular-nums text-foreground">{history ? value(history.low) : EMPTY_VALUE}</dd>
+            <dt className="text-2xs text-muted-foreground">{t("common.low")}</dt>
+            <dd className="font-mono text-ui tabular-nums text-foreground">{history ? value(history.low) : EMPTY_VALUE}</dd>
           </div>
         </dl>
       </div>

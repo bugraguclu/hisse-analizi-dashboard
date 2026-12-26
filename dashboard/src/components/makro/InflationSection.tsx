@@ -40,8 +40,8 @@ function difference(current: number | null | undefined, previous: number | null)
   return typeof current === "number" && previous !== null ? Math.round((current - previous) * 100) / 100 : null;
 }
 
-/** Advance width of the 10 px mono label font (IBM Plex Mono is 0.6 em per glyph). */
-const LABEL_CHAR_WIDTH = 6;
+/** Advance width of the 11 px mono label font (IBM Plex Mono is 0.6 em per glyph). */
+const LABEL_CHAR_WIDTH = 6.6;
 
 /**
  * Baseline of the latest bar's value label. The label is right-aligned to the last bar,
@@ -408,7 +408,7 @@ export function MonthlyCpiPanel({ className }: { className?: string }) {
                         x={x + width}
                         y={lastBarLabelY(points, { x, y, width, height }, text.length)}
                         textAnchor="end"
-                        className="fill-foreground font-mono text-[10px] font-semibold tabular-nums"
+                        className="fill-foreground font-mono text-2xs font-semibold tabular-nums"
                       >
                         {text}
                       </text>

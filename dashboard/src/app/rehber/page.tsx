@@ -7,6 +7,7 @@ import { ArrowUpRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { DEFAULT_TICKER } from "@/components/layout/nav";
 import { GUIDE_ENTRIES, type GuideCategory, type LocalizedText } from "@/components/shared/search/catalog";
+import { Button } from "@/components/ui/button";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
 
@@ -60,20 +61,14 @@ function GuideContent() {
         {CATEGORIES.map((item) => {
           const active = category === item.id;
           return (
-            <button
+            <Button
               key={item.id}
-              type="button"
+              variant="chip"
               onClick={() => setCategory(item.id)}
               aria-pressed={active}
-              className={cn(
-                "motion-press-subtle rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-                active
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-border bg-card text-muted-foreground hover:text-foreground",
-              )}
             >
               {item.label[locale]}
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -92,17 +87,17 @@ function GuideContent() {
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center rounded-sm border border-border bg-muted/60 px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                  <span className="inline-flex items-center rounded-sm border border-border bg-muted/60 px-2 py-0.5 font-mono text-2xs font-semibold text-foreground">
                     {entry.code}
                   </span>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-2xs text-muted-foreground">
                     {CATEGORIES.find((c) => c.id === entry.category)?.label[locale]}
                   </span>
                 </div>
                 <h2 className="text-base font-semibold tracking-tight text-foreground">{entry.title[locale]}</h2>
                 <p className="text-xs leading-relaxed text-muted-foreground">{entry.explanation[locale]}</p>
                 {entry.formula && (
-                  <p className="rounded-sm bg-muted/50 px-2.5 py-1.5 font-mono text-[11px] text-foreground">
+                  <p className="rounded-sm bg-muted/50 px-2.5 py-1.5 font-mono text-2xs text-foreground">
                     <span className="mr-1.5 font-sans font-medium text-muted-foreground">{COPY.formula[locale]}:</span>
                     {entry.formula[locale]}
                   </p>
@@ -110,7 +105,7 @@ function GuideContent() {
               </div>
 
               <div className="space-y-2 border-t border-border pt-3">
-                <p className="text-[11px] leading-4 text-muted-foreground">{entry.methodology[locale]}</p>
+                <p className="text-2xs leading-4 text-muted-foreground">{entry.methodology[locale]}</p>
                 <Link
                   href={entry.actionHref(DEFAULT_TICKER)}
                   className="motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"

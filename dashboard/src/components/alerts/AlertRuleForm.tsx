@@ -16,7 +16,7 @@ import {
 } from "@/lib/alerts/model";
 
 const SELECT_CLASS =
-  "h-8 w-full rounded-md border border-input bg-card px-2 text-base outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 md:text-[13px]";
+  "h-8 w-full rounded-md border border-input bg-card px-2 text-base outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/25 md:text-ui";
 const LABEL_CLASS = "text-xs font-medium text-foreground";
 
 /**
@@ -120,7 +120,7 @@ export function AlertRuleForm({
               className="font-mono"
             />
             {isPrice ? (
-              <p id={`${id}-price-hint`} className="text-[11px] leading-snug text-muted-foreground">
+              <p id={`${id}-price-hint`} className="text-2xs leading-snug text-muted-foreground">
                 {currentPrice !== null ? `${t("alerts.currentPrice", { price: formatPrice(currentPrice) })} ` : null}
                 {t("alerts.crossingHint")}
               </p>
@@ -155,10 +155,10 @@ export function AlertRuleForm({
                 className="mt-0.5 h-4 w-4 accent-foreground"
               />
               <div>
-                <label htmlFor={`${id}-rearm`} className="text-[13px] text-foreground">
+                <label htmlFor={`${id}-rearm`} className="text-ui text-foreground">
                   {t("alerts.fieldRearm")}
                 </label>
-                <p id={`${id}-rearm-hint`} className="text-[11px] text-muted-foreground">
+                <p id={`${id}-rearm-hint`} className="text-2xs text-muted-foreground">
                   {t("alerts.rearmHint")}
                 </p>
               </div>
@@ -193,7 +193,7 @@ export function AlertRuleForm({
           onChange={(event) => set("enabled", event.target.checked)}
           className="h-4 w-4 accent-foreground"
         />
-        <label htmlFor={`${id}-enabled`} className="text-[13px] text-foreground">
+        <label htmlFor={`${id}-enabled`} className="text-ui text-foreground">
           {t("alerts.fieldEnabled")}
         </label>
       </div>
@@ -209,7 +209,7 @@ export function AlertRuleForm({
           {submitLabel}
         </Button>
         {onCancel ? (
-          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+          <Button variant="outline" onClick={onCancel} disabled={busy}>
             {t("alerts.cancel")}
           </Button>
         ) : null}

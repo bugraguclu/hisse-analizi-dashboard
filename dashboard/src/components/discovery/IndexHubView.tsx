@@ -148,7 +148,7 @@ export function IndexHubView() {
           {GROUPS.map((group) => (
             <tbody key={group}>
               <tr>
-                <th colSpan={6} scope="rowgroup" className="border-b border-border bg-surface px-4 py-1.5 text-left text-[11px] font-semibold text-foreground">
+                <th colSpan={6} scope="rowgroup" className="border-b border-border bg-surface px-4 py-1.5 text-left text-2xs font-semibold text-foreground">
                   {INDEX_GROUP_LABELS[group][locale]}
                 </th>
               </tr>
@@ -162,7 +162,7 @@ export function IndexHubView() {
                   <tr key={item.slug} className="group relative border-b border-border/60 transition-colors last:border-b-0 hover:bg-muted/40">
                     <th scope="row" className={HUB_ROW_HEAD}>
                       <HubRowLink href={indexPageHref(item.slug)}>{item.name[locale]}</HubRowLink>
-                      <span className="block font-mono text-[11px] text-muted-foreground">{item.code}</span>
+                      <span className="block font-mono text-2xs text-muted-foreground">{item.code}</span>
                     </th>
                     <td className={HUB_CELL}>{quotesQ.isPending ? pendingCell : last ? formatNumber(last) : EMPTY_VALUE}</td>
                     <td className={cn(HUB_CELL, "max-sm:pr-4", TREND_TEXT_CLASS[trendTone(change)])}>

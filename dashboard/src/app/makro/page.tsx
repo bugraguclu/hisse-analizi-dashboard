@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useMakroI18n } from "@/components/makro/i18n";
 import { MACRO_QUERY_ROOT } from "@/components/makro/queries";
 import { headingLabel } from "@/components/widgets/basic";
@@ -16,7 +16,6 @@ import { useSitePageEditor } from "@/components/widgets/use-site-page";
 import { MACRO_WIDGETS } from "@/components/widgets/macro-widgets";
 import { WidgetBoard } from "@/components/widgets/WidgetBoard";
 import { useMotionAllowed } from "@/hooks/use-motion-allowed";
-import { cn } from "@/lib/utils";
 import styles from "./refresh-button.module.css";
 
 const GALLERY_ORDER: readonly WidgetCategory[] = ["macro", "market", "stock", "general"];
@@ -52,18 +51,15 @@ function RefreshButton() {
   }
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
       onClick={refresh}
       disabled={busy}
       aria-busy={busy}
-      className={cn(
-        buttonVariants({ variant: "ghost", size: "md" }),
-        "border border-border bg-card text-xs text-foreground disabled:cursor-wait disabled:opacity-70 pointer-coarse:min-h-11",
-      )}
+      className="text-xs disabled:opacity-70"
     >
       <RefreshCw
-        className={cn("h-3.5 w-3.5", styles.refreshIcon)}
+        className={styles.refreshIcon}
         data-refreshing={(busy || (motionAllowed && spinning)) || undefined}
         onAnimationStart={() => {
           if (motionAllowed) setSpinning(true);
@@ -74,7 +70,7 @@ function RefreshButton() {
         aria-hidden
       />
       {busy ? t("page.refreshing") : t("page.refresh")}
-    </button>
+    </Button>
   );
 }
 
@@ -128,10 +124,8 @@ function SectionNav({ layout }: { layout: Layout }) {
           <li key={section.id}>
             <a
               href={`#${section.id}`}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "sm" }),
-                "px-2.5 text-xs pointer-coarse:min-h-11",
-              )}
+              // The row scrolls sideways and would clip a ring outside the link.
+              className={buttonVariants({ variant: "ghost", size: "sm", className: "focus-visible:-outline-offset-2" })}
             >
               {section.title}
             </a>

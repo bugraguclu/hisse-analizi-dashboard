@@ -126,15 +126,15 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
 
         <div className="border-b border-border pb-6">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="rounded-sm bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+            <span className="rounded-sm bg-surface px-1.5 py-0.5 font-mono text-2xs font-semibold text-foreground">
               {concept.badge}
             </span>
             <span>{ATLAS_CATEGORY_LABELS[concept.category][locale]}</span>
           </div>
-          <h1 className="mt-2.5 font-display text-[28px] font-normal leading-tight text-foreground md:text-[34px]">
+          <h1 className="mt-2.5 font-display text-title font-normal leading-tight text-foreground">
             {concept.title[locale]}
           </h1>
-          <p className="mt-3 text-[15px] leading-relaxed text-foreground/85">{concept.intro[locale]}</p>
+          <p className="mt-3 text-base leading-relaxed text-foreground/85">{concept.intro[locale]}</p>
         </div>
       </div>
 
@@ -143,16 +143,16 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
         <section className="card-surface divide-y divide-border bg-surface/60" aria-label={copy.formula}>
           {concept.formula && (
             <div className="px-5 py-4">
-              <p className="text-[11px] font-medium text-muted-foreground">{copy.formula}</p>
-              <p tabIndex={0} className="mt-1.5 overflow-x-auto overflow-y-hidden rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring font-mono text-[13px] font-medium text-foreground">
+              <p className="text-2xs font-medium text-muted-foreground">{copy.formula}</p>
+              <p tabIndex={0} className="mt-1.5 overflow-x-auto overflow-y-hidden rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring font-mono text-ui font-medium text-foreground">
                 {concept.formula[locale]}
               </p>
             </div>
           )}
           {concept.example && (
             <div className="px-5 py-4">
-              <p className="text-[11px] font-medium text-muted-foreground">{copy.example}</p>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-foreground/85">{concept.example[locale]}</p>
+              <p className="text-2xs font-medium text-muted-foreground">{copy.example}</p>
+              <p className="mt-1.5 text-ui leading-relaxed text-foreground/85">{concept.example[locale]}</p>
             </div>
           )}
         </section>
@@ -178,8 +178,8 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
         <h2 id="atlas-methodology-heading" className="text-sm font-semibold text-foreground">
           {copy.methodologyHeading}
         </h2>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">{concept.methodology[locale]}</p>
-        <p className="pt-1 font-mono text-[11px] text-muted-foreground">
+        <p className="text-ui leading-relaxed text-muted-foreground">{concept.methodology[locale]}</p>
+        <p className="pt-1 font-mono text-2xs text-muted-foreground">
           {copy.sourceLabel}: {concept.source[locale]}
         </p>
       </section>
@@ -202,7 +202,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
                 className="group card-surface flex items-center justify-between gap-4 p-4 transition-colors hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 <div className="min-w-0 space-y-1">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary">
+                  <span className="inline-flex items-center gap-1.5 text-2xs font-medium text-primary">
                     <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                     {copy.kindLabel[action.kind]}
                   </span>
@@ -235,7 +235,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
                 className="group card-surface flex flex-col justify-between gap-2 p-4 transition-colors hover:border-foreground/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 <div className="space-y-1">
-                  <span className="inline-block rounded-sm bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground">
+                  <span className="inline-block rounded-sm bg-surface px-1.5 py-0.5 font-mono text-2xs font-semibold text-foreground">
                     {item.badge}
                   </span>
                   <p className="text-sm font-semibold text-foreground group-hover:text-primary">{item.title[locale]}</p>
@@ -256,7 +256,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
-              <span className="block text-[11px] text-muted-foreground">{copy.prev}</span>
+              <span className="block text-2xs text-muted-foreground">{copy.prev}</span>
               <span className="font-medium text-foreground">{prev.title[locale]}</span>
             </span>
           </Link>
@@ -273,7 +273,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
             className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-right text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
           >
             <span>
-              <span className="block text-[11px] text-muted-foreground">{copy.next}</span>
+              <span className="block text-2xs text-muted-foreground">{copy.next}</span>
               <span className="font-medium text-foreground">{next.title[locale]}</span>
             </span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

@@ -108,29 +108,29 @@ export function PushPermissionCard() {
         {status?.subscribed ? <Bell className="h-4 w-4" aria-hidden="true" /> : <BellOff className="h-4 w-4" aria-hidden="true" />}
         {t("alerts.permissionTitle")}
       </h2>
-      <p role="status" className="text-[13px] leading-relaxed text-muted-foreground">
+      <p role="status" className="text-ui leading-relaxed text-muted-foreground">
         {message}
       </p>
-      {!serverEnabled ? <p className="text-[13px] leading-relaxed text-warn">{t("alerts.serverDisabled")}</p> : null}
+      {!serverEnabled ? <p className="text-ui leading-relaxed text-warn">{t("alerts.serverDisabled")}</p> : null}
       <div className="flex flex-wrap gap-2">
         {canEnable ? (
-          <Button type="button" onClick={() => void enable()} disabled={busy}>
+          <Button onClick={() => void enable()} disabled={busy}>
             <Bell aria-hidden="true" /> {t("alerts.enable")}
           </Button>
         ) : null}
         {status?.subscribed ? (
           <>
-            <Button type="button" variant="outline" onClick={() => void test()} disabled={busy || !serverEnabled}>
+            <Button variant="outline" onClick={() => void test()} disabled={busy || !serverEnabled}>
               <Send aria-hidden="true" /> {t("alerts.sendTest")}
             </Button>
-            <Button type="button" variant="ghost" onClick={() => void disable()} disabled={busy}>
+            <Button variant="ghost" onClick={() => void disable()} disabled={busy}>
               {t("alerts.disable")}
             </Button>
           </>
         ) : null}
       </div>
       {showIos ? (
-        <div className="flex gap-2 border-t border-border pt-3 text-[13px] leading-relaxed text-muted-foreground">
+        <div className="flex gap-2 border-t border-border pt-3 text-ui leading-relaxed text-muted-foreground">
           <Smartphone className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
             <span className="font-medium text-foreground">{t("alerts.iosTitle")}: </span>

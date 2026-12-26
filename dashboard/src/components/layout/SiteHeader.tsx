@@ -1,14 +1,15 @@
 "use client";
 
-import { isFeatureEnabled } from "@/lib/demo";
+import { IS_DEMO, isFeatureEnabled } from "@/lib/demo";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Archive, Bell, Menu, Search, Sparkles } from "lucide-react";
 import { useAssistantStatus } from "@/components/assistant/client";
 import { TickerSearch, type TickerSearchHandle } from "@/components/shared/TickerSearch";
 import { SearchOverlay } from "@/components/shared/search/SearchOverlay";
 import { useSearchHotkey } from "@/components/shared/search/use-search-hotkey";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { LocaleToggle } from "@/components/ui/locale-toggle";
 import { useLocale } from "@/lib/locale-context";
 import { getAtlasConcept } from "@/lib/atlas";
@@ -31,9 +32,15 @@ function safeDecode(value: string): string {
   }
 }
 
-/** Client-rendered pages cannot export metadata; keep the tab title in sync with the route. */
+/**
+ * Every page gets its tab title from the server (page metadata). A language switch needs no
+ * request, so ask for the page again to get the title in the new language. The static demo
+ * has no server and its pages are titled in Turkish: there the title is written here.
+ */
 function useDocumentTitle(pathname: string) {
   const { t, locale } = useLocale();
+  const router = useRouter();
+  const titledLocale = useRef(locale);
   const segments = pathname.split("/").filter(Boolean);
   const knownSection = segments.length === 0 || segments[0] in SECTION_LABELS;
   const labels = knownSection
@@ -63,14 +70,23 @@ function useDocumentTitle(pathname: string) {
   const parts = current ? [current, section, APP_NAME] : [t("dashboard.marketOverview"), APP_NAME];
   const title = parts.filter((part, i, all): part is string => !!part && all.indexOf(part) === i).join(" · ");
   useEffect(() => {
-    document.title = title;
+    if (IS_DEMO) document.title = title;
   }, [title]);
+  useEffect(() => {
+    if (IS_DEMO || titledLocale.current === locale) return;
+    titledLocale.current = locale;
+    // After the provider's own effect, which may still be writing the cookie the server reads.
+    // Offline, a refresh would reload the page; the next page opened gets the right title anyway.
+    queueMicrotask(() => {
+      if (navigator.onLine) router.refresh();
+    });
+  }, [locale, router]);
 }
 
 /** Serif wordmark — the brand is typographic, no logo tile. */
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={cn("font-display text-[19px] font-semibold leading-none tracking-[-0.015em] text-foreground", className)}>
+    <span className={cn("font-display text-lg font-semibold leading-none tracking-[-0.015em] text-foreground", className)}>
       Hisse Analizi
     </span>
   );
@@ -92,7 +108,7 @@ function DesktopNav() {
                 href={item.href(ticker)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex items-center whitespace-nowrap text-[13px] font-medium transition-colors",
+                  "relative flex items-center whitespace-nowrap text-ui font-medium transition-colors",
                   "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
                   active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
@@ -108,8 +124,8 @@ function DesktopNav() {
   );
 }
 
-const ICON_BUTTON =
-  "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:h-8 md:w-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11";
+/** Icon buttons of the bar: a little larger on narrow screens. */
+const BAR_ICON = "max-md:size-9";
 
 /**
  * Top navigation: wordmark, section links (xl+), stock search, language and appearance.
@@ -175,17 +191,18 @@ export function SiteHeader() {
         >
           <div className="mx-auto grid h-14 max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-2 max-[359px]:flex max-[359px]:justify-between md:flex md:gap-3 xl:gap-5 2xl:gap-8">
             <div className="flex items-center justify-self-start md:contents">
-              <button
+              <Button
                 ref={mobileNavTriggerRef}
-                type="button"
+                variant="ghost"
+                size="icon"
                 onClick={openMobileNav}
                 aria-label={t("shell.openMenu")}
                 aria-expanded={mobileNavOpen}
                 aria-controls="mobile-navigation"
-                className={cn(ICON_BUTTON, "-ml-1.5 text-foreground xl:hidden")}
+                className={cn(BAR_ICON, "-ml-1.5 text-foreground xl:hidden")}
               >
-                <Menu className="h-[18px] w-[18px] md:h-4 md:w-4" aria-hidden="true" strokeWidth={1.75} />
-              </button>
+                <Menu className="size-[18px] md:size-4" aria-hidden="true" strokeWidth={1.75} />
+              </Button>
             </div>
 
             <Link
@@ -202,60 +219,60 @@ export function SiteHeader() {
               <div className="hidden w-52 md:block xl:w-60">
                 <TickerSearch ref={desktopSearchRef} shortcutHint />
               </div>
-              <button
+              <Button
                 ref={searchButtonRef}
-                type="button"
+                variant="ghost"
+                size="icon"
                 onClick={() => (mobileSearchOpen ? closeSearch() : openSearch())}
                 aria-label={t("shell.openSearch")}
                 aria-haspopup="dialog"
                 aria-expanded={mobileSearchOpen}
                 aria-controls={mobileSearchOpen ? searchOverlayId : undefined}
                 className={cn(
-                  ICON_BUTTON,
-                  "relative text-foreground pointer-coarse:h-10 pointer-coarse:w-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-0.5 pointer-coarse:after:content-[''] md:hidden",
+                  BAR_ICON,
+                  "text-foreground md:hidden",
                   mobileSearchOpen && "bg-muted",
                 )}
               >
-                <Search className="h-[18px] w-[18px]" aria-hidden="true" strokeWidth={1.75} />
-              </button>
+                <Search className="size-[18px]" aria-hidden="true" strokeWidth={1.75} />
+              </Button>
               {assistantEnabled ? (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="icon"
                   onClick={() => openAssistant()}
                   aria-label={t("assistant.open")}
                   aria-haspopup="dialog"
                   aria-expanded={assistantOpen}
                   title={t("assistant.open")}
-                  className={cn(ICON_BUTTON, "relative text-foreground after:absolute after:-inset-1.5 after:content-[''] md:after:content-none")}
+                  className={cn(BAR_ICON, "text-foreground")}
                 >
-                  <Sparkles className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
-                </button>
+                  <Sparkles aria-hidden="true" strokeWidth={1.75} />
+                </Button>
               ) : null}
               {isFeatureEnabled("pushNotifications") ? (
                 <Link
                   href="/alarmlar"
                   aria-label={t("nav.alerts")}
                   title={t("nav.alerts")}
-                  className={cn(ICON_BUTTON, "relative after:absolute after:-inset-1.5 after:content-['']")}
+                  className={buttonVariants({ variant: "ghost", size: "icon", className: BAR_ICON })}
                 >
-                  <Bell className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
+                  <Bell aria-hidden="true" strokeWidth={1.75} />
                 </Link>
               ) : null}
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon"
                 onClick={() => openWorkspaceManager("backup")}
                 aria-label={t("workspace.openManager")}
                 aria-haspopup="dialog"
                 title={t("workspace.openManager")}
-                className={cn(
-                  ICON_BUTTON,
-                  "relative hidden md:inline-flex pointer-coarse:h-10 pointer-coarse:w-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-0.5 pointer-coarse:after:content-['']",
-                )}
+                className="hidden md:inline-flex"
               >
-                <Archive className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
-              </button>
+                <Archive aria-hidden="true" strokeWidth={1.75} />
+              </Button>
               <LocaleToggle className="ml-1 hidden md:inline-flex" />
-              <AppearanceMenu className="hidden md:inline-flex pointer-coarse:mr-0.5" />
+              <AppearanceMenu className="hidden md:inline-flex" />
             </div>
           </div>
 

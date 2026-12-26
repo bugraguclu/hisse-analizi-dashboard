@@ -1,15 +1,10 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useTaramaI18n } from "./i18n";
 import { pageList, type PageSlice } from "./model";
-
-const pagerButton = cn(
-  buttonVariants({ variant: "ghost", size: "sm" }),
-  "min-w-7 border border-border px-2 font-mono text-[12px] tabular-nums pointer-coarse:min-h-11 pointer-coarse:min-w-11",
-);
 
 /** Rows per page are picked in the filter bar's SIRALA menu. */
 export function Pagination({ slice, onPage }: { slice: PageSlice<unknown>; onPage: (page: number) => void }) {
@@ -18,38 +13,34 @@ export function Pagination({ slice, onPage }: { slice: PageSlice<unknown>; onPag
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <span className="text-[12px] tabular-nums text-muted-foreground">{t("results.range", { from, to, total })}</span>
+      <span className="text-xs tabular-nums text-muted-foreground">{t("results.range", { from, to, total })}</span>
 
       {pageCount > 1 && (
         <nav aria-label={t("results.pagination")} className="flex items-center gap-1">
-          <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label={t("results.prev")} className={cn(pagerButton, "text-foreground hover:bg-muted")}>
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          <Button variant="outline" size="icon-sm" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label={t("results.prev")}>
+            <ChevronLeft aria-hidden="true" />
+          </Button>
           {pageList(page, pageCount).map((item, index) =>
             item === "gap" ? (
-              <span key={`gap-${index}`} aria-hidden="true" className="px-1 text-[12px] text-muted-foreground max-sm:hidden">
+              <span key={`gap-${index}`} aria-hidden="true" className="px-1 text-xs text-muted-foreground max-sm:hidden">
                 …
               </span>
             ) : (
-              <button
+              <Button
                 key={item}
-                type="button"
+                variant="toggle"
                 onClick={() => onPage(item)}
                 aria-current={item === page ? "page" : undefined}
                 aria-label={t("results.goToPage", { page: item })}
-                className={cn(
-                  pagerButton,
-                  "max-sm:hidden",
-                  item === page ? "border-foreground/25 bg-muted font-semibold text-foreground max-sm:inline-flex" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
+                className={cn("min-w-7 px-2 font-mono tabular-nums", item !== page && "max-sm:hidden")}
               >
                 {item}
-              </button>
+              </Button>
             ),
           )}
-          <button type="button" onClick={() => onPage(page + 1)} disabled={page >= pageCount} aria-label={t("results.next")} className={cn(pagerButton, "text-foreground hover:bg-muted")}>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          <Button variant="outline" size="icon-sm" onClick={() => onPage(page + 1)} disabled={page >= pageCount} aria-label={t("results.next")}>
+            <ChevronRight aria-hidden="true" />
+          </Button>
         </nav>
       )}
     </div>

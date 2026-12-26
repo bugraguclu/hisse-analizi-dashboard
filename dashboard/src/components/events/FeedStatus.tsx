@@ -1,12 +1,12 @@
 "use client";
 
 import { Hourglass, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMarketDate, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useEventsI18n } from "./i18n";
 import type { FeedStatusInfo } from "./queries";
-import { IconButton } from "./ui";
 
 /** "● Canlı · 1 dakika önce güncellendi" + refresh — the KAP poller's health, not the page's. */
 export function FeedStatus({
@@ -68,9 +68,9 @@ export function FeedStatus({
           </>
         )}
       </p>
-      <IconButton onClick={onRefresh} aria-label={t("action.refresh")} title={t("action.refresh")} aria-busy={refreshing}>
-        {refreshing ? <Hourglass aria-hidden className="h-4 w-4 skeleton-pulse" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
-      </IconButton>
+      <Button variant="ghost" size="icon" onClick={onRefresh} aria-label={t("action.refresh")} title={t("action.refresh")} aria-busy={refreshing}>
+        {refreshing ? <Hourglass aria-hidden className="skeleton-pulse" /> : <RefreshCw aria-hidden />}
+      </Button>
     </div>
   );
 }

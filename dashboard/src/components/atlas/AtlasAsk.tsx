@@ -3,10 +3,9 @@
 import { Sparkles } from "lucide-react";
 import { useAssistantStatus } from "@/components/assistant/client";
 import { useOptionalShell } from "@/components/layout/shell-context";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import type { Locale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
-import { cn } from "@/lib/utils";
 
 const ASK_ABOUT: Record<Locale, (query: string) => string> = {
   tr: (query) => `Asistana sor: “${query}”`,
@@ -26,13 +25,14 @@ export function AtlasAskFallback({ query }: { query: string }) {
   if (!shell || !enabled || trimmed.length < 3) return null;
   const shown = trimmed.length > 60 ? `${trimmed.slice(0, 59)}…` : trimmed;
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size="lg"
       onClick={() => shell.openAssistant(trimmed)}
-      className={cn(buttonVariants({ variant: "outline", size: "lg" }), "mt-4 h-auto min-h-9 max-w-full whitespace-normal py-2 pointer-coarse:min-h-11")}
+      className="mt-4 h-auto min-h-9 max-w-full whitespace-normal py-2"
     >
       <Sparkles className="text-primary" aria-hidden="true" />
       <span className="min-w-0 break-words">{ASK_ABOUT[locale](shown)}</span>
-    </button>
+    </Button>
   );
 }

@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { useShell } from "@/components/layout/shell-context";
 import { TickerSearch } from "@/components/shared/TickerSearch";
 import { ErrorState } from "@/components/shared/ErrorState";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLiveRefetchInterval } from "@/hooks/use-market-status";
 import { useIsDisconnected, useOfflineSummary } from "@/hooks/use-network-status";
@@ -150,17 +150,17 @@ export function WatchlistCard({ className }: { className?: string }) {
         title={t("dashboard.watchlist")}
         action={
           <div className="flex items-center gap-3">
-            <button
-              type="button"
+            <Button
+              variant="link"
+              size="sm"
               onClick={() => {
                 setEditing((value) => !value);
                 setNotice(null);
               }}
               aria-expanded={editing}
-              className={cn(buttonVariants({ variant: "link", size: "sm" }), "text-xs pointer-coarse:min-h-11")}
             >
               {editing ? t("watchlist.done") : t("watchlist.editLists")}
-            </button>
+            </Button>
           </div>
         }
       />
@@ -168,18 +168,15 @@ export function WatchlistCard({ className }: { className?: string }) {
       {lists.length > 1 && (
         <div ref={tabsRef} role="group" aria-label={t("watchlist.lists")} className="flex shrink-0 items-center gap-4 overflow-x-auto overflow-y-hidden border-b border-border px-4 scrollbar-none scroll-fade-x">
           {lists.map((list) => (
-            <button
+            <Button
               key={list.id}
-              type="button"
+              variant="tab"
               onClick={() => setSelectedId(list.id)}
               aria-pressed={list.id === activeList.id}
-              className={cn(
-                "-mb-px whitespace-nowrap rounded-t-sm border-b-2 py-2 text-xs font-medium motion-press-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-                list.id === activeList.id ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
+              className="px-0"
             >
               {listLabel(list)}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -187,10 +184,10 @@ export function WatchlistCard({ className }: { className?: string }) {
       {editing && (
         <div className="shrink-0 space-y-3 border-b border-border bg-surface/60 px-4 py-3">
           <div>
-            <p className="mb-1.5 text-[11px] text-muted-foreground">{t("watchlist.addHint")}</p>
+            <p className="mb-1.5 text-2xs text-muted-foreground">{t("watchlist.addHint")}</p>
             <TickerSearch onSelect={handleAdd} />
             {notice && (
-              <p role="status" className="mt-1.5 text-[11px] text-warn">
+              <p role="status" className="mt-1.5 text-2xs text-warn">
                 {notice}
               </p>
             )}
@@ -211,40 +208,26 @@ export function WatchlistCard({ className }: { className?: string }) {
               maxLength={40}
               className="h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40 focus:ring-2 focus:ring-ring/25 md:text-xs pointer-coarse:min-h-11"
             />
-            <button
-              type="submit"
-              disabled={!newListName.trim()}
-              className={cn(buttonVariants({ variant: "default", size: "md" }), "text-xs pointer-coarse:min-h-11")}
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <Button type="submit" disabled={!newListName.trim()}>
+              <Plus aria-hidden="true" />
               {t("watchlist.newList")}
-            </button>
+            </Button>
           </form>
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             {lists.length > 1 ? (
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-destructive motion-press-subtle hover:text-destructive/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
-              >
-                <Trash2 className="h-3 w-3" aria-hidden="true" />
-                {t("watchlist.deleteList")}: {listLabel(activeList)}
-              </button>
+              <Button variant="danger" size="xs" onClick={handleDelete} className="-ml-1 max-w-full">
+                <Trash2 aria-hidden="true" />
+                <span className="truncate">
+                  {t("watchlist.deleteList")}: {listLabel(activeList)}
+                </span>
+              </Button>
             ) : (
               <span />
             )}
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => openWorkspaceManager("backup")}
-              className={cn(
-                buttonVariants({ variant: "link", size: "sm" }),
-                "text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11",
-              )}
-            >
-              <Archive className="h-3 w-3" aria-hidden="true" />
+            <Button variant="ghost" size="xs" aria-haspopup="dialog" onClick={() => openWorkspaceManager("backup")}>
+              <Archive aria-hidden="true" />
               {t("offline.backupShortcut")}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -255,12 +238,12 @@ export function WatchlistCard({ className }: { className?: string }) {
         ) : (
           <>
             {usingOfflineCache && offlineWatchlist && (
-              <div role="status" className="flex items-center justify-between gap-2 border-b border-border bg-warn/10 px-4 py-1.5 text-[11px] text-warn">
+              <div role="status" className="flex items-center justify-between gap-2 border-b border-border bg-warn/10 px-4 py-1.5 text-2xs text-warn">
                 <span className="inline-flex items-center gap-1.5">
                   <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
                   {t("offline.cachedBadge", { time: formatMarketDate(offlineWatchlist.newestSavedAt, "dayMonthTime") })}
                 </span>
-                <span className="hidden text-[10px] text-muted-foreground sm:inline">{t("offline.delayNote")}</span>
+                <span className="hidden text-2xs text-muted-foreground sm:inline">{t("offline.delayNote")}</span>
               </div>
             )}
             {snapshotQ.isError && !effectiveSnapshot && (
@@ -280,8 +263,8 @@ export function WatchlistCard({ className }: { className?: string }) {
                       href={`/hisse/${ticker}`}
                       className="min-w-0 flex-1 rounded-md focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
                     >
-                      <span className="block font-mono text-[13px] font-semibold text-foreground">{ticker}</span>
-                      {names.get(ticker) && <span className="block truncate text-[11px] text-muted-foreground">{names.get(ticker)}</span>}
+                      <span className="block font-mono text-ui font-semibold text-foreground">{ticker}</span>
+                      {names.get(ticker) && <span className="block truncate text-2xs text-muted-foreground">{names.get(ticker)}</span>}
                     </Link>
                     {loading ? (
                       <span className="flex h-8 w-28 shrink-0 flex-col items-end justify-center gap-1" aria-hidden="true">
@@ -294,25 +277,26 @@ export function WatchlistCard({ className }: { className?: string }) {
                     ) : (
                       <span className="flex flex-col items-end gap-0.5 text-right">
                         <span className="flex items-center gap-2">
-                          <span className="font-mono text-[13px] font-medium tabular-nums text-foreground">{formatNumber(quote?.last_price)}</span>
+                          <span className="font-mono text-ui font-medium tabular-nums text-foreground">{formatNumber(quote?.last_price)}</span>
                           <ChangePill value={quote?.change_percent} />
                         </span>
                         {quote?.day_low != null && quote?.day_high != null && (
-                          <span className="font-mono text-[10px] tabular-nums text-muted-foreground" title={t("watchlist.dayRange")}>
+                          <span className="font-mono text-2xs tabular-nums text-muted-foreground" title={t("watchlist.dayRange")}>
                             {formatNumber(quote.day_low)} – {formatNumber(quote.day_high)}
                           </span>
                         )}
                       </span>
                     )}
                     {editing && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
                         onClick={() => handleRemoveTicker(activeList.id, ticker)}
                         aria-label={t("watchlist.remove", { ticker })}
-                        className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground motion-press-subtle hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                        className="hover:bg-destructive/10 hover:text-destructive"
                       >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                        <X aria-hidden="true" />
+                      </Button>
                     )}
                   </li>
                 );

@@ -92,7 +92,7 @@ export function DataMeta({
 
   return (
     <p
-      className={cn("text-[11px] leading-4 text-muted-foreground", info.stale && "text-warn", className)}
+      className={cn("text-2xs leading-4 text-muted-foreground", info.stale && "text-warn", className)}
       title={tooltip || undefined}
       data-served-from={info.servedFrom ?? undefined}
     >

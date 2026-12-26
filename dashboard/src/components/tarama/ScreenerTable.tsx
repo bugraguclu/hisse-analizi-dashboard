@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ChevronsUpDown, Star } from "lucide-react";
 import { ChangePill } from "@/components/dashboard/ui";
+import { Button } from "@/components/ui/button";
 import {
   EMPTY_VALUE,
   formatChangePercent,
@@ -129,7 +130,7 @@ export const COLUMNS: Record<ColumnKey, ColumnSpec> = {
       row.pe !== undefined ? (
         formatNumber(row.pe, 2)
       ) : row.loss ? (
-        <span className="font-sans text-[11px] text-muted-foreground" title={t("value.lossTitle")}>
+        <span className="font-sans text-2xs text-muted-foreground" title={t("value.lossTitle")}>
           {t("value.loss")}
         </span>
       ) : (
@@ -170,7 +171,7 @@ export const COLUMNS: Record<ColumnKey, ColumnSpec> = {
     sortable: true,
     render: (row, { t }) => {
       const rating = techRating(row.tech_rating);
-      return rating ? <span className={cn("font-sans text-[12px]", RATING_CLASS[rating])}>{t(`rating.${rating}` as TaramaKey)}</span> : missing;
+      return rating ? <span className={cn("font-sans text-xs", RATING_CLASS[rating])}>{t(`rating.${rating}` as TaramaKey)}</span> : missing;
     },
   },
   signals: {
@@ -183,7 +184,7 @@ export const COLUMNS: Record<ColumnKey, ColumnSpec> = {
       return (
         <span className="flex flex-wrap gap-1 font-sans">
           {signals.map((signal) => (
-            <span key={signal} className={cn("whitespace-nowrap rounded-sm border border-border px-1.5 py-px text-[11px]", SIGNAL_CLASS[signal])}>
+            <span key={signal} className={cn("whitespace-nowrap rounded-sm border border-border px-1.5 py-px text-2xs", SIGNAL_CLASS[signal])}>
               {signal === "volumeSpike" ? t("signal.volumeSpike", { x: formatNumber(row.rel_volume, 1) }) : t(`signal.${signal}` as TaramaKey)}
             </span>
           ))}
@@ -201,7 +202,7 @@ export const COLUMNS: Record<ColumnKey, ColumnSpec> = {
     sortable: true,
     render: (row, { t }) =>
       row.recommendation ? (
-        <span className={cn("inline-flex rounded-sm px-1.5 py-px font-sans text-[11px] font-semibold", REC_CLASS[row.recommendation])}>
+        <span className={cn("inline-flex rounded-sm px-1.5 py-px font-sans text-2xs font-semibold", REC_CLASS[row.recommendation])}>
           {t(`rec.${row.recommendation}` as TaramaKey)}
         </span>
       ) : (
@@ -237,10 +238,10 @@ function PinnedTableRow({ pinned, columns, context }: { pinned: PinnedRow; colum
         className="sticky left-0 z-10 border-b border-border bg-surface py-2 pl-2 pr-3 text-left font-normal max-lg:border-r"
       >
         <div className="flex items-center gap-1.5">
-          <span aria-hidden className="w-[22px] shrink-0 pointer-coarse:w-11" />
+          <span aria-hidden className="w-6 shrink-0 pointer-coarse:w-11" />
           <span className="min-w-0">
-            <span className="block text-[12px] font-semibold text-foreground">{pinned.label}</span>
-            <span className="block text-[11px] text-muted-foreground">{pinned.detail}</span>
+            <span className="block text-xs font-semibold text-foreground">{pinned.label}</span>
+            <span className="block text-2xs text-muted-foreground">{pinned.detail}</span>
           </span>
         </div>
       </th>
@@ -301,26 +302,22 @@ export function ScreenerTable({
         scope="col"
         aria-sort={spec.sortable ? (active ? (dir === "asc" ? "ascending" : "descending") : "none") : undefined}
         className={cn(
-          "whitespace-nowrap border-b border-border px-3 py-2 text-[11px] font-medium text-muted-foreground",
+          "whitespace-nowrap border-b border-border px-3 py-2 text-2xs font-medium text-muted-foreground",
           spec.align === "right" ? "text-right" : "text-left",
           sticky && "sticky left-0 z-20 bg-card pl-4",
           spec.className,
         )}
       >
         {spec.sortable ? (
-          <button
-            type="button"
+          <Button
+            variant="sort"
             onClick={() => onSort(key as SortKey)}
             title={title}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-md outline-none motion-press-subtle hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background pointer-coarse:min-h-11 pointer-coarse:min-w-11",
-              spec.align === "right" && "flex-row-reverse justify-start",
-              active && "text-foreground",
-            )}
+            className={cn(spec.align === "right" && "flex-row-reverse")}
           >
             {label}
             <SortIcon active={active} dir={dir} />
-          </button>
+          </Button>
         ) : (
           <span title={title}>{label}</span>
         )}
@@ -335,7 +332,7 @@ export function ScreenerTable({
       tabIndex={0}
       className="overflow-x-auto overflow-y-hidden scrollbar-thin outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
-      <table className="w-full border-separate border-spacing-0 text-[13px]">
+      <table className="w-full border-separate border-spacing-0 text-ui">
         <caption className="sr-only">{t("results.caption")}</caption>
         <thead>
           <tr>
@@ -354,25 +351,24 @@ export function ScreenerTable({
                   className="sticky left-0 z-10 border-b border-border bg-card py-2 pl-2 pr-3 text-left font-normal transition-colors group-hover:bg-surface max-lg:border-r"
                 >
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
                       onClick={() => onToggleFavorite(row.symbol)}
                       aria-pressed={favorite}
                       aria-label={t(favorite ? "watch.remove" : "watch.add", { ticker: row.symbol })}
                       title={t(favorite ? "watch.remove" : "watch.add", { ticker: row.symbol })}
-                      className={cn(
-                        "inline-flex shrink-0 items-center justify-center rounded-md p-1 outline-none motion-press-subtle focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:p-0",
-                        favorite ? "text-foreground" : "text-muted-foreground/50 hover:text-foreground",
-                      )}
+                      // The filled star says it; a grey box behind every favourite would be noise.
+                      className="text-muted-foreground/50 aria-pressed:bg-transparent"
                     >
-                      <Star className={cn("h-3.5 w-3.5", favorite && "fill-current")} aria-hidden="true" />
-                    </button>
+                      <Star className={cn(favorite && "fill-current")} aria-hidden="true" />
+                    </Button>
                     <Link
                       href={`/hisse/${encodeURIComponent(row.symbol)}`}
                       className="min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
                     >
-                      <span className="block font-mono text-[13px] font-semibold text-foreground group-hover:text-primary">{row.symbol}</span>
-                      {row.name && <span className="block max-w-[11rem] truncate text-[11px] text-muted-foreground sm:max-w-[14rem]">{row.name}</span>}
+                      <span className="block font-mono text-ui font-semibold text-foreground group-hover:text-primary">{row.symbol}</span>
+                      {row.name && <span className="block max-w-[11rem] truncate text-2xs text-muted-foreground sm:max-w-[14rem]">{row.name}</span>}
                     </Link>
                   </div>
                 </th>

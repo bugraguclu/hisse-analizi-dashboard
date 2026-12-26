@@ -34,7 +34,7 @@ export function TrendColorsPicker() {
           { value: "blue-orange", label: t("trendColors.blueOrange") },
         ]}
       />
-      <p className="text-[11px] leading-relaxed text-muted-foreground">{t("trendColors.hint")}</p>
+      <p className="text-2xs leading-relaxed text-muted-foreground">{t("trendColors.hint")}</p>
     </div>
   );
 }

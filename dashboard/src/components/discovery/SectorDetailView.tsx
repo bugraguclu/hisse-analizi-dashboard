@@ -9,6 +9,7 @@ import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { sectorIndexOf } from "@/components/charts/sector-index";
 import { findQuote, useIndexQuotes } from "@/components/dashboard/queries";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { atlasHref, getAtlasConcept, type AtlasConcept } from "@/lib/atlas";
@@ -195,9 +196,9 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
           actions={
             <Link
               href={screenerUrl}
-              className="motion-press inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-2 text-xs font-medium text-background transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+              className={buttonVariants()}
             >
-              <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+              <Filter className="size-3.5" aria-hidden="true" />
               {copy.openInScreener}
             </Link>
           }
@@ -213,12 +214,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
                   <Link
                     href={sectorPageHref(key)}
                     aria-current={current ? "page" : undefined}
-                    className={cn(
-                      "motion-press-subtle inline-flex items-center rounded-md border px-3 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-                      current
-                        ? "border-foreground bg-foreground text-background"
-                        : "border-border bg-card text-muted-foreground hover:border-foreground/35 hover:text-foreground",
-                    )}
+                    className={buttonVariants({ variant: "chip" })}
                   >
                     {sectorLabel(key, locale)}
                   </Link>
@@ -228,7 +224,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
             <li>
               <Link
                 href="/sektor"
-                className="motion-press-subtle inline-flex items-center rounded-md border border-dashed border-border px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+                className={buttonVariants({ variant: "chip", className: "border-dashed bg-transparent" })}
               >
                 {copy.allSectorsLink} →
               </Link>
@@ -257,10 +253,10 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
           {canonicalIndex && (
             <Link
               href={indexPageHref(canonicalIndex.slug)}
-              className="motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+              className={buttonVariants({ variant: "link", className: "text-xs" })}
             >
               {canonicalIndex.name[locale]}
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowRight aria-hidden="true" />
             </Link>
           )}
         </div>
@@ -285,17 +281,17 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
         ) : (
           <dl className="card-surface grid grid-cols-2 gap-x-5 gap-y-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
             <div className="min-w-0">
-              <dt className="text-[11px] text-muted-foreground">{copy.companies}</dt>
+              <dt className="text-2xs text-muted-foreground">{copy.companies}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">{metrics.count}</dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-[11px] text-muted-foreground">{copy.totalCap}</dt>
+              <dt className="text-2xs text-muted-foreground">{copy.totalCap}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {metrics.totalMarketCap ? `${formatCompact(metrics.totalMarketCap)} ₺` : EMPTY_VALUE}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-[11px] text-muted-foreground">{copy.breadth}</dt>
+              <dt className="text-2xs text-muted-foreground">{copy.breadth}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums">
                 <span className="text-up">{metrics.breadth.up}</span>
                 <span className="mx-1 text-muted-foreground">/</span>
@@ -303,13 +299,13 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-[11px] text-muted-foreground">{copy.medianPe}</dt>
+              <dt className="text-2xs text-muted-foreground">{copy.medianPe}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {formatNumber(metrics.medians.pe)}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-[11px] text-muted-foreground">
+              <dt className="text-2xs text-muted-foreground">
                 {financial ? copy.medianPb : copy.medianEvEbitda}
               </dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
@@ -317,7 +313,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-[11px] text-muted-foreground">{copy.medianRoe}</dt>
+              <dt className="text-2xs text-muted-foreground">{copy.medianRoe}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {formatPercent(metrics.medians.roe, 1)}
               </dd>
@@ -329,17 +325,17 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
         <div className="flex flex-wrap gap-2 pt-1">
           <Link
             href={`/tarama?sector=${encodeURIComponent(sectorKey)}&screen=pe_below_sector&view=fundamentals&sort=pe&dir=asc`}
-            className="motion-press-subtle group inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             {copy.peBelowSector}
-            <ArrowRight className="h-3 w-3 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+            <ArrowRight className="size-3 text-muted-foreground" aria-hidden="true" />
           </Link>
           <Link
             href={`/tarama?sector=${encodeURIComponent(sectorKey)}&screen=roe_above_sector&view=fundamentals&sort=roe&dir=desc`}
-            className="motion-press-subtle group inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             {copy.roeAboveSector}
-            <ArrowRight className="h-3 w-3 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+            <ArrowRight className="size-3 text-muted-foreground" aria-hidden="true" />
           </Link>
         </div>
       </section>

@@ -8,7 +8,7 @@ import { formatMarketDate } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import { istanbulClock } from "@/lib/market-hours";
 import { useNow } from "@/hooks/use-now";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, FOCUS_RING } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { MACRO_QUERY_ROOT } from "@/components/makro/queries";
 import { PanelEmpty, PanelError, Shimmer } from "@/components/makro/ui";
@@ -251,21 +251,21 @@ function CalendarBody() {
             <NextRelease label={tt("nextDecision")} row={next.decision} now={now} onSelect={() => focusRow(next.decision!)} />
           )}
           {!next.key && !next.decision && (
-            <p className="text-[13px] font-semibold text-foreground">{tt("resultCount", { n: rows.length })}</p>
+            <p className="text-ui font-semibold text-foreground">{tt("resultCount", { n: rows.length })}</p>
           )}
         </div>
         <div className="flex items-center gap-1.5">
           <ToolbarButton
             onClick={() => void query.refetch()}
             label={query.isFetching ? tt("updating") : tt("refresh")}
-            icon={query.isFetching ? <Hourglass className="h-3.5 w-3.5 skeleton-pulse" aria-hidden /> : <RefreshCw className="h-3.5 w-3.5" aria-hidden />}
+            icon={query.isFetching ? <Hourglass className="skeleton-pulse" aria-hidden /> : <RefreshCw aria-hidden />}
             iconOnly
           />
           <ToolbarButton
             onClick={() => downloadFile(`${fileStem}.csv`, toCsv(sorted, locale), "text/csv;charset=utf-8")}
             disabled={sorted.length === 0}
             label={tt("exportCsv")}
-            icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+            icon={<Download aria-hidden="true" />}
           >
             CSV
           </ToolbarButton>
@@ -273,7 +273,7 @@ function CalendarBody() {
             onClick={() => downloadFile(`${fileStem}.ics`, toIcs(upcomingVisible, locale, now), "text/calendar;charset=utf-8")}
             disabled={upcomingVisible.length === 0}
             label={tt("exportIcs")}
-            icon={<CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+            icon={<CalendarPlus aria-hidden="true" />}
           >
             .ics
           </ToolbarButton>
@@ -321,7 +321,7 @@ function CalendarBody() {
       />
 
       {(failed.length > 0 || data.unavailableMonths.length > 0) && (
-        <p role="status" className="flex flex-wrap items-center gap-2 border-b border-border bg-warn/10 px-4 py-2 text-[11px] text-warn">
+        <p role="status" className="flex flex-wrap items-center gap-2 border-b border-border bg-warn/10 px-4 py-2 text-2xs text-warn">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           {[
             data.unavailableMonths.length > 0 ? tt("monthsUnavailable", { months: data.unavailableMonths.map(monthName).join(", ") }) : "",
@@ -329,26 +329,19 @@ function CalendarBody() {
           ]
             .filter(Boolean)
             .join(" ")}
-          <button
-            type="button"
-            onClick={() => void query.refetch()}
-            className={cn(
-              buttonVariants({ variant: "link", size: "sm" }),
-              "ml-auto text-[11px] text-warn underline hover:text-foreground pointer-coarse:min-h-11",
-            )}
-          >
+          <Button variant="text" onClick={() => void query.refetch()} className="ml-auto shrink-0">
             {t("common.retry")}
-          </button>
+          </Button>
         </p>
       )}
       {data.providers.includes("doviz") && (
-        <p role="status" className="flex items-center gap-2 border-b border-border px-4 py-2 text-[11px] text-muted-foreground">
+        <p role="status" className="flex items-center gap-2 border-b border-border px-4 py-2 text-2xs text-muted-foreground">
           <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           {tt("fallbackNote")}
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-[11px]">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-2xs">
         <span className="font-medium text-foreground" aria-live="polite">
           {sorted.length === rows.length ? tt("resultCount", { n: sorted.length }) : tt("resultOf", { n: sorted.length, total: rows.length })}
         </span>
@@ -370,60 +363,35 @@ function CalendarBody() {
         {eventTitle && (
           <span className="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
             <span className="min-w-0 truncate text-foreground">{tt("eventFilter", { name: eventTitle })}</span>
-            <button
-              type="button"
+            <Button
+              variant="link"
               onClick={() => update({ event: null })}
               aria-label={tt("removeFilter", { name: eventTitle })}
-              className={cn(
-                buttonVariants({ variant: "link", size: "sm" }),
-                "shrink-0 text-[11px] hover:text-foreground pointer-coarse:min-h-11",
-              )}
+              className="shrink-0"
             >
               {tt("remove")}
-            </button>
+            </Button>
           </span>
         )}
-        <button
-          type="button"
-          onClick={goToday}
-          disabled={!today}
-          className={cn(
-            buttonVariants({ variant: "ghost", size: "sm" }),
-            "ml-auto border border-border bg-card px-2 text-[11px] text-foreground pointer-coarse:min-h-11",
-          )}
-        >
-          <Crosshair className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+        <Button variant="outline" size="sm" onClick={goToday} disabled={!today} className="ml-auto">
+          <Crosshair className="text-muted-foreground" aria-hidden="true" />
           {tt("goToday")}
-        </button>
+        </Button>
       </div>
 
       {sorted.length === 0 ? (
         <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-          <p className="text-[13px] text-muted-foreground">{tt("noMatch")}</p>
+          <p className="text-ui text-muted-foreground">{tt("noMatch")}</p>
           <div className="flex flex-wrap justify-center gap-2">
             {narrowed && (
-              <button
-                type="button"
-                onClick={reset}
-                className={cn(
-                  buttonVariants({ variant: "ghost", size: "sm" }),
-                  "border border-border bg-card px-2.5 text-xs text-foreground pointer-coarse:min-h-11",
-                )}
-              >
+              <Button variant="outline" size="sm" onClick={reset}>
                 {tt("clearFilters")}
-              </button>
+              </Button>
             )}
             {filters.range !== "all" && (
-              <button
-                type="button"
-                onClick={() => update({ range: "all" })}
-                className={cn(
-                  buttonVariants({ variant: "ghost", size: "sm" }),
-                  "border border-border bg-card px-2.5 text-xs text-foreground pointer-coarse:min-h-11",
-                )}
-              >
+              <Button variant="outline" size="sm" onClick={() => update({ range: "all" })}>
                 {tt("searchAllDates")}
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -450,7 +418,7 @@ function CalendarBody() {
         />
       )}
 
-      <footer className="border-t border-border px-4 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+      <footer className="border-t border-border px-4 py-2.5 text-2xs leading-relaxed text-muted-foreground">
         {[
           sourceLabel,
           dataWindow ? tt("windowNote", { range: formatRangeLabel(dataWindow.from, dataWindow.to, locale) }) : null,
@@ -471,16 +439,16 @@ function NextRelease({ label, row, now, onSelect }: { label: string; row: Calend
     <button
       type="button"
       onClick={onSelect}
-      className="group min-w-0 rounded-md text-left motion-press-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+      className={cn("group min-w-0 rounded-md text-left motion-press-subtle pointer-coarse:min-h-11", FOCUS_RING)}
     >
-      <span className="block text-[11px] font-medium text-muted-foreground">{label}</span>
+      <span className="block text-2xs font-medium text-muted-foreground">{label}</span>
       <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <span className="truncate text-[13px] font-semibold text-foreground group-hover:underline group-hover:underline-offset-2">
+        <span className="truncate text-ui font-semibold text-foreground group-hover:underline group-hover:underline-offset-2">
           <CountryCodeBadge code={row.countryCode} className="mr-1.5 align-middle" />
           <span className="sr-only">{countryLabel(row.countryCode, locale, row.countryName)} </span>
           {row.title}
         </span>
-        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="font-mono text-2xs tabular-nums text-muted-foreground">
           {formatMarketDate(row.ts, "dayMonthTime")} · {tt("inTime", { x: formatDuration(row.ts - now, locale) })}
         </span>
       </span>
@@ -504,21 +472,17 @@ function ToolbarButton({
   children?: ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size={iconOnly ? "icon-sm" : "sm"}
       onClick={onClick}
       disabled={disabled}
       title={label}
       aria-label={iconOnly ? label : undefined}
-      className={cn(
-        buttonVariants({ variant: "ghost", size: "sm" }),
-        "border border-border bg-card px-2 text-[11px] text-foreground pointer-coarse:min-h-11",
-        iconOnly && "w-7 px-0 pointer-coarse:min-w-11",
-      )}
     >
       {icon}
       {!iconOnly && children}
       {!iconOnly && <span className="sr-only">{label}</span>}
-    </button>
+    </Button>
   );
 }

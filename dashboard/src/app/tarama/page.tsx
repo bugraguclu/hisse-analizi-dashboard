@@ -53,7 +53,7 @@ function Header({ asOf }: { asOf?: string }) {
     <PageHeader
       title={t("page.title")}
       className="[&_h1]:font-display [&_h1]:font-normal"
-      actions={status ? <p className="text-[11px] text-muted-foreground">{status}</p> : undefined}
+      actions={status ? <p className="text-2xs text-muted-foreground">{status}</p> : undefined}
     />
   );
 }
@@ -216,7 +216,7 @@ function Screener() {
         />
       </div>
 
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="text-2xs leading-relaxed text-muted-foreground">
         {t("status.sources")}
       </p>
     </div>

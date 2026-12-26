@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { foldText, sectorStats } from "@/components/tarama/model";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { allCanonicalSectorKeys, sectorPageHref } from "@/lib/discovery";
@@ -172,17 +173,19 @@ export function SectorHubView() {
           onChange={(event) => setQuery(event.target.value)}
           placeholder={copy.searchPlaceholder}
           aria-label={copy.searchLabel}
-          className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-8 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring sm:text-[13px] pointer-coarse:h-11 pointer-coarse:pr-11 [&::-webkit-search-cancel-button]:hidden"
+          className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-8 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring sm:text-ui pointer-coarse:h-11 pointer-coarse:pr-11 [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            touch="area"
             onClick={() => setQuery("")}
             aria-label={copy.clear}
-            className="motion-press-subtle absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:right-0 pointer-coarse:h-11 pointer-coarse:w-11"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+            <X aria-hidden="true" />
+          </Button>
         )}
       </div>
 
@@ -207,17 +210,15 @@ export function SectorHubView() {
                         aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
                         className={cn(HUB_HEAD, column.key === "label" && "pl-4 text-left", column.className)}
                       >
-                        <button
-                          type="button"
+                        <Button
+                          variant="sort"
                           onClick={() => setSort((current) => nextSort(current, column.key))}
-                          className={cn(
-                            "motion-press-subtle inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-                            active && "text-foreground",
-                          )}
+                          // Phones: a 44px wide "F/K" would push the sector names onto more lines.
+                          className={cn("pointer-coarse:min-w-0", column.key !== "label" && "justify-end")}
                         >
                           {column.label}
-                          {active ? <Arrow aria-hidden="true" className="h-3 w-3" /> : null}
-                        </button>
+                          {active ? <Arrow aria-hidden="true" /> : null}
+                        </Button>
                       </th>
                     );
                   })}
@@ -239,7 +240,7 @@ export function SectorHubView() {
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-muted-foreground">{copy.medianNote}</p>
+          <p className="text-2xs text-muted-foreground">{copy.medianNote}</p>
         </div>
       )}
     </div>

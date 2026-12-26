@@ -12,7 +12,6 @@ import { STALE_TIME } from "@/lib/queryClient";
 import { EmptyState, ErrorState } from "@/components/shared/ErrorState";
 import { categoryKeys, severityKeys, toCategoryKey, toSeverity, type SeverityKey } from "@/components/shared/SeverityBadge";
 import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { useIsDisconnected, useOfflineSummary } from "@/hooks/use-network-status";
 import { useNow } from "@/hooks/use-now";
 import type { EventOut } from "@/types";
@@ -70,11 +69,11 @@ export function LatestEventsCard({ className }: { className?: string }) {
     body = (
       <>
         {usingOfflineCache && cachedEvents ? (
-          <p role="status" className="border-b border-border bg-warn/10 px-4 py-1.5 text-[11px] text-warn">
+          <p role="status" className="border-b border-border bg-warn/10 px-4 py-1.5 text-2xs text-warn">
             {t("offline.cachedBadge", { time: formatMarketDate(cachedEvents.savedAt, "dayMonthTime") })}
           </p>
         ) : stale && newest && now !== null ? (
-          <p role="status" className="border-b border-border bg-warn/10 px-4 py-2 text-[11px] text-warn">
+          <p role="status" className="border-b border-border bg-warn/10 px-4 py-2 text-2xs text-warn">
             {t("events.staleHint", { time: formatRelativeTime(newest, now) })}
           </p>
         ) : null}
@@ -91,10 +90,10 @@ export function LatestEventsCard({ className }: { className?: string }) {
                 >
                   <span className="font-mono text-xs font-semibold text-foreground">{event.ticker ?? event.tickers?.[0] ?? "KAP"}</span>
                   <span className="min-w-0">
-                    <span className="block truncate text-[13px] text-foreground">
+                    <span className="block truncate text-ui text-foreground">
                       {event.summary || event.title || event.excerpt || t("events.untitled")}
                     </span>
-                    <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+                    <span className="mt-0.5 block truncate text-2xs text-muted-foreground">
                       {category ? t(categoryKeys[category]) : null}
                       {severity !== "INFO" && (
                         <>
@@ -109,7 +108,7 @@ export function LatestEventsCard({ className }: { className?: string }) {
                     <time
                       dateTime={time.toISOString()}
                       title={formatMarketDate(time, "dateTime")}
-                      className="whitespace-nowrap text-[11px] tabular-nums text-muted-foreground"
+                      className="whitespace-nowrap text-2xs tabular-nums text-muted-foreground"
                     >
                       {now !== null ? formatRelativeTime(time, now) : formatMarketDate(time, "dayMonthTime")}
                     </time>
@@ -132,15 +131,12 @@ export function LatestEventsCard({ className }: { className?: string }) {
         title={
           <span className="flex items-baseline gap-2">
             {t("dashboard.latestDevelopments")}
-            {stale && <span className="text-[11px] font-normal text-warn">{t("events.staleBadge")}</span>}
+            {stale && <span className="text-2xs font-normal text-warn">{t("events.staleBadge")}</span>}
           </span>
         }
         action={
-          <Link
-            href="/events"
-            className={cn(buttonVariants({ variant: "link", size: "sm" }), "text-xs pointer-coarse:min-h-11")}
-          >
-            {t("common.viewAll")} <ArrowRight className="h-3 w-3" aria-hidden="true" />
+          <Link href="/events" className={buttonVariants({ variant: "link", size: "sm" })}>
+            {t("common.viewAll")} <ArrowRight aria-hidden="true" />
           </Link>
         }
       />

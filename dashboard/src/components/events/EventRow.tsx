@@ -4,6 +4,7 @@ import { memo, type ReactNode } from "react";
 import { Paperclip } from "lucide-react";
 import { categoryKeys, SEVERITY_TEXT_CLASS, severityKeys } from "@/components/shared/SeverityBadge";
 import { Badge } from "@/components/ui/badge";
+import { Button, FOCUS_RING } from "@/components/ui/button";
 import { formatMarketDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Company, EventOut } from "@/types";
@@ -62,25 +63,24 @@ function RowTickers({
   return (
     <span className={cn("relative shrink-0 items-center gap-1 pointer-coarse:gap-1.5", className)}>
       {shown.map((ticker) => (
-        <button
+        <Button
           key={ticker}
-          type="button"
+          variant="ghost"
+          size="inline"
           onClick={() => onAddTicker(ticker)}
           aria-label={t("row.addTicker", { ticker })}
           title={t("row.addTicker", { ticker })}
           className={cn(
-            "rounded-md px-1 py-px font-mono text-xs font-semibold leading-tight text-foreground transition-colors motion-press-subtle hover:bg-muted",
-            "outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-            "pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center pointer-coarse:px-2",
+            "px-1 py-px font-mono text-xs font-semibold leading-tight text-foreground pointer-coarse:px-2",
             // Already in the filter: neutral selected tint (primary is for links only).
             activeTickers.has(ticker) && "bg-muted",
           )}
         >
           {ticker}
-        </button>
+        </Button>
       ))}
       {rest.length > 0 ? (
-        <span className="px-0.5 font-mono text-[11px] text-muted-foreground" title={rest.join(", ")}>
+        <span className="px-0.5 font-mono text-2xs text-muted-foreground" title={rest.join(", ")}>
           <span aria-hidden="true">+{rest.length}</span>
           <span className="sr-only">{t("row.moreTickers", { count: rest.length, list: rest.join(", ") })}</span>
         </span>
@@ -217,8 +217,8 @@ export const EventRow = memo(function EventRow({
             aria-describedby={`${timeId} ${metaId}`}
             title={headline}
             className={cn(
-              "min-w-0 flex-1 rounded-sm text-left text-sm leading-snug text-foreground outline-none motion-press-subtle",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              "min-w-0 flex-1 rounded-sm text-left text-sm leading-snug text-foreground motion-press-subtle",
+              FOCUS_RING,
               "pointer-coarse:min-h-11 pointer-coarse:py-1.5",
               severity === "HIGH" && "font-medium",
             )}

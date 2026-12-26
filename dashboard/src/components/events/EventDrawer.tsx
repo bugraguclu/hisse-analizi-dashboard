@@ -10,6 +10,7 @@ import { useNow } from "@/hooks/use-now";
 import { isApiError } from "@/lib/api";
 import { formatMarketDate, formatRelativeTime } from "@/lib/format";
 import { safeExternalUrl } from "@/lib/url";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { Company, EventOut } from "@/types";
@@ -28,7 +29,7 @@ import {
   isEventId,
 } from "./model";
 import { useEventContent, useEventDetail } from "./queries";
-import { ACTION_CLASS, IconButton, SeverityMarker } from "./ui";
+import { SeverityMarker } from "./ui";
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -63,21 +64,21 @@ function ContentSection({ id, event, open }: { id: string; event: EventOut; open
     const missing = isApiError(contentQ.error) && contentQ.error.status === 404;
     body = (
       <div className="rounded-md border border-border bg-surface px-4 py-4">
-        <p className="text-[13px] font-medium text-foreground">{missing ? t("drawer.contentMissing") : t("drawer.contentUnavailable")}</p>
+        <p className="text-ui font-medium text-foreground">{missing ? t("drawer.contentMissing") : t("drawer.contentUnavailable")}</p>
         <p className="mt-1 text-xs text-muted-foreground">{missing ? t("drawer.contentMissingHint") : t("drawer.contentUnavailableHint")}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {kapUrl ? (
-            <a href={kapUrl} target="_blank" rel="noopener noreferrer" className={ACTION_CLASS}>
+            <a href={kapUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}>
               <ExternalLink aria-hidden="true" />
               {t("drawer.openOnKap")}
               <span className="sr-only">{t("common.opensInNewTab")}</span>
             </a>
           ) : null}
           {!missing ? (
-            <button type="button" className={ACTION_CLASS} onClick={() => void contentQ.refetch()} disabled={contentQ.isFetching} aria-busy={contentQ.isFetching}>
+            <Button variant="outline" onClick={() => void contentQ.refetch()} disabled={contentQ.isFetching} aria-busy={contentQ.isFetching}>
               {contentQ.isFetching ? <Hourglass className="skeleton-pulse" aria-hidden /> : <RefreshCw aria-hidden />}
               {t("common.retry")}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
@@ -88,7 +89,7 @@ function ContentSection({ id, event, open }: { id: string; event: EventOut; open
 
   return (
     <section aria-labelledby={headingId} className="mt-6">
-      <h3 id={headingId} className="mb-3 text-[11px] font-semibold text-muted-foreground">
+      <h3 id={headingId} className="mb-3 text-2xs font-semibold text-muted-foreground">
         {t("drawer.content")}
       </h3>
       {body}
@@ -146,20 +147,20 @@ function EventDetailBody({
         {date && now !== null ? <span> · {formatRelativeTime(date, now)}</span> : null}
       </p>
       <Dialog.Title className="mt-2 text-lg font-semibold leading-snug text-foreground sm:text-xl">{headline}</Dialog.Title>
-      {formName ? <p className="mt-1.5 text-[13px] text-muted-foreground">{formName}</p> : null}
+      {formName ? <p className="mt-1.5 text-ui text-muted-foreground">{formName}</p> : null}
       {event.severity_source === "ai" && event.ai_summary?.trim() ? (
         <section aria-label={t("drawer.ai.label")} className="mt-4 rounded-md border border-border bg-surface px-3 py-2.5">
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
             {t("drawer.ai.label")}
           </p>
-          <p className="mt-1 text-[13px] leading-relaxed text-foreground">{event.ai_summary.trim()}</p>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">{t("drawer.ai.note")}</p>
+          <p className="mt-1 text-ui leading-relaxed text-foreground">{event.ai_summary.trim()}</p>
+          <p className="mt-1.5 text-2xs text-muted-foreground">{t("drawer.ai.note")}</p>
         </section>
       ) : null}
 
       {tickers.length > 0 || publisher ? (
-        <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-y border-border py-3 text-[13px]">
+        <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-y border-border py-3 text-ui">
           {tickers.length > 0 ? (
             <>
               <dt className="text-muted-foreground">{t("drawer.companies")}</dt>
@@ -191,27 +192,27 @@ function EventDetailBody({
 
       <div className="mt-4 flex flex-wrap gap-2">
         {kapUrl ? (
-          <a href={kapUrl} target="_blank" rel="noopener noreferrer" className={ACTION_CLASS}>
+          <a href={kapUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}>
             <ExternalLink aria-hidden="true" />
             {t("drawer.openOnKap")}
             <span className="sr-only">{t("common.opensInNewTab")}</span>
           </a>
         ) : null}
         {primary ? (
-          <Link href={`/hisse/${encodeURIComponent(primary)}`} className={ACTION_CLASS}>
+          <Link href={`/hisse/${encodeURIComponent(primary)}`} className={buttonVariants({ variant: "outline" })}>
             <LineChart aria-hidden="true" />
             {t("drawer.stockPage")}
           </Link>
         ) : null}
-        <button type="button" className={ACTION_CLASS} onClick={() => void copyLink()}>
+        <Button variant="outline" onClick={() => void copyLink()}>
           {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
           {copied ? t("drawer.copied") : t("drawer.copyLink")}
-        </button>
+        </Button>
         {primary ? (
-          <button type="button" className={ACTION_CLASS} onClick={() => onFocusTicker(primary)}>
+          <Button variant="outline" onClick={() => onFocusTicker(primary)}>
             <ListFilter aria-hidden="true" />
             {t("drawer.allForTicker", { ticker: primary })}
-          </button>
+          </Button>
         ) : null}
       </div>
       <span className="sr-only" aria-live="polite">
@@ -320,23 +321,23 @@ export function EventDrawer({
     body = (
       <div className="py-12 text-center">
         <Dialog.Title className="text-base font-semibold text-foreground">{t("drawer.notFound")}</Dialog.Title>
-        <p className="mx-auto mt-1.5 max-w-sm text-[13px] text-muted-foreground">{t("drawer.notFoundHint")}</p>
+        <p className="mx-auto mt-1.5 max-w-sm text-ui text-muted-foreground">{t("drawer.notFoundHint")}</p>
       </div>
     );
   } else if (!event && detailQ.isError) {
     body = (
       <div className="py-12 text-center">
         <Dialog.Title className="text-base font-semibold text-foreground">{t("drawer.loadError")}</Dialog.Title>
-        <button
-          type="button"
-          className={cn(ACTION_CLASS, "mt-4")}
+        <Button
+          variant="outline"
+          className="mt-4"
           onClick={() => void detailQ.refetch()}
           disabled={detailQ.isFetching}
           aria-busy={detailQ.isFetching}
         >
           {detailQ.isFetching ? <Hourglass className="skeleton-pulse" aria-hidden /> : <RefreshCw aria-hidden />}
           {t("common.retry")}
-        </button>
+        </Button>
       </div>
     );
   } else if (!event) {
@@ -385,29 +386,33 @@ export function EventDrawer({
               {event?.is_correction ? <span className="font-medium text-warn">{t("row.correction")}</span> : null}
             </div>
             {index >= 0 && rows.length > 1 ? (
-              <span className="mr-1 hidden font-mono text-[11px] text-muted-foreground sm:inline">
+              <span className="mr-1 hidden font-mono text-2xs text-muted-foreground sm:inline">
                 {t("drawer.position", { index: index + 1, count: rows.length })}
               </span>
             ) : null}
-            <IconButton
+            <Button
+              variant="ghost"
+              size="icon"
               aria-label={t("drawer.prev")}
               aria-keyshortcuts="k"
               title={`${t("drawer.prev")} (k)`}
               disabled={!prevId}
               onClick={() => go(prevId)}
             >
-              <ChevronUp aria-hidden="true" className="h-4 w-4" />
-            </IconButton>
-            <IconButton
+              <ChevronUp aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               aria-label={t("drawer.next")}
               aria-keyshortcuts="j"
               title={`${t("drawer.next")} (j)`}
               disabled={!nextId}
               onClick={() => go(nextId)}
             >
-              <ChevronDown aria-hidden="true" className="h-4 w-4" />
-            </IconButton>
-            <Dialog.Close render={<IconButton aria-label={t("drawer.close")} title={`${t("drawer.close")} (Esc)`} />}>
+              <ChevronDown aria-hidden="true" />
+            </Button>
+            <Dialog.Close render={<Button variant="close" aria-label={t("drawer.close")} title={`${t("drawer.close")} (Esc)`} />}>
               <X aria-hidden="true" className="h-4 w-4" />
             </Dialog.Close>
           </div>
@@ -416,7 +421,7 @@ export function EventDrawer({
             <article className="px-4 py-5 sm:px-6 sm:py-6">
               {body}
               {rows.length > 1 && index >= 0 ? (
-                <p className="mt-10 hidden text-[11px] text-muted-foreground md:block">{t("drawer.keysHint")}</p>
+                <p className="mt-10 hidden text-2xs text-muted-foreground md:block">{t("drawer.keysHint")}</p>
               ) : null}
             </article>
             <p className="sr-only" aria-live="polite">

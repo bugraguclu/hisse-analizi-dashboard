@@ -6,6 +6,7 @@ import { Search, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { HubLinks } from "@/components/discovery/hub-ui";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
+import { Button } from "@/components/ui/button";
 import {
   ATLAS_CATEGORIES,
   ATLAS_CATEGORY_LABELS,
@@ -17,7 +18,6 @@ import {
 } from "@/lib/atlas";
 import type { Locale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
-import { cn } from "@/lib/utils";
 import { AtlasAskFallback } from "./AtlasAsk";
 
 const COPY: Record<
@@ -125,37 +125,15 @@ export function AtlasHubView() {
       {/* Category chips + quick filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label={copy.title}>
-          <button
-            type="button"
-            onClick={() => setCategory("all")}
-            aria-pressed={category === "all"}
-            className={cn(
-              "motion-press-subtle rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-              category === "all"
-                ? "border-foreground bg-foreground text-background"
-                : "border-border bg-card text-muted-foreground hover:border-foreground/35 hover:text-foreground",
-            )}
-          >
+          <Button variant="chip" onClick={() => setCategory("all")} aria-pressed={category === "all"}>
             {copy.all} ({ATLAS_CONCEPTS.length})
-          </button>
+          </Button>
           {ATLAS_CATEGORIES.map((cat) => {
             const count = ATLAS_CONCEPTS.filter((item) => item.category === cat).length;
-            const active = category === cat;
             return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(cat)}
-                aria-pressed={active}
-                className={cn(
-                  "motion-press-subtle rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-                  active
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-border bg-card text-muted-foreground hover:border-foreground/35 hover:text-foreground",
-                )}
-              >
+              <Button key={cat} variant="chip" onClick={() => setCategory(cat)} aria-pressed={category === cat}>
                 {ATLAS_CATEGORY_LABELS[cat][locale]} ({count})
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -171,17 +149,19 @@ export function AtlasHubView() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder={copy.searchPlaceholder}
             aria-label={copy.searchLabel}
-            className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-8 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring sm:text-[13px] pointer-coarse:h-11 pointer-coarse:pr-11"
+            className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-8 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring sm:text-ui pointer-coarse:h-11 pointer-coarse:pr-11 [&::-webkit-search-cancel-button]:hidden"
           />
           {query && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              touch="area"
               onClick={() => setQuery("")}
               aria-label={copy.clearSearch}
-              className="motion-press-subtle absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:right-0 pointer-coarse:h-11 pointer-coarse:w-11"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-coarse:right-2.5"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+              <X aria-hidden="true" />
+            </Button>
           )}
         </div>
       </div>
@@ -209,7 +189,7 @@ export function AtlasHubView() {
                         className="group grid gap-x-6 gap-y-1 px-4 py-3.5 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:grid-cols-[16rem_minmax(0,1fr)]"
                       >
                         <h3 className="text-sm font-medium leading-snug text-foreground group-hover:text-primary">{concept.title[locale]}</h3>
-                        <p className="text-[13px] leading-relaxed text-muted-foreground">{concept.cardDesc[locale]}</p>
+                        <p className="text-ui leading-relaxed text-muted-foreground">{concept.cardDesc[locale]}</p>
                       </Link>
                     </li>
                   ))}
@@ -231,7 +211,7 @@ export function AtlasHubView() {
               <summary className="flex items-center gap-2.5 px-5 py-4 text-sm font-medium text-foreground transition-colors hover:bg-surface/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                 <span>{faq.question[locale]}</span>
               </summary>
-              <div className="px-5 pb-4 pl-9 text-[13px] leading-relaxed text-muted-foreground">
+              <div className="px-5 pb-4 pl-9 text-ui leading-relaxed text-muted-foreground">
                 {faq.answer[locale]}
               </div>
             </details>

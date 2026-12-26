@@ -54,7 +54,7 @@ export function MarketNewsCard({ className }: { className?: string }) {
       <CardBody pending={newsQ.isPending} reveal={shown.length > 0}>
         {body}
         {shown.length > 0 ? (
-          <p className="border-t border-border px-4 py-2 text-[11px] leading-relaxed text-muted-foreground">{t("dashboard.newsSource")}</p>
+          <p className="border-t border-border px-4 py-2 text-2xs leading-relaxed text-muted-foreground">{t("dashboard.newsSource")}</p>
         ) : null}
       </CardBody>
     </DashboardCard>

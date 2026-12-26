@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* These two name off-scale sizes only to find them; no classes from there. */
+@source not "../../scripts/type-scale.mjs";
+@source not "../lib/type-scale.test.ts";
+
 @custom-variant dark (&:is(.dark *));
 @custom-variant focus-visible (
   &:where(
@@ -84,6 +88,30 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * The type scale: every font size on the site is one of these steps, and nothing is
+ * smaller than 11px. scripts/type-scale.mjs keeps other sizes out of the code and
+ * lib/utils.ts tells tailwind-merge the names. A step without a line height leaves
+ * the inherited one alone.
+ */
+@theme {
+  --text-*: initial;
+  --text-2xs: 0.6875rem; /* 11px: labels, meta lines, table heads, chart axes */
+  --text-xs: 0.75rem; /* 12px: table cells, secondary text */
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-ui: 0.8125rem; /* 13px: buttons, fields, list rows */
+  --text-sm: 0.875rem; /* 14px: running text */
+  --text-sm--line-height: calc(1.25 / 0.875);
+  --text-base: 1rem; /* 16px: section headings, fields on touch screens */
+  --text-base--line-height: calc(1.5 / 1);
+  --text-lg: 1.125rem; /* 18px: small headline figures */
+  --text-lg--line-height: calc(1.75 / 1.125);
+  --text-xl: 1.375rem; /* 22px: headline figures, dialog titles */
+  --text-xl--line-height: calc(1.75 / 1.375);
+  --text-title: clamp(1.75rem, 1.35rem + 0.9vw, 2rem); /* 28px on phones, 32px on desktop: page titles, index level */
+  --text-title--line-height: 1.15;
 }
 
 :root {
@@ -857,7 +885,7 @@ html[data-soft-keyboard] [data-fb-actions] {
   .discovery-table tbody td::before {
     content: attr(data-label);
     font-family: var(--font-sans);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--muted-foreground);
     text-align: left;
   }

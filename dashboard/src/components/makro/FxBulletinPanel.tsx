@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { EMPTY_VALUE, formatMarketDate, formatNumber, getIntlLocale } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { useMakroI18n } from "./i18n";
 import { useFxBulletin } from "./queries";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
@@ -70,7 +70,7 @@ export function FxBulletinPanel({ className }: { className?: string }) {
             <table className="w-full min-w-[34rem] text-xs">
               <caption className="sr-only">{t("fx.title")}</caption>
               <thead className="sticky top-0 z-10 bg-card">
-                <tr className="border-b border-border text-[11px] text-muted-foreground">
+                <tr className="border-b border-border text-2xs text-muted-foreground">
                   <th scope="col" className="py-1.5 pr-3 text-left font-medium">{t("fx.currency")}</th>
                   <th scope="col" className="py-1.5 pr-3 text-right font-medium">{t("fx.forexBuying")}</th>
                   <th scope="col" className="py-1.5 pr-3 text-right font-medium">{t("fx.forexSelling")}</th>
@@ -102,14 +102,14 @@ export function FxBulletinPanel({ className }: { className?: string }) {
             </table>
           </div>
           {rates.length > COLLAPSED_ROWS ? (
-            <button
-              type="button"
+            <Button
+              variant="link"
               onClick={() => setExpanded((value) => !value)}
               aria-expanded={expanded}
-              className={cn(buttonVariants({ variant: "link", size: "sm" }), "mt-2 text-[11px] pointer-coarse:min-h-11")}
+              className="mt-2 text-2xs"
             >
               {expanded ? t("common.showLess") : t("common.showAll", { count: rates.length })}
-            </button>
+            </Button>
           ) : null}
         </>
       )}

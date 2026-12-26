@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { EMPTY_VALUE, formatMarketDate, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { FOCUS_RING } from "@/components/ui/button";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { useMakroI18n } from "./i18n";
 import { useIndicators, useMarkets, usePolicyRate } from "./queries";
@@ -132,7 +133,9 @@ export function YieldCurvePanel({ selected, onSelect, className }: { selected: s
                       label={{
                         value: t("yc.policyLine", { value: formatPercent(policy) }),
                         position: policyLabelPosition,
-                        fontSize: 10,
+                        // Out to the plot's edge: the label must end before the next point of the curve.
+                        dx: policyLabelPosition.endsWith("Right") ? 8 : -8,
+                        fontSize: AXIS_TICK.fontSize,
                         fill: "var(--color-muted-foreground)",
                       }}
                     />
@@ -171,7 +174,7 @@ export function YieldCurvePanel({ selected, onSelect, className }: { selected: s
             <table className="w-full self-start text-xs">
               <caption className="sr-only">{t("yc.title")}</caption>
               <thead>
-                <tr className="border-b border-border text-[11px] text-muted-foreground">
+                <tr className="border-b border-border text-2xs text-muted-foreground">
                   <th scope="col" className="py-1.5 text-left font-medium">{t("yc.tenor")}</th>
                   <th scope="col" className="py-1.5 text-right font-medium">{t("yc.yield")}</th>
                   <th scope="col" className="py-1.5 text-right font-medium">{t("yc.dailyBp")}</th>
@@ -188,7 +191,7 @@ export function YieldCurvePanel({ selected, onSelect, className }: { selected: s
                           onClick={() => onSelect(point.key)}
                           aria-pressed={active}
                           aria-label={t("mk.select", { name: t("yc.years", { n: point.years }) })}
-                          className="w-full rounded-md py-1.5 text-left text-foreground underline-offset-2 motion-press-subtle hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+                          className={cn("w-full rounded-md py-1.5 text-left text-foreground underline-offset-2 motion-press-subtle hover:underline pointer-coarse:min-h-11", FOCUS_RING)}
                         >
                           {point.tenor}
                         </button>
@@ -209,10 +212,10 @@ export function YieldCurvePanel({ selected, onSelect, className }: { selected: s
               <dt>
                 <DataLabel>{t("yc.spread2s10s")}</DataLabel>
               </dt>
-              <dd className="font-mono text-[13px] tabular-nums text-foreground">
+              <dd className="font-mono text-ui tabular-nums text-foreground">
                 {spread2s10s !== null ? formatBp(spread2s10s, locale) : EMPTY_VALUE}
                 {spread2s10s !== null ? (
-                  <span className="ml-1.5 font-sans text-[11px] text-muted-foreground">{spread2s10s < 0 ? t("yc.inverted") : t("yc.normal")}</span>
+                  <span className="ml-1.5 font-sans text-2xs text-muted-foreground">{spread2s10s < 0 ? t("yc.inverted") : t("yc.normal")}</span>
                 ) : null}
               </dd>
             </div>
@@ -220,16 +223,16 @@ export function YieldCurvePanel({ selected, onSelect, className }: { selected: s
               <dt>
                 <DataLabel>{t("yc.spreadUs")}</DataLabel>
               </dt>
-              <dd className="font-mono text-[13px] tabular-nums text-foreground">{spreadUs !== null ? formatBp(spreadUs, locale) : EMPTY_VALUE}</dd>
+              <dd className="font-mono text-ui tabular-nums text-foreground">{spreadUs !== null ? formatBp(spreadUs, locale) : EMPTY_VALUE}</dd>
             </div>
             <div>
               <dt>
                 <DataLabel>{t("ind.fed_rate")}</DataLabel>
               </dt>
-              <dd className="font-mono text-[13px] tabular-nums text-foreground">
+              <dd className="font-mono text-ui tabular-nums text-foreground">
                 {fed ? formatPercent(fed.value) : EMPTY_VALUE}
                 {us10y ? (
-                  <span className="ml-1.5 font-sans text-[11px] text-muted-foreground">
+                  <span className="ml-1.5 font-sans text-2xs text-muted-foreground">
                     {t("mk.code.us10y")} {formatPercent(us10y.last)}
                   </span>
                 ) : null}
