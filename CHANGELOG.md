@@ -2,6 +2,38 @@
 
 ## Yayımlanmamış
 
+### Sunucu tarafı bölüm bölüm incelendi
+
+**Rakamlar**
+
+- Sektör tablosu, tarama ve benzer şirketlerdeki temettü verimi artık hisse sayfasıyla aynı hesabı kullanıyor: son 365 günde ödenen brüt temettü ÷ fiyat. Bir yıldan eski ödemeler sayılmıyor (ör. THYAO, DOHOL).
+- Hisse sayfasındaki temettü verimi ve "Temettü dahil" çizgisi, son ödemeden sonra yapılan bedelsizi de hesaba katıyor.
+- Mali yılı takvim yılından farklı 13 şirkette (Beşiktaş, Fenerbahçe, Galatasaray, Trabzonspor, Mavi…) enflasyon düzeltmesi raporun gerçek aylarına göre yapılıyor; son 12 ay tutarları düzeldi.
+- Bölünme veya bedelsiz günü grafikler ve göstergeler gün içinde sahte bir düşüş göstermiyor.
+- İş Yatırım temettü listesini boş gönderdiğinde "temettü yok" yazmak yerine kayıtlı ödemeler gösteriliyor.
+- Dolar kurunun günlük değişimi, önceki günün bülteni okunamadıysa daha eski bir bültene göre hesaplanmıyor; boş kalıyor.
+
+**Asistan**
+
+- BIST 100 dışındaki bir şirketin KAP bildirimleri sorulunca "bildirim yok" denmiyor, şirketin KAP listesi canlı okunuyor. Tanınmayan hisse kodu ayrıca belirtiliyor.
+- Alınamayan takvim, KAP listesi ya da eski veri artık "olay yok" gibi sunulmuyor.
+- "THYAO alınabilir mi?", "500 TL olur mu?" gibi gündelik tavsiye soruları üç dilde de reddediliyor; "10 lot kaç TL eder?" yanıtlanıyor.
+- Uzunluk sınırına takılan yanıt yarım bir rakamla bitmiyor.
+
+**KAP, haber ve alarmlar**
+
+- KAP bir bildirimin form adını ya da saatini değiştirirse bildirim ikinci kez kaydedilip yeniden bildirilmiyor.
+- Okunamayan tek bir bildirim, eki ya da modelin yanıtlamadığı bir belge sıradakileri bekletmiyor. Aşırı büyük PDF sayfaları atlanıyor.
+- Çalan bir KAP alarmı, sonraki bildirimlerin kaçmasına yol açmıyor.
+- Kapanış fiyatları alınamazsa o akşam yeniden deneniyor; kapanışa bağlı alarmlar kaçmıyor.
+
+**Güvenlik ve dayanıklılık**
+
+- Bildirim aboneliği adresiyle sunucunun başka bir adrese istek göndermesi engellendi.
+- Aynı alarm ya da not iki yerden aynı anda düzenlenirse biri sessizce kaybolmuyor; ikincisi uyarı alıyor. 0 TL'ye yuvarlanan alarm eşiği kabul edilmiyor.
+- Süresi dolan kayıtlar bellekte birikmiyor. Veri kalitesi kontrolleri, tek bir sayfa ziyareti yüzünden "her şey güncel" demiyor.
+- Kurulum betiği, veri kaynakları kapalıyken yeniden çalıştırılırsa kayıtlı şirketleri bozmuyor.
+
 ### Fiyat grafiği baştan sona denetlendi
 
 - **Rakamlar:** karşılaştırılan hisse ya da endeks, işlem günleri farklı olsa da doğru güne oturur; önceden çubukları kaydırabiliyordu. İmleç etiketi ortalama çizgilerine değil fiyata yapışır. "Endeksin önünde / gerisinde" uzun dönemde puan yerine kat ya da oran gösterir.
