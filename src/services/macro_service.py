@@ -64,6 +64,8 @@ RATE_SERIES: dict[str, tuple[str, ...]] = {
 }
 TCMB_FX_PAGE_URL = "https://www.tcmb.gov.tr/kurlar/kurlar_tr.html"
 _FX_HISTORY_DAYS = 31
+#: The longest stretch without a bulletin (a religious holiday joined with two weekends).
+_FX_MAX_BULLETIN_GAP_DAYS = 10
 _FX_PEAK_START = dtime(15, 0)
 _FX_PEAK_END = dtime(16, 30)
 _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
@@ -536,7 +538,9 @@ async def get_policy_rate_store_first(
         session, lambda: MacroRepository(session).history("tcmb.policy_rate", ascending=True), [], op="policy_rate.read"
     )
     max_age = timedelta(hours=settings.macro_max_age_rates_hours)
-    if rows and (now - rows[-1].fetched_at) <= max_age:
+    # /macro/tcmb writes only the newest rate: the series is current when the change before it
+    # was read recently too, otherwise the last move could be missing or skip a decision.
+    if len(rows) > 1 and (now - min(r.fetched_at for r in rows[-2:])) <= max_age:
         payload = _policy_rate_payload_from_rows(rows)
         return with_meta(
             payload,
@@ -727,6 +731,12 @@ async def _fx_payload_from_store(repo: MacroRepository, code: str, latest_row: F
     }
 
 
+def _has_previous_bulletin(payload: dict[str, Any]) -> bool:
+    """The stored closes hold the bulletin before the latest one (a write-through stores a single day)."""
+    days = [date.fromisoformat(row["Date"]) for row in payload["history"][-2:]]
+    return len(days) == 2 and (days[1] - days[0]).days <= _FX_MAX_BULLETIN_GAP_DAYS
+
+
 async def _write_through_fx(session: AsyncSession, payload: dict[str, Any]) -> None:
     info = payload.get("info") or {}
     day = _parse_iso_date(payload.get("as_of") or info.get("update_time"))
@@ -774,7 +784,7 @@ async def get_fx_store_first(session: AsyncSession, currency: str = "USD") -> di
         return payload, snapshots._aware_utc(latest_row.fetched_at)
 
     stored = await _store_call(session, _load_stored, None, op="fx.read")
-    if stored is not None and (now - stored[1]) <= _fx_max_age(now):
+    if stored is not None and (now - stored[1]) <= _fx_max_age(now) and _has_previous_bulletin(stored[0]):
         payload, fetched_at = stored
         return with_meta(
             payload,

@@ -107,5 +107,7 @@ async def fetch_evds_series(
             value = Decimal(str(round(float(raw), 6)))
         except (TypeError, ValueError, InvalidOperation):
             continue
+        if not value.is_finite():  # NaN: unpublished month, or the first year of a yearly change
+            continue
         out.append(EvdsObservation(observation_date=ts.date(), value=value))
     return out

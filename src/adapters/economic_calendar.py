@@ -620,6 +620,8 @@ def _add_months(day: date, count: int) -> date:
 
 def resolve_window(start: date | None, end: date | None, today: date) -> tuple[date, date]:
     """The days a request covers: last month → next month by default; one bound → the month beside it."""
+    if any(day is not None and not 1900 <= day.year <= 2200 for day in (start, end)):
+        raise InvalidInputError("Geçersiz tarih aralığı.")  # month arithmetic would leave the calendar
     if start is None and end is None:
         start, end = _add_months(today, -1), _add_months(today, 2) - timedelta(days=1)
     elif start is None:

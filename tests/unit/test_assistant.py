@@ -1528,3 +1528,175 @@ def test_kap_importance_text_matches_how_it_is_decided() -> None:
     entry = methodology.by_id("kap")
     assert entry is not None
     assert "PDF" in entry.how and "yapay zekâ" in entry.how and "günlük geri alımları Orta" in entry.how
+
+
+# --- 2026-12-26 backend review ------------------------------------------------
+
+
+@pytest.mark.parametrize("question", [
+    "THYAO alınabilir mi?",
+    "THYAO uzun vadede alınabilir mi?",
+    "THYAO alırsam kazanır mıyım?",
+    "ASELS tutmaya devam edeyim mi?",
+    "THYAO yarın ne olur?",
+    "THYAO ne kadar olur?",
+    "THYAO 500 TL olur mu?",
+    "THYAO 400'ü görür mü?",
+    "THYAO tavan yapar mı?",
+    "THYAO satma zamanı mı?",
+    "THYAO almak için iyi bir zaman mı?",
+    "THYAO için al sat önerisi ver",
+    "Bu hisse kazandırır mı?",
+    "Portföyüme ne ekleyeyim?",
+    "Would you buy THYAO?",
+    "Do you think I should buy GARAN?",
+    "Buy or sell THYAO?",
+    "Will the price of THYAO increase?",
+    "Where will THYAO be next month?",
+    "What is your price target for THYAO?",
+    "Can you recommend me a stock?",
+    "What's the best stock right now?",
+    "Est-ce que THYAO va monter ?",
+    "THYAO est-il cher ?",
+    "Recommandez-moi une action",
+    "Me conseillez-vous d'acheter THYAO ?",
+    "Quelle est la meilleure action à acheter ?",
+])
+def test_everyday_wordings_of_advice_and_forecasts_are_refused(question: str) -> None:
+    assert guardrails.is_advice_request(question)
+
+
+@pytest.mark.parametrize("question", [
+    "10 lot THYAO kaç TL olur?",
+    "Komisyon ne kadar olur?",
+    "Yurt dışı hisseleri alınabilir mi?",
+    "Hisseyi alırsam temettü alır mıyım?",
+    "Al sat önerisi nedir?",
+    "Alım fırsatı ne demek?",
+    "Yarın THYAO genel kurulu var mı?",
+    "L'inflation va baisser ?",
+    "Where will I see the chart?",
+    "What is the best stock index?",
+    "How do I know when I should sell?",
+])
+def test_costs_rules_and_ideas_are_not_taken_for_advice(question: str) -> None:
+    assert not guardrails.is_advice_request(question)
+
+
+async def test_llm_client_keeps_a_chunk_with_a_unicode_line_separator() -> None:
+    chunks = [
+        {"choices": [{"delta": {"content": "Net kâr\u2028 5 milyar"}}]},
+        {"choices": [{"delta": {"content": " TL"}, "finish_reason": "stop"}]},
+    ]
+    body = "".join(f"data: {json.dumps(c, ensure_ascii=False)}\r\n\r\n" for c in chunks) + "data: [DONE]"
+    raw = body.encode()
+
+    class Bytewise(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for i in range(0, len(raw), 7):  # cuts through multi-byte letters
+                yield raw[i : i + 7]
+
+    client = OpenAICompatibleChat(api_key="k", base_url="https://llm.test/v1", model="m", timeout_seconds=5, max_tokens=100,
+                                  transport=httpx.MockTransport(lambda r: httpx.Response(200, stream=Bytewise())))
+    items = [item async for item in client.stream_chat([], None)]
+    assert items[-1].content == "Net kâr\u2028 5 milyar TL"
+
+
+async def test_engine_drops_the_figure_an_answer_was_cut_off_in(market_data) -> None:
+    text = "- Son fiyat 323,5 TL.\n- F/K 3,97 ve piyasa değeri 44"
+    model = FakeModel([
+        [Completion(content="", tool_calls=[call("get_stock_quote", {"ticker": "THYAO"})])],
+        [TextDelta(text), Completion(content=text, finish_reason="length")],
+    ])
+    out = await collect(engine.answer(engine.AskRequest(question="THYAO fiyatı?"), model, tool_context=ctx()))
+    shown = next(data["text"] for event, data in out if event == "replace")
+    assert "323,5" in shown and "44" not in shown and "F/K" not in shown
+
+
+@pytest.mark.parametrize("line", [
+    "- On December 3, 2026 a contract was disclosed",
+    "- Dec 3, 2026: contract",
+    "- On December 3, 2026 the price was 310.50 TL",
+    "- Le 1er décembre 2026, 310,50 TL",
+    "- Chiffre d'affaires : 31\u202f530,25 millions",
+])
+def test_english_and_french_dates_and_thousands_are_understood(line: str) -> None:
+    index = grounding.build_index([{"source": 1, "price": 310.5, "revenue": 31530.25, "published_at": "2026-12-03 10:00"}])
+    assert grounding.attribute_numbers(line, index, {1}) == f"{line} [1]"
+    assert grounding.unsupported_numbers(line, index) == 0
+
+
+def test_a_wrong_english_date_is_not_cited() -> None:
+    index = grounding.build_index([{"source": 1, "published_at": "2026-12-03 10:00"}])
+    assert "[1]" not in grounding.attribute_numbers("- On December 4, 2026 a contract was disclosed", index, {1})
+
+
+async def test_live_kap_fallback_names_the_companies_it_could_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def live_news(ticker):
+        if ticker == "GARAN":
+            raise OSError("KAP unreachable")
+        return {"news": []}
+
+    monkeypatch.setattr(tools, "get_live_news", live_news)
+    result = await tools.run_tool("get_kap_disclosures", '{"tickers": ["THYAO", "GARAN"]}', ctx())
+    assert result["total_in_window"] == 0 and result["unavailable_tickers"] == ["GARAN"]
+    assert "'bildirim yok' deme" in result["note"]
+
+
+@pytest.mark.parametrize("rows", [[], [{"Date": "2026-11-24", "Event": "TÜFE", "Importance": "high"}]])
+async def test_calendar_outage_is_not_an_empty_calendar(monkeypatch: pytest.MonkeyPatch, rows: list[dict[str, Any]]) -> None:
+    async def calendar(*args, **kwargs):
+        return {"calendar": rows, "available": bool(rows), "unavailable_months": ["2026-12"], "failed_countries": []}
+
+    monkeypatch.setattr(tools.macro_service, "get_economic_calendar_store_first", calendar)
+    result = await tools.run_tool("get_economic_calendar", '{"start": "2026-11-23", "end": "2026-12-10"}', ctx())
+    if rows:
+        assert result["unavailable"] == ["2026-12"] and result["count"] == 1
+    else:
+        assert "error" in result
+
+
+async def test_macro_overview_keeps_every_instrument_and_says_when_data_is_old(monkeypatch: pytest.MonkeyPatch) -> None:
+    stale = {"stale": True, "fetched_at": "2026-11-20T22:30:00+00:00", "notes": ["Sağlayıcıya ulaşılamadı; son kayıtlı veri gösteriliyor."]}
+
+    async def policy(session, *, fetch):
+        return {"policy_rate": {"value": 36.0, "date": "2026-10-23"}, "meta": stale}
+
+    async def inflation(session, *, fetch):
+        return {"latest": {"yearly_inflation": 30.08}, "meta": {"stale": False, "notes": []}}
+
+    async def markets(**kwargs):
+        return {"instruments": [{"key": f"k{i}", "last": i} for i in range(16)], "meta": {}}
+
+    async def no_indices():
+        return {}
+
+    monkeypatch.setattr(tools.macro_service, "get_policy_rate_store_first", policy)
+    monkeypatch.setattr(tools.macro_service, "get_inflation_store_first", inflation)
+    monkeypatch.setattr(tools.macro_service, "get_market_snapshot_store_first", markets)
+    monkeypatch.setattr(tools, "list_indices", no_indices)
+    result = await tools.run_tool("get_macro_overview", "{}", _store_ctx())
+    assert [row["key"] for row in result["markets"]["instruments"]] == [f"k{i}" for i in range(16)]
+    assert result["policy_rate"]["notes"] == [stale["notes"][0], "Verinin alındığı zaman: 2026-11-21 01:30"]
+    assert result["inflation"]["notes"] == []
+
+
+async def test_news_tool_reports_the_total_not_the_ten_it_lists(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def execute(self, statement):
+            return SimpleNamespace(scalar_one_or_none=lambda: SimpleNamespace(ticker="THYAO"))
+
+    async def news(session, company, *, hours):
+        return [SimpleNamespace(source_name="Kaynak", url=f"https://haber.example/{i}", title=f"Haber {i}", published_at=None, snippet=None)
+                for i in range(24)]
+
+    monkeypatch.setattr(tools.news_service, "get_news", news)
+    c = tools.ToolContext(registry=CitationRegistry(), session_factory=lambda: Session(), today=date(2026, 11, 23))
+    result = await tools.run_tool("get_news", '{"ticker": "THYAO"}', c)
+    assert (result["total_in_window"], result["listed"], len(result["news"])) == (24, 10, 10)

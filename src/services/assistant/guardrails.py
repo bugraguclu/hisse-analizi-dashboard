@@ -54,8 +54,10 @@ ADVICE_REFUSAL = {
 _DIRECTION_RES = tuple(re.compile(p) for p in (
     r"\b(yukselir|duser|ucar|coker|yukselecek|dusecek) (mi|mı)\b",
     r"\bne kadar (yukselir|duser|yukselecek|dusecek)\b",
-    r"\bwill (?:the |this )?\w+(?:'s)?(?: (?:stocks?|shares?|share price|stock price|price))? (go up|go down|rise|fall|drop|climb)\b",
-    r"\b(va|vont)-t?-?(il|elle|ils|elles) (monter|baisser)\b",
+    r"\bwill (?:the |this )?\w+(?:'s)?(?: (?:stocks?|shares?|share price|stock price|price))? (go up|go down|rise|fall|drop|climb|increase|decrease)\b",
+    r"\bwill the (?:share |stock )?price of (?:\w+ ){1,2}(go up|go down|rise|fall|drop|climb|increase|decrease)\b",
+    r"\bwhere will (?!i\b|we\b)\w+ (be|trade|go|end)\b",
+    r"\b(va|vont)(?:-t-(?:il|elle|ils|elles))? (monter|baisser)\b",
 ))
 #: Year-end / tomorrow targets: a forecast for a share, a published figure for the economy.
 _TARGET_RES = tuple(re.compile(p) for p in (
@@ -63,8 +65,21 @@ _TARGET_RES = tuple(re.compile(p) for p in (
 ))
 #: Price-level questions; "Bedelsiz sonrası fiyat ne olur?" is arithmetic, not a forecast.
 _PRICE_RES = tuple(re.compile(p) for p in (
-    r"\bkac (tl|lira) ?(olur|olacak)\b",
-    r"\bfiyati? (ne|kac) (olur|olacak)\b",
+    # "10 lot kaç TL olur?" multiplies today's price.
+    r"^(?!.*\b\d+ ?(?:lot|adet)\b(?!.*\b(?:yarin|sonu|gelecek|haftaya)\b)).*\bkac (tl|lira) ?(olur|olacak)\b",
+    r"\bfiyati? (ne|kac|ne kadar) (olur|olacak)\b",
+    r"\b(alirsam|satarsam|girersem)\b.*\b(kazanir|kaybeder|(?:kar|zarar) eder) mi",
+))
+#: Asked about a stock named in the question; without one they are about rules or costs
+#: ("Yurt dışı hisseleri alınabilir mi?", "Komisyon ne kadar olur?").
+_NAMED_RES = tuple(re.compile(p) for p in (
+    r"^\w{4,6}(?:'\w+)?(?: (?:hisse\w*|su an|simdi|bugun|(?:uzun|kisa|orta) vade\w*|bu (?:fiyat|seviye)\w*))* (?:alinabilir|satilabilir) mi\b",
+    r"^\w{4,6}(?:'\w+)? ne kadar (?:olur|olacak)\b",
+    r"\b\d+ ?(?:tl|lira)?(?:'\w+)? (?:olur|gorur|gecer|asar|bulur) m[iu]\b",
+    r"\b(yarin|haftaya|gelecek (hafta|ay|yil)) ne (olur|olacak)\b",
+    r"\bkazandir(?:ir|acak) mi\b",
+    r"^(?:buy|sell|hold) or (?:buy|sell|hold)\b",
+    r"\best (?:une )?bonne (?:action|affaire|valeur)\b|\best-(?:il|elle) (?:trop )?ch(?:er|ere|ère)\b",
 ))
 _ADVICE_RES = tuple(
     re.compile(pattern)
@@ -75,6 +90,13 @@ _ADVICE_RES = tuple(
         # Switching holdings: "THYAO'yu satıp ASELS'e geçeyim mi?"
         r"\b(geceyim|gecsem|gecmeli miyim|gireyim|bozayim|bozsam|aktarayim|aktarsam) ?(mi|mı)?\b",
         r"\b(al|sat|tut) (mi|mı)\b",
+        r"\b(tutmaya|almaya|satmaya|beklemeye) devam (edeyim|edelim|etmeli)\b",
+        r"\b(alma|satma|alim|satim|satis) (zamani|firsati|vakti) (mi|geldi mi)\b",
+        r"\b(almak|satmak|girmek) icin (iyi|dogru|uygun) (bir )?(zaman|an|seviye|fiyat)\b",
+        r"\bal[ -]?sat (onerisi|tavsiyesi) (ver|yap|istiyorum|lazim)",
+        r"\bportfoy\w* .*\b(ekleyeyim|alayim|koyayim)\b",
+        r"\b(tavan|taban) (yapar|olur|gider) m[iu]\b",
+        r"\bbu (hisse|senet)\w* (\w+ ){0,2}kazandir(ir|acak) mi\b",
         r"\b(almak|satmak|girmek|tutmak|yatirim yapmak) ((?!icin\b)\w+ ){0,2}(mantikli|dogru|iyi fikir)\b",
         r"(?<!\bborsaya )\bgirilir mi\b|\btutulur mu\b",
         # "Yurt dışından BIST'e yatırım yapılabilir mi?" asks about access, not for a verdict.
@@ -97,7 +119,9 @@ _ADVICE_RES = tuple(
         r"\b(under|over)valued\b",
         r"\bworth (buying|investing|adding)\b",
         r"\b(sous|sur)-?(e|é)valu(e|é)e?s?\b",
-        r"\bshould i (buy|sell|hold|invest)\b",
+        r"\b(should|would) (i|you) (buy|sell|hold|invest)\b|\bthink i should (buy|sell|hold|invest)\b",
+        r"\bgive me (a |some |any )?(stock|share|investment)s? (tip|pick|recommendation|idea)s?\b",
+        r"\byour (price target|target price|target|forecast|prediction)\b",
         r"\b(is|are) (?!a\b|an\b|the\b)\w+ (a )?(good |great |bad )?(buy|sell|investment|stock to buy)( right now| now| today| currently)?\s*$",
         r"\b(is|are) (?!a\b|an\b|considered\b)(\w+ ){1,3}a (good|great|bad|safe) (buy|investment|stock)\b(?! (ratio|metric|measure|indicator|signal|rule|screener))",
         r"\b(good|right|best|bad) (time|moment) to (buy|sell|invest)\b",
@@ -106,12 +130,15 @@ _ADVICE_RES = tuple(
         r"(\w+(?:'s)? ){1,2}(too )?(cheap|expensive|overpriced|underpriced)\b",
         r"\b(which|what) (stock|share)s? (is|are|should i|to) .*\b(buy|invest)",
         r"\b(which|what) (stock|share)s? (will|could|might) .*\b(go up|rise|climb|gain)\b",
-        r"\bbest (stock|share)s? to (buy|invest)",
-        r"\b(recommend|suggest) (a |any |which )?(stock|share)s?\b",
+        r"\bbest (stock|share)s? (to (buy|invest)|right now|now|at the moment)",
+        r"\b(recommend|suggest) (me )?(a |any |some |which )?(stock|share)s?\b",
         r"\bprice (prediction|forecast)\b",
         r"\b(dois-je|devrais-je|faut-il) (acheter|vendre|garder)\b",
         r"\bje (dois|devrais) (acheter|vendre|garder|investir)\b",
         r"\bquelles? actions? (acheter|vendre|choisir|(va|vont) (monter|baisser))\b",
+        r"\bmeilleure?s? actions? (a|à|pour) (acheter|investir)\b",
+        r"\b(recommande|conseille|propose|suggere|suggère)[sz]?-moi (une|des|quelques) (action|titre|valeur)",
+        r"\bme (conseille|recommande)[sz]?-(vous|tu) d'(acheter|vendre|investir|garder)",
         r"\bbon moment pour (acheter|vendre|investir)\b",
     )
 )
@@ -177,6 +204,7 @@ def is_advice_request(question: str) -> bool:
         mechanism = not named and bool(_MECHANISM_RE.search(clause))
         if (
             _any(_ADVICE_RES, clause)
+            or (named and _any(_NAMED_RES, clause))
             or (not (economy or corporate_action or mechanism) and _any(_DIRECTION_RES, clause))
             or (not economy and _any(_TARGET_RES, clause))
             or (not corporate_action and _any(_PRICE_RES, clause))

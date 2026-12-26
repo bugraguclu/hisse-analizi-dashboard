@@ -247,6 +247,17 @@ def build_messages(req: AskRequest, now: datetime, knowledge_block: str = "") ->
     return messages
 
 
+#: Where an answer can end: a line break, or a full stop (with its markers) that is not
+#: inside or right after a number ("310." may be the first half of "310.50").
+_ENDING_RE = re.compile(r"\n|(?<!\d)[.!?…](?:\s?\[\d{1,3}(?:\s*,\s*\d{1,3})*\])*(?=\s|$)")
+
+
+def _drop_cut_tail(text: str) -> str:
+    """An answer that hit the token limit, without the sentence (or figure) it broke off in."""
+    ends = [match.end() for match in _ENDING_RE.finditer(text)]
+    return text[: ends[-1]].rstrip() or text if ends else text
+
+
 async def answer(
     req: AskRequest,
     model: ChatModel,
@@ -309,6 +320,8 @@ async def answer(
                 raise LLMError("llm_unavailable")
             if not completion.tool_calls or not allow_tools:
                 final_text = completion.content
+                if completion.finish_reason == "length":
+                    final_text = _drop_cut_tail(final_text)
                 if not final_text.strip():
                     raise LLMError("llm_unavailable")
                 # Nothing looked up yet: send the model back to the tools once (an answer

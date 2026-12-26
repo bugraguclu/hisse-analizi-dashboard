@@ -289,17 +289,25 @@ _MONTHS = (
     "|january|february|march|april|may|june|july|august|september|october|november|december"
     "|janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre"
 )
+#: "December 3, 2026" / "Dec 3, 2026"; the year keeps "in May 30 companies" out.
+_MONTH_FIRST = (
+    r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?"
+    r"|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+(?:19|20)\d{2}\b"
+)
 _DATE_RE = re.compile(
     r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?"
     r"|\b\d{1,2}[./]\d{1,2}[./]\d{4}\b|\b\d{4}/\d{2}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b"
-    rf"|\b\d{{1,2}}\s+(?:{_MONTHS})\w*",
+    rf"|\b\d{{1,2}}(?:er)?\s+(?:{_MONTHS})\w*|{_MONTH_FIRST}",
     re.IGNORECASE,
 )
+#: "31 530,25" as French writes it, with a no-break space between the thousands.
+_SPACED_THOUSANDS_RE = re.compile(r"(?<![\d.,])\d{1,3}(?:[\u00a0\u202f\u2009]\d{3})+(?!\d)")
 LONG_TEXT_CHARS = 1000
 
 
 def _figures(text: str) -> list[str]:
     """Number tokens of a text, dates and times left out."""
+    text = _SPACED_THOUSANDS_RE.sub(lambda m: re.sub(r"\s", "", m.group(0)), text)
     return _ANSWER_NUMBER_RE.findall(_DATE_RE.sub(" ", text))
 
 
@@ -315,13 +323,15 @@ _MONTH_NUMBER = {
 }
 _ISO_DAY_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})")
 _DOTTED_DAY_RE = re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b")
-_NAMED_DAY_RE = re.compile(rf"\b(\d{{1,2}})\s+({_MONTHS})\w*\s+(\d{{4}})\b", re.IGNORECASE)
+_MONTH_FIRST_DAY_RE = re.compile(_MONTH_FIRST, re.IGNORECASE)
+_ENGLISH_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_NAMED_DAY_RE = re.compile(rf"\b(\d{{1,2}})(?:er)?\s+({_MONTHS})\w*\s+(\d{{4}})\b", re.IGNORECASE)
 #: Calendar days go into the index as YYYYMMDD + this offset, apart from every real figure.
 _DAY_OFFSET = 1e12
 
 
 def _day_codes(text: str) -> list[float]:
-    """Full dates in a text (ISO, 03.12.2026, 3 Aralık 2026) as index codes."""
+    """Full dates in a text (ISO, 03.12.2026, 3 Aralık 2026, December 3, 2026) as index codes."""
     days: list[tuple[int, int, int]] = []
     days += [(int(y), int(m), int(d)) for y, m, d in _ISO_DAY_RE.findall(text)]
     days += [(int(y), int(m), int(d)) for d, m, y in _DOTTED_DAY_RE.findall(text)]
@@ -329,6 +339,9 @@ def _day_codes(text: str) -> list[float]:
         number = _MONTH_NUMBER.get(month.lower())
         if number:
             days.append((int(y), number, int(d)))
+    for written in _MONTH_FIRST_DAY_RE.findall(text):
+        d, y = re.findall(r"\d+", written)
+        days.append((int(y), _ENGLISH_MONTHS.index(written[:3].lower()) + 1, int(d)))
     return [_DAY_OFFSET + y * 10000 + m * 100 + d for y, m, d in days if 1 <= m <= 12 and 1 <= d <= 31]
 SourceIndex = dict[int, list[float]]
 

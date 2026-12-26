@@ -520,6 +520,12 @@ def test_windows_longer_than_four_months_are_rejected():
         cal.resolve_window(date(2026, 1, 1), date(2026, 9, 30), date(2026, 9, 24))
 
 
+@pytest.mark.parametrize("bounds", [{"start": "9999-12-01"}, {"end": "0001-01-15"}, {"start": "9999-12-01", "end": "9999-12-31"}])
+async def test_dates_at_the_edge_of_the_calendar_are_a_bad_request(bounds):
+    result = await cal.get_economic_calendar("TR", **bounds)
+    assert result["error_status"] == 400
+
+
 def test_months_between_crosses_years():
     assert cal.months_between(date(2026, 11, 20), date(2027, 2, 1)) == ["2026-11", "2026-12", "2027-01", "2027-02"]
 

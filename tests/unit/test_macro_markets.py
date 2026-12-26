@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from src.adapters import macro_markets as mm
-from src.adapters.utils import ISTANBUL_TZ
+from src.adapters.utils import ISTANBUL_TZ, adapter_cache
 
 EPOCH = 1788134400  # 2026-08-31T00:00:00Z
 EPOCH_ISTANBUL_ISO = "2026-08-31T03:00:00+03:00"
@@ -413,3 +413,15 @@ async def test_global_scan_retries_transient_errors_and_succeeds(monkeypatch):
     rows = await mm._global_scan(["FX_IDC:USDTRY"], ("close",))
     assert rows == {"FX_IDC:USDTRY": {"close": 41.5}}
     assert client.calls == 3
+
+
+async def test_an_empty_indicator_scan_is_not_kept_for_an_hour(monkeypatch):
+    adapter_cache.clear()
+    answers = [{}, {f"ECONOMICS:{mm.MACRO_INDICATORS[0].symbol}": {"close": 8.3, "close[1]": 8.4, "time": None}}]
+
+    async def scan(_tickers, _columns):
+        return answers.pop(0)
+
+    monkeypatch.setattr(mm, "_global_scan", scan)
+    assert (await mm.get_macro_indicators())["error_status"] == 502
+    assert (await mm.get_macro_indicators())["indicators"][0]["value"] == 8.3

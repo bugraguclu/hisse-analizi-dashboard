@@ -158,7 +158,7 @@ Kaynak sayfası: `/` · Kimlik: `ekran-okuma`
 - Hisse zirvede ne demek?
 - Tarihi zirve nedir?
 
-> Hissenin son bir yılda (52 hafta) gördüğü en yüksek ve en düşük fiyattır. Bugünkü fiyatın bu aralığın neresinde olduğunu gösterir: zirveye mi yakın, dibe mi? Tek başına ucuz ya da pahalı demek değildir; fiyat zirvedeyken şirketin kârı da artmış olabilir. Bedelsiz ve temettü sonrası geçmiş fiyatlar düzeltilerek gösterilir.
+> Hissenin son bir yılda (52 hafta) gördüğü en yüksek ve en düşük fiyattır. Bugünkü fiyatın bu aralığın neresinde olduğunu gösterir: zirveye mi yakın, dibe mi? Tek başına ucuz ya da pahalı demek değildir; fiyat zirvedeyken şirketin kârı da artmış olabilir. Geçmiş fiyatlar bedelsize göre düzeltilerek gösterilir, temettüye göre düzeltilmez.
 
 Kaynak sayfası: `/tarama` · Kimlik: `52-hafta`
 

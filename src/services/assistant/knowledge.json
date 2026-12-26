@@ -2326,7 +2326,7 @@
       "id": "52-hafta",
       "category": "temel",
       "title": "52 haftalık en yüksek ve en düşük ne demek?",
-      "answer": "Hissenin son bir yılda (52 hafta) gördüğü en yüksek ve en düşük fiyattır. Bugünkü fiyatın bu aralığın neresinde olduğunu gösterir: zirveye mi yakın, dibe mi? Tek başına ucuz ya da pahalı demek değildir; fiyat zirvedeyken şirketin kârı da artmış olabilir. Bedelsiz ve temettü sonrası geçmiş fiyatlar düzeltilerek gösterilir.",
+      "answer": "Hissenin son bir yılda (52 hafta) gördüğü en yüksek ve en düşük fiyattır. Bugünkü fiyatın bu aralığın neresinde olduğunu gösterir: zirveye mi yakın, dibe mi? Tek başına ucuz ya da pahalı demek değildir; fiyat zirvedeyken şirketin kârı da artmış olabilir. Geçmiş fiyatlar bedelsize göre düzeltilerek gösterilir, temettüye göre düzeltilmez.",
       "keywords": [
         "52 hafta",
         "52 haftalık",

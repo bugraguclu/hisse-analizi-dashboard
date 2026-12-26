@@ -505,7 +505,7 @@ def _indicators_payload(rows: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]
     return {"source": f"{SOURCE} ekonomik veri", "indicators": indicators}
 
 
-@cached(TTL_INDICATORS, "macro_indicators")
+@cached(TTL_INDICATORS, "macro_indicators", cache_if=lambda fetched: bool(fetched["rows"]))
 async def _indicator_rows() -> dict[str, Any]:
     rows = await _global_scan([f"ECONOMICS:{ind.symbol}" for ind in MACRO_INDICATORS], _INDICATOR_COLUMNS)
     return {"rows": rows, "fetched_at": now_istanbul().isoformat()}
