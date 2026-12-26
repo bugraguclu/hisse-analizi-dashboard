@@ -2,8 +2,9 @@
 
 Sirketler once ``universe.sync`` ile yazilir (TradingView + Borsa Istanbul endeks dosyasi +
 KAP; ~630 hisse, XU100 uyeleri ``tracking_tier=core``, bkz. src/services/universe_service.py).
-Evren kaynaklarina ulasilamazsa eski yol: BIST 100 uyeleri borsapy uzerinden
-(Index("XU100").components), o da yoksa asagidaki statik BIST 30 listesi.
+Evren kaynaklarina ulasilamazsa ve tabloda hic sirket yoksa: BIST 100 uyeleri borsapy uzerinden
+(Index("XU100").components), o da yoksa asagidaki statik BIST 30 listesi. Kayitli sirketler
+bu yedek listeyle degistirilmez.
 
 Idempotent: every row is upserted by its natural key (ticker / source code /
 source_id), so running the script again refreshes names and company data but keeps
@@ -160,12 +161,17 @@ async def seed_universe() -> bool:
         await close_http_client()
     logger.info("seed_universe_synced", companies=summary["universe"], inserted=summary["inserted"],
                 core=len(summary["core"] or []), source_errors=summary["source_errors"])
-    return summary["universe"] >= 100
+    return bool(summary["universe"] >= 100)
+
+
+async def has_companies() -> bool:
+    async with async_session_factory() as session:
+        return bool(await CompanyRepository(session).get_all(None, include_inactive=True))
 
 
 async def seed() -> None:
-    universe_seeded = await seed_universe()
-    company_list = [] if universe_seeded else fetch_bist100_companies()
+    use_stored = await seed_universe() or await has_companies()
+    company_list = [] if use_stored else fetch_bist100_companies()
     if company_list:
         await apply_official_names(company_list)
     try:
@@ -185,6 +191,7 @@ async def seed() -> None:
                     exchange="BIST",
                     aliases=[c_data["ticker"], c_data["display_name"]],
                     is_active=True,
+                    tracking_tier="core",  # only core companies are polled
                 )
                 companies.append(company)
 
@@ -213,8 +220,8 @@ async def seed() -> None:
             await session.commit()
 
             print("Seed completed successfully!")
-            if universe_seeded:
-                print(f"  Companies: {len(await company_repo.get_all())} active (universe.sync)")
+            if use_stored:
+                print(f"  Companies: {len(await company_repo.get_all())} active core")
             else:
                 print(f"  Companies: {len(companies)}")
             for c in companies:

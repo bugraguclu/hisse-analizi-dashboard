@@ -106,3 +106,14 @@ def test_page_query_can_be_restricted_to_keys():
     sql = str(build_event_page_query(keys=[kap_url(1), str(row_id)]))
     assert "normalized_events.event_url IN" in sql
     assert "normalized_events.event_url IS NULL AND normalized_events.id IN" in sql
+
+
+async def test_search_finds_a_ticker_typed_with_a_dotted_capital_i(pg_session):
+    source = await kap_source(pg_session)
+    company = await add_company(pg_session, "ISCTR")
+    company.display_name = "Banka"
+    event = await add_event(pg_session, source, company, url=kap_url(1), published_at=START)
+    await pg_session.commit()
+    for term in ("ISCTR", "isctr", "İSCTR", "ısctr"):
+        page = await NormalizedEventRepository(pg_session).get_page(EventFilters(search=term), limit=5, offset=0)
+        assert [row.id for row in page] == [event.id], term

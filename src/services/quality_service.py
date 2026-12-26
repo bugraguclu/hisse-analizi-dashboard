@@ -166,7 +166,9 @@ def _quotes_freshness_status(age: timedelta | None, now: datetime) -> dict[str, 
 
 async def _check_quotes_freshness(session: AsyncSession) -> list[dict[str, Any]]:
     now = now_istanbul()
-    latest = await session.scalar(select(func.max(Quote.fetched_at)))
+    # The median, not the newest: a page view refreshes the quotes of the stocks it shows
+    # even when the worker's cycle for all stocks has stopped.
+    latest = await session.scalar(select(func.percentile_disc(0.5).within_group(Quote.fetched_at)))
     evaluated = _quotes_freshness_status(_age(latest, now), now)
     return [{"check_name": "freshness.quotes", "subject": "quotes", **evaluated}]
 
@@ -183,7 +185,7 @@ def _price_bars_freshness_status(latest_bar_date: date | None, now: datetime) ->
             "status": "fail",
             "expected": None,
             "actual": None,
-            "details": {"note": "price_bars tablosu boş", "expected_trading_day": expected.isoformat()},
+            "details": {"note": "kesinleşmiş günlük bar yok", "expected_trading_day": expected.isoformat()},
         }
     lag_days = (expected - latest_bar_date).days
     if latest_bar_date >= expected:
@@ -208,7 +210,17 @@ def _price_bars_freshness_status(latest_bar_date: date | None, now: datetime) ->
 
 async def _check_price_bars_freshness(session: AsyncSession) -> list[dict[str, Any]]:
     now = now_istanbul()
-    latest = await session.scalar(select(func.max(PriceBar.bar_date)).where(PriceBar.interval == "1d"))
+    # The last finished day held by at least half of the symbols: a page view stores the bars
+    # of one stock, and the quote cycle stores running bars that may never be completed.
+    symbols = select(func.count(func.distinct(PriceBar.symbol))).where(PriceBar.interval == "1d").scalar_subquery()
+    latest = await session.scalar(
+        select(PriceBar.bar_date)
+        .where(PriceBar.interval == "1d", PriceBar.is_final.is_(True))
+        .group_by(PriceBar.bar_date)
+        .having(func.count() * 2 >= symbols)
+        .order_by(PriceBar.bar_date.desc())
+        .limit(1)
+    )
     evaluated = _price_bars_freshness_status(latest, now)
     return [{"check_name": "freshness.price_bars", "subject": "price_bars", **evaluated}]
 
@@ -389,6 +401,9 @@ async def _check_macro_cadence(session: AsyncSession) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
+_FX_BULLETIN_MIN_CURRENCIES = 5
+
+
 def _fx_freshness_status(latest: date | None, now: datetime) -> dict[str, Any]:
     expected = _last_tcmb_working_day(now)
     if latest is None:
@@ -396,7 +411,7 @@ def _fx_freshness_status(latest: date | None, now: datetime) -> dict[str, Any]:
             "status": "fail",
             "expected": None,
             "actual": None,
-            "details": {"note": "fx_bulletins tablosu boş", "expected_working_day": expected.isoformat()},
+            "details": {"note": "kayıtlı kur bülteni yok", "expected_working_day": expected.isoformat()},
         }
     lag = (expected - latest).days
     if latest >= expected:
@@ -414,7 +429,14 @@ def _fx_freshness_status(latest: date | None, now: datetime) -> dict[str, Any]:
 
 async def _check_fx_freshness(session: AsyncSession) -> list[dict[str, Any]]:
     now = now_istanbul()
-    latest = await session.scalar(select(func.max(FxBulletin.bulletin_date)))
+    # A day with one or two currencies comes from a page view, not from the stored bulletin.
+    latest = await session.scalar(
+        select(FxBulletin.bulletin_date)
+        .group_by(FxBulletin.bulletin_date)
+        .having(func.count() >= _FX_BULLETIN_MIN_CURRENCIES)
+        .order_by(FxBulletin.bulletin_date.desc())
+        .limit(1)
+    )
     evaluated = _fx_freshness_status(latest, now)
     return [{"check_name": "freshness.fx_bulletins", "subject": "fx_bulletins", **evaluated}]
 
@@ -619,6 +641,7 @@ async def _check_cross_source_macro(session: AsyncSession) -> list[dict[str, Any
     try:
         raw_results = await run_accuracy_checks(session)
     except Exception as exc:  # a peer workstream's bug must not break the whole quality run
+        await session.rollback()
         logger.warning("quality_cross_source_macro_failed", error=str(exc))
         return [
             {
@@ -735,6 +758,7 @@ async def _check_price_vs_isyatirim(session: AsyncSession) -> list[dict[str, Any
             session, settings.quality_price_crosscheck_symbols, settings.quality_price_crosscheck_bars
         )
     except Exception as exc:
+        await session.rollback()
         logger.warning("quality_price_crosscheck_symbol_pick_failed", error=str(exc))
         return [
             {
@@ -746,6 +770,7 @@ async def _check_price_vs_isyatirim(session: AsyncSession) -> list[dict[str, Any
                 "details": {"note": "karşılaştırılacak sembol seçilemedi", "error": str(exc)},
             }
         ]
+    await session.commit()  # the fetches below take up to 20 s: do not hold a transaction open
     symbols = {symbol: bars for symbol, bars in symbols.items() if bars}
     if not symbols:
         return [
@@ -839,7 +864,7 @@ async def run_quality_checks(session: AsyncSession, *, names: list[str] | None =
 
     Unknown ``names`` raise ``ValueError``. A check that raises is caught here (its own
     bug must not take the whole batch down) and recorded as a single ``fail`` result.
-    Commits once at the end.
+    Commits after each check, so a later database error cannot undo earlier results.
     """
     raw_selected = names if names is not None else list(_CHECKS)
     resolved = [_CHECK_ALIASES.get(n, n) for n in raw_selected]
@@ -854,6 +879,7 @@ async def run_quality_checks(session: AsyncSession, *, names: list[str] | None =
         try:
             results = await _CHECKS[name](session)
         except Exception as exc:
+            await session.rollback()  # a failed statement leaves the transaction unusable
             logger.error("quality_check_failed", check=name, error=f"{type(exc).__name__}: {exc}")
             results = [
                 {
@@ -876,7 +902,7 @@ async def run_quality_checks(session: AsyncSession, *, names: list[str] | None =
             if not already_persisted:
                 repo.record(result)
             all_results.append(result)
-    await session.commit()
+        await session.commit()
     return all_results
 
 

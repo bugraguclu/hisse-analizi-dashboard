@@ -218,7 +218,7 @@ tarafından uygulanır (dosya sahipliği: §5 tablosu). Kaynak: ilgili worker mo
 | `macro_loop` | `src/workers/macro_worker.py` | `macro.rates` | Günde iki kez, 10:00 ve 14:30 (MPC kararları ~14:00 açıklanır). |
 | | | `macro.inflation` | TÜİK yayın penceresinde (ayın 3-5. günü) saatte bir (xx:05, 10:00-18:00); diğer günler yalnızca 10:05. |
 | | | `macro.fx` | 15:35; günün bülteni depoda yoksa saatte bir yeniden dener, 23:00'te o gün için vazgeçer. `MacroRepository.existing_fx_dates()` ile artımlı (delta) çekim yapar; zaten depoda olan arşiv günlerini yeniden indirmez. |
-| `quality_loop` | `src/workers/quality_worker.py` | `quality.daily` | Günde bir, `QUALITY_DAILY_RUN_TIME` (vars. 19:30 — günlük barlar/oranlar/FX bülteni oturduktan sonra); worker başlarken son başarılı çalışma `QUALITY_STALE_RUN_HOURS`'tan (vars. 24 sa) eskiyse hemen. Kontrollerin ardından sınırlı yığınlı bakım (§7.4) çalışır. |
+| `quality_loop` | `src/workers/quality_worker.py` | `quality.daily` | Günde bir, `QUALITY_DAILY_RUN_TIME` (vars. 19:30 — günlük barlar/oranlar/FX bülteni oturduktan sonra); worker başlarken son başarılı çalışma `QUALITY_STALE_RUN_HOURS`'tan (vars. 24 sa) ya da son planlanan saatten eskiyse hemen; yalnız arşiv adımı eksikse yalnız o çalışır. Arşivin hiç çalışmadığı hafta içi günler "alınamadı" diye işaretlenir. Kontrollerin ardından sınırlı yığınlı bakım (§7.4) çalışır. |
 | `run_workers` | `src/workers/run_workers.py` | (kalp atışı) | Tüm döngülerle paralel `WORKER_HEARTBEAT_INTERVAL_SECONDS` (vars. 30 sn) aralıkla `WORKER_HEARTBEAT_PATH` (vars. `/tmp/hisse-worker-heartbeat`) dosyasına canlılık zaman damgası yazar. |
 
 `quality.daily` dışındaki tüm işler ilgili WS'nin kendi raporunda daha ayrıntılı
@@ -233,11 +233,11 @@ satırı olarak saklanır.
 
 | `check_name` | `subject` | Eşik / kural | `status` |
 |---|---|---|---|
-| `freshness.quotes` | `quotes` | Seans içi: `QUALITY_QUOTES_SESSION_WARN_MINUTES`/`_FAIL_MINUTES` (vars. 20/60 dk); seans dışı: `..._OFFSESSION_WARN_HOURS`/`_FAIL_HOURS` (vars. 48/120 sa) | fail (veri yok) / warn / fail / pass |
-| `freshness.price_bars` | `price_bars` | Son bar tarihi vs beklenen işlem günü (`now_istanbul`+`is_session_final`, hafta sonu/tatil farkındalı); bir önceki hafta içi güne kadar tolerans | pass / warn (1 gün geride) / fail |
+| `freshness.quotes` | `quotes` | Fiyatların ortanca yaşı (tek bir sayfa ziyareti sonucu değiştirmez). Seans içi: `QUALITY_QUOTES_SESSION_WARN_MINUTES`/`_FAIL_MINUTES` (vars. 20/60 dk); seans dışı: `..._OFFSESSION_WARN_HOURS`/`_FAIL_HOURS` (vars. 48/120 sa) | fail (veri yok) / warn / fail / pass |
+| `freshness.price_bars` | `price_bars` | Hisselerin en az yarısında kesinleşmiş barı olan son gün vs beklenen işlem günü (`now_istanbul`+`is_session_final`, hafta sonu/tatil farkındalı); bir önceki hafta içi güne kadar tolerans | pass / warn (1 gün geride) / fail |
 | `freshness.financial_statements` | `financial_statements` | `tracking_tier=core` şirketlerin son 400 gün içinde ≥1 tablosu olma oranı; `QUALITY_FUNDAMENTALS_COVERAGE_WARN_PCT`/`_FAIL_PCT` (vars. 80/50) | pass / warn / fail |
 | `freshness.macro_series` | her `series_code` (`tcmb.policy_rate`, `tcmb.overnight.*`, `tcmb.late_liquidity.*`, `tuik.cpi.*`, `tuik.ppi.*`, + görülen diğerleri) | `tcmb.*` (karar güdümlü; PPK faizi değiştirmediği sürece yeni gözlem gelmez): son başarılı `macro.rates` çekiminin yaşı ≤2 gün pass, ≤7 gün warn, sonrası fail; `tcmb.late_liquidity.borrowing` yapısal olarak kullanılmıyor (2010'dan beri 0/`-`), yalnızca not düşülür. `tuik.*` (gözlem ayın 1'i, yayın ~5 hafta sonra): ≤70 gün pass, ≤140 gün warn, sonrası fail (bilinmeyen seri: `QUALITY_MACRO_CADENCE_DEFAULT_DAYS`, vars. 45; 2×'de fail) | pass / warn / fail |
-| `freshness.fx_bulletins` | `fx_bulletins` | Son bülten tarihi vs son TCMB iş günü; bir iş günü toleranslı | pass / warn / fail |
+| `freshness.fx_bulletins` | `fx_bulletins` | En az 5 para birimi içeren son bültenin tarihi vs son TCMB iş günü; bir iş günü toleranslı | pass / warn / fail |
 | `ingestion.health` | her bilinen iş adı (`quality_service.KNOWN_JOBS`) | Son 24 sa içinde `status='failed'` → warn; son çalışma `QUALITY_INGESTION_DEFAULT_INTERVAL_HOURS`'un (vars. 24 sa) 2 katından eski → fail; hiç çalışmamış → warn | pass / warn / fail |
 | `integrity.price_bars` | `price_bars` | `high<low`, `close∉[low,high]`, `close≤0` satır sayısı; `QUALITY_INTEGRITY_FAIL_THRESHOLD`'u (vars. 5) aşarsa fail | pass / warn / fail |
 | `integrity.quotes` | `quotes` | `last≤0` satır sayısı; aynı eşik | pass / warn / fail |

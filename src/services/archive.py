@@ -101,11 +101,8 @@ async def store(session: AsyncSession, dataset: str, day: date, rows: Sequence[R
         )
     ).scalar_one_or_none()
     if previous == digest:
-        await session.execute(
-            delete(DailyArchive).where(
-                DailyArchive.dataset == dataset, DailyArchive.day == day, DailyArchive.content_hash == MISSING_HASH
-            )
-        )
+        # A marker or an earlier copy of the day would hide that it equals the previous day.
+        await session.execute(delete(DailyArchive).where(DailyArchive.dataset == dataset, DailyArchive.day == day))
         return "unchanged"
     values = {"payload": payload, "content_hash": digest, "row_count": len(rows), "raw_bytes": raw_bytes}
     await session.execute(

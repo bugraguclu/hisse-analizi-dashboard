@@ -7,6 +7,7 @@ import contextlib
 import uuid
 from datetime import datetime, timedelta, timezone
 from datetime import time as dtime
+from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, text
@@ -104,6 +105,7 @@ async def test_archive_result_gets_its_own_run_record(monkeypatch):
     monkeypatch.setattr(qw, "run_job", fake_run_job)
     monkeypatch.setattr(qw, "async_session_factory", fake_session)
     monkeypatch.setattr(qw.archive, "run_daily", fake_run_daily)
+    monkeypatch.setattr(qw, "_mark_skipped_days", AsyncMock())
 
     await qw._archive()
     [run] = runs
@@ -152,7 +154,7 @@ async def test_the_day_is_archived_later_when_the_scheduled_run_crashes(monkeypa
     stop = asyncio.Event()
     calls = []
 
-    async def recent_run():
+    async def recent_run(_job=None):
         return qw.utcnow()
 
     async def crashing_run():
@@ -172,6 +174,84 @@ async def test_the_day_is_archived_later_when_the_scheduled_run_crashes(monkeypa
 
     await asyncio.wait_for(qw.quality_loop(stop), timeout=5)
     assert calls == [("19:40", list(qw.archive.DATASETS))]
+
+
+async def _startup_calls(monkeypatch, now, *, last_quality, last_archive):
+    """What the loop runs at start-up, given when the two jobs last succeeded."""
+    _fake_clock(monkeypatch, now)
+    stop = asyncio.Event()
+    calls = []
+    last = {"quality.daily": last_quality, "archive.daily": last_archive}
+
+    async def last_run(job="quality.daily"):
+        return last[job]
+
+    async def full_run():
+        calls.append("quality")
+        stop.set()
+        return {"archive": {}}
+
+    async def fake_archive(names=None):
+        calls.append("archive")
+        stop.set()
+        return {}
+
+    async def no_wait(_stop, _seconds):
+        stop.set()
+
+    monkeypatch.setattr(qw, "sleep_or_stop", no_wait)
+    monkeypatch.setattr(qw, "_last_successful_run_at", last_run)
+    monkeypatch.setattr(qw, "run_quality_once", full_run)
+    monkeypatch.setattr(qw, "_archive", fake_archive)
+    monkeypatch.setattr(qw.settings, "quality_worker_enabled", True)
+    monkeypatch.setattr(qw.settings, "quality_daily_run_time", "19:30")
+    monkeypatch.setattr(qw.settings, "archive_daily_enabled", True)
+    await asyncio.wait_for(qw.quality_loop(stop), timeout=5)
+    return calls
+
+
+async def test_startup_runs_what_the_worker_missed_at_the_scheduled_time(monkeypatch):
+    def at(day, hour, minute):
+        return datetime(2026, 9, day, hour, minute, tzinfo=IST)
+
+    # Restarted over 19:30: the last run is less than 24 hours old, but today's was missed.
+    missed = await _startup_calls(monkeypatch, at(23, 20, 0), last_quality=at(22, 23, 0), last_archive=at(22, 23, 1))
+    assert missed == ["quality"]
+    # Stopped between the checks and the archive.
+    half = await _startup_calls(monkeypatch, at(23, 19, 40), last_quality=at(23, 19, 31), last_archive=at(22, 19, 32))
+    assert half == ["archive"]
+    done = await _startup_calls(monkeypatch, at(24, 10, 0), last_quality=at(23, 19, 31), last_archive=at(23, 19, 32))
+    assert done == []
+
+
+async def test_days_without_an_archive_run_are_marked_as_not_collected(pg_factory, monkeypatch):
+    friday, monday, tuesday = (datetime(2026, 9, day, 19, 32, tzinfo=IST) for day in (18, 21, 22))
+    wednesday = datetime(2026, 9, 23, 19, 32, tzinfo=IST)
+    async with pg_factory() as session:
+        session.add(IngestionRun(job="archive.daily", status="ok", started_at=friday, finished_at=friday))
+        # Stopped halfway through: the datasets it did not reach are unknown.
+        session.add(IngestionRun(job="archive.daily", status="running", started_at=tuesday))
+        await qw.archive.store(session, "shareholders", friday.date(), [{"ticker": "THYAO", "share_pct": 49}])
+        await session.commit()
+
+    async def collect(_session):
+        return [{"ticker": "THYAO", "share_pct": 49}]
+
+    @contextlib.asynccontextmanager
+    async def fake_run_job(job, scope=None):
+        yield JobRun(job=job, scope=scope)
+
+    monkeypatch.setattr(qw, "run_job", fake_run_job)
+    monkeypatch.setattr(qw, "async_session_factory", pg_factory)
+    monkeypatch.setattr(qw.archive, "DATASETS", {"shareholders": collect})
+    _fake_clock(monkeypatch, wednesday)
+    await qw._archive()
+
+    async with pg_factory() as session:
+        days = await qw.archive.load(session, "shareholders")
+    assert [(day, len(rows)) for day, rows in days] == [
+        (friday.date(), 1), (monday.date(), 0), (tuesday.date(), 0), (wednesday.date(), 1),
+    ]
 
 
 async def test_archive_retries_stop_before_midnight_and_before_the_next_run(monkeypatch):

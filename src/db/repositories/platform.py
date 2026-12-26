@@ -87,7 +87,8 @@ class SnapshotRepository:
         )
         await self.session.execute(stmt)
         await self.session.flush()
-        row = await self.get(key)
+        # populate_existing: a copy read earlier in this session still holds the old payload.
+        row = await self.session.get(DataSnapshot, key, populate_existing=True)
         assert row is not None  # just written in this same transaction
         return row
 

@@ -444,7 +444,7 @@ async def test_fundamentals_info_and_live_news_db_fallbacks_and_technical_signal
             event_type="KAP_DISCLOSURE",
             title="Özel Durum Açıklaması",
             event_url="https://www.kap.org.tr/tr/Bildirim/999",
-            published_at=datetime(2026, 9, 22, 10, 0, tzinfo=timezone.utc),
+            published_at=datetime(2026, 9, 22, 21, 30, tzinfo=timezone.utc),  # 00:30 on the 23rd in Istanbul
             dedup_key="kap:999:THYAO",
             severity="INFO",
         )
@@ -482,6 +482,7 @@ async def test_fundamentals_info_and_live_news_db_fallbacks_and_technical_signal
     assert news_body["available"] is True
     assert news_body["news"][0]["Title"] == "Özel Durum Açıklaması"
     assert news_body["meta"]["served_from"] == "stale"
+    assert news_body["news"][0]["Date"].startswith("23.09.2026") and news_body["meta"]["as_of"] == "2026-09-23"
 
     # Technical signals live -> store -> stale
     sig_down = {"flag": False}

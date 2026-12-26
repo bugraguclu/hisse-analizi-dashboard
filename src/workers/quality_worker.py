@@ -6,8 +6,10 @@ job (18:40; ``MARKET_DAILY_BARS_AFTER``), the fundamentals ratio job (from
 ``FUNDAMENTALS_RATIOS_HOUR``, default 19:00) and the FX bulletin (15:35;
 ``macro_worker._FX_TIME``) have all had a chance to land) and, on worker start,
 immediately if the last successful ``quality.daily`` run is older than
-``QUALITY_STALE_RUN_HOURS`` (default 24h) — covers a worker that was down across its
-scheduled time.
+``QUALITY_STALE_RUN_HOURS`` (default 24h) or than the last scheduled time — covers a
+worker that was down across its scheduled time. When only the archive step is missing
+(the worker was stopped in between), only that step runs. Weekdays on which the archive
+did not run at all are marked as not collected.
 
 ``run_quality_once`` is the manual/admin entry point (also used for the "run it for
 real" verification run): it takes ``polling_worker.source_lock`` so a manual trigger
@@ -25,16 +27,18 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from datetime import time as dtime
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import structlog
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import to_utc, utcnow
+from src.db.models import IngestionRun
 from src.db.repositories.idempotency import IdempotencyRepository
 from src.db.repositories.platform import QualityCheckRepository, SnapshotRepository
 from src.db.repositories.retention import RetentionRepository
@@ -181,10 +185,31 @@ async def _housekeeping() -> dict[str, Any]:
     return results
 
 
+async def _mark_skipped_days(session: AsyncSession, day: date) -> None:
+    """Mark the weekdays between the last archive run and ``day``: nothing was collected on them."""
+    last_run = await session.scalar(
+        select(func.max(IngestionRun.started_at)).where(
+            IngestionRun.job == ARCHIVE_JOB_NAME,
+            IngestionRun.status.in_(("ok", "partial")),
+            IngestionRun.started_at < datetime.combine(day, dtime(0, 0), tzinfo=ISTANBUL_TZ),
+        )
+    )
+    if last_run is None:
+        return
+    skipped = to_utc(last_run).astimezone(ISTANBUL_TZ).date() + timedelta(days=1)
+    while skipped < day:
+        if skipped.weekday() < 5:
+            for dataset in archive.DATASETS:
+                await archive.mark_missing(session, dataset, skipped)
+        skipped += timedelta(days=1)
+    await session.commit()
+
+
 async def _archive(names: list[str] | None = None) -> dict[str, str]:
     day = datetime.now(ISTANBUL_TZ).date()
     async with run_job(ARCHIVE_JOB_NAME, scope="selected" if names else "all") as run:
         async with async_session_factory() as session:
+            await _mark_skipped_days(session, day)
             outcome = await archive.run_daily(session, day, names)
         run.items_total = len(outcome)
         run.items_failed = len(archive.failed_datasets(outcome))
@@ -240,9 +265,9 @@ async def run_quality_once(names: list[str] | None = None) -> dict[str, Any]:
         return outcome
 
 
-async def _last_successful_run_at() -> datetime | None:
+async def _last_successful_run_at(job: str = JOB_NAME) -> datetime | None:
     async with async_session_factory() as session:
-        runs = await latest_runs(session, jobs=[JOB_NAME], per_job=5)
+        runs = await latest_runs(session, jobs=[job], per_job=5)
     for run in runs:
         if run.status in ("ok", "partial") and run.finished_at is not None:
             return to_utc(run.finished_at)
@@ -259,9 +284,15 @@ async def quality_loop(stop: asyncio.Event) -> None:
     run_at = _parse_hhmm(settings.quality_daily_run_time, dtime(19, 30))
 
     try:
+        now = datetime.now(ISTANBUL_TZ)
+        due = next_run_time(now, run_at) - timedelta(days=1)  # the last scheduled time
         last_ok = await _last_successful_run_at()
-        if last_ok is None or (utcnow() - last_ok) > timedelta(hours=settings.quality_stale_run_hours):
+        if last_ok is None or last_ok < max(due, now - timedelta(hours=settings.quality_stale_run_hours)):
             await _retry_archive(stop, await run_quality_once(), run_at)
+        elif settings.archive_daily_enabled:
+            archived = await _last_successful_run_at(ARCHIVE_JOB_NAME)
+            if archived is None or archived < due:
+                await _retry_archive(stop, {"archive": await _archive()}, run_at)
     except Exception as e:  # DB unreachable at start-up: try again at the scheduled time
         logger.error("quality_startup_check_failed", error=f"{type(e).__name__}: {e}")
 
