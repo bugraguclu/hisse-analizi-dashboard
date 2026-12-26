@@ -34,9 +34,10 @@ test("Ctrl+K finds a stock and opens it", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/GARAN/);
 });
 
-test("the language choice survives a reload", async ({ page, context }) => {
-  await context.addCookies([{ name: "locale", value: "en", url: "http://127.0.0.1:4400" }]);
+test("the language choice survives a reload", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "locale", value: "en", url: baseURL }]);
   await page.goto("/makro");
+  await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(/Ekonomi/);
 });
