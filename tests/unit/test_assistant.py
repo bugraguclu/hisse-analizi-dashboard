@@ -587,7 +587,7 @@ async def test_llm_client_streams_text_and_assembles_tool_calls() -> None:
     assert seen["auth"] == "Bearer k"
 
 
-@pytest.mark.parametrize(("model", "off"), [("nvidia/nemotron-3-ultra-550b-a55b", True), ("meta/llama-3.3-70b-instruct", False)])
+@pytest.mark.parametrize(("model", "off"), [("nvidia/nemotron-3-ultra-550b-a55b", True), ("nvidia/nemotron-3.5-super-vl-120b-a12b", True), ("meta/llama-3.3-70b-instruct", False)])
 async def test_llm_client_turns_nemotron_thinking_off(model: str, off: bool) -> None:
     seen: dict[str, Any] = {}
 
@@ -1075,7 +1075,7 @@ def test_internal_tool_and_field_names_are_scrubbed() -> None:
 
 def test_non_turkish_questions_restate_the_answer_language() -> None:
     messages = engine.build_messages(engine.AskRequest(question="Quel est le PER de BIMAS ?", locale="fr"), datetime(2026, 12, 8, 10, 0))
-    assert messages[-1]["content"].endswith("(Réponds entièrement en français.)")
+    assert "\n\n(Réponds entièrement en français." in messages[-1]["content"]
     tr = engine.build_messages(engine.AskRequest(question="BIMAS F/K?", locale="tr"), datetime(2026, 12, 8, 10, 0))
     assert tr[-1]["content"] == "BIMAS F/K?"
 

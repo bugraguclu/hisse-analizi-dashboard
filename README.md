@@ -3,11 +3,11 @@
 [![CI](https://github.com/bugraguclu/hisse-analizi-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/bugraguclu/hisse-analizi-dashboard/actions/workflows/ci.yml)
 [![Canlı site](https://img.shields.io/website?url=https%3A%2F%2Fhisse-analizi.duckdns.org&label=canl%C4%B1%20site&up_message=%C3%A7evrimi%C3%A7i&down_message=eri%C5%9Filemiyor)](https://hisse-analizi.duckdns.org)
 
-> **English summary.** A market-tracking and stock-analysis platform for Borsa Istanbul (BIST): market overview, interactive charts, technical and fundamental analysis, KAP (Public Disclosure Platform) filings, macroeconomic data and a stock screener. A Next.js front end runs on FastAPI, PostgreSQL and a separate worker that collects the data from its sources. Its data assistant is a tool-calling LLM agent (NVIDIA Nemotron 3 Ultra, 550B) that answers only from the platform's own data through 14 tools, links a numbered source to every factual claim, refuses investment-advice requests before the model is called, and replies in Turkish, English or French. The importance of each KAP filing (which drives push alerts) is set by a fixed-form table plus an LLM that reads the filing and its PDF attachments, scans included; an independent blind evaluation is documented in [docs/kap-onem-siniflandirma.md](./docs/kap-onem-siniflandirma.md). Live at [hisse-analizi.duckdns.org](https://hisse-analizi.duckdns.org); the rest of this README is in Turkish.
+> **English summary.** A market-tracking and stock-analysis platform for Borsa Istanbul (BIST): market overview, interactive charts, technical and fundamental analysis, KAP (Public Disclosure Platform) filings, macroeconomic data and a stock screener. A Next.js front end runs on FastAPI, PostgreSQL and a separate worker that collects the data from its sources. Its data assistant is a tool-calling LLM agent (NVIDIA Nemotron 3.5 Super VL, 120B) that answers only from the platform's own data through 14 tools, links a numbered source to every factual claim, refuses investment-advice requests before the model is called, and replies in Turkish, English or French. The importance of each KAP filing (which drives push alerts) is set by a fixed-form table plus an LLM that reads the filing and its PDF attachments, scans included; an independent blind evaluation is documented in [docs/kap-onem-siniflandirma.md](./docs/kap-onem-siniflandirma.md). Live at [hisse-analizi.duckdns.org](https://hisse-analizi.duckdns.org); the rest of this README is in Turkish.
 
 Borsa İstanbul için piyasa takibi ve hisse analizi uygulaması: piyasa özeti, etkileşimli grafikler, teknik ve temel analiz, KAP bildirimleri, makroekonomik veriler ve hisse taraması. Next.js ile yazılmış arayüzün arkasında FastAPI, PostgreSQL ve verileri kaynaklardan düzenli olarak toplayan ayrı bir worker süreci çalışır.
 
-Uygulamada kaynak gösteren bir [veri asistanı](#veri-asistanı) da var: araç çağıran (tool-calling) bir dil modeli ajanı (NVIDIA Nemotron 3 Ultra, 550B) soruları yalnızca platformun kendi verileriyle yanıtlar, her olgusal ifadeye numaralı kaynak bağlar ve Türkçe, İngilizce ya da Fransızca konuşur. Yatırım tavsiyesi istekleri model çağrılmadan reddedilir.
+Uygulamada kaynak gösteren bir [veri asistanı](#veri-asistanı) da var: araç çağıran (tool-calling) bir dil modeli ajanı (NVIDIA Nemotron 3.5 Super VL, 120B) soruları yalnızca platformun kendi verileriyle yanıtlar, her olgusal ifadeye numaralı kaynak bağlar ve Türkçe, İngilizce ya da Fransızca konuşur. Yatırım tavsiyesi istekleri model çağrılmadan reddedilir.
 
 Web arayüzü [`dashboard/`](./dashboard), iOS uygulaması (Expo Router) [`mobile/`](./mobile/README.md) altındadır. iOS uygulaması henüz web ile aynı kapsamda değildir: çizim araçları, grafik karşılaştırması, bildirim ve CSV dışa aktarma yalnızca web sürümündedir. App Store adımları: [docs/ios-yayin.md](./docs/ios-yayin.md). Güncel entegrasyon ve doğrulama durumu [havuz kalite incelemesinde](./docs/havuz-kalite-incelemesi.md) açıklanır.
 
@@ -72,7 +72,7 @@ Eksik veri hiçbir ekranda `0` olarak gösterilmez: değer yoksa `—` yazılır
 
 ## Veri asistanı
 
-Asistan, OpenAI uyumlu bir sohbet uç noktası üzerinden çalışan, araç çağıran bir dil modeli ajanıdır (varsayılan: NVIDIA NIM, `nvidia/nemotron-3-ultra-550b-a55b`). Model kendi bilgisinden yanıt vermez; soruyu yanıtlamak için platformun verilerini araçlarla çeker ve yanıtı yalnızca bu sonuçlara dayandırır. Kod: [`src/services/assistant/`](./src/services/assistant).
+Asistan, OpenAI uyumlu bir sohbet uç noktası üzerinden çalışan, araç çağıran bir dil modeli ajanıdır (varsayılan: NVIDIA NIM, `nvidia/nemotron-3.5-super-vl-120b-a12b`). Model kendi bilgisinden yanıt vermez; soruyu yanıtlamak için platformun verilerini araçlarla çeker ve yanıtı yalnızca bu sonuçlara dayandırır. Kod: [`src/services/assistant/`](./src/services/assistant).
 
 | Araç grubu | Araçlar |
 |---|---|
@@ -93,7 +93,7 @@ Asistan, OpenAI uyumlu bir sohbet uç noktası üzerinden çalışan, araç ça�
 Her KAP bildirimi **Yüksek**, **İzle** ya da **Bilgi** önem düzeyi alır. KAP alarmları bu düzeye göre push gönderir. Önem düzeyi iki yoldan verilir:
 
 - **Sabit formlar:** finansal rapor, devre kesici, sorumluluk beyanı, borçlanma aracı ihraçları gibi önemi içerikten bağımsız formlar bir tabloyla anında karara bağlanır.
-- **İçeriği değişen formlar:** Özel Durum, Pay Alım Satım, Geri Alım, Kredi Notu, Kâr Payı gibi formları dil modeli (varsayılan `nvidia/nemotron-3-ultra-550b-a55b`) metni ve PDF ekleriyle birlikte okur. Model bir önem düzeyi ve tek cümlelik bir özet verir. Taranmış ekler önce görsel bir modelle okunur.
+- **İçeriği değişen formlar:** Özel Durum, Pay Alım Satım, Geri Alım, Kredi Notu, Kâr Payı gibi formları dil modeli (varsayılan `nvidia/nemotron-3.5-super-vl-120b-a12b`) metni ve PDF ekleriyle birlikte okur. Model bir önem düzeyi ve tek cümlelik bir özet verir. Taranmış ekler önce görsel bir modelle okunur.
 
 Bu formların push bildirimi en fazla 5 dakika model kararını bekler. Model yoksa ya da yanıt vermezse eski anahtar kelime kuralları devreye girer. Özette metinde geçmeyen bir rakam varsa özet atılır.
 
@@ -265,7 +265,7 @@ flowchart LR
 | Arayüz | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, TanStack Query, TradingView Lightweight Charts, Recharts; Node.js 22.18+ (CI ve Docker imajı 24) |
 | iOS | Expo SDK 58 (Expo Router), React Native 0.88 |
 | API ve worker | Python 3.11+ (CI ve Docker imajı 3.12), FastAPI, Pydantic 2, SQLAlchemy 2 (async) ve asyncpg, slowapi, structlog |
-| Yapay zekâ | Araç çağıran LLM ajanı; NVIDIA NIM (OpenAI uyumlu API), Nemotron 3 Ultra 550B; Server-Sent Events ile akış |
+| Yapay zekâ | Araç çağıran LLM ajanı; NVIDIA NIM (OpenAI uyumlu API), Nemotron 3.5 Super VL 120B; Server-Sent Events ile akış |
 | Veri | PostgreSQL 16, Alembic; kaynak erişimi için httpx, BeautifulSoup, pypdf (KAP ekleri) ve [borsapy](https://pypi.org/project/borsapy/) |
 | Altyapı | Docker Compose, Caddy, GitHub Actions; canlı sürüm Oracle Cloud Always Free (Ampere A1) |
 
@@ -365,7 +365,7 @@ Tüm ayarlar açıklamalarıyla [`.env.example`](./.env.example) dosyasındadır
 | `CORS_ORIGINS` | İzin verilen origin'ler |
 | `TRUSTED_PROXIES` | `X-Forwarded-For` başlığına güvenilen proxy adresleri (istemci bazlı oran sınırı) |
 | `RATE_LIMIT_DEFAULT`, `RATE_LIMIT_ADMIN` | İstemci başına genel ve yönetim uç noktası sınırları |
-| `LLM_API_KEY` (ya da `NVIDIA_API_KEY`), `LLM_BASE_URL`, `LLM_MODEL` | Veri asistanının OpenAI uyumlu sohbet uç noktası (varsayılan NVIDIA, `nvidia/nemotron-3-ultra-550b-a55b`); anahtar boşsa asistan kapalıdır. `ASSISTANT_RATE_LIMIT` (IP başına, varsayılan `6/minute;60/day`) ve `ASSISTANT_*` süre/tur sınırları |
+| `LLM_API_KEY` (ya da `NVIDIA_API_KEY`), `LLM_BASE_URL`, `LLM_MODEL` | Veri asistanının OpenAI uyumlu sohbet uç noktası (varsayılan NVIDIA, `nvidia/nemotron-3.5-super-vl-120b-a12b`); anahtar boşsa asistan kapalıdır. `ASSISTANT_RATE_LIMIT` (IP başına, varsayılan `6/minute;60/day`) ve `ASSISTANT_*` süre/tur sınırları |
 | `REDIS_URL` | İsteğe bağlı: hız sınırları, asistan kotası, KAP istek sırası ve hazır yanıtlar birden çok API kopyası ile worker arasında ortak olur. Boşsa her süreç kendi belleğini kullanır. `COMPOSE_PROFILES=redis` ve `APP_REPLICAS` ile açma adımları: [docs/olcekleme.md](./docs/olcekleme.md) |
 | `SMTP_*`, `ENABLE_REAL_EMAIL` | İsteğe bağlı gerçek e-posta gönderimi (varsayılan: kuru çalıştırma) |
 | `BACKUP_*`, `ALERT_*` | Sunucu dışı yedek, geri yükleme denemesi ve uyarı kanalları (varsayılan: kapalı) |

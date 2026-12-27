@@ -307,7 +307,7 @@ class Settings(BaseSettings):
     # coupons, ...) never reach the model. Uses the LLM_* key and endpoint; without a key
     # (or with KAP_TRIAGE_ENABLED=false) the keyword rules keep deciding.
     kap_triage_enabled: bool = True
-    kap_triage_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    kap_triage_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     # Tried once when kap_triage_model stays rate limited (429); empty = off. Lightning
     # scored 124/140 on the labelled test set (Ultra 132/140, the rules 95/140).
     kap_triage_fallback_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
@@ -337,7 +337,7 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     nvidia_api_key: str = ""  # accepted as a fallback for LLM_API_KEY
     llm_base_url: str = "https://integrate.api.nvidia.com/v1"
-    llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    llm_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     # Tried once when llm_model is still rate limited (429) after its retries; empty = off.
     llm_fallback_model: str = ""
     llm_timeout_seconds: float = 45.0  # one completion request (streamed: time to the next chunk)

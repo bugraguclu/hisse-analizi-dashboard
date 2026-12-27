@@ -558,6 +558,89 @@ def _drop_plumbing_sentences(text: str) -> str:
     return "\n".join(lines)
 
 
+#: A stray Chinese/Japanese/Korean word inside a Turkish, English or French sentence
+#: (nemotron-3.5-super-vl slips one in now and then); it never carries data.
+_CJK_RE = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]+")
+
+
+def drop_foreign_script(text: str) -> str:
+    if not _CJK_RE.search(text):
+        return text
+    return "\n".join(re.sub(r"[ \t]{2,}", " ", line).rstrip() for line in _CJK_RE.sub(" ", text).split("\n"))
+
+
+# ---------------------------------------------------------------------------
+# Billion / million: the tools say which one an amount is in
+# ---------------------------------------------------------------------------
+
+_SCALE_KEY_RE = re.compile(r"_(bn|mn)_try$")
+_SCALE_WORDS = {
+    "milyon": "mn", "million": "mn", "millions": "mn",
+    "milyar": "bn", "billion": "bn", "billions": "bn", "milliard": "bn", "milliards": "bn",
+}
+_SCALE_SWAP = {
+    "milyon": "milyar", "milyar": "milyon", "billion": "million", "billions": "millions",
+    "milliard": "million", "milliards": "millions",
+}
+_AMOUNT_RE = re.compile(
+    r"(?P<number>[-−]?\d+(?:[.,]\d+)*)(?P<gap>\s+)(?P<word>milyon|milyar|millions?|billions?|milliards?)", re.IGNORECASE
+)
+
+
+def _walk_amounts(value: object, scale: str | None, amounts: dict[str, list[float]], written: list[float]) -> None:
+    if isinstance(value, dict):
+        unit = value.get("unit")
+        if isinstance(unit, str):
+            scale = _SCALE_WORDS.get(unit.split(" ")[0], scale)
+        for key, item in value.items():
+            suffix = _SCALE_KEY_RE.search(str(key))
+            _walk_amounts(item, suffix.group(1) if suffix else scale, amounts, written)
+    elif isinstance(value, list):
+        for item in value:
+            _walk_amounts(item, scale, amounts, written)
+    elif isinstance(value, str):
+        written.extend(reading for token in _figures(value) for reading, _ in _readings(token))
+    elif scale and isinstance(value, (int, float)) and not isinstance(value, bool):
+        amounts[scale].append(float(value))
+
+
+def fix_amount_units(text: str, results: list[dict[str, object]], locale: str = "tr") -> str:
+    """Correct "70.88 million" when the tool gave 70.88 in billions (and the reverse).
+
+    Only a figure found in the data under the other unit, and nowhere under the written one
+    (nor in any text the tools returned), is corrected. A difference the model worked out
+    itself is in no tool result; it follows when every amount next to it had the same slip.
+    """
+    amounts: dict[str, list[float]] = {"bn": [], "mn": []}
+    written: list[float] = []
+    for result in results:
+        _walk_amounts(result, None, amounts, written)
+    wrong: set[str] = set()
+    right: set[str] = set()
+    for match in _AMOUNT_RE.finditer(text):
+        number, scale = match["number"], _SCALE_WORDS[match["word"].lower()]
+        if len(re.sub(r"\D", "", number)) < 3:
+            continue  # "15 million" is within rounding of too many figures
+        if _matches(number, amounts[scale]) or _matches(number, written):
+            right.add(scale)
+        elif _matches(number, amounts["mn" if scale == "bn" else "bn"]):
+            wrong.add(scale)
+    wrong -= right
+    if not wrong:
+        return text
+
+    def swap(match: re.Match[str]) -> str:
+        word = match["word"].lower()
+        if _SCALE_WORDS[word] not in wrong:
+            return match.group(0)
+        other = _SCALE_SWAP.get(word)
+        if other is None:  # million(s): the same word in English and French
+            other = ("milliard" if locale == "fr" else "billion") + ("s" if word.endswith("s") else "")
+        return f"{match['number']}{match['gap']}{other}"
+
+    return _AMOUNT_RE.sub(swap, text)
+
+
 def scrub_internal_names(text: str) -> str:
     """Drop tool and field identifiers that leaked into the answer (``get_financial_ratios``, ``(dividend_yield)``).
 

@@ -100,6 +100,17 @@ Diğer ölçümler:
 
 İlk ölçüm (140 bildirim, %94 doğruluk, %93 Yüksek isabeti) istemi yazan kişinin kendi etiketleriyle yapılmıştı. Kuralları da yeni istemin ölçütüyle puanladığı için gerçek performansı olduğundan iyi gösterdi.
 
+### Model değişikliği (27 Aralık 2026, istem v4)
+
+Nemotron 3 Ultra bu anahtarda 23 Aralık'tan beri 404 döndürdüğü için model `nemotron-3.5-super-vl-120b-a12b` oldu. Ultra'nın Aralık'ta karar verdiği 119 bildirim yeni modele verildi. İkisinin ayrıştığı 40 bildirim, modellerin kararları görülmeden etiketlendi (etiketleyen: Claude).
+
+| 40 tartışmalı bildirim | Ultra, v3 | Super VL, v3 | Super VL, v4 |
+|---|---|---|---|
+| Doğru önem | 21 | 19 | 32 |
+
+- v4 aynı 40 bildirime bakılarak yazıldı; bu sayı gerçek performansı olduğundan iyi gösterir.
+- İstem ayarında kullanılmayan 50 bildirimde Super VL (v4) 44 kez Ultra ile aynı kararı verdi. Bunlar etiketlenmedi.
+
 ## Bilinen sınırlar
 
 - Taramalardan yalnızca tam sayfa JPEG olanlar okunur. Faks (CCITT), JBIG2 ve şerit taramalar "okunamadı" olarak modele bildirilir.
