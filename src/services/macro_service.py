@@ -1038,6 +1038,7 @@ async def get_tcmb_calendar_store_first(
     *,
     session_factory: snapshots.SessionFactory | None = None,
     fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+    copy_wait: float | None = None,
 ) -> dict[str, Any]:
     return await snapshots.read_through(
         "macro.tcmb_calendar",
@@ -1048,6 +1049,7 @@ async def get_tcmb_calendar_store_first(
         ttl=timedelta(days=30),
         session=session,
         session_factory=session_factory,
+        copy_wait=copy_wait,
         source_url=macro_adapter.TCMB_CALENDAR_URL,
         is_valid=lambda p: bool(p.get("events")),
         transform_stored=_refresh_tcmb_calendar_status,
@@ -1116,6 +1118,7 @@ async def get_macro_indicators_store_first(
     *,
     session_factory: snapshots.SessionFactory | None = None,
     fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+    copy_wait: float | None = None,
 ) -> dict[str, Any]:
     return await snapshots.read_through(
         "macro.indicators",
@@ -1126,6 +1129,7 @@ async def get_macro_indicators_store_first(
         ttl=timedelta(days=30),
         session=session,
         session_factory=session_factory,
+        copy_wait=copy_wait,
         as_of=lambda p: p.get("as_of"),
         is_valid=lambda p: bool(p.get("indicators")),
     )
@@ -1209,6 +1213,7 @@ async def get_economic_calendar_store_first(
     session: AsyncSession | None = None,
     session_factory: snapshots.SessionFactory | None = None,
     fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+    copy_wait: float | None = None,
 ) -> dict[str, Any]:
     try:
         query = calendar_adapter.CalendarQuery.parse(countries, start, end, importance, tags, q)
@@ -1245,6 +1250,7 @@ async def get_economic_calendar_store_first(
         ttl=timedelta(days=2),
         session=session,
         session_factory=session_factory,
+        copy_wait=copy_wait,
         as_of=lambda p: p.get("as_of"),
         is_valid=_calendar_is_valid,
     )

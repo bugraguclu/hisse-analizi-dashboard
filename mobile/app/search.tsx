@@ -14,6 +14,7 @@ import { foldText, type ScreenerStockRow } from "../lib/screener";
 import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../lib/theme";
 import { useMarketUniverse } from "../lib/useMarketUniverse";
 import { useStockActions } from "../lib/useStockActions";
+import { SEARCH_PAUSE_MS } from "../lib/timing";
 
 const POPULAR = ["THYAO", "GARAN", "AKBNK", "ASELS", "EREGL", "TUPRS", "KCHOL", "SISE"] as const;
 
@@ -88,7 +89,7 @@ export default function SearchModalScreen() {
           setRemoteResults([]);
           setLoading(false);
         });
-    }, 200);
+    }, SEARCH_PAUSE_MS);
 
     return () => {
       clearTimeout(timer);

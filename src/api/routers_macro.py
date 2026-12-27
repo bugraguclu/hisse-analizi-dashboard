@@ -15,6 +15,7 @@ from src.adapters.economic_calendar import get_economic_calendar
 from src.adapters.macro import get_fx_bulletin, get_tcmb_calendar
 from src.adapters.macro_markets import get_macro_indicators, get_market_history, get_market_snapshot
 from src.adapters.utils import upstream_failure
+from src.core.latency import COPY_WAIT_SECONDS
 from src.db.session import get_db
 from src.services import macro_service
 
@@ -45,7 +46,11 @@ async def policy_rate(db: DB):
 @macro_router.get("/tcmb-calendar")
 async def tcmb_calendar(db: DB):
     """TCMB PPK toplantıları / özetleri, Enflasyon Raporu ve FİR tarihleri; türe göre sıradaki ve son olay (depo öncelikli)."""
-    return _respond(await macro_service.get_tcmb_calendar_store_first(db, fetch=get_tcmb_calendar))
+    return _respond(
+        await macro_service.get_tcmb_calendar_store_first(
+            db, fetch=get_tcmb_calendar, copy_wait=COPY_WAIT_SECONDS
+        )
+    )
 
 
 @macro_router.get("/inflation")
@@ -89,7 +94,11 @@ async def market_history(
 @macro_router.get("/indicators")
 async def macro_indicators(db: DB):
     """Büyüme, istihdam, dış denge, rezerv ve maliye göstergeleri (son iki gözlem, referans dönemi); depo öncelikli."""
-    return _respond(await macro_service.get_macro_indicators_store_first(db, fetch=get_macro_indicators))
+    return _respond(
+        await macro_service.get_macro_indicators_store_first(
+            db, fetch=get_macro_indicators, copy_wait=COPY_WAIT_SECONDS
+        )
+    )
 
 
 @macro_router.get("/calendar")
@@ -129,5 +138,6 @@ async def economic_calendar(
             fetch=lambda: get_economic_calendar(
                 countries, start=start, end=end, importance=importance, tags=tags, q=q
             ),
+            copy_wait=COPY_WAIT_SECONDS,
         )
     )

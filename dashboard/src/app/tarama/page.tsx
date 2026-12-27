@@ -4,7 +4,7 @@ import { motionScrollBehavior } from "@/hooks/use-motion-allowed";
 import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { RowSkeleton } from "@/components/dashboard/ui";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,6 +37,8 @@ import { STALE_TIME } from "@/lib/queryClient";
 import { useLiveRefetchInterval } from "@/hooks/use-market-status";
 import { useNow } from "@/hooks/use-now";
 import { DEFAULT_WATCHLIST_ID, useWatchlists } from "@/hooks/use-watchlists";
+import { useBusyIndicator } from "@/hooks/use-wait";
+import { askAgain } from "@/lib/ask-again";
 
 /** The universe endpoint is cached for 120 s on the backend. */
 const REFRESH_MS = 120_000;
@@ -101,8 +103,9 @@ function Screener() {
     queryKey: ["screenerUniverse"],
     queryFn: ({ signal }) => api.screenerUniverse(signal),
     staleTime: STALE_TIME.market,
-    refetchInterval,
+    refetchInterval: askAgain(refetchInterval),
   });
+  const [refreshing] = useBusyIndicator(universeQ.isFetching && !universeQ.isPending);
   const data = universeQ.data;
   const status = data ? "ready" : universeQ.isError ? "error" : "loading";
 
@@ -193,7 +196,7 @@ function Screener() {
           status={status}
           error={universeQ.error}
           onRetry={() => void universeQ.refetch()}
-          isRefreshing={universeQ.isFetching && !universeQ.isPending}
+          isRefreshing={refreshing}
           slice={slice}
           breadth={counts}
           hasFilters={hasFilters(state)}

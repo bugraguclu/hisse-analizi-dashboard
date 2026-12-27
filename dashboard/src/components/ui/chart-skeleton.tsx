@@ -2,6 +2,7 @@
 
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
+import { WaitNote } from "./wait-note";
 
 /**
  * Loading placeholder with gridlines and a sample series. Match the chart’s height
@@ -22,7 +23,7 @@ export function ChartSkeleton({
     <div
       role="status"
       aria-live="polite"
-      className={cn("relative overflow-hidden rounded-md bg-muted/25", height === "fill" && "h-full", className)}
+      className={cn("relative overflow-hidden rounded-md bg-muted/25 indicator-late", height === "fill" && "h-full", className)}
       style={height === "fill" ? undefined : { height }}
     >
       <span className="sr-only">{label ?? t("common.loading")}</span>
@@ -46,6 +47,7 @@ export function ChartSkeleton({
           vectorEffect="non-scaling-stroke"
         />
       </svg>
+      <WaitNote />
     </div>
   );
 }

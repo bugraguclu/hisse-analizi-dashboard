@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { useLocale } from "@/lib/locale-context";
 import { registerServiceWorker, serviceWorkerEnabled, unregisterStaleDevWorker } from "@/lib/pwa/registration";
 

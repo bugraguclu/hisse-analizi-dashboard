@@ -10,9 +10,11 @@ import { useShell } from "@/components/layout/shell-context";
 import { tickerFromPath } from "@/components/layout/nav";
 import { Button, FOCUS_RING, buttonVariants } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/use-network-status";
+import { useSteadyValue, useWaitSeconds } from "@/hooks/use-wait";
 import { useWatchlists } from "@/hooks/use-watchlists";
 import type { TranslationKey } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
+import { NOTICE, WAIT } from "@/lib/timing";
 import { cn } from "@/lib/utils";
 import { AssistantRequestError, askAssistant, useAssistantStatus } from "./client";
 import {
@@ -219,13 +221,31 @@ function Sources({ citations, onNavigate }: { citations: Citation[]; onNavigate:
   );
 }
 
+/** The step the server is really on. Each stays long enough to read; the answer never waits for it. */
+function Progress({ tool }: { tool: string | null }) {
+  const { t } = useLocale();
+  const step = useSteadyValue(tool, WAIT.stepMin);
+  const seconds = useWaitSeconds();
+  return (
+    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+      <Hourglass aria-hidden="true" className="h-3.5 w-3.5 skeleton-pulse" />
+      {step ? t(TOOL_KEYS[step] ?? "assistant.tool.data") : t("assistant.thinking")}
+      {seconds === null ? null : (
+        <span aria-hidden="true" className="tabular-nums">
+          {t("assistant.seconds", { count: seconds })}
+        </span>
+      )}
+    </p>
+  );
+}
+
 /** Copies the answer with its numbered sources, so a pasted "[2]" still says where it came from. */
 function CopyAnswer({ turn }: { turn: Turn }) {
   const { t } = useLocale();
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
     if (state === "idle") return;
-    const timer = setTimeout(() => setState("idle"), 2_000);
+    const timer = setTimeout(() => setState("idle"), NOTICE.copied);
     return () => clearTimeout(timer);
   }, [state]);
   const copy = async () => {
@@ -543,10 +563,7 @@ export function AssistantPanel() {
                       <div aria-busy={turn.state === "streaming"}>
                         <span className="sr-only">{t("assistant.answer")}: </span>
                         {turn.state === "streaming" && !turn.answer ? (
-                          <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <Hourglass aria-hidden="true" className="h-3.5 w-3.5 skeleton-pulse" />
-                            {turn.tool ? t(TOOL_KEYS[turn.tool] ?? "assistant.tool.data") : t("assistant.thinking")}
-                          </p>
+                          <Progress tool={turn.tool} />
                         ) : null}
                         {blocks.length > 0 ? (
                           <AnswerBody blocks={blocks} byId={byId} onNavigate={closeAssistant} />

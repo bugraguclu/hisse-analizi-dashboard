@@ -37,6 +37,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters.utils import MarketDataError, upstream_failure
+from src.core.latency import PRICE_COPY_MAX_AGE, REFRESHING_NOTE
 from src.core.meta import DataMeta, ServedFrom, as_of_label, with_meta
 from src.core.time import utcnow
 from src.db.models import DataSnapshot
@@ -388,6 +389,7 @@ async def read_through(
     is_valid: Callable[[dict[str, Any]], bool] | None = None,
     transform_stored: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     store_timeout: float = _STORE_TIMEOUT_SECONDS,
+    copy_wait: float | None = None,
 ) -> dict[str, Any]:
     """DB-resilient store-first read-through returning ``with_meta(payload, meta)``.
 
@@ -395,6 +397,11 @@ async def read_through(
     never caches ``None`` / error / invalid payloads, releases read transactions
     before awaiting upstream network calls, and preserves upstream error shapes when
     neither live nor store has data.
+
+    ``copy_wait`` (visitor requests, see ``src.core.latency``): with a stored copy at most a day
+    old, wait only this long for ``fetch`` and then serve the copy as ``stale`` + ``refreshing``.
+    What ``fetch`` calls must be a shared ``@cached`` adapter: its fetch goes on in the
+    background, and the next request finds the result and stores it.
     """
     factory = session_factory or async_session_factory
     cached_row: tuple[dict[str, Any], datetime, str | None] | None = None
@@ -445,12 +452,13 @@ async def read_through(
     if session is not None and db_ok:
         await _release_read_tx(session)
 
-    def _stale_response() -> dict[str, Any]:
+    def _stale_response(refreshing: bool = False) -> dict[str, Any]:
         assert cached_row is not None
         raw_payload, cached_fetched_at, cached_source = cached_row
         stale_now = utcnow()
         stored_payload = transform_stored(raw_payload) if transform_stored else raw_payload
-        merged_notes = [_STALE_NOTE, *(n for n in notes if n != _STALE_NOTE)]
+        reason = REFRESHING_NOTE if refreshing else _STALE_NOTE
+        merged_notes = [reason, *(n for n in notes if n != reason)]
         return with_meta(
             stored_payload,
             DataMeta(
@@ -462,13 +470,22 @@ async def read_through(
                 stale=True,
                 delay_seconds=delay_seconds,
                 notes=merged_notes,
+                refreshing=refreshing,
             ),
             stale_now,
         )
 
+    has_recent_copy = cached_row is not None and now - cached_row[1] <= PRICE_COPY_MAX_AGE
+    budget = asyncio.timeout(copy_wait if has_recent_copy else None)
     try:
-        fresh = await fetch()
+        async with budget:
+            fresh = await fetch()
     except _UPSTREAM_ERRORS as exc:
+        if budget.expired():  # only this request stops waiting; the shared adapter fetch goes on
+            if session is not None:
+                await _safe_rollback(session)
+            logger.info("snapshot_copy_served_early", key=key, kind=kind)
+            return _stale_response(refreshing=True)
         if isinstance(exc, MarketDataError) and 400 <= exc.status_code < 500:
             raise
         if cached_row is not None:

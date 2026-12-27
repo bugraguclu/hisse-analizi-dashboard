@@ -576,11 +576,42 @@ html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast][data
   }
 }
 
+/* A loading cue: nothing for the first moment, so a fast answer shows no placeholder at all.
+   One animation each, not a delay on top of the pulse: a page holds hundreds of these. */
+@utility skeleton-wait {
+  animation: indicator-in 1ms var(--indicator-delay, var(--wait-indicator)) backwards;
+  @media (prefers-reduced-motion: no-preference) {
+    opacity: 0;
+    animation: skeleton-breathe var(--motion-pulse) ease-in-out
+      calc(var(--indicator-delay, var(--wait-indicator)) + var(--skeleton-delay, 0ms)) infinite;
+  }
+}
+
+/* The same first moment for a whole block whose parts pulse on their own. */
+@utility indicator-late {
+  animation: indicator-in 1ms var(--indicator-delay, var(--wait-indicator)) backwards;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: indicator-in var(--motion-fade) var(--motion-ease-out) var(--indicator-delay, var(--wait-indicator)) backwards;
+  }
+}
+
+@keyframes indicator-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Old data while the new is on its way: dims only once the wait is noticeable, clears at once. */
+@utility dim-late {
+  opacity: 0.6;
+  transition-delay: var(--wait-indicator) !important;
+}
+
 @utility skeleton-rows {
-  & > :nth-child(5n + 2) { --skeleton-delay: calc(-1 * var(--motion-pulse-step)); }
-  & > :nth-child(5n + 3) { --skeleton-delay: calc(-2 * var(--motion-pulse-step)); }
-  & > :nth-child(5n + 4) { --skeleton-delay: calc(-3 * var(--motion-pulse-step)); }
-  & > :nth-child(5n + 5) { --skeleton-delay: calc(-4 * var(--motion-pulse-step)); }
+  & > :nth-child(5n + 2) { --skeleton-delay: calc(1 * var(--motion-pulse-step)); }
+  & > :nth-child(5n + 3) { --skeleton-delay: calc(2 * var(--motion-pulse-step)); }
+  & > :nth-child(5n + 4) { --skeleton-delay: calc(3 * var(--motion-pulse-step)); }
+  & > :nth-child(5n + 5) { --skeleton-delay: calc(4 * var(--motion-pulse-step)); }
 }
 
 @keyframes skeleton-breathe {

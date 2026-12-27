@@ -10,6 +10,8 @@ const translations = {
   // Common
   "common.loading": { tr: "Yükleniyor...", en: "Loading...", fr: "Chargement..." },
   "common.noData": { tr: "Veri bulunamadı", en: "No data found", fr: "Aucune donnée trouvée" },
+  "common.waitSlow": { tr: "Veri kaynağı bekleniyor…", en: "Waiting for the data source…", fr: "En attente de la source de données…" },
+  "common.waitLong": { tr: "Kaynak her zamankinden yavaş, bekleniyor…", en: "The source is slower than usual, still waiting…", fr: "La source est plus lente que d’habitude, attente en cours…" },
   "common.retry": { tr: "Tekrar Dene", en: "Retry", fr: "Réessayer" },
   "common.all": { tr: "Tümü", en: "All", fr: "Tous" },
   "common.previous": { tr: "Önceki", en: "Previous", fr: "Précédent" },
@@ -495,6 +497,7 @@ const translations = {
   "assistant.you": { tr: "Siz", en: "You", fr: "Vous" },
   "assistant.answer": { tr: "Asistan", en: "Assistant", fr: "Assistant" },
   "assistant.thinking": { tr: "Soru inceleniyor…", en: "Reading the question…", fr: "Analyse de la question…" },
+  "assistant.seconds": { tr: "{count} sn", en: "{count} s", fr: "{count} s" },
   "assistant.tool.methodology": { tr: "Hesaplama yöntemi okunuyor…", en: "Reading the methodology…", fr: "Lecture de la méthodologie…" },
   "assistant.tool.quote": { tr: "Fiyat verisi alınıyor…", en: "Fetching the quote…", fr: "Récupération du cours…" },
   "assistant.tool.ratios": { tr: "Finansal oranlar alınıyor…", en: "Fetching financial ratios…", fr: "Récupération des ratios…" },

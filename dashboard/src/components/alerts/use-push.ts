@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { NOTICE } from "@/lib/timing";
+import { toast } from "@/lib/toast";
 import { ensureDeviceKey, useDeviceKey } from "@/hooks/use-device-key";
 import { useLocale } from "@/lib/locale-context";
 import {
@@ -90,8 +91,8 @@ export function usePush() {
     try {
       const { delivery_id } = await sendTestPush(deviceKey);
       const outcome = await testPushOutcome(deviceKey, delivery_id);
-      if (outcome === "sent") toast.success(t("alerts.testSent"), { description: t("alerts.testHint"), duration: 12_000 });
-      else if (outcome === "failed") toast.error(t("alerts.testFailed"), { duration: 12_000 });
+      if (outcome === "sent") toast.success(t("alerts.testSent"), { description: t("alerts.testHint"), duration: NOTICE.action });
+      else if (outcome === "failed") toast.error(t("alerts.testFailed"), { duration: NOTICE.action });
       else toast(t("alerts.testWaiting"));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));

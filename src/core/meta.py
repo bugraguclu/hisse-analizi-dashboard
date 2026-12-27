@@ -11,7 +11,8 @@ never renamed or removed, ``meta`` is simply merged in.
 ``served_from`` is ``"live"`` (fetched from the provider for this request),
 ``"store"`` (the persisted copy, fresh within the dataset's policy) or
 ``"stale"`` (persisted copy served because the provider failed / the copy is
-older than its policy — ``stale`` is then ``true``).
+older than its policy — ``stale`` is then ``true``). ``refreshing: true`` is added when that copy
+was served because the provider is slow and its answer is still on the way: ask again shortly.
 """
 
 from __future__ import annotations
@@ -42,6 +43,7 @@ class DataMeta:
     stale: bool = False
     delay_seconds: int | None = None  # provider delay (e.g. 900 for the free TradingView feed)
     notes: list[str] = field(default_factory=list)
+    refreshing: bool = False  # the newer answer is being fetched right now
 
     def age_seconds(self, now: datetime | None = None) -> int:
         current = _aware_utc(now) if now is not None else datetime.now(timezone.utc)
@@ -49,6 +51,8 @@ class DataMeta:
 
     def to_dict(self, now: datetime | None = None) -> dict[str, Any]:
         data = asdict(self)
+        if not self.refreshing:
+            del data["refreshing"]  # only sent when it says something
         data["fetched_at"] = self.fetched_at.isoformat()
         data["age_seconds"] = self.age_seconds(now)
         return data

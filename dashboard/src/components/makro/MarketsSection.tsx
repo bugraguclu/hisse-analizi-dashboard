@@ -266,7 +266,7 @@ function MarketChartPanel({ selectedKey, className }: { selectedKey: string; cla
             low: value(history?.low),
           })}
           aria-busy={historyQ.isPlaceholderData}
-          className={cn("min-h-0 flex-1 motion-fade", historyQ.isPlaceholderData && "opacity-60")}
+          className={cn("min-h-0 flex-1 motion-fade", historyQ.isPlaceholderData && "dim-late")}
           style={{ minHeight: CHART_HEIGHT }}
         >
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 600, height: CHART_HEIGHT }}>

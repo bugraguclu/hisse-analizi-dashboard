@@ -16,6 +16,11 @@ const DICT = {
     en: "Provider unreachable; last saved data",
     fr: "Fournisseur injoignable ; dernières données enregistrées",
   },
+  refreshing: {
+    tr: "Yeni veri alınıyor; son kayıtlı veri",
+    en: "Fetching new data; last saved data",
+    fr: "Nouvelles données en cours ; dernières données enregistrées",
+  },
   asOf: { tr: "{date} itibarıyla", en: "As of {date}", fr: "Au {date}" },
   updated: { tr: "güncelleme {when}", en: "updated {when}", fr: "mis à jour {when}" },
   source: { tr: "Kaynak: {source}", en: "Source: {source}", fr: "Source : {source}" },
@@ -45,7 +50,8 @@ function fetchedLabel(info: DataMetaInfo, now: number | null): string | null {
 function describe(info: DataMetaInfo, locale: Locale, now: number | null) {
   const parts: string[] = [];
   const when = info.asOf ? asOfLabel(info.asOf) : fetchedLabel(info, now);
-  if (info.stale) parts.push(when ? `${DICT.stale[locale]} (${when})` : DICT.stale[locale]);
+  const saved = info.refreshing ? DICT.refreshing : DICT.stale;
+  if (info.stale) parts.push(when ? `${saved[locale]} (${when})` : saved[locale]);
   return parts;
 }
 
@@ -80,7 +86,7 @@ export function DataMeta({
 
   const fetched = fetchedLabel(info, now);
   // Backend notes repeat the stale sentence the line already shows.
-  const notes = info.notes.filter((note) => !Object.values(DICT.stale).some((stale) => note.startsWith(stale)));
+  const notes = info.notes.filter((note) => !info.refreshing && !Object.values(DICT.stale).some((stale) => note.startsWith(stale)));
   const tooltip = [
     name ? fill(DICT.source[locale], { source: name }) : null,
     info.servedFrom ? DICT.servedFrom[locale][info.servedFrom] : null,
@@ -92,7 +98,7 @@ export function DataMeta({
 
   return (
     <p
-      className={cn("text-2xs leading-4 text-muted-foreground", info.stale && "text-warn", className)}
+      className={cn("text-2xs leading-4 text-muted-foreground", info.stale && !info.refreshing && "text-warn", className)}
       title={tooltip || undefined}
       data-served-from={info.servedFrom ?? undefined}
     >

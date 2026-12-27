@@ -19,6 +19,7 @@ from src.adapters.utils import (
     run_sync,
     sanitize_data,
 )
+from src.core.latency import EXTRA_WAIT_SECONDS
 from src.core.meta import DataMeta
 from src.services import market_service
 
@@ -259,12 +260,22 @@ async def _get_company_metrics(ticker: str) -> dict[str, Any]:
     return dict(sanitize_data(metrics)) if isinstance(metrics, dict) else {}
 
 
+#: Ownership figures of the last good card, shown while a new one is slow or unavailable. Its
+#: market value is left out: it only counts next to the price of the same moment.
+_LASTING_METRICS = ("free_float", "foreign_ratio")
+_LAST_METRICS_TTL = 24 * 3600
+
+
 async def _company_metrics_or_empty(ticker: str) -> dict[str, Any]:
+    """The company card within the budget of an optional extra: the quote never waits for it."""
+    last_key = f"fund_metrics_last:{ticker}"
     try:
-        return await _get_company_metrics(ticker)
+        metrics = await asyncio.wait_for(_get_company_metrics(ticker), EXTRA_WAIT_SECONDS)
     except Exception as e:
         logger.warning("company_metrics_failed", ticker=ticker, error=f"{type(e).__name__}: {e}")
-        return {}
+        return dict(adapter_cache.get(last_key)[1] or {})
+    adapter_cache.set(last_key, {key: metrics.get(key) for key in _LASTING_METRICS}, _LAST_METRICS_TTL)
+    return metrics
 
 
 @cached(TTL_SNAPSHOT, "fund_snapshot")

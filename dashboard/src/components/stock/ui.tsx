@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { CARD_NOTE, CardHeader } from "@/components/ui/card";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WaitNote } from "@/components/ui/wait-note";
 import { isApiError } from "@/lib/api";
 import { TREND_PILL_CLASS } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -138,7 +139,9 @@ const SKELETON_LABEL_WIDTHS = [46, 62, 38, 56, 42, 58, 50];
 export function SectionSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
   const { t } = useStockI18n();
   return (
-    <div {...TRANSIENT} className={cn("space-y-3.5 py-1 skeleton-rows", className)} role="status" aria-live="polite">
+    <div {...TRANSIENT} className={cn("relative space-y-3.5 py-1 skeleton-rows", className)} role="status" aria-live="polite">
+      {/* First, so it does not add a gap under the last row. */}
+      <WaitNote />
       <span className="sr-only">{t("state.loading")}</span>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} aria-hidden className="flex items-center justify-between gap-6">

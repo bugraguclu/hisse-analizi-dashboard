@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -107,7 +107,6 @@ export function AlertsView() {
       if (editing?.id === rule.id) closeForm();
       listTitleRef.current?.focus({ preventScroll: true });
       toast(t("alerts.deletedAs", { ticker: rule.ticker, rule: describe(rule) }), {
-        duration: 8000,
         action: { label: t("watchlist.undo"), onClick: () => void restore(rule) },
       });
     } catch (error) {

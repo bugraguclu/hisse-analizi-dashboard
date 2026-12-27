@@ -38,6 +38,7 @@ import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../../lib
 import { useMarketUniverse } from "../../lib/useMarketUniverse";
 import { useStockActions } from "../../lib/useStockActions";
 import { isFetching } from "../../lib/useResource";
+import { UNDO_MS } from "../../lib/timing";
 
 type SortMode = "manual" | "change" | "alpha";
 
@@ -87,7 +88,7 @@ export default function WatchlistsScreen() {
   // Undo window for removals.
   useEffect(() => {
     if (!undo) return undefined;
-    const timer = setTimeout(() => setUndo(null), 6000);
+    const timer = setTimeout(() => setUndo(null), UNDO_MS);
     return () => clearTimeout(timer);
   }, [undo]);
 

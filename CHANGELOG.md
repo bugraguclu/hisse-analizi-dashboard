@@ -2,6 +2,15 @@
 
 ## Yayımlanmamış
 
+### Süre standardı: her işin kaç milisaniye süreceği tek yerde
+
+- **Yavaş kaynak bekletmiyor:** kayıtlı veri varken yeni yanıt en çok 1 saniye beklenir; gelmezse kayıtlı veri tarihiyle gösterilir, yenisi arkada alınıp ekrana kendiliğinden gelir. Önceden ziyaretçi 20 saniyeye kadar bekliyordu (temettü, analist önerisi, canlı oranlar, bilanço, makro, tarama).
+- **Fiyat kartı** halka açıklık bilgisini en çok 2 saniye bekler, sonra son bilinen oranla gösterilir.
+- **Göz kırpma yok:** yükleniyor işaretleri 200 ms'den önce görünmez; yenile düğmesinin işareti en az yarım saniye kalır.
+- **Uzun beklemede açıklama:** 4 saniyede ne beklendiği, 10 saniyede kaynağın yavaş olduğu yazılır. Asistan geçen saniyeyi gösterir.
+- **Yazma, mesaj ve kopyalama süreleri** sitede ve iPhone'da eşitlendi; geri al düğmeleri 10 saniye kalır. Zaman aşımına uğrayan istek sessizce iki kez daha denenmez.
+- Tablo, kaynaklar ve gerekçe: `docs/sure-standardi.md`. Ölçüm: `scripts/latency_report.py`.
+
 ### Ortak tasarım: tek buton, tek alan, tek pencere, tek hareket
 
 - **Butonlar:** grafik, haber, hisse ve kart düzenleme ekranlarında elle yazılmış son butonlar da ortak `Button` bileşenine geçti; geçiş bekleyen dosya kalmadı.

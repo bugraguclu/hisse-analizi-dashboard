@@ -29,10 +29,9 @@ import { buildTickerIndex, mostTraded, searchTickers, type TickerOption } from "
 import { useDismissOnLeave } from "./search/use-dismiss";
 import { useListNav } from "./search/use-list-nav";
 import { useShortcutLabel } from "./search/use-search-hotkey";
+import { TYPING } from "@/lib/timing";
 
 const SERVER_MIN_LENGTH = 2;
-const DEBOUNCE_MS = 250;
-const LIVE_ANNOUNCE_DEBOUNCE_MS = 250;
 const MAX_RESULTS = 12;
 const MAX_STOCK_ONLY_RESULTS = 8;
 const MAX_DISCOVERY_RESULTS = 4;
@@ -191,7 +190,7 @@ export function TickerSearch({
   const needServer = trimmed.length >= SERVER_MIN_LENGTH && localStocks.length === 0 && (indexFailed || indexReady);
   useEffect(() => {
     if (!needServer) return;
-    const timer = setTimeout(() => setDebounced(trimmed), DEBOUNCE_MS);
+    const timer = setTimeout(() => setDebounced(trimmed), TYPING.search);
     return () => clearTimeout(timer);
   }, [needServer, trimmed]);
   const serverCurrent = needServer && debounced === trimmed;
@@ -438,7 +437,7 @@ export function TickerSearch({
       const clearTimer = setTimeout(() => setLiveMessage(""), 0);
       return () => clearTimeout(clearTimer);
     }
-    const timer = setTimeout(() => setLiveMessage(candidateAnnouncement), LIVE_ANNOUNCE_DEBOUNCE_MS);
+    const timer = setTimeout(() => setLiveMessage(candidateAnnouncement), TYPING.search);
     return () => clearTimeout(timer);
   }, [candidateAnnouncement]);
 
@@ -510,7 +509,7 @@ export function TickerSearch({
         ) : pending ? (
           <Hourglass
             aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground skeleton-pulse"
+            className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground skeleton-wait"
           />
         ) : query ? (
           <Button variant="ghost" size="icon-xs" touch="area" onClick={clear} aria-label={t("search.clear")} className="absolute right-1 top-1/2 -translate-y-1/2">

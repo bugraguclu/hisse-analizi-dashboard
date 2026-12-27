@@ -40,9 +40,8 @@ import {
   type RecFilter,
   type ScreenerState,
 } from "./model";
+import { TYPING } from "@/lib/timing";
 
-const SEARCH_DEBOUNCE_MS = 250;
-const RANGE_DEBOUNCE_MS = 500;
 
 /** Filter updates are functions of the latest state, so debounced edits never overwrite newer ones. */
 export type StateUpdate = (
@@ -307,7 +306,7 @@ function ScreenerSearch({ value, onCommit }: { value: string; onCommit: (q: stri
   function update(next: string) {
     setDraft(next);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => onCommit(next.trim()), SEARCH_DEBOUNCE_MS);
+    timer.current = setTimeout(() => onCommit(next.trim()), TYPING.localFilter);
   }
 
   function clear() {
@@ -431,7 +430,7 @@ function RangeField({ rangeKey, bounds, onCommit }: { rangeKey: RangeKey; bounds
     const next: [string, string] = index === 0 ? [text, draft[1]] : [draft[0], text];
     setDraft(next);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => commit(next), RANGE_DEBOUNCE_MS);
+    timer.current = setTimeout(() => commit(next), TYPING.range);
   }
 
   function flush() {

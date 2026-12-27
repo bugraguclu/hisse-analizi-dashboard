@@ -31,6 +31,7 @@ from src.adapters.utils import (
     upstream_failure,
 )
 from src.api.limiter import limiter
+from src.core.latency import COPY_WAIT_SECONDS
 from src.core.meta import DataMeta, with_meta
 from src.core.time import utcnow
 from src.db.repository import CompanyRepository
@@ -200,6 +201,7 @@ async def screener(db: DB):
             session=db,
             delay_seconds=market_service.TV_DELAY_SECONDS,
             is_valid=lambda p: bool(p.get("results")),
+            copy_wait=COPY_WAIT_SECONDS,
         )
     )
 
@@ -262,6 +264,7 @@ async def screener_universe(db: DB):
             as_of=lambda p: p.get("as_of"),
             delay_seconds=market_service.TV_DELAY_SECONDS,
             is_valid=lambda p: bool(p.get("rows")),
+            copy_wait=COPY_WAIT_SECONDS,
         )
     )
     # Rows carry their KAP sector (``kap_sector``) for the SEKTÖR filter and sector medians.

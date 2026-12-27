@@ -40,7 +40,7 @@ ENDPOINTS = {
 async def test_reference_endpoint_adds_meta_to_the_legacy_body(client, monkeypatch, path, function):
     seen = {}
 
-    async def fake(session, ticker):
+    async def fake(session, ticker, **_wait):
         seen["ticker"] = ticker
         body = {"ticker": ticker, "source": "İş Yatırım (borsapy)", "items": [], "available": False}
         return body, DataMeta(source="isyatirim", fetched_at=FETCHED, served_from="store", as_of="2026-09-23")
@@ -58,7 +58,7 @@ async def test_reference_endpoint_adds_meta_to_the_legacy_body(client, monkeypat
 
 @pytest.mark.parametrize("status", [404, 502, 503])
 async def test_provider_failure_keeps_the_turkish_error_contract(client, monkeypatch, status):
-    async def failing(session, ticker):
+    async def failing(session, ticker, **_wait):
         raise MarketDataError("Veri sağlayıcısına şu anda ulaşılamıyor", status_code=status)
 
     monkeypatch.setattr(reference_service, "get_dividends", failing)

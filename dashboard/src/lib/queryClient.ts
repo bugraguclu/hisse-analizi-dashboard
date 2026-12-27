@@ -2,6 +2,7 @@
 
 import { QueryClient, isServer } from "@tanstack/react-query";
 import { isApiError } from "./api";
+import { askAgain } from "./ask-again";
 
 /**
  * Freshness per data class (ms). Pick the class that matches how often the
@@ -27,9 +28,12 @@ export const STALE_TIME = {
  */
 export const LIVE_REFETCH_MS = 60_000;
 
-/** Retry transient failures (network, timeout, 5xx) twice; never retry 4xx. */
+/**
+ * Retry transient failures (network, 5xx) twice; never 4xx, and never a timeout: that visitor has
+ * already waited half a minute, and gets the retry button instead of another silent round.
+ */
 export function shouldRetry(failureCount: number, error: unknown): boolean {
-  if (isApiError(error) && error.isClientError) return false;
+  if (isApiError(error) && (error.isClientError || error.code === "timeout" || error.status === 504)) return false;
   return failureCount < 2;
 }
 
@@ -41,6 +45,8 @@ function makeQueryClient() {
         gcTime: 10 * 60_000,
         retry: shouldRetry,
         retryDelay: (attempt) => Math.min(1_000 * 2 ** attempt, 8_000),
+        // A stored copy sent while the source is slow is replaced as soon as the new answer is in.
+        refetchInterval: askAgain(),
         // Only refetches queries that are already stale (see STALE_TIME).
         refetchOnWindowFocus: true,
         refetchOnReconnect: true,
