@@ -172,7 +172,7 @@ const WidgetBody = memo(
 function LazyPlaceholder({ minHeight }: { minHeight: number }) {
   return (
     <div aria-hidden className="card-surface flex flex-col overflow-hidden" style={{ minHeight }}>
-      <div className="flex h-12 shrink-0 items-center border-b border-border px-4">
+      <div className="flex h-10 shrink-0 items-center px-4 pt-2">
         <Skeleton className="h-3 w-32" />
       </div>
       <div className="space-y-3.5 p-4">
@@ -1266,7 +1266,7 @@ export function WidgetBoard({
               const rows = shown.rows.filter((_, index) => scopes?.[index] === scope);
               return (
                 <Fragment key={scope}>
-                  <h2 data-scope-heading={scope} className="border-b border-border pb-2 pt-3 text-base font-semibold tracking-tight text-foreground">
+                  <h2 data-scope-heading={scope} className="pt-3 text-base font-semibold tracking-tight text-foreground">
                     {t(`scope.${scope}`)}
                   </h2>
                   {renderRows(rows)}

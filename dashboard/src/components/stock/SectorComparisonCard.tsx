@@ -111,7 +111,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         className={cn(
           STICKY,
           "font-normal transition-colors",
-          isSelf ? "bg-muted" : "bg-card group-hover:bg-row-hover",
+          isSelf ? "border-b-0 bg-muted" : "bg-card group-hover:bg-row-hover",
         )}
       >
         {isSelf ? (
@@ -130,7 +130,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         )}
       </th>
       {columns.map((column) => (
-        <td key={column.metric} className={cn(CELL, "text-foreground transition-colors", isSelf ? "bg-muted" : "group-hover:bg-row-hover")}>
+        <td key={column.metric} className={cn(CELL, "text-foreground transition-colors", isSelf ? "border-b-0 bg-muted" : "group-hover:bg-row-hover")}>
           {value(peer, column)}
         </td>
       ))}
@@ -183,18 +183,18 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="[&>tr:last-child>*]:border-b-0">
             {self ? peerRow(self, true) : null}
             {hasMedian ? (
               <tr>
-                <th scope="row" className={cn(STICKY, "bg-surface font-normal")}>
+                <th scope="row" className={cn(STICKY, "border-b-0 bg-surface font-normal")}>
                   <span className="block text-xs font-semibold text-foreground">{t("peers.average")}</span>
                   <span className="block text-2xs text-muted-foreground">{t("peers.averageDetail", { count: sector.size })}</span>
                 </th>
                 {columns.map((column) => {
                   const median = sector.metrics[column.metric]?.median;
                   return (
-                    <td key={column.metric} className={cn(CELL, "bg-surface font-semibold text-foreground")}>
+                    <td key={column.metric} className={cn(CELL, "border-b-0 bg-surface font-semibold text-foreground")}>
                       {median != null ? column.format(median) : <span className="font-normal text-muted-foreground/70">{EMPTY_VALUE}</span>}
                     </td>
                   );

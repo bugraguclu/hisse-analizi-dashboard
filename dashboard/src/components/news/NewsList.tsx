@@ -112,11 +112,11 @@ export function NewsList({
       {groupByDay(items).map((day) => (
         <section key={day.key || "undated"}>
           {day.key ? (
-            <h3 className="border-b border-border bg-muted/30 px-4 py-1 text-2xs font-semibold text-muted-foreground">
+            <h3 className="bg-muted/30 px-4 py-1 text-2xs font-semibold text-muted-foreground">
               {day.key === today ? labels.today : day.key === yesterday ? labels.yesterday : day.key}
             </h3>
           ) : null}
-          <ul className="divide-y divide-border border-b border-border last:border-b-0">
+          <ul className="divide-y divide-border">
             {day.items.map((item, index) => (
               <NewsRow key={item.url ?? `${item.title}-${index}`} item={item} labels={labels} hideTicker={hideTicker} />
             ))}

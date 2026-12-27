@@ -69,11 +69,11 @@ export function LatestEventsCard({ className }: { className?: string }) {
     body = (
       <>
         {usingOfflineCache && cachedEvents ? (
-          <p role="status" className="border-b border-border bg-warn/10 px-4 py-1.5 text-2xs text-warn">
+          <p role="status" className="bg-warn/10 px-4 py-1.5 text-2xs text-warn">
             {t("offline.cachedBadge", { time: formatMarketDate(cachedEvents.savedAt, "dayMonthTime") })}
           </p>
         ) : stale && newest && now !== null ? (
-          <p role="status" className="border-b border-border bg-warn/10 px-4 py-2 text-2xs text-warn">
+          <p role="status" className="bg-warn/10 px-4 py-2 text-2xs text-warn">
             {t("events.staleHint", { time: formatRelativeTime(newest, now) })}
           </p>
         ) : null}

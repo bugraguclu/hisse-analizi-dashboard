@@ -418,8 +418,6 @@ const styles = StyleSheet.create({
   copyButton: {
     marginTop: Spacing.sm,
     paddingTop: Spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: DarkColors.border,
     alignItems: "center",
   },
   copyButtonText: {

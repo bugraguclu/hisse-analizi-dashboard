@@ -322,7 +322,7 @@ export default function TaramaScreen() {
             </View>
           </View>
 
-          <View style={[styles.metricsRow, { borderTopColor: colors.border }]}>
+          <View style={styles.metricsRow}>
             {displayMetrics.map((field) => {
               const sorted = filters.sort === field;
               return (
@@ -1136,8 +1136,6 @@ const styles = StyleSheet.create({
   metricsRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    paddingTop: Spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
     rowGap: Spacing.sm,
   },
   // Width is set per view (three or four columns) so up to seven metrics fit in two rows.

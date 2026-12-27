@@ -75,7 +75,7 @@ export function SectionCard({
       <CardHeader id={headingId} title={title} actions={actions} level={headingLevel} />
       <div
         ref={stretch ? undefined : bodyRef}
-        className={cn("flex min-w-0 grow flex-col", fill && "min-h-0 basis-0", scrolls && "overflow-x-hidden overflow-y-auto scrollbar-thin")}
+        className={cn("flex min-w-0 grow flex-col", fill && "min-h-0 basis-0", scrolls && "scroll-edge overflow-x-hidden overflow-y-auto scrollbar-thin")}
       >
         <div {...PANEL_CONTENT} className={cn("flex min-w-0 flex-col", scrolls ? "min-h-full shrink-0" : "min-h-0 grow")}>
           <div className={cn("@container min-w-0 p-4", scrolls ? "shrink-0" : "min-h-0 grow", bodyClassName)}>{children}</div>

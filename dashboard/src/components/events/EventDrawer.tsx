@@ -160,7 +160,7 @@ function EventDetailBody({
       ) : null}
 
       {tickers.length > 0 || publisher ? (
-        <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-y border-border py-3 text-ui">
+        <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-ui">
           {tickers.length > 0 ? (
             <>
               <dt className="text-muted-foreground">{t("drawer.companies")}</dt>
@@ -371,7 +371,7 @@ export function EventDrawer({
             "md:inset-y-0 md:left-auto md:right-0 md:w-full md:max-w-[44rem] md:border-l md:border-border",
           )}
         >
-          <div className="flex items-center gap-1 border-b border-border py-2 pl-4 pr-2 sm:pl-6 sm:pr-3">
+          <div className="flex items-center gap-1 py-2 pl-4 pr-2 sm:pl-6 sm:pr-3">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
               {event && severity !== "INFO" ? (
                 <span
@@ -418,7 +418,7 @@ export function EventDrawer({
             </Dialog.Close>
           </div>
 
-          <div ref={bodyRef} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none scrollbar-thin">
+          <div ref={bodyRef} tabIndex={-1} className="scroll-edge min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none scrollbar-thin">
             <article className="px-4 py-5 sm:px-6 sm:py-6">
               {body}
               {rows.length > 1 && index >= 0 ? (

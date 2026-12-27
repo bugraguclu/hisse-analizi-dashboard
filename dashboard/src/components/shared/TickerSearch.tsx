@@ -588,7 +588,7 @@ export function TickerSearch({
                     {groupTitle ? (
                       <li
                         role="presentation"
-                        className="mt-1 border-t border-border px-3 pb-1 pt-2.5 text-2xs font-medium text-muted-foreground"
+                        className="mt-1 border-t border-border px-3 pb-1 pt-2.5 first:mt-0 first:border-t-0 text-2xs font-medium text-muted-foreground"
                       >
                         {t(groupTitle)}
                       </li>

@@ -71,7 +71,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
                 {rows.map((row) => {
                   const distance = price != null && row.sma ? (price / row.sma - 1) * 100 : null;
                   return (
-                    <tr key={row.period} className="group border-b border-border/20 transition-colors hover:bg-row-hover">
+                    <tr key={row.period} className="group border-b border-border/20 last:border-b-0 transition-colors hover:bg-row-hover">
                       <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-card py-2 pl-4 pr-3 text-left font-medium text-foreground group-hover:bg-row-hover">
                         {t("ma.days", { count: row.period })}
                       </th>

@@ -77,7 +77,7 @@ export function OutboxStatus() {
   };
 
   return (
-    <div className="border-b border-border bg-muted/40 px-4 py-2 text-xs md:px-6">
+    <div className="bg-muted/40 px-4 py-2 text-xs md:px-6">
       <div className="mx-auto max-w-7xl space-y-1.5">
         {pending > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-2">

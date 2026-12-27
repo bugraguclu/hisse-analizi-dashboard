@@ -207,8 +207,8 @@ export function DividendsPanel({
             <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>Net (₺)</Text>
             <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>Oran</Text>
           </View>
-          {dividends.slice(0, 6).map((item, idx) => (
-            <View key={`${item.date}-${idx}`} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
+          {dividends.slice(0, 6).map((item, idx, all) => (
+            <View key={`${item.date}-${idx}`} style={[styles.tableRow, { borderBottomColor: colors.border }, idx === all.length - 1 && styles.lastRow]}>
               <Text style={[styles.td, { flex: 1.2, color: colors.textPrimary }]}>
                 {formatIstanbulDate(item.date)}
               </Text>
@@ -257,12 +257,12 @@ export function KapAndNewsPanel({
             </Text>
           ) : (
             <View style={styles.listWrap}>
-              {kap.slice(0, 6).map((item, idx) => (
+              {kap.slice(0, 6).map((item, idx, all) => (
                 <TouchableOpacity
                   key={item.id ?? `${item.time}-${idx}`}
                   disabled={!item.url}
                   onPress={() => openUrl(item.url)}
-                  style={[styles.feedRow, { borderBottomColor: colors.border }]}
+                  style={[styles.feedRow, { borderBottomColor: colors.border }, idx === all.length - 1 && styles.lastRow]}
                 >
                   <View style={styles.feedMeta}>
                     <Text style={{ color: colors.textMuted, fontSize: 11 }}>
@@ -312,11 +312,11 @@ export function KapAndNewsPanel({
 // Technical Analysis Panels
 // ---------------------------------------------------------------------------
 
-function SignalVoteRow({ label, group }: { label: string; group: SignalGroup | null }) {
+function SignalVoteRow({ label, group, isLast = false }: { label: string; group: SignalGroup | null; isLast?: boolean }) {
   const colors = useThemeColors();
   const toneColor = signalColor(group?.level ?? null, colors);
   return (
-    <View style={[styles.voteRow, { borderBottomColor: colors.border }]}>
+    <View style={[styles.voteRow, { borderBottomColor: colors.border }, isLast && styles.lastRow]}>
       <Text style={{ color: colors.textPrimary, fontSize: FontSize.sm, fontWeight: "600", flex: 1 }}>
         {label}
       </Text>
@@ -367,7 +367,7 @@ export function TechnicalSummaryPanel({
             <View>
               <SignalVoteRow label="Genel Özet" group={signals.summary} />
               <SignalVoteRow label="Hareketli Ortalamalar" group={signals.movingAverages} />
-              <SignalVoteRow label="Osilatörler" group={signals.oscillators} />
+              <SignalVoteRow label="Osilatörler" group={signals.oscillators} isLast />
             </View>
           )}
         </SectionCard>
@@ -440,8 +440,8 @@ export function MovingAveragesAndPivotsPanel({
                 <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>EMA</Text>
                 <Text style={[styles.th, { width: 64, textAlign: "right", color: colors.textMuted }]}>Sinyal</Text>
               </View>
-              {rows.map((row) => (
-                <View key={row.period} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
+              {rows.map((row, idx) => (
+                <View key={row.period} style={[styles.tableRow, { borderBottomColor: colors.border }, idx === rows.length - 1 && styles.lastRow]}>
                   <Text style={[styles.td, { width: 52, fontWeight: "600", color: colors.textPrimary }]}>
                     {row.period}
                   </Text>
@@ -490,8 +490,8 @@ export function MovingAveragesAndPivotsPanel({
                 { label: "Destek 1 (S1)", value: pivots.s1, tone: "up" as const },
                 { label: "Destek 2 (S2)", value: pivots.s2, tone: "up" as const },
                 { label: "Destek 3 (S3)", value: pivots.s3, tone: "up" as const },
-              ].map((item) => (
-                <View key={item.label} style={[styles.pivotRow, { borderBottomColor: colors.border }]}>
+              ].map((item, idx, all) => (
+                <View key={item.label} style={[styles.pivotRow, { borderBottomColor: colors.border }, idx === all.length - 1 && styles.lastRow]}>
                   <Text style={{ color: colors.textSecondary, fontSize: FontSize.sm }}>{item.label}</Text>
                   <Text
                     style={{
@@ -792,7 +792,7 @@ export function FinancialStatementsPanel({
                 return (
                   <View
                     key={`${row.label}-${idx}`}
-                    style={[styles.tableRow, { borderBottomColor: colors.border }]}
+                    style={[styles.tableRow, { borderBottomColor: colors.border }, idx === rows.length - 1 && styles.lastRow]}
                   >
                     <Text
                       style={[
@@ -849,6 +849,16 @@ export function FinancialStatementsPanel({
   );
 }
 
+/** The company facts that are known, in reading order. */
+function profileRows(profile: CompanyProfile): { label: string; value: string; link?: boolean }[] {
+  return [
+    { label: "Unvan", value: profile.legalName },
+    { label: "Sektör", value: profile.sector },
+    { label: "Pazar", value: profile.market },
+    { label: "Web", value: profile.website, link: true },
+  ].flatMap((row) => (row.value ? [{ ...row, value: row.value }] : []));
+}
+
 export function ProfileAndHoldersPanel({
   profile,
   holders,
@@ -865,30 +875,12 @@ export function ProfileAndHoldersPanel({
       {profile ? (
         <SectionCard title="Şirket Profili">
           <View style={styles.kvList}>
-            {profile.legalName ? (
-              <View style={[styles.kvRow, { borderBottomColor: colors.border }]}>
-                <Text style={[styles.kvKey, { color: colors.textMuted }]}>Unvan</Text>
-                <Text style={[styles.kvVal, { color: colors.textPrimary }]}>{profile.legalName}</Text>
+            {profileRows(profile).map((row, idx, all) => (
+              <View key={row.label} style={[styles.kvRow, { borderBottomColor: colors.border }, idx === all.length - 1 && styles.lastRow]}>
+                <Text style={[styles.kvKey, { color: colors.textMuted }]}>{row.label}</Text>
+                <Text style={[styles.kvVal, { color: row.link ? colors.accent : colors.textPrimary }]}>{row.value}</Text>
               </View>
-            ) : null}
-            {profile.sector ? (
-              <View style={[styles.kvRow, { borderBottomColor: colors.border }]}>
-                <Text style={[styles.kvKey, { color: colors.textMuted }]}>Sektör</Text>
-                <Text style={[styles.kvVal, { color: colors.textPrimary }]}>{profile.sector}</Text>
-              </View>
-            ) : null}
-            {profile.market ? (
-              <View style={[styles.kvRow, { borderBottomColor: colors.border }]}>
-                <Text style={[styles.kvKey, { color: colors.textMuted }]}>Pazar</Text>
-                <Text style={[styles.kvVal, { color: colors.textPrimary }]}>{profile.market}</Text>
-              </View>
-            ) : null}
-            {profile.website ? (
-              <View style={[styles.kvRow, { borderBottomColor: colors.border }]}>
-                <Text style={[styles.kvKey, { color: colors.textMuted }]}>Web</Text>
-                <Text style={[styles.kvVal, { color: colors.accent }]}>{profile.website}</Text>
-              </View>
-            ) : null}
+            ))}
           </View>
         </SectionCard>
       ) : null}
@@ -930,8 +922,8 @@ export function ProfileAndHoldersPanel({
       {earnings.length > 0 ? (
         <SectionCard title="Finansal Rapor Takvimi">
           <View style={styles.listWrap}>
-            {earnings.slice(-5).reverse().map((ev, idx) => (
-              <View key={`${ev.date}-${idx}`} style={[styles.kvRow, { borderBottomColor: colors.border }]}>
+            {earnings.slice(-5).reverse().map((ev, idx, all) => (
+              <View key={`${ev.date}-${idx}`} style={[styles.kvRow, { borderBottomColor: colors.border }, idx === all.length - 1 && styles.lastRow]}>
                 <Text style={{ color: colors.textPrimary, fontSize: FontSize.xs, fontWeight: "600" }}>
                   {formatIstanbulDate(ev.date)}
                 </Text>
@@ -987,12 +979,12 @@ export function SectorComparisonPanel({
           <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>{currentTicker}</Text>
           <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>Sektör medyanı</Text>
         </View>
-        {SECTOR_METRICS.map((m) => {
+        {SECTOR_METRICS.filter((m) => sector.metrics[m.key]).map((m, idx, all) => {
           const item = sector.metrics[m.key];
           if (!item) return null;
           const fmt = (v: number | null) => (m.kind === "pct" ? formatPercent(v, 1) : formatRatio(v, 2));
           return (
-            <View key={m.key} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
+            <View key={m.key} style={[styles.tableRow, { borderBottomColor: colors.border }, idx === all.length - 1 && styles.lastRow]}>
               <Text style={[styles.td, { flex: 1.3, color: colors.textPrimary, fontWeight: "500" }]}>
                 {m.label}
               </Text>
@@ -1129,13 +1121,13 @@ function ScorePoints({ score, colors }: { score: number | null; colors: ThemeCol
   );
 }
 
-function ScoreRow({ metric, card, colors }: { metric: ScoredMetric; card: Scorecard; colors: ThemeColors }) {
+function ScoreRow({ metric, card, colors, isFirst }: { metric: ScoredMetric; card: Scorecard; colors: ThemeColors; isFirst: boolean }) {
   const value = metric.note === "loss" ? "Zarar" : formatScoreValue(metric.id, metric.value);
   const previous = metric.previous === null ? null : `Geçen yıl ${formatScoreValue(metric.id, metric.previous)}`;
   const reading = scoreReading(metric, card);
   return (
     <View
-      style={[styles.scoreRow, { borderTopColor: colors.border }]}
+      style={[styles.scoreRow, { borderTopColor: colors.border }, isFirst && styles.scoreRowFirst]}
       accessible
       accessibilityLabel={[
         `${METRIC_TITLE[metric.id]} ${value === EMPTY_VALUE ? "" : value}`.trim(),
@@ -1215,8 +1207,8 @@ export function ScorecardPanel({
                     {area.score === null ? EMPTY_VALUE : formatNumber(area.score, 1)}
                   </Text>
                 </View>
-                {area.metrics.map((metric) => (
-                  <ScoreRow key={metric.id} metric={metric} card={card} colors={colors} />
+                {area.metrics.map((metric, idx) => (
+                  <ScoreRow key={metric.id} metric={metric} card={card} colors={colors} isFirst={idx === 0} />
                 ))}
               </View>
             ))}
@@ -1234,9 +1226,13 @@ export function ScorecardPanel({
 }
 
 const styles = StyleSheet.create({
+  // A rule stands between two rows, never after the last one.
+  lastRow: { borderBottomWidth: 0 },
   scoreAreaHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingBottom: 6 },
   scoreAreaScore: { fontSize: FontSize.sm, fontWeight: "700", fontVariant: ["tabular-nums"] },
   scoreRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 8, gap: 2 },
+  // The area title stands right above: no rule under a heading.
+  scoreRowFirst: { borderTopWidth: 0, paddingTop: 0 },
   scoreMetricRow: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
   scoreMetricValue: { fontSize: FontSize.sm, fontWeight: "600", fontVariant: ["tabular-nums"], textAlign: "right" },
   scorePoints: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 2, width: 56 },

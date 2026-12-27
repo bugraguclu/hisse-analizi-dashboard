@@ -731,6 +731,9 @@ html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast][data
   from { box-shadow: 0 1px 0 transparent; }
   to { box-shadow: 0 1px 0 var(--border); }
 }
+@keyframes scroll-edge {
+  to { border-block-start-color: var(--border); }
+}
 @layer components {
   @supports (animation-timeline: scroll()) {
     /* Chip row: the end fades while there is more to scroll. */
@@ -749,6 +752,19 @@ html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast][data
        folded header — unless that header is itself cut by the panel's floor. */
     .fb-fade-y[data-fb-folded="true"]:not([data-fb-cut="true"]) {
       mask-image: none;
+    }
+    /* A scrolling body in a card, panel or dialog: the rule under the title appears once content slides under it. */
+    .scroll-edge {
+      border-block-start: 1px solid transparent;
+      animation: scroll-edge linear both;
+      animation-timeline: scroll(self block);
+      animation-range: 0 24px;
+    }
+    .fb-fade-y.scroll-edge {
+      /* Names only: written as one shorthand, the build turns the automatic duration into 0s
+         and both stay at their end state. */
+      animation-name: fb-fade, scroll-edge;
+      animation-range: normal, 0 24px;
     }
     .fb-group[open] > summary {
       animation: fb-head-line linear both;

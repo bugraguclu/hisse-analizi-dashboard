@@ -436,7 +436,7 @@ export function WorkspaceBackupDialog() {
       className="dialog-surface m-auto max-h-[88dvh] w-[calc(100%-1.5rem)] max-w-2xl flex-col overflow-hidden p-0 motion-dialog open:flex"
     >
       {/* Header */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
+      <div className="flex shrink-0 items-center justify-between gap-3 px-5 pb-2 pt-4">
         <div className="flex items-center gap-2.5">
           <Archive className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <h2 id={titleId} className="font-display text-lg font-semibold leading-tight tracking-[-0.012em]">
@@ -449,7 +449,7 @@ export function WorkspaceBackupDialog() {
       </div>
 
       {/* Tabs */}
-      <div role="tablist" aria-label={t("workspace.dialogTitle")} className="flex shrink-0 gap-1 border-b border-border bg-surface/50 px-5 pt-2">
+      <div role="tablist" aria-label={t("workspace.dialogTitle")} className="flex shrink-0 gap-1 border-b border-border px-5">
         {(["backup", "offline"] as const).map((tab) => {
           const selected = activeTab === tab;
           return (
@@ -479,7 +479,7 @@ export function WorkspaceBackupDialog() {
 
       <div role="status">
         {notice ? (
-          <div className="flex items-center justify-between gap-3 border-b border-border bg-muted/60 px-5 py-2 text-xs">
+          <div className="flex items-center justify-between gap-3 bg-muted/60 px-5 py-2 text-xs">
             <p className={cn("min-w-0", notice.tone === "error" ? "text-destructive" : "text-foreground")}>{notice.text}</p>
             <div className="flex shrink-0 items-center gap-2">
               {notice.action ? (

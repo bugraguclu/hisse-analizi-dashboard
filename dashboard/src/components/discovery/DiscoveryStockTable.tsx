@@ -259,13 +259,13 @@ export function DiscoveryStockTable({
                 })}
               </tr>
             </thead>
-            <tbody role="rowgroup">
+            <tbody role="rowgroup" className="[&>tr:last-child>*]:border-b-0">
               {hasMedianRow && !query.trim() && (
                 <tr role="row" className="bg-surface/60 font-medium text-foreground">
                   <th
                     scope="row"
                     role="rowheader"
-                    className="border-b border-border bg-surface/95 py-2.5 pl-4 pr-3 text-left text-xs font-semibold text-foreground"
+                    className="bg-surface/95 py-2.5 pl-4 pr-3 text-left text-xs font-semibold text-foreground"
                   >
                     {copy.medianRow}
                   </th>
@@ -277,7 +277,7 @@ export function DiscoveryStockTable({
                         role="cell"
                         data-label={col.label[locale]}
                         className={cn(
-                          "whitespace-nowrap border-b border-border px-3 py-2.5 text-right font-mono text-xs tabular-nums",
+                          "whitespace-nowrap px-3 py-2.5 text-right font-mono text-xs tabular-nums",
                           col.isChange && medianVal !== undefined ? TREND_TEXT_CLASS[trendTone(medianVal)] : "text-foreground",
                         )}
                       >

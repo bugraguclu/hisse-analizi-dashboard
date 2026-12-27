@@ -259,7 +259,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
               .join(" · ");
       return (
         <section key={group.key} aria-labelledby={headingId}>
-          <div className="sticky top-0 z-20 flex items-baseline justify-between gap-3 border-b border-border bg-surface px-4 py-1.5 sm:px-5">
+          <div className="sticky top-0 z-20 flex items-baseline justify-between gap-3 bg-surface px-4 py-1.5 sm:px-5">
             <h2 id={headingId} className="text-xs font-semibold text-foreground first-letter:uppercase">
               {label}
             </h2>
@@ -283,7 +283,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
 
   return (
     <section ref={ref} aria-label={t("feed.label")} className="card-surface scroll-mt-20">
-      <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-2.5 sm:px-5">
+      <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 sm:px-5">
         <p aria-live="polite" aria-atomic="true" className="text-ui font-medium text-foreground">
           {countParts && total !== null ? (
             <>
@@ -309,7 +309,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
       </div>
 
       {error !== null && items ? (
-        <StaleNotice error={error} onRetry={onRetry} className="border-b border-border px-4 py-2 sm:px-5" />
+        <StaleNotice error={error} onRetry={onRetry} className="px-4 py-2 sm:px-5" />
       ) : null}
 
       <div aria-busy={isFetching} className={cn("motion-fade", isPlaceholder && "opacity-60")}>

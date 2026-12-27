@@ -193,7 +193,7 @@ export function WatchlistCard({ className }: { className?: string }) {
       )}
 
       {editing && (
-        <div className="shrink-0 space-y-3 border-b border-border bg-surface/60 px-4 py-3">
+        <div className="shrink-0 space-y-3 bg-surface/60 px-4 py-3">
           <div>
             <p className="mb-1.5 text-2xs text-muted-foreground">{t("watchlist.addHint")}</p>
             <TickerSearch onSelect={handleAdd} />
@@ -266,7 +266,7 @@ export function WatchlistCard({ className }: { className?: string }) {
       )}
 
       {unsaved && (
-        <p role="alert" className="border-b border-border px-4 py-2 text-2xs text-warn">
+        <p role="alert" className="px-4 py-2 text-2xs text-warn">
           {t("watchlist.unsaved")}
         </p>
       )}
@@ -285,7 +285,7 @@ export function WatchlistCard({ className }: { className?: string }) {
         ) : (
           <>
             {usingOfflineCache && offlineWatchlist && (
-              <div role="status" className="flex items-center justify-between gap-2 border-b border-border bg-warn/10 px-4 py-1.5 text-2xs text-warn">
+              <div role="status" className="flex items-center justify-between gap-2 bg-warn/10 px-4 py-1.5 text-2xs text-warn">
                 <span className="inline-flex items-center gap-1.5">
                   <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
                   {t("offline.cachedBadge", { time: formatMarketDate(offlineWatchlist.newestSavedAt, "dayMonthTime") })}
@@ -304,7 +304,7 @@ export function WatchlistCard({ className }: { className?: string }) {
                 return (
                   <li
                     key={ticker}
-                    className="flex items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-b-0 hover:bg-row-hover slot-wide:last:border-b"
+                    className="flex items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-b-0 hover:bg-row-hover slot-wide:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
                   >
                     <Link
                       href={`/hisse/${ticker}`}

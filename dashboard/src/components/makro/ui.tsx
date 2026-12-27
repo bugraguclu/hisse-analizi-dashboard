@@ -40,7 +40,7 @@ export function Panel({
   return (
     <section aria-labelledby={headingId} className={cn("card-surface flex min-w-0 flex-col overflow-hidden", fill && "min-h-0", className)}>
       <CardHeader id={headingId} title={title} subtitle={subtitle} actions={actions} level={3} />
-      <div className={cn("flex-1 px-4 py-3", fill && "min-h-0 overflow-y-auto scrollbar-thin", bodyClassName)}>{children}</div>
+      <div className={cn("flex-1 px-4 py-3", fill && "scroll-edge min-h-0 overflow-y-auto scrollbar-thin", bodyClassName)}>{children}</div>
       {footer ? (
         <footer className={cn(CARD_NOTE, fill && "slot-short:hidden")}>
           {footer}

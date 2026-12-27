@@ -12,7 +12,7 @@ export function DemoBanner() {
   const { t } = useLocale();
   if (!IS_DEMO) return null;
   return (
-    <div role="note" className="border-b border-border bg-muted/40 px-4 py-2 text-xs md:px-6">
+    <div role="note" className="bg-muted/40 px-4 py-2 text-xs md:px-6">
       <p className="mx-auto max-w-7xl text-pretty text-muted-foreground">
         <FlaskConical className="mr-1.5 inline-block h-3.5 w-3.5 align-[-2px] text-foreground" aria-hidden="true" />
         <span className="text-foreground">

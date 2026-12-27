@@ -96,3 +96,20 @@ test("the macro page offers the markets card back when a link needs it", async (
   await page.getByRole("button", { name: "Kartı ekle" }).click();
   await expect(page.getByRole("heading", { name: /Gram altın/ }).first()).toBeInViewport();
 });
+
+test("a scrolling panel draws the line under its title only once content slides under it", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.goto("/events");
+  await page.getByText(/^Filtrele$/i).first().click();
+  const body = page.locator("[data-fb-body]").filter({ visible: true }).first();
+  await expect(body).toBeVisible();
+  const read = () =>
+    body.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { line: style.borderTopColor, fade: style.getPropertyValue("--fb-fade") };
+    });
+  const top = await read();
+  expect(top.fade).toBe("32px");
+  await body.evaluate((element) => element.scrollTo({ top: 200, behavior: "instant" }));
+  await expect.poll(async () => (await read()).line).not.toBe(top.line);
+});
