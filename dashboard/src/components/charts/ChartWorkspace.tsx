@@ -739,7 +739,7 @@ export function ChartWorkspace({
                     href="https://www.tradingview.com/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                    className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline"
                   >
                     {t("attribution")}
                   </a>
@@ -779,7 +779,7 @@ export function ChartAttribution({ className }: { className?: string }) {
       href="https://www.tradingview.com/"
       target="_blank"
       rel="noopener noreferrer"
-      className={cn("rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", className)}
+      className={cn("rounded-sm underline-offset-2 hover:text-foreground hover:underline", className)}
     >
       {t("attribution")}
     </a>

@@ -86,7 +86,7 @@ export function LatestEventsCard({ className }: { className?: string }) {
               <li key={event.id}>
                 <Link
                   href={event.ticker ? `/hisse/${encodeURIComponent(event.ticker)}` : "/events"}
-                  className="relative grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-2.5 motion-press-subtle hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+                  className="relative grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-2.5 motion-press-subtle hover:bg-row-hover focus-inset pointer-coarse:min-h-11"
                 >
                   <span className="font-mono text-xs font-semibold text-foreground">{event.ticker ?? event.tickers?.[0] ?? "KAP"}</span>
                   <span className="min-w-0">

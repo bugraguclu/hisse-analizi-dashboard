@@ -26,6 +26,8 @@ const WHEEL_GESTURE_GAP_MS = 200;
 const WHEEL_HOLD_MS = 700;
 /** Distance (px) kept between a keyboard-focused item and the faded edges. */
 const FOCUS_EDGE = 40;
+/** How far (px) the focus ring reaches beyond the item (globals.css). */
+const RING_REACH = 4;
 const MAX_COPIES = 24;
 /** A click this soon (ms) after a drag's release is the drag's own click and is swallowed. */
 const CLICK_SWALLOW_MS = 300;
@@ -308,7 +310,9 @@ export function useMarquee(paused: boolean): Marquee {
         const left = bounds.left + FOCUS_EDGE;
         const right = bounds.right - FOCUS_EDGE;
         let shift = 0;
-        if (rect.left < left || rect.width > right - left) shift = rect.left - left;
+        // Too wide to clear both fades: the middle keeps the most of its ring, a longer one still starts in view.
+        if (rect.width > right - left) shift = rect.left - Math.max(bounds.left + RING_REACH, (bounds.left + bounds.right - rect.width) / 2);
+        else if (rect.left < left) shift = rect.left - left;
         else if (rect.right > right) shift = rect.right - right;
         if (shift !== 0) {
           offset += shift;

@@ -2,6 +2,17 @@
 
 ## Yayımlanmamış
 
+### Klavye odağı: her yerde aynı ve tam çerçeve
+
+- **Tek çerçeve:** bütün sitede aynı renk, 2 piksel kalınlık ve aynı mesafe. Önceden dört ayrı mesafe, yer yer tarayıcının kendi çerçevesi (onay kutusu, makro grafikleri, "İçeriğe geç") vardı. Çerçeve artık solarak değil, hemen kendi renginde gelir.
+- **Kesilmiyor:** tablolarda yapışkan sütun ve başlık, fiyat grafiğinde grafiğin kendisi, sekmelerde alt çizgi, dağılım çubuklarında yuvarlak kenar çerçeveyi örtüyordu. Ekranın altında ya da kaydırılan bir tablonun kenarında yarım kalan öğe bütünüyle görünür yere gelir; geriye doğru gezerken üst menü odaktaki öğeyi örtmez.
+- **Takılı kalmıyor:** fareyle bir yere tıkladıktan sonra ok, Page Down ya da End ile sayfayı kaydırınca tıklanan yerde çerçeve belirmiyor. Fareyle tıklanan makro grafiğinde de çerçeve kalmıyor.
+- **Alanlar ve menüler:** klavyeyle gelinen arama kutusu, liste ve metin alanı da aynı çerçeveyi alır; fareyle tıklanınca eskisi gibi yalnızca kenarlığı renklenir. Açılır menülerde seçili satır yalnızca gri zeminle değil çerçeveyle de gösterilir.
+- **Filtre paneli:** Tab ile panelin sonundan çıkınca panel kapanır, odak panelin altında kalmaz. Yedekleme penceresindeki görünmeyen odak durağı kaldırıldı.
+- Kaydırılan seçenek gruplarında ve makro bölüm menüsünde ilk öğenin sol kenarı artık soluk görünmüyor.
+- **Onay kutusu:** ortak `Checkbox` (`ui/input.tsx`). Tarayıcılar onay kutusunda köşe yuvarlamayı yok saydığı için çerçeveyi kutunun sarmalı taşır.
+- **Koruma:** `e2e/focus.spec.ts` sayfaları Tab ile gezip her durakta çerçeveyi ölçer; `design-usage.test.ts` elle yazılmış ikinci bir çerçeveyi yakalar.
+
 ### Ortak tasarım: tek buton, tek alan, tek pencere, tek hareket
 
 - **Butonlar:** grafik, haber, hisse ve kart düzenleme ekranlarında elle yazılmış son butonlar da ortak `Button` bileşenine geçti; geçiş bekleyen dosya kalmadı.

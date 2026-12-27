@@ -119,7 +119,7 @@ function TapeItem({ entry, clone }: { entry: TapeEntry; clone: boolean }) {
           title={entry.title}
           // The tape stops under the pointer; the item lights up. The negative margin keeps the
           // padded highlight from moving the tape.
-          className="group -mx-1.5 flex items-baseline gap-2 whitespace-nowrap rounded-sm px-1.5 py-1 pointer-coarse:py-2 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="group -mx-1.5 flex items-baseline gap-2 whitespace-nowrap rounded-sm px-1.5 py-1 pointer-coarse:py-2 transition-colors hover:bg-muted focus-visible:bg-muted"
         >
           {content}
         </Link>

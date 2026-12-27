@@ -20,7 +20,7 @@ const CATEGORIES: ReadonlyArray<{ id: "all" | GuideCategory; label: LocalizedTex
 ];
 
 const LINK_CLASS =
-  "motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+  "motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11";
 
 const COPY = {
   eyebrow: { tr: "Yardım & Kavramlar", en: "Help & Concepts", fr: "Aide & Notions" },

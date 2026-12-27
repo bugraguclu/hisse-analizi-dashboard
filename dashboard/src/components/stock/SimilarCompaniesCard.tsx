@@ -19,7 +19,7 @@ import {
   type Peer,
   type PeerValueKey,
 } from "./peers";
-import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, ShowAllButton, TABLE_SCROLLER } from "./ui";
+import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, ShowAllButton, TABLE_FRAME, TABLE_SCROLLER } from "./ui";
 
 /** Companies listed before "Tümünü göster". */
 const TOP_PEERS = 5;
@@ -158,7 +158,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
           <th scope="row" className={cn(STICKY, "bg-card font-normal transition-colors group-hover:bg-row-hover")}>
             <Link
               href={`/hisse/${encodeURIComponent(peer.symbol)}`}
-              className="block min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+              className="block min-w-0 rounded-sm"
             >
               {nameBlock(peer.symbol, peer.name, false)}
             </Link>
@@ -189,7 +189,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
   return (
     <SectionCard title={title} footer={footer}>
       {intro ? <p className="mb-3 text-xs text-muted-foreground">{intro}</p> : null}
-      <div className={TABLE_SCROLLER}>
+      <div className={cn(TABLE_FRAME, TABLE_SCROLLER)}>
         <table className="w-full border-separate border-spacing-0 text-xs">
           <caption className="sr-only">{t("similar.caption", { ticker })}</caption>
           <thead>

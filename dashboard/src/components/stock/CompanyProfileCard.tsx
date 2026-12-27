@@ -57,7 +57,7 @@ function WebsiteLinks({ raw }: { raw: string }) {
   const urls = extractWebsiteUrls(raw);
   if (urls.length === 0) return <>{EMPTY_VALUE}</>;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       {urls.map((url) => (
         <a
           key={url}
@@ -65,7 +65,7 @@ function WebsiteLinks({ raw }: { raw: string }) {
           target="_blank"
           rel="noopener noreferrer"
           title={url}
-          className="rounded-sm text-primary [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="self-start rounded-sm text-primary [overflow-wrap:anywhere] hover:underline"
         >
           {hostnameOf(url)}
           <span className="sr-only"> {t("common.opensInNewTab")}</span>
@@ -203,7 +203,7 @@ export function CompanyProfileCard({ ticker }: { ticker: string }) {
                 value={item.value}
                 sub={item.sub}
                 pending={itemPending(item.key)}
-                valueClassName={TEXT_ITEMS.has(item.key) ? "font-sans whitespace-normal break-words" : undefined}
+                valueClassName={TEXT_ITEMS.has(item.key) ? "overflow-visible font-sans whitespace-normal break-words" : undefined}
               />
             ))}
           </dl>

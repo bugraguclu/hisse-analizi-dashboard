@@ -147,7 +147,7 @@ export function ComparePicker({
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[90]">
           <MotionPopoverPopup aria-label={t("compare.title")} initialFocus={inputRef} className={cn(POPUP_CLASS, "flex max-h-[min(30rem,var(--available-height))] w-[min(21rem,calc(100vw-1.5rem))] flex-col")}>
-            <div className="flex items-center gap-2 border-b border-border px-3">
+            <div className="focus-field focus-inset flex items-center gap-2 rounded-t-lg border-b border-border px-3">
               <Search aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <input
                 ref={inputRef}
@@ -169,7 +169,7 @@ export function ComparePicker({
                     if (choice) toggle(choice);
                   }
                 }}
-                className="h-10 min-w-0 flex-1 bg-transparent text-ui text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+                className="h-10 min-w-0 flex-1 bg-transparent text-ui text-foreground placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
               />
               {indexQ.isFetching && needle ? <Hourglass aria-hidden className="h-3.5 w-3.5 text-muted-foreground skeleton-pulse" /> : null}
             </div>

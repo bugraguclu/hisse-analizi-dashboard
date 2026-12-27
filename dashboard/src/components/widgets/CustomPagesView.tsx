@@ -353,7 +353,7 @@ function PageTabs({ pages, active, onNew }: { pages: readonly CustomPage[]; acti
                 aria-current={current ? "page" : undefined}
                 className={cn(
                   "relative flex h-10 max-w-56 items-center rounded-sm px-2.5 text-ui font-medium transition-colors",
-                  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                  "focus-inset",
                   current ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >

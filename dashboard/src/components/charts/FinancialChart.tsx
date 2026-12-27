@@ -2225,7 +2225,7 @@ export function FinancialChart({
         onKeyDown={onKeyDown}
         onBlur={onBlur}
         className={cn(
-          "relative isolate rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+          "focus-over isolate rounded-lg",
           drawingTool ? "cursor-crosshair touch-none" : "touch-pan-y",
           height === "fill" && "min-h-0 flex-1",
         )}
@@ -2408,7 +2408,7 @@ function ScaleButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className="relative w-auto min-w-5 px-1 font-mono text-2xs leading-none focus-visible:-outline-offset-2 disabled:pointer-events-auto disabled:cursor-default aria-pressed:bg-foreground aria-pressed:text-background pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-3"
+      className="relative w-auto min-w-5 px-1 font-mono text-2xs leading-none focus-inset disabled:pointer-events-auto disabled:cursor-default aria-pressed:bg-foreground aria-pressed:text-background pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-3"
     >
       {label}
     </Button>
@@ -2481,7 +2481,7 @@ function EventTooltip({
                   href={event.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-1 inline-flex items-center gap-1 rounded-sm text-2xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  className="mt-1 inline-flex items-center gap-1 rounded-sm text-2xs font-medium text-primary underline-offset-2 hover:underline"
                 >
                   {t("event.open")}
                   <ExternalLink className="h-3 w-3" />

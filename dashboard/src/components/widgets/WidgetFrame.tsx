@@ -24,7 +24,7 @@ const MOVES: ReadonlyArray<{ direction: MoveDirection; label: WidgetKey; icon: t
 ];
 
 /** The frame clips what sticks out: the ring goes inside. */
-const TOOL = "focus-visible:-outline-offset-2 [&_svg]:size-4";
+const TOOL = "focus-inset [&_svg]:size-4";
 
 function MenuPopup({ children, side = "bottom" }: { children: ReactNode; side?: "bottom" | "inline-end" }) {
   return (

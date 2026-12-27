@@ -4,7 +4,7 @@ import { memo, type ReactNode } from "react";
 import { Paperclip } from "lucide-react";
 import { categoryKeys, SEVERITY_TEXT_CLASS, severityKeys } from "@/components/shared/SeverityBadge";
 import { Badge } from "@/components/ui/badge";
-import { Button, FOCUS_RING } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { formatMarketDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Company, EventOut } from "@/types";
@@ -218,7 +218,6 @@ export const EventRow = memo(function EventRow({
             title={headline}
             className={cn(
               "min-w-0 flex-1 rounded-sm text-left text-sm leading-snug text-foreground motion-press-subtle",
-              FOCUS_RING,
               "pointer-coarse:min-h-11 pointer-coarse:py-1.5",
               severity === "HIGH" && "font-medium",
             )}

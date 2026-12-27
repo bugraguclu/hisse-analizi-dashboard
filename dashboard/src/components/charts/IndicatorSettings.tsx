@@ -34,7 +34,7 @@ function ParamField({ spec, value, onChange, label }: { spec: IndicatorParamSpec
   return (
     <label className="flex items-center justify-between gap-3">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="inline-flex items-center rounded-md border border-border">
+      <span className="focus-field inline-flex items-center rounded-md border border-border">
         <button
           type="button"
           tabIndex={-1}
@@ -61,7 +61,7 @@ function ParamField({ spec, value, onChange, label }: { spec: IndicatorParamSpec
             }
           }}
           aria-label={label}
-          className="h-7 w-14 bg-transparent text-center font-mono text-xs tabular-nums text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:h-11"
+          className="h-7 w-14 bg-transparent text-center font-mono text-xs tabular-nums text-foreground pointer-coarse:h-11"
         />
         <button
           type="button"
@@ -126,7 +126,7 @@ export function IndicatorSettingsPanel({
               aria-label={`${t("ind.color")} ${slot + 1}`}
               onClick={() => onChange({ ...config, color: slot })}
               className={cn(
-                "relative h-4 w-4 rounded-sm motion-press-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:h-9 pointer-coarse:w-9 pointer-coarse:after:absolute pointer-coarse:after:-inset-1",
+                "relative h-4 w-4 rounded-sm motion-press-subtle focus-inset pointer-coarse:h-9 pointer-coarse:w-9 pointer-coarse:after:absolute pointer-coarse:after:-inset-1",
                 config.color === slot ? "ring-2 ring-foreground/70 ring-offset-1 ring-offset-popover" : "hover:ring-1 hover:ring-border",
               )}
               style={{ background: color }}
@@ -175,7 +175,7 @@ export function IndicatorSettingsPopover({
         aria-label={t("ind.settings", { name: view.label })}
         title={t("ind.settings", { name: view.label })}
         className={cn(
-          "motion-press-subtle inline-flex items-baseline gap-1 rounded-sm px-0.5 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[popup-open]:bg-muted pointer-coarse:min-h-11 pointer-coarse:items-center",
+          "motion-press-subtle inline-flex items-baseline gap-1 rounded-sm px-0.5 hover:bg-muted data-[popup-open]:bg-muted pointer-coarse:min-h-11 pointer-coarse:items-center",
           triggerClassName,
         )}
       >

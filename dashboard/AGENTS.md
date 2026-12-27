@@ -13,10 +13,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Build from the shared parts; `src/components/ui/button-usage.test.ts` and `design-usage.test.ts` fail when a second version appears.
 
 - Buttons: `ui/button.tsx` (its comment says which variant is for what). Whole cards that act as one button or link: `OPTION_CARD`, `CARD_LINK` in `ui/card.tsx`.
-- Fields: `Input`, `Select`, `Textarea`, `SearchField` in `ui/input.tsx`. Focus shows on the border.
+- Fields: `Input`, `Select`, `Textarea`, `Checkbox`, `SearchField` in `ui/input.tsx`. Focus shows on the border; the keyboard's ring lies over it.
 - Cards: `card-surface` with `CardHeader`; small print is `CARD_NOTE`. Failed and empty content: `shared/ErrorState.tsx`.
 - Popups: `popover-surface` through `ui/motion-surface.tsx`; an (i) explanation is `ui/info-popover.tsx`. Dialogs: `dialog-surface` with `dialog-backdrop`.
-- A row under the pointer is `hover:bg-row-hover`; the focus ring is `FOCUS_RING`, or `FOCUS_RING_INSET` where a scroller would clip it.
+- A row under the pointer is `hover:bg-row-hover`.
+- Focus: every element already has the ring (2px, `--ring`, 2px away; "The one focus ring" in `globals.css`), shown only for the keyboard. Write no outline classes; say only where it goes: `focus-inset` for rows, tabs and cells that a card or scroller would clip, `focus-host`, `focus-stretched`, `focus-over`, `focus-field` for the cases listed there. A box that scrolls by itself is `ui/scroll-region.tsx`. `e2e/focus.spec.ts` walks the pages with Tab.
 
 ## Motion
 

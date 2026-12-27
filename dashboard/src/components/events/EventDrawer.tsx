@@ -170,7 +170,7 @@ function EventDetailBody({
                     <li key={ticker} className="flex min-w-0 items-baseline gap-2">
                       <Link
                         href={`/hisse/${encodeURIComponent(ticker)}`}
-                        className="inline-flex shrink-0 items-center rounded-md font-mono text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+                        className="inline-flex shrink-0 items-center rounded-md font-mono text-xs font-semibold text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11"
                       >
                         {ticker}
                       </Link>

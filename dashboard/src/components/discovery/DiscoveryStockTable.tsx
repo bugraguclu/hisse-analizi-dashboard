@@ -219,7 +219,7 @@ export function DiscoveryStockTable({
         tabIndex={0}
         role="region"
         aria-labelledby={headingId}
-        className="discovery-table-wrap card-surface max-h-[70vh] scrollbar-thin focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="discovery-table-wrap card-surface max-h-[70vh] scrollbar-thin"
       >
         {displayed.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">{copy.empty}</p>
@@ -296,7 +296,7 @@ export function DiscoveryStockTable({
                   >
                     <Link
                       href={`/hisse/${encodeURIComponent(row.symbol)}`}
-                      className="block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      className="block rounded-sm"
                     >
                       <span className="block font-mono text-ui font-semibold text-foreground group-hover:text-primary">
                         {row.symbol}

@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
-import { FOCUS_RING, FOCUS_RING_INSET } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** A whole card that is one link. */
-export const CARD_LINK = `group card-surface transition-colors hover:border-foreground/30 ${FOCUS_RING}`;
+export const CARD_LINK = "group card-surface transition-colors hover:border-foreground/30";
 
 /** One of several cards to pick from (a widget, a template): stays a raw <button>. */
-export const OPTION_CARD = `group flex w-full items-start gap-3 rounded-lg border border-border bg-card p-3 text-left motion-press-subtle hover:border-foreground/30 hover:bg-row-hover disabled:pointer-events-none disabled:opacity-40 ${FOCUS_RING_INSET}`;
+export const OPTION_CARD = "group flex w-full items-start gap-3 rounded-lg border border-border bg-card p-3 text-left motion-press-subtle hover:border-foreground/30 hover:bg-row-hover disabled:pointer-events-none disabled:opacity-40 focus-inset";
 
 /**
  * Title row of every card: the title (with an optional line under it) on the left, actions on the

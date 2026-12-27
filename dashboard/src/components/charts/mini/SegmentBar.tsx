@@ -65,7 +65,7 @@ export function SegmentBar({
 
   return (
     <div className={cn("w-full", className)}>
-      <div className="overflow-hidden rounded-full bg-surface" style={{ height }}>
+      <div className="rounded-full bg-surface" style={{ height }}>
         <div
           {...(interactive ? { role: "group" as const, "aria-label": ariaLabel } : { "aria-hidden": true as const })}
           className={cn("flex size-full gap-[2px]", motion.revealSegments)}
@@ -75,10 +75,11 @@ export function SegmentBar({
             const dimmed = interactive && effectiveHighlight != null && effectiveHighlight !== segment.key;
             const lifted = interactive && effectiveHighlight === segment.key;
             const segClassName = cn(
-              "h-full motion-fade",
+              // Rounded here, not clipped by the track: that would cut the focus ring off.
+              "h-full motion-fade first:rounded-l-full last:rounded-r-full focus-visible:relative focus-visible:z-1",
               TONE_BG[segment.tone],
               dimmed && "opacity-40",
-              lifted && "outline outline-1 -outline-offset-1 outline-foreground/40",
+              lifted && "ring-1 ring-inset ring-foreground/40",
             );
             const style = { flex: `${segment.value} 0 0%` };
 

@@ -154,7 +154,7 @@ function SectionNav({ layout }: { layout: Layout }) {
             <a
               href={`#${section.id}`}
               // The row scrolls sideways and would clip a ring outside the link.
-              className={buttonVariants({ variant: "ghost", size: "sm", className: "focus-visible:-outline-offset-2" })}
+              className={buttonVariants({ variant: "ghost", size: "sm", className: "focus-inset" })}
             >
               {section.title}
             </a>

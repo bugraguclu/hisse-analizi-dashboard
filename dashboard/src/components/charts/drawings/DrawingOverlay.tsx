@@ -124,7 +124,7 @@ function EditBar({
               aria-pressed={current}
               onClick={() => onColor(color)}
               className={cn(
-                "inline-flex items-center justify-center rounded-md motion-press-subtle hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                "inline-flex items-center justify-center rounded-md motion-press-subtle hover:bg-row-hover focus-inset",
                 twoRows ? "h-11 w-9" : coarse ? "h-11 w-11" : "h-7 w-6",
               )}
             >

@@ -5,7 +5,6 @@ import { Suspense, useMemo, useRef, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { EMPTY_VALUE, formatMarketDate, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { FOCUS_RING } from "@/components/ui/button";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { useMakroI18n, type MakroKey } from "./i18n";
 import { useMarketHistory, useMarkets } from "./queries";
@@ -52,8 +51,7 @@ function QuoteRow({ quote, selected, onSelect }: { quote: MarketQuote; selected:
         title={t("mk.select", { name })}
         className={cn(
           "grid w-full grid-cols-[minmax(0,1fr)_auto_4.75rem] items-center gap-3 px-3 py-1.5 text-left motion-press-subtle pointer-coarse:min-h-11",
-          FOCUS_RING,
-          "focus-visible:-outline-offset-2",
+          "focus-inset",
           selected ? "bg-muted" : "hover:bg-row-hover",
         )}
       >
