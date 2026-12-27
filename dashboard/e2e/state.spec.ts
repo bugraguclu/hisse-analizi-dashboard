@@ -6,6 +6,8 @@ test("editing an alert brings the form into view, and saving leads back to the l
   const list = page.getByRole("region", { name: "Alarmlarınız" });
   const form = page.locator("form");
   for (const price of ["1.250", "301", "302", "303", "304", "305"]) {
+    // Saving closes the form; the first one is open because the list is empty.
+    if (price !== "1.250") await page.getByRole("button", { name: "Yeni alarm" }).click();
     await form.getByLabel("Hisse kodu").fill("THYAO");
     await form.getByLabel("Eşik fiyat (TL)").fill(price);
     await form.getByRole("button", { name: "Alarm kur" }).click();

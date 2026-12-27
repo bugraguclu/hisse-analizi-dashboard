@@ -11,6 +11,16 @@
 - **Satır vurgusu ve odak halkası:** sekiz ayrı ton ve dört ayrı halka yerine birer tane.
 - **Koruma:** `design-usage.test.ts` bu parçaların ikinci bir kopyası yazılırsa hata verir; `e2e/motion.spec.ts` açılış ve kapanış hareketini tarayıcıda ölçer. Görsel karşılaştırma masaüstünü sessizce atlıyordu, düzeltildi.
 
+### Zor koşullar: eksik veri, baskı, tablet
+
+- Sunucudan adı ya da kodu eksik bir satır gelirse yalnızca o satır atlanır; sayfa hata vermez.
+- Sayfalar yazdırılabilir ve PDF olarak kaydedilebilir: menüler çıkmaz, kartlar ve satırlar ortadan bölünmez, koyu tema açık basılır.
+- Tarayıcı veri saklamaya izin vermiyorsa favori, çizim ve maliyet değişiklikleri sayfa açık kaldıkça geçerlidir ve bu bir kez söylenir.
+- Hafta içine denk gelen tatilde hisse sayfası ve grafik "Seans kapalı" yazar.
+- Uzun makro grafikleri telefonu dondurmaz.
+- Alarm formunda "Vazgeç"e basınca klavye odağı listeye döner.
+- **iPhone ve iPad:** geniş ekranda içerik okunur genişlikte ortalanır; piyasa saatinde indirme anı değil fiyatın kendi saati yazar.
+
 ### Site metinleri kısaltıldı
 
 - Atlas'taki 18 kavramda aynı bilgiyi ikinci kez veren maddeler ve cümleler çıkarıldı (tr/en/fr). Başlıklar, sayfa açıklamaları, sorular, adresler, formüller ve kaynaklar değişmedi.

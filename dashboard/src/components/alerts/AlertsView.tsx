@@ -66,6 +66,11 @@ export function AlertsView() {
     listTitleRef.current?.focus({ preventScroll: true });
   };
 
+  const cancel = () => {
+    closeForm();
+    backToList();
+  };
+
   const save = async (input: AlertRuleInput) => {
     const twin = list.find((rule) => rule.id !== editing?.id && sameAlert(rule, input));
     if (twin) {
@@ -134,7 +139,7 @@ export function AlertsView() {
             lockTicker={editing !== null}
             submitLabel={editing ? t("alerts.save") : t("alerts.create")}
             onSubmit={save}
-            onCancel={editing || adding ? closeForm : undefined}
+            onCancel={editing || adding ? cancel : undefined}
           />
         </section>
       ) : null}
