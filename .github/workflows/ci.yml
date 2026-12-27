@@ -59,6 +59,17 @@ jobs:
       - name: Type check
         run: mypy src
 
+      # tests/e2e runs dashboard modules (API client, proxy, data labels) in Node against the API.
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install dashboard packages
+        run: npm ci --prefix dashboard
+
       - name: Test
         run: pytest -q
         env:

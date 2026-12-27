@@ -20,7 +20,7 @@ DUMP = "CREATE TABLE companies (id int);\n--\n-- PostgreSQL database dump comple
 
 # Every fake appends its arguments to $FAKE/calls.log. FAKE_* variables select failures.
 FAKE_DOCKER = r"""#!/usr/bin/env bash
-echo "docker $*" >> "$FAKE/calls.log"
+call="docker $*"; echo "${call//$'\n'/ }" >> "$FAKE/calls.log"  # one line per call, SQL included
 [[ "$1 $2 $3 $4" == "compose exec -T db" ]] || exit 99
 shift 4
 tool="$1"; args="$*"
