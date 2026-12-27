@@ -16,6 +16,7 @@ import { MobileNav } from "./MobileNav";
 import { OfflineBanner } from "./OfflineBanner";
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
+import { SessionNotice } from "./SessionNotice";
 import { ShellProvider } from "./shell-context";
 
 /**
@@ -35,6 +36,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-dvh flex-col">
         <SiteHeader />
         <MarketStrip />
+        <SessionNotice />
         <DemoBanner />
         <OfflineBanner />
         {isFeatureEnabled("mutations") ? <OutboxStatus /> : null}

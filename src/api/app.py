@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
@@ -37,6 +38,7 @@ from src.core.logging import setup_logging
 from src.core.shared_store import shared_store
 from src.core.version import get_version
 from src.db.session import dispose_engine
+from src.services import market_calendar_service
 
 logger = structlog.get_logger(__name__)
 
@@ -70,7 +72,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Workers are NOT started here.
     # They run in a dedicated worker process via: python -m src.workers.run_workers
     # See docker-compose.yml 'worker' service.
+    calendar_stop = asyncio.Event()
+    calendar_task = (
+        asyncio.create_task(market_calendar_service.refresh_loop(calendar_stop), name="market_calendar")
+        if settings.market_calendar_enabled and settings.app_env != "test"
+        else None
+    )
     yield
+    calendar_stop.set()
+    if calendar_task is not None:
+        await calendar_task
     # Graceful shutdown: background fundamentals tasks + TradingView chart WS + shared HTTP client + DB connection pool
     from src.adapters.tradingview_chart import close_chart_client
     from src.adapters.utils import close_http_client

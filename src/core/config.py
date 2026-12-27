@@ -165,6 +165,17 @@ class Settings(BaseSettings):
     market_quote_interval_seconds: int = 60  # quotes + running daily bar refresh inside the window
     market_session_open: str = "09:55"  # quote polling window (opening auction ... closing auction)
     market_session_close: str = "18:20"  # one more run follows once the session is final (18:30)
+    # Holidays, half days, closures and halts (src/services/market_calendar_service.py).
+    market_calendar_enabled: bool = True  # false = bundled official tables only, no updates
+    market_calendar_poll_seconds: int = 20  # look at the KAP list (shared 45 s cache with the poller)
+    market_calendar_refresh_hours: float = 1.0  # re-read of the official tables on borsaistanbul.com
+    market_calendar_fail_hours: float = 26.0  # tables unread for longer than this: the audit fails
+    market_calendar_reload_seconds: float = 10.0  # API processes follow the stored calendar
+    # A changed day enters the record only after this model, reading the official text on its
+    # own, arrives at the same days (LLM_* key and endpoint). Empty = no second reader.
+    market_calendar_verify_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    market_calendar_verify_fallback_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    market_calendar_verify_timeout_seconds: float = 45.0  # one model, retries included
     market_quote_max_age_seconds: int = 180  # in session: older stored quotes are refreshed live
     market_bar_max_age_seconds: int = 300  # in session: older running bars are refreshed from the quote
     market_isy_fallback_max_symbols: int = 60  # İş Yatırım OneEndeks requests per quote cycle

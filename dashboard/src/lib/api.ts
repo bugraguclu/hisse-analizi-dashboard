@@ -33,6 +33,7 @@ import type {
 } from "@/types";
 import { recordApiMeta } from "./api-meta.ts";
 import { DEMO_BASE_PATH } from "./demo.ts";
+import type { MarketSessionOut } from "./market-calendar.ts";
 
 /**
  * Single source of truth for browser requests.
@@ -471,6 +472,8 @@ export const api = {
     }),
   scanner: (condition?: string) =>
     get(`/market/scanner${condition ? `?${new URLSearchParams({ condition })}` : ""}`),
+  /** Session state of the exchange: holidays, half days, closures, halts. */
+  marketSession: (signal?: AbortSignal) => get<MarketSessionOut>("/market/session", "no-store", signal),
   indices: (signal?: AbortSignal) => get<IndicesOut>("/market/indices", "default", signal),
   /** Canonical yfinance-style periods (1d, 5d, 1mo, 3mo, 6mo, ytd, 1y, 5y, max). */
   indexData: (symbol: string, period: ChartPeriod | (string & {}) = "1mo", signal?: AbortSignal) =>

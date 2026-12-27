@@ -32,11 +32,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters.isyatirim_prices import fetch_daily_history
 from src.adapters.price import is_session_final, now_istanbul
+from src.core import market_calendar
 from src.core.config import settings
 from src.core.time import to_utc, utcnow
 from src.db.models import Company, FinancialStatement, FxBulletin, IngestionRun, MacroObservation, PriceBar, Quote
 from src.db.repository import PollingStateRepository
-from src.db.repositories.platform import QualityCheckRepository, platform_counts
+from src.db.repositories.platform import QualityCheckRepository, SnapshotRepository, platform_counts
+from src.services import market_service
 from src.services.ingestion import latest_runs
 
 logger = structlog.get_logger(__name__)
@@ -74,20 +76,15 @@ KNOWN_JOBS: tuple[str, ...] = (
 # ---------------------------------------------------------------------------
 
 
-def _parse_hhmm(value: str, default: dtime) -> dtime:
-    try:
-        hours, minutes = str(value).strip().split(":", 1)
-        return dtime(int(hours), int(minutes))
-    except (ValueError, TypeError):
-        return default
+def _is_working_day(day: date) -> bool:
+    """Weekday that is no public holiday. A closure decided by the exchange alone (or by hand)
+    does not count: banks and the TCMB work on such a day."""
+    entry = market_calendar.current().day(day)
+    return day.weekday() < 5 and not (entry and entry.status == "closed" and entry.source == "table")
 
 
-def _is_weekday(day: date) -> bool:
-    return day.weekday() < 5
-
-
-def _last_weekday_on_or_before(day: date) -> date:
-    while not _is_weekday(day):
+def _last_working_day_on_or_before(day: date) -> date:
+    while not _is_working_day(day):
         day -= timedelta(days=1)
     return day
 
@@ -97,17 +94,13 @@ def _istanbul(now: datetime) -> datetime:
 
 
 def _expected_trading_day(now: datetime) -> date:
-    """Most recent Istanbul weekday whose session should be fully final by ``now``.
-
-    Holiday-naive by design (we only know weekdays here): a legitimate exchange
-    holiday looks identical to "data is one day behind", which is why the freshness
-    checks below treat being one weekday short as ``warn``, not ``fail``.
-    """
+    """Most recent trading day whose session should be fully final by ``now``."""
+    calendar = market_calendar.current()
     moment = _istanbul(now)
     today = moment.date()
-    if _is_weekday(today) and is_session_final(today, moment):
+    if calendar.is_trading_day(today) and is_session_final(today, moment):
         return today
-    return _last_weekday_on_or_before(today - timedelta(days=1))
+    return calendar.previous_trading_day(today)
 
 
 def _last_tcmb_working_day(now: datetime) -> date:
@@ -115,16 +108,13 @@ def _last_tcmb_working_day(now: datetime) -> date:
     not exist yet, so "expected" stays at the previous weekday until then."""
     moment = _istanbul(now)
     today = moment.date()
-    if _is_weekday(today) and moment.time() >= dtime(16, 0):
+    if _is_working_day(today) and moment.time() >= dtime(16, 0):
         return today
-    return _last_weekday_on_or_before(today - timedelta(days=1))
+    return _last_working_day_on_or_before(today - timedelta(days=1))
 
 
 def _is_market_hours(now: datetime) -> bool:
-    moment = _istanbul(now)
-    open_t = _parse_hhmm(settings.market_session_open, dtime(9, 55))
-    close_t = _parse_hhmm(settings.market_session_close, dtime(18, 20))
-    return _is_weekday(moment.date()) and open_t <= moment.time() <= close_t
+    return market_service.in_quote_window(now)
 
 
 def _age(reference: datetime | None, now: datetime) -> timedelta | None:
@@ -192,9 +182,9 @@ def _price_bars_freshness_status(latest_bar_date: date | None, now: datetime) ->
         status: CheckStatus = "pass"
         note = None
     else:
-        previous = _last_weekday_on_or_before(expected - timedelta(days=1))
+        previous = market_calendar.current().previous_trading_day(expected)
         status = "warn" if latest_bar_date >= previous else "fail"
-        note = "Bir önceki hafta içi güne kadar tolerans (resmi tatil olabilir)." if status == "warn" else None
+        note = "Bir önceki işlem gününe kadar tolerans." if status == "warn" else None
     return {
         "status": status,
         "expected": 0.0,
@@ -417,7 +407,7 @@ def _fx_freshness_status(latest: date | None, now: datetime) -> dict[str, Any]:
     if latest >= expected:
         status: CheckStatus = "pass"
     else:
-        previous = _last_weekday_on_or_before(expected - timedelta(days=1))
+        previous = market_calendar.current().previous_trading_day(expected)
         status = "warn" if latest >= previous else "fail"
     return {
         "status": status,
@@ -838,7 +828,24 @@ async def _check_price_vs_isyatirim(session: AsyncSession) -> list[dict[str, Any
 # Registry + orchestration
 # ---------------------------------------------------------------------------
 
+async def _check_calendar(session: AsyncSession) -> list[dict[str, Any]]:
+    """The calendar audit of the last round (it runs every few seconds in the calendar worker)."""
+    from src.services import market_calendar_service as calendar_service
+
+    if not settings.market_calendar_enabled:
+        return []
+    row = await SnapshotRepository(session).get(calendar_service.AUDIT_KEY)
+    checked = to_utc(row.fetched_at) if row else None
+    if row is None or checked is None or utcnow() - checked > timedelta(minutes=30):
+        note = "Takvim denetimi çalışmıyor." if row else "Takvim denetimi henüz hiç çalışmadı."
+        return [{"check_name": "calendar.audit", "subject": "bist", "status": "fail",
+                 "expected": None, "actual": None, "details": {"note": note}}]
+    running = {"check_name": "calendar.audit", "subject": "bist", "status": "pass", "expected": None, "actual": None}
+    return [running, *map(dict, row.payload["results"])]
+
+
 _CHECKS: dict[str, Callable[[AsyncSession], Awaitable[list[dict[str, Any]]]]] = {
+    "calendar": _check_calendar,
     "freshness.quotes": _check_quotes_freshness,
     "freshness.price_bars": _check_price_bars_freshness,
     "freshness.financial_statements": _check_financial_statements_coverage,

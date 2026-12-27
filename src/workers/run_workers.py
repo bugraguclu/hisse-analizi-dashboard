@@ -63,6 +63,7 @@ logger = structlog.get_logger(__name__)
 
 # (task name, module, loop function) — every loop takes the shared stop event.
 DATA_PLATFORM_LOOPS: tuple[tuple[str, str, str], ...] = (
+    ("calendar", "src.workers.calendar_worker", "calendar_loop"),
     ("market", "src.workers.market_worker", "market_loop"),
     ("fundamentals", "src.workers.fundamentals_worker", "fundamentals_loop"),
     ("reference", "src.workers.reference_worker", "reference_loop"),

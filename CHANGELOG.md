@@ -2,6 +2,15 @@
 
 ## Yayımlanmamış
 
+### Borsa takvimi resmî kaynaktan, kendiliğinden
+
+- **Tatiller ve yarım günler** Borsa İstanbul'un resmî tablosundan saatte bir okunur; sonradan eklenen ya da değişen bir gün siteye kendiliğinden geçer. 2027 tablosu şimdiden yüklü.
+- **Ana kayıt ve doğrulama:** her yılın çalışma günleri ve tatilleri tek kayıtta durur (`GET /market/calendar`). Resmî kaynakta değişen bir gün, NVIDIA Nemotron aynı metni kendi başına okuyup aynı sonuca varınca kayda geçer. Farklı okursa kayıt değişmez, uyarı gelir.
+- **Devre kesici, ani kapanış, durdurma:** Borsa İstanbul'un KAP duyurusundan 1–2 dakika içinde sitede görünür; yeniden başlama saati ve resmî duyurunun bağlantısıyla.
+- **Site:** üst şerit "Resmî tatil", "İşlemler durdu · devam 16:24", "Piyasa Açık · 12:30'a kadar" gibi gerçek durumu yazar. Özel günlerde ve bir gün öncesinde kısa bir bilgi satırı çıkar. Hisse sayfası tatil günü artık "açık" göstermiyor.
+- **Arka plan işleri, alarmlar ve asistan** aynı takvimi kullanır; yarım günlerde kapanış 12:40'ta kesinleşir.
+- **Kontrol testi:** bekçi, resmî kaynakları uygulamadan bağımsız okuyup canlı siteyle karşılaştırır. Ayrıca takvim ile hisselerde gerçekten işlem geçip geçmediği karşılaştırılır. Fark varsa uyarı gelir. Ayrıntı: `docs/borsa-takvimi.md`.
+
 ### Gereksiz ince çizgiler kalktı
 
 - Çizgi artık yalnızca iki öğenin arasında durur. Kart ve sayfa başlıklarının altındaki, listelerin sonundaki ve renkli gün bantlarının yanındaki çizgiler sitede ve iPhone uygulamasında kaldırıldı; satır araları duruyor.

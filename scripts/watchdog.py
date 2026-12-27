@@ -53,6 +53,9 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_market_calendar as control_test  # noqa: E402  (next to this file, not a package)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 # Türkiye has had no daylight saving time since 2016; a fixed offset needs no tzdata.
 ISTANBUL = timezone(timedelta(hours=3))
@@ -66,6 +69,11 @@ ROUND_GAP = timedelta(minutes=15)  # no round for this long: the host was off
 RECOVERY_ROUNDS = 3  # good rounds in a row before a reported problem counts as over
 RESTART_WINDOW, RESTART_LIMIT = timedelta(hours=1), 3
 STUCK_RUN_AFTER = timedelta(hours=3)
+HALF_DAY_SHORTER = timedelta(hours=5, minutes=30)  # sessions end at 12:40 instead of 18:10
+CALENDAR_STALE_AFTER = timedelta(minutes=15)  # the calendar worker writes every 20 seconds
+CONTROL_PAGE_EVERY = timedelta(minutes=30)  # the exchange's holiday page
+# The application re-reads that page every hour: only a difference that outlives this is a fault.
+CONTROL_PAGE_PATIENCE = timedelta(minutes=80)
 KAP_STALE_AFTER = timedelta(hours=1)  # polled every minute, backs off to 15 minutes at most
 BACKUP_MAX_AGE = timedelta(hours=26)
 VERIFY_MAX_AGE = {"weekly": timedelta(days=8), "always": BACKUP_MAX_AGE}
@@ -185,27 +193,50 @@ def parse_moment(value: Any) -> datetime | None:
 # Scheduled jobs (ingestion_runs)
 # ---------------------------------------------------------------------------
 
-def latest_slot(now: datetime, at: time, grace: timedelta, *, weekdays_only: bool) -> datetime:
-    """Most recent scheduled moment whose ``grace`` has already passed."""
+@dataclass(frozen=True)
+class SessionDays:
+    """Weekdays on which the exchange is closed all day or from noon, as stored by the worker."""
+
+    closed: frozenset[date] = frozenset()
+    half: frozenset[date] = frozenset()
+
+    @classmethod
+    def from_audit(cls, audit: Mapping[str, Any]) -> SessionDays:
+        def days(key: str) -> frozenset[date]:
+            return frozenset(date.fromisoformat(str(day)) for day in audit.get(key) or [])
+
+        return cls(days("closed_days"), days("half_days"))
+
+    def trading(self, day: date) -> bool:
+        return day.weekday() < 5 and day not in self.closed
+
+    def close(self, day: date, usual: time) -> time:
+        if day not in self.half:
+            return usual
+        return (datetime.combine(day, usual) - HALF_DAY_SHORTER).time()
+
+
+def latest_slot(now: datetime, at: time, grace: timedelta, days: SessionDays | None) -> datetime:
+    """Most recent scheduled moment whose ``grace`` has already passed; ``days``: trading days only."""
     day = now.astimezone(ISTANBUL).date()
     while True:
         slot = datetime.combine(day, at, tzinfo=ISTANBUL)
-        if slot + grace <= now and (not weekdays_only or day.weekday() < 5):
+        if slot + grace <= now and (days is None or days.trading(day)):
             return slot
         day -= timedelta(days=1)
 
 
-def quotes_needed_since(now: datetime, opens: time, closes: time, limit: timedelta) -> datetime:
+def quotes_needed_since(now: datetime, opens: time, closes: time, limit: timedelta, days: SessionDays) -> datetime:
     """A quote run must have succeeded after this. Off-session: until the last close."""
     local = now.astimezone(ISTANBUL)
     day = local.date()
     first_due = datetime.combine(day, opens, tzinfo=ISTANBUL) + limit
-    if day.weekday() < 5 and local >= first_due:
-        return min(local, datetime.combine(day, closes, tzinfo=ISTANBUL)) - limit
+    if days.trading(day) and local >= first_due:
+        return min(local, datetime.combine(day, days.close(day, closes), tzinfo=ISTANBUL)) - limit
     day -= timedelta(days=1)
-    while day.weekday() >= 5:
+    while not days.trading(day):
         day -= timedelta(days=1)
-    return datetime.combine(day, closes, tzinfo=ISTANBUL) - limit
+    return datetime.combine(day, days.close(day, closes), tzinfo=ISTANBUL) - limit
 
 
 @dataclass(frozen=True)
@@ -218,27 +249,27 @@ class JobRule:
     fail_streak: int = 0
 
 
-def job_rules(env: Mapping[str, str]) -> list[JobRule]:
+def job_rules(env: Mapping[str, str], days: SessionDays = SessionDays()) -> list[JobRule]:
     """Limits derived from the schedules in src/workers/*_worker.py and the .env overrides."""
 
     def within(hours: float) -> Callable[[datetime], datetime]:
         return lambda now: now - timedelta(hours=hours)
 
-    def daily(at: time, grace_hours: float, *, weekdays_only: bool) -> Callable[[datetime], datetime]:
+    def daily(at: time, grace_hours: float, *, trading_days: bool) -> Callable[[datetime], datetime]:
         grace = timedelta(hours=grace_hours)
-        return lambda now: latest_slot(now, at, grace, weekdays_only=weekdays_only)
+        return lambda now: latest_slot(now, at, grace, days if trading_days else None)
 
-    # market_worker: weekdays only.
+    # market_worker: trading days only.
     opens = env_time(env, "MARKET_SESSION_OPEN", "09:55")
     closes = env_time(env, "MARKET_SESSION_CLOSE", "18:20")
     quote_limit = timedelta(seconds=max(1200.0, 5 * env_float(env, "MARKET_QUOTE_INTERVAL_SECONDS", 60)))
     bars_at = env_time(env, "MARKET_DAILY_BARS_AFTER", "18:40")
     reconcile_at = env_time(env, "MARKET_RECONCILE_AFTER", "20:00")
     rules = [
-        JobRule("market.quotes", "Fiyat güncellemesi", lambda now: quotes_needed_since(now, opens, closes, quote_limit)),
-        JobRule("market.bars.daily", "Günlük kapanış fiyatları", daily(bars_at, 2, weekdays_only=True)),
-        JobRule("market.bars.reconcile", "Kapanış fiyatı karşılaştırması", daily(reconcile_at, 3, weekdays_only=True)),
-        JobRule("market.accuracy", "Piyasa verisi doğruluk kontrolü", daily(reconcile_at, 3, weekdays_only=True)),
+        JobRule("market.quotes", "Fiyat güncellemesi", lambda now: quotes_needed_since(now, opens, closes, quote_limit, days)),
+        JobRule("market.bars.daily", "Günlük kapanış fiyatları", daily(bars_at, 2, trading_days=True)),
+        JobRule("market.bars.reconcile", "Kapanış fiyatı karşılaştırması", daily(reconcile_at, 3, trading_days=True)),
+        JobRule("market.accuracy", "Piyasa verisi doğruluk kontrolü", daily(reconcile_at, 3, trading_days=True)),
         # macro_worker: 10:00 and 14:30, 10:05, 15:35 — every day, weekends included.
         JobRule("macro.rates", "Faiz verisi", within(26), 3),
         JobRule("macro.inflation", "Enflasyon verisi", within(50), 3),  # monthly data: one missed day is fine
@@ -271,7 +302,7 @@ def job_rules(env: Mapping[str, str]) -> list[JobRule]:
         rules += [
             # No run is recorded while no company is due.
             JobRule("fundamentals.statements", "Bilanço güncellemesi", within(refresh_hours + 24), 5),
-            JobRule("fundamentals.ratios", "Finansal oran hesabı", daily(ratios_at, 3, weekdays_only=False)),
+            JobRule("fundamentals.ratios", "Finansal oran hesabı", daily(ratios_at, 3, trading_days=False)),
         ]
     if env_bool(env, "QUALITY_WORKER_ENABLED", True):
         rules.append(JobRule("quality.daily", "Günlük veri kontrolü", within(30)))
@@ -335,6 +366,16 @@ def evaluate_source(row: Mapping[str, Any], now: datetime, max_failures: int, wa
     return Finding(f"poll.{code}", label, problem)
 
 
+CALENDAR_LABELS = {
+    "calendar.official_table": "Resmî tatil tablosu",
+    "calendar.notices": "Borsa İstanbul duyuruları",
+    "calendar.unread_notice": "Okunamayan borsa duyurusu",
+    "calendar.confirmation": "Doğrulanmayan takvim değişikliği",
+    "calendar.coverage": "Gelecek yılın tatil tablosu",
+    "calendar.sources": "Resmî kaynakların birbiriyle uyumu",
+    "calendar.trading": "Takvim ile gerçek işlemler",
+}
+
 # Platform-wide checks only. Per-company comparisons (reference.*, market.*, fundamentals.*)
 # fail for single companies all the time; those belong on the data status page.
 QUALITY_LABELS = {
@@ -349,10 +390,6 @@ QUALITY_LABELS = {
     "cross_source.macro": "Ekonomi verisinin kaynaklar arası karşılaştırması",
     "cross_source.price_tv_vs_isyatirim": "Fiyatların kaynaklar arası karşılaştırması",
 }
-# Holiday-naive in quality_service: they fail on the second closed weekday in a row.
-HOLIDAY_SENSITIVE_CHECKS = ("quality.freshness.price_bars", "quality.freshness.fx_bulletins")
-
-
 def evaluate_quality(failed: Iterable[Mapping[str, Any]]) -> list[Finding]:
     """Failed rows of the latest daily quality run, one finding per check."""
     subjects: dict[str, list[str]] = {}
@@ -368,27 +405,59 @@ def evaluate_quality(failed: Iterable[Mapping[str, Any]]) -> list[Finding]:
     return findings
 
 
-def _islamic_to_date(year: int, month: int, day: int) -> date:
-    """Tabular (arithmetic) Islamic calendar; within a day of the official Turkish dates."""
-    ordinal = 227014 + (year - 1) * 354 + (3 + 11 * year) // 30 + 29 * (month - 1) + month // 2 + day
-    return date.fromordinal(ordinal)
+def evaluate_calendar(stored: Mapping[str, Any] | None, now: datetime) -> list[Finding]:
+    """The calendar worker's own audit (``data_snapshots``), one finding per check."""
+    checked = parse_moment((stored or {}).get("checked_at"))
+    problem = None
+    if checked is None:
+        problem = "henüz hiç güncellenmedi"
+    elif now - checked > CALENDAR_STALE_AFTER:
+        problem = f"en son {human_duration(now - checked)} önce güncellendi"
+    findings = [Finding("calendar.audit", "Borsa takvimi", problem, threshold=2)]
+    if problem is None and stored:
+        for row in stored.get("results") or []:
+            check = str(row.get("check_name"))
+            note = (row.get("details") or {}).get("note")
+            failed = (note or "son kontrolde sorun bulundu") if row.get("status") == "fail" else None
+            findings.append(Finding(check, CALENDAR_LABELS.get(check, f"Borsa takvimi ({check})"), failed))
+    return findings
 
 
-def is_religious_holiday(day: date) -> bool:
-    """Ramazan (3 days) or Kurban Bayramı (4 days), eve included, with a day of slack each side.
+def control_calendar(report: Report, site: str, state: dict[str, Any], now: datetime, control: Any) -> None:
+    """The independent control test: the exchange's own pages against what the live site shows.
 
-    One-day national holidays are left out: the freshness checks already tolerate one closed day.
+    A source that does not answer proves nothing about the site: its check stays as it was, and
+    the application's audit reports a source that stays silent.
     """
-    islamic_year = (30 * (day.toordinal() - 227015) + 10646) // 10631
-    ramazan = (day - _islamic_to_date(islamic_year, 10, 1)).days
-    kurban = (day - _islamic_to_date(islamic_year, 12, 10)).days
-    return -2 <= ramazan <= 3 or -2 <= kurban <= 4
+    try:
+        session = control.fetch_session(site)
+    except control.SourceError:
+        report.add(Finding("calendar.site", "Sitedeki borsa durumu", "okunamıyor", threshold=2))
+        report.held.append("calendar.site_*")
+        return
+    report.add(Finding("calendar.site", "Sitedeki borsa durumu", None, threshold=2))
+    try:
+        missing = control.compare_notices(control.fetch_notices(now), session, now)
+        report.add(Finding("calendar.site_notices", "Borsa duyurusu sitede eksik", "; ".join(missing[:3]) or None))
+    except control.SourceError:
+        report.held.append("calendar.site_notices")
 
-
-def holiday_nearby(now: datetime) -> bool:
-    today = now.astimezone(ISTANBUL).date()
-    days = (today - timedelta(days=back) for back in range(5))
-    return any(day.weekday() < 5 and is_religious_holiday(day) for day in days)
+    memory = state.setdefault("calendar_page", {})
+    read_at = parse_moment(memory.get("read_at"))
+    if read_at is None or now - read_at >= CONTROL_PAGE_EVERY:
+        try:
+            wrong = control.compare_days(control.official_days(control.fetch(control.HOLIDAY_PAGE)), session,
+                                         now.astimezone(ISTANBUL).date())
+        except control.SourceError:
+            pass
+        else:
+            since = memory.get("since") if wrong and memory.get("wrong") else now.timestamp()
+            memory.update(read_at=now.timestamp(), wrong=wrong[:5], since=since)
+    if memory.get("read_at"):
+        wrong = memory["wrong"]
+        lasting = wrong and now - (parse_moment(memory["since"]) or now) >= CONTROL_PAGE_PATIENCE
+        problem = "; ".join(wrong[:3]) if lasting else None
+        report.add(Finding("calendar.site_days", "Resmî tatiller sitede farklı", problem))
 
 
 STATUS_SQL = """
@@ -417,6 +486,7 @@ SELECT json_build_object(
       FROM data_quality_checks, last_quality
       WHERE status = 'fail' AND checked_at >= last_quality.started_at
         AND (check_name LIKE 'freshness.%' OR check_name LIKE 'integrity.%' OR check_name LIKE 'cross\\_source.%')),
+  'calendar', (SELECT payload FROM data_snapshots WHERE key = 'market.calendar.audit'),
   'failed_notifications', (SELECT count(*) FROM event_outbox
       WHERE lower(status::text) = 'failed' AND updated_at > now() - interval '24 hours')
 )
@@ -603,6 +673,7 @@ class Context:
     docker: Sequence[str] = ("docker",)
     backup_dir: Path = Path("~/backups")
     fetch_site: Callable[[str], str | None] = fetch_site
+    control: Any = control_test  # scripts/check_market_calendar.py
     disk_usage: Callable[[Iterable[Path]], tuple[float, float]] = disk_usage
     # The worker may write its heartbeat after ``now`` was taken: slow commands run in between.
     clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
@@ -612,7 +683,7 @@ class Context:
         return parse_moment(self.state.get("created_at")) or self.now
 
 
-DATABASE_CHECKS = ["job.*", "poll.*", "quality.*", "notifications"]
+DATABASE_CHECKS = ["job.*", "poll.*", "quality.*", "calendar.*", "notifications"]
 
 
 def check_host(ctx: Context, report: Report) -> None:
@@ -662,10 +733,14 @@ def check_stack(ctx: Context, report: Report) -> None:
     api_ok = report.add(Finding("api.ready", "Uygulama sunucusu", "yanıt vermiyor" if code else None, threshold=2))
     domain = ctx.env.get("DOMAIN", "")
     if not api_ok:
-        report.held.append("site.public")
+        report.held.extend(["site.public", "calendar.site*"])
     elif re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", domain):
         problem = ctx.fetch_site(f"https://{domain}/api/health/ready")
-        report.add(Finding("site.public", "Site", problem, threshold=2))
+        site_ok = report.add(Finding("site.public", "Site", problem, threshold=2))
+        if site_ok and env_bool(ctx.env, "MARKET_CALENDAR_ENABLED", True):
+            control_calendar(report, f"https://{domain}", ctx.state, ctx.now, ctx.control)
+        else:
+            report.held.append("calendar.site*")
 
     code, raw = ctx.run([*ctx.docker, "compose", "ps", "-q", "worker"])
     if code == 0 and (containers := raw.split()):
@@ -692,7 +767,7 @@ def check_stack(ctx: Context, report: Report) -> None:
         # outage still leaves them their time to catch up.
         held_since = parse_moment(ctx.state.setdefault("held_since", ctx.now.timestamp())) or ctx.now
         if ctx.now - held_since < MAX_HOLD:
-            report.held.extend(["job.*", "poll.*"])
+            report.held.extend(["job.*", "poll.*", "calendar.*"])
     else:
         ctx.state.pop("held_since", None)
 
@@ -711,15 +786,17 @@ def check_stack(ctx: Context, report: Report) -> None:
 
 
 def check_records(ctx: Context, report: Report, data: Mapping[str, Any]) -> None:
+    calendar = data.get("calendar") or {}
+    if env_bool(ctx.env, "MARKET_CALENDAR_ENABLED", True):
+        for finding in evaluate_calendar(calendar, ctx.now):
+            report.add(finding)
     jobs = data.get("jobs") or {}
-    for rule in job_rules(ctx.env):
+    for rule in job_rules(ctx.env, SessionDays.from_audit(calendar)):
         report.add(evaluate_job(rule, jobs.get(rule.job), ctx.now, ctx.watching_since))
     max_failures = max(1, int(env_float(ctx.env, "MAX_CONSECUTIVE_FAILURES", 5)))
     for row in data.get("sources") or []:
         if row.get("code") not in JOB_BACKED_SOURCES:
             report.add(evaluate_source(row, ctx.now, max_failures, ctx.watching_since))
-    if holiday_nearby(ctx.now):
-        report.held.extend(HOLIDAY_SENSITIVE_CHECKS)
     for finding in evaluate_quality(data.get("quality") or []):
         report.add(finding)
     failed = int(data.get("failed_notifications") or 0)
