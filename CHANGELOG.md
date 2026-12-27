@@ -19,6 +19,7 @@
   - Bir menüde seçim yapıp Esc ile kapatınca klavye odağı menünün düğmesine döner; önceden sayfanın başına düşüyordu.
   - Aynı göstergeden ikincisi aynı uzunlukla eklenmez. Kısayol listesine ışın (Alt+J) eklendi.
   - Dönem değişince üstteki satırda bir an eski dönemin konumundan okunan yanlış fiyat görünmez.
+  - Klavyeyle seçilen günün fiyat etiketi, ölçek sonradan değişse de o günün fiyatında kalır.
 - **Testler:** 17 göstergenin hepsi bağımsız hesapla karşılaştırılır; grafik için masaüstü ve dokunmatik tarayıcı testleri eklendi (`e2e/chart.spec.ts`, `e2e/chart-tools.spec.ts`, `e2e/chart-touch.spec.ts`).
 
 ### Sitenin geri kalanı: kaybolan işler, sessiz hatalar ve telefonda kullanım

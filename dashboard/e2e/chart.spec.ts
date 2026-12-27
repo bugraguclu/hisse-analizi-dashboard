@@ -366,3 +366,27 @@ test("another period never flashes figures read at the old one's place", async (
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => [...(window as unknown as { seenPrices: Set<string> }).seenPrices])).toEqual(["321,00"]);
 });
+
+test("a layer that arrives late leaves the keyboard's crosshair on the bar's price", async ({ page }) => {
+  // The analyst targets stretch the price scale after the key was pressed.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/ASELS\/price-targets/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const plot = await openChart(page, "/hisse/ASELS");
+  await page.mouse.move(5, 5);
+  await plot.focus();
+  await page.keyboard.press("End");
+  const clip = { ...(await box(plot)), height: 260 };
+  const without = await page.screenshot({ clip });
+  release();
+  await expect.poll(async () => changedPixels(page, without, await page.screenshot({ clip }))).toBeGreaterThan(1000);
+  await page.waitForTimeout(500);
+  const late = await page.screenshot({ clip });
+  await page.keyboard.press("Home");
+  await page.keyboard.press("End");
+  await page.waitForTimeout(200);
+  expect(await changedPixels(page, late, await page.screenshot({ clip }))).toBeLessThan(30);
+});
