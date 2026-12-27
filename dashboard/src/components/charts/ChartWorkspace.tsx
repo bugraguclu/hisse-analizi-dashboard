@@ -201,6 +201,14 @@ export function ChartWorkspace({
   const [indicatorsOpen, setIndicatorsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [view, setView] = useState<ChartView | null>(null);
+  // A view is bar positions in one series: with the next period's bars it would name other days until
+  // the plot reports again (a frame or two of wrong figures). Until then the whole period counts.
+  const viewKey = series ? `${series.symbol}|${series.period}|${series.interval}` : null;
+  const [viewOf, setViewOf] = useState(viewKey);
+  if (viewOf !== viewKey) {
+    setViewOf(viewKey);
+    setView(null);
+  }
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [compareItems, setCompareItems] = useState<CompareItem[]>([]);
   const [canUndo, setCanUndo] = useState(false);

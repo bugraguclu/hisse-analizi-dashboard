@@ -332,6 +332,8 @@ test("a key pressed the moment the chart appears keeps the period on screen", as
   await page.mouse.move(5, 5);
   const { x, y } = await box(plot);
   const clip = { x, y, width: (await box(plot)).width, height: 260 };
+  // The price scale settles a few frames after the bars; a fast computer would catch it on the way.
+  await page.waitForTimeout(500);
   const early = await page.screenshot({ clip });
   await page.keyboard.press("Home");
   await page.keyboard.press("End");
@@ -340,4 +342,27 @@ test("a key pressed the moment the chart appears keeps the period on screen", as
   await page.keyboard.press("Home");
   await expect(summaryOf(page)).toContainText(tr(data[0].Close));
   await expect(page.getByRole("button", { name: "Görünümü sıfırla" })).toHaveCount(0);
+});
+
+test("another period never flashes figures read at the old one's place", async ({ page }) => {
+  await openChart(page, "/hisse/THYAO");
+  await choosePeriod(page, "5G");
+  // Every frame from now on: the price written next to "Tüm veriler".
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    Object.assign(window, { seenPrices: seen });
+    const look = () => {
+      const text = document.querySelector("[data-chart-summary]")?.textContent ?? "";
+      if (text.includes("Tüm veriler")) seen.add(text.slice(0, text.indexOf(" TL")));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.keyboard.press("Escape");
+  await page.mouse.move(5, 5);
+  await choosePeriod(page, "Tümü");
+  await page.mouse.move(5, 5);
+  await expect(summaryOf(page)).toContainText("Tüm veriler");
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => [...(window as unknown as { seenPrices: Set<string> }).seenPrices])).toEqual(["321,00"]);
 });
