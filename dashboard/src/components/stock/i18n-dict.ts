@@ -70,9 +70,9 @@ const dict = {
   "header.signalInfo": { tr: "Teknik sinyal nasıl hesaplanıyor?", en: "How is the technical signal computed?", fr: "Comment le signal technique est-il calculé ?" },
   "header.signalInfoTitle": { tr: "Teknik sinyal nedir?", en: "What is the technical signal?", fr: "Qu'est-ce que le signal technique ?" },
   "header.signalInfoBody": {
-    tr: "TradingView'in günlük teknik özetidir: hareketli ortalamalar ve osilatörlerin al / nötr / sat oylarının toplamı. Temel analiz veya haberleri içermez.",
-    en: "TradingView's daily technical summary: the buy / neutral / sell votes of moving averages and oscillators. It does not consider fundamentals or news.",
-    fr: "Résumé technique quotidien de TradingView : votes achat / neutre / vente des moyennes mobiles et oscillateurs. Il ne tient pas compte des fondamentaux ni de l'actualité.",
+    tr: "TradingView'in günlük teknik özeti: hareketli ortalama ve osilatörlerin al / nötr / sat oylarının toplamı. Temel analizi ve haberleri içermez.",
+    en: "TradingView's daily technical summary: buy / neutral / sell votes of moving averages and oscillators. Fundamentals and news are not included.",
+    fr: "Résumé technique quotidien de TradingView : votes achat / neutre / vente des moyennes mobiles et oscillateurs. Fondamentaux et actualité exclus.",
   },
 
   // Quote / stats
@@ -531,14 +531,14 @@ const dict = {
   "ratios.operatingMargin": { tr: "Esas faaliyet marjı", en: "Operating margin", fr: "Marge opérationnelle" },
   "ratios.ttmPeriod": { tr: "Son 12 ay · {period}", en: "TTM · {period}", fr: "12 mois glissants · {period}" },
   "ratios.footerTtm": {
-    tr: "Gelir tablosu oranları son 4 çeyreğin toplamıyla (son 12 ay), bilanço oranları dönem sonu değerleriyle hesaplanır; büyüme oranları nominaldir.",
-    en: "Income-statement ratios use the last four quarters (TTM), balance-sheet ratios use period-end values; growth rates are nominal.",
-    fr: "Ratios de résultat sur 12 mois glissants, ratios de bilan en fin de période ; croissance nominale.",
+    tr: "Gelir tablosu oranları son 12 ayın (4 çeyrek) toplamıyla, bilanço oranları dönem sonu değerleriyle hesaplanır; büyüme oranları nominaldir.",
+    en: "Income-statement ratios use the last four quarters (TTM), balance-sheet ratios period-end values; growth rates are nominal.",
+    fr: "Ratios de résultat sur 12 mois glissants, de bilan en fin de période ; croissance nominale.",
   },
   "ratios.footerTtmAverages": {
-    tr: "Gelir tablosu kalemleri son 4 çeyreğin toplamıdır (son 12 ay). ROE ve ROA ortalama özkaynak ve varlıkla, diğer bilanço oranları dönem sonu değerleriyle hesaplanır; büyüme oranları nominaldir.",
-    en: "Income-statement items are the sum of the last four quarters (TTM). ROE and ROA use average equity and assets, other balance-sheet ratios period-end values; growth rates are nominal.",
-    fr: "Postes de résultat sur les quatre derniers trimestres (12 mois glissants). ROE et ROA sur capitaux propres et actifs moyens, autres ratios de bilan en fin de période ; croissance nominale.",
+    tr: "Gelir tablosu kalemleri son 12 ayın (4 çeyrek) toplamıdır. ROE ve ROA ortalama özkaynak ve varlıkla, diğer bilanço oranları dönem sonu değerleriyle hesaplanır; büyüme oranları nominaldir.",
+    en: "Income-statement items sum the last four quarters (TTM). ROE and ROA use average equity and assets, other balance-sheet ratios period-end values; growth rates are nominal.",
+    fr: "Postes de résultat sur 12 mois glissants. ROE et ROA sur capitaux propres et actifs moyens, autres ratios de bilan en fin de période ; croissance nominale.",
   },
   "profile.evEbitda": { tr: "FD/FAVÖK", en: "EV/EBITDA", fr: "VE/EBITDA" },
   "pivots.session": { tr: "{date} seansının yüksek/düşük/kapanış değerlerinden hesaplanır.", en: "Computed from the {date} session's high/low/close.", fr: "Calculés sur les plus haut/bas/clôture de la séance du {date}." },
@@ -654,9 +654,9 @@ const dict = {
   "peers.col.roe": { tr: "ROE", en: "ROE", fr: "ROE" },
   "peers.col.dividendYield": { tr: "Temettü verimi", en: "Div. yield", fr: "Rendement" },
   "peers.footer": {
-    tr: "Sektör = KAP sektörü; medyan en az 3 şirketle hesaplanır. F/K, PD/DD ve FD/FAVÖK'te yalnızca pozitif değerler, temettü veriminde yalnızca ödeyenler sayılır. Çarpanlar piyasa fiyatı ve son finansal tablolardan, marj ve ROE finansal tablolardan, temettü verimi TradingView'den.",
-    en: "Sector = KAP sector; the median needs at least 3 companies. P/E, P/B and EV/EBITDA count positive values only, dividend yield counts payers only. Multiples combine the market price with the latest statements, margin and ROE come from the statements, dividend yield from TradingView.",
-    fr: "Secteur = secteur KAP ; la médiane demande au moins 3 sociétés. PER, C/VC et VE/EBITDA ne comptent que les valeurs positives, le rendement que les sociétés qui versent. Les multiples combinent le cours et les derniers états, marge et ROE viennent des états, le rendement de TradingView.",
+    tr: "Sektör = KAP sektörü; medyan en az 3 şirketle hesaplanır. F/K, PD/DD ve FD/FAVÖK'te yalnızca pozitif değerler, temettü veriminde yalnızca ödeyenler sayılır. Çarpanlar piyasa fiyatı ve son finansal tablolardan, marj ve ROE tablolardan, temettü verimi TradingView'den.",
+    en: "Sector = KAP sector; the median needs at least 3 companies. P/E, P/B and EV/EBITDA count positive values only, dividend yield payers only. Multiples use the market price and latest statements, margin and ROE the statements, dividend yield TradingView.",
+    fr: "Secteur = secteur KAP ; la médiane demande au moins 3 sociétés. PER, C/VC et VE/EBITDA ne comptent que les valeurs positives, le rendement que les sociétés qui versent. Multiples : cours et derniers états ; marge et ROE : états ; rendement : TradingView.",
   },
 
   // Similar companies (GET /fundamentals/{t}/peers)
@@ -735,9 +735,9 @@ const dict = {
     fr: "Non comparé, faute de valeur pour cette action : {metrics}.",
   },
   "similar.footer": {
-    tr: "Puan ağırlıkları: {weights}. Bir şirketin eksik verisi puan getirmez ama sıfır da sayılmaz; neden yalnızca iki şirketin de değeri varsa gösterilir. Alt sektör TradingView'dan, sektör KAP'tan; piyasa değeri, F/K ve PD/DD Hisse Tarama verisinden, satışlar ve oranlar son finansal tablolardan.",
-    en: "Score weights: {weights}. A company's missing figure earns no points but never counts as zero; a reason is shown only when both companies have the value. Sub-sector from TradingView, sector from KAP; market cap, P/E and P/B from the screener data, revenue and ratios from the latest financial statements.",
-    fr: "Pondérations du score : {weights}. Une donnée manquante ne rapporte aucun point mais n'est jamais comptée comme zéro ; une raison n'est affichée que si les deux sociétés ont la valeur. Sous-secteur de TradingView, secteur de KAP ; capitalisation, PER et C/VC des données du filtre, CA et ratios des derniers états financiers.",
+    tr: "Puan ağırlıkları: {weights}. Eksik veri puan getirmez ama sıfır da sayılmaz; neden yalnızca iki şirketin de değeri varsa gösterilir. Kaynaklar: alt sektör TradingView; sektör KAP; piyasa değeri, F/K ve PD/DD Hisse Tarama; satışlar ve oranlar son finansal tablolar.",
+    en: "Score weights: {weights}. A missing figure earns no points but never counts as zero; a reason is shown only when both companies have the value. Sources: sub-sector TradingView; sector KAP; market cap, P/E and P/B the screener; revenue and ratios the latest statements.",
+    fr: "Pondérations du score : {weights}. Une donnée manquante ne rapporte aucun point mais n'est pas comptée comme zéro ; une raison n'est affichée que si les deux sociétés ont la valeur. Sources : sous-secteur TradingView ; secteur KAP ; capitalisation, PER et C/VC le filtre ; CA et ratios les derniers états.",
   },
 } satisfies Record<string, Entry>;
 

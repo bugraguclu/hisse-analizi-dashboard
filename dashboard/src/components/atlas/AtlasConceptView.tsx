@@ -32,7 +32,6 @@ const COPY: Record<
     methodologyHeading: string;
     sourceLabel: string;
     actionsHeading: string;
-    actionsLead: string;
     relatedHeading: string;
     openAction: string;
     prev: string;
@@ -48,7 +47,6 @@ const COPY: Record<
     methodologyHeading: "Nasıl hesaplıyoruz?",
     sourceLabel: "Veri kaynağı",
     actionsHeading: "Sitede gör",
-    actionsLead: "Bu kavramı kullanan ekranlar:",
     relatedHeading: "İlgili kavramlar",
     openAction: "Ekranı aç",
     prev: "Önceki kavram",
@@ -69,7 +67,6 @@ const COPY: Record<
     methodologyHeading: "How we calculate it",
     sourceLabel: "Data source",
     actionsHeading: "See it on the site",
-    actionsLead: "Screens that use this concept:",
     relatedHeading: "Related concepts",
     openAction: "Open view",
     prev: "Previous concept",
@@ -90,7 +87,6 @@ const COPY: Record<
     methodologyHeading: "Notre calcul",
     sourceLabel: "Source des données",
     actionsHeading: "Ouvrir dans l'application",
-    actionsLead: "Écrans qui utilisent ce concept :",
     relatedHeading: "Concepts associés",
     openAction: "Ouvrir",
     prev: "Concept précédent",
@@ -186,12 +182,9 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
 
       {/* Live in-app actions: direct transition to screener / chart / index / sector */}
       <section className="space-y-3" aria-labelledby="atlas-actions-heading">
-        <div>
-          <h2 id="atlas-actions-heading" className="text-lg font-semibold text-foreground">
-            {copy.actionsHeading}
-          </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{copy.actionsLead}</p>
-        </div>
+        <h2 id="atlas-actions-heading" className="text-lg font-semibold text-foreground">
+          {copy.actionsHeading}
+        </h2>
         <div className="space-y-2.5">
           {concept.actions.map((action) => {
             const Icon = ACTION_ICON[action.kind];

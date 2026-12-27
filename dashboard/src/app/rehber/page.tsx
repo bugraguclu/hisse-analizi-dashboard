@@ -19,6 +19,9 @@ const CATEGORIES: ReadonlyArray<{ id: "all" | GuideCategory; label: LocalizedTex
   { id: "usage", label: { tr: "Kullanım", en: "Usage", fr: "Utilisation" } },
 ];
 
+const LINK_CLASS =
+  "motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+
 const COPY = {
   eyebrow: { tr: "Yardım & Kavramlar", en: "Help & Concepts", fr: "Aide & Notions" },
   title: { tr: "Kavram Rehberi", en: "Concept Guide", fr: "Guide des notions" },
@@ -27,6 +30,7 @@ const COPY = {
     en: "Concise explanations for valuation ratios, technical indicators, macro concepts and data rules with direct links.",
     fr: "Explications concises des ratios, indicateurs techniques, notions macro et règles de données avec liens directs.",
   },
+  detail: { tr: "Ayrıntılı açıklama", en: "Full explanation", fr: "Explication complète" },
   formula: { tr: "Formül", en: "Formula", fr: "Formule" },
   filterLabel: { tr: "Kategori filtresi", en: "Category filter", fr: "Filtre de catégorie" },
 } as const;
@@ -111,14 +115,22 @@ function GuideContent() {
               </div>
 
               <div className="space-y-2 border-t border-border pt-3">
-                <p className="text-2xs leading-4 text-muted-foreground">{entry.methodology[locale]}</p>
-                <Link
-                  href={entry.actionHref(DEFAULT_TICKER)}
-                  className="motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-                >
-                  {entry.actionLabel[locale]}
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+                {entry.methodology && (
+                  <p className="text-2xs leading-4 text-muted-foreground">{entry.methodology[locale]}</p>
+                )}
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  {entry.detailHref && (
+                    <Link href={entry.detailHref} className={LINK_CLASS}>
+                      {COPY.detail[locale]}
+                      {/* Eight cards carry this link: name the topic for screen readers and crawlers. */}
+                      <span className="sr-only">: {entry.title[locale]}</span>
+                    </Link>
+                  )}
+                  <Link href={entry.actionHref(DEFAULT_TICKER)} className={LINK_CLASS}>
+                    {entry.actionLabel[locale]}
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
               </div>
             </article>
           );

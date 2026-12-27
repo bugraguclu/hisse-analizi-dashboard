@@ -128,9 +128,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Hisse Analizi tarama ve sektör medyanlarında son 12 ay (TTM) pozitif net kâr üreten şirketlerin F/K değerleri sayılır. En az 3 pozitif değerli şirket olmadan sektör medyanı gösterilmez.",
-      en: "Hisse Analizi computes P/E on trailing 12-month (TTM) earnings and counts only positive values toward KAP sector medians (minimum 3 companies).",
-      fr: "Hisse Analizi calcule le PER sur 12 mois glissants (TTM) et ne retient que les valeurs positives dans les médianes sectorielles (minimum 3 sociétés).",
+      tr: "Sektör medyanına yalnızca son 12 ayı (TTM) kârla kapatan şirketler girer; en az 3 şirket yoksa medyan gösterilmez.",
+      en: "Sector medians count only companies with a trailing 12-month (TTM) profit; none is shown for fewer than 3 companies.",
+      fr: "La médiane sectorielle ne compte que les sociétés bénéficiaires sur 12 mois (TTM) ; elle n'est pas affichée sous 3 sociétés.",
     },
     source: {
       tr: "KAP finansal tabloları (son 12 ay net kâr) ve piyasa fiyatı",
@@ -204,25 +204,22 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
         "Yalnızca gelir tablosu ve nakit akışı gibi akım (dönemlik) kalemleri TTM olarak toplanır; bilanço (özkaynak, net borç) her zaman son bilanço tarihindeki stok değerdir.",
         "KAP'ta ara dönem tabloları kümülatif (3A, 6A, 9A, 12A) yayımlanır; bu nedenle 2. çeyrek sonrası TTM hesabı için bir önceki yılın 6 aylık verisi çıkarılır.",
         "Yüksek enflasyon dönemlerinde TMS 29 düzeltmesi uygulanan ve uygulanmayan çeyreklerin aynı TTM toplamına karışmamasına dikkat edilmelidir.",
-        "F/K, FD/FAVÖK, ROE ve temettü verimi oranları karşılaştırılabilirlik için TTM bazında hesaplanır.",
       ],
       en: [
         "Only flow items (income statement, cash flow) are summed over 12 months; balance-sheet items (equity, net debt) use the latest snapshot.",
         "Because KAP interim reports are cumulative (3M, 6M, 9M, 12M), TTM subtracts the prior year's matching interim period.",
         "During IAS 29 inflation accounting transitions, verify that restated and unadjusted quarters are not mixed.",
-        "P/E, EV/EBITDA, ROE and dividend yield rely on TTM figures so stocks with different fiscal rhythms stay comparable.",
       ],
       fr: [
         "Seuls les flux (résultat, trésorerie) sont cumulés sur 12 mois ; le bilan reste un instantané de fin de période.",
         "Les états intermédiaires KAP étant cumulatifs (3M, 6M, 9M, 12M), on retranche la même période de l'exercice précédent.",
         "Veillez à la cohérence IAS 29 lors des transitions comptables en période d'inflation.",
-        "PER, VE/EBITDA, ROE et rendement du dividende s'appuient sur le TTM pour rester comparables.",
       ],
     },
     methodology: {
-      tr: "Hisse Analizi temel analiz tablolarında dönem bazlı KAP kümülatif verileri korunurken, tarama ve değerleme çarpanlarında son 12 aylık kaydırılmış (TTM) seriler kullanılır.",
-      en: "Fundamental statement tables preserve reported KAP periods, while screener multiples and ROE use trailing 12-month (TTM) series.",
-      fr: "Les états financiers conservent les périodes KAP publiées ; le filtre et les multiples utilisent les séries TTM.",
+      tr: "Hisse Analizi'nde F/K, FD/FAVÖK, ROE ve temettü verimi TTM ile hesaplanır; temel analiz tabloları KAP'taki kümülatif dönemleri gösterir.",
+      en: "Hisse Analizi computes P/E, EV/EBITDA, ROE and dividend yield on TTM figures; the statement tables keep KAP's cumulative periods.",
+      fr: "Hisse Analizi calcule PER, VE/EBITDA, ROE et rendement du dividende sur le TTM ; les tableaux financiers gardent les périodes cumulées du KAP.",
     },
     source: {
       tr: "KAP finansal raporları",
@@ -289,26 +286,23 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       tr: [
         "Basit çıkarma (Nominal − Enflasyon) yüksek enflasyonda hata üretir; doğru sonuç bileşik Fisher formülüyle bulunur.",
         "Hisse Analizi fiyat grafiklerindeki birim menüsünden (TRY / USD / EUR / Gram Altın / Reel TL) tek tıkla enflasyondan arındırılmış seri açılabilir.",
-        "Reel TL serisi her çubuğun ayındaki TÜFE düzeyini en son açıklanan TÜFE'ye oranlayarak fiyatları bugünün alım gücüne taşır.",
         "Temettü ödeyen hisselerde gerçek alım gücü karşılaştırması için temettülerin yeniden yatırıldığı toplam getiri (Total Return) çizgisi de birlikte değerlendirilmelidir.",
       ],
       en: [
         "Simple subtraction (Nominal − Inflation) drifts significantly at high inflation; use the compounded Fisher formula.",
         "Every price chart in Hisse Analizi includes a unit switcher (TRY / USD / EUR / Gold / Real TRY) to inspect purchasing-power series.",
-        "The Real TRY series scales each bar by latest CPI / bar-month CPI, expressing past prices in today's lira.",
         "For dividend payers, combine real-unit charts with total-return (reinvested dividend) performance.",
       ],
       fr: [
         "La simple soustraction (Nominal − Inflation) est inexacte lorsque l'inflation est élevée ; utilisez la formule de Fisher.",
         "Les graphiques de Hisse Analizi proposent un sélecteur d'unité (TRY / USD / EUR / Or / TRY réel).",
-        "La série TRY réel revalorise chaque barre par le rapport IPC récent / IPC du mois de la barre.",
         "Pour les valeurs à dividende, croisez le rendement réel avec le rendement total (dividendes réinvestis).",
       ],
     },
     methodology: {
-      tr: "Grafik motorundaki Reel TL dönüşümü aylık TÜİK/TCMB TÜFE değişimlerini zincirleyerek her günlük/haftalık çubuğu en güncel ayın alım gücüne ölçekler.",
-      en: "Chart Real TRY conversion chains monthly CPI changes from CBRT/TurkStat and scales daily/weekly bars (up to 5Y) into the latest month's purchasing power.",
-      fr: "La conversion en TRY réel chaîne les variations mensuelles de l'IPC (BCRT/TurkStat) et met les cours en pouvoir d'achat du dernier mois publié.",
+      tr: "Reel TL serisi, aylık TÜFE değişimlerini zincirleyerek her çubuğu son açıklanan ayın alım gücüne taşır.",
+      en: "The Real TRY series chains monthly CPI changes to express every bar in the purchasing power of the latest published month.",
+      fr: "La série TRY réel chaîne les variations mensuelles de l'IPC pour exprimer chaque barre au pouvoir d'achat du dernier mois publié.",
     },
     source: {
       tr: "TCMB EVDS / TÜİK TÜFE enflasyon serisi ve BIST kapanış verileri",
@@ -398,9 +392,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Hisse Analizi teknik ekranlarında ve taramada Wilder düzleştirilmiş 14 periyot günlük RSI (RSI 14) kullanılır; aşırı satım eşiği 30, aşırı alım eşiği 70'tir.",
-      en: "Hisse Analizi technical pages and the screener use Wilder-smoothed 14-period daily RSI with oversold ≤ 30 and overbought ≥ 70 thresholds.",
-      fr: "Les pages techniques et le filtre utilisent le RSI journalier à 14 périodes (lissage Wilder), avec seuils 30 et 70.",
+      tr: "Hisse Analizi teknik ekranlarda ve taramada Wilder düzleştirmeli, 14 günlük RSI kullanır.",
+      en: "Hisse Analizi uses Wilder-smoothed 14-day RSI on the technical pages and in the screener.",
+      fr: "Hisse Analizi utilise le RSI à 14 jours (lissage de Wilder) dans l'analyse technique et le filtre.",
     },
     source: {
       tr: "BIST günlük OHLCV serileri ve TradingView teknik göstergeleri",
@@ -473,26 +467,26 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       tr: [
         "PD/DD < 1 olması hissenin muhasebe özkaynağının altında fiyatlandığını gösterir; ancak düşük özkaynak kârlılığı (ROE) varsa bu iskonto kalıcı olabilir.",
         "Yüksek ROE üreten bir şirket haklı olarak daha yüksek PD/DD çarpanıyla işlem görür (PD/DD ≈ ROE × F/K).",
-        "Özkaynakları negatif olan şirketlerde PD/DD anlamlı değildir ve sektör medyanına dahil edilmez.",
+        "Özkaynakları negatif olan şirketlerde PD/DD anlamlı değildir.",
         "Yazılım ve marka odaklı şirketlerde maddi olmayan varlıklar bilançoda tam yansımadığı için PD/DD yüksek kalabilir.",
       ],
       en: [
         "P/B < 1 means trading below accounting equity, which can be a value opportunity or a reflection of persistently weak ROE.",
         "Higher sustainable ROE justifies a higher P/B multiple (P/B ≈ ROE × P/E).",
-        "Negative-equity firms have no meaningful P/B and are excluded from sector medians.",
+        "Negative-equity firms have no meaningful P/B.",
         "Asset-light software or brand businesses naturally trade at higher P/B ratios.",
       ],
       fr: [
         "Un C/VC < 1 indique une décote sur les fonds propres, parfois justifiée si le ROE reste faible.",
         "Un ROE durablement élevé justifie un C/VC supérieur (C/VC ≈ ROE × PER).",
-        "Les capitaux propres négatifs sont exclus des médianes sectorielles.",
+        "Le C/VC n'a pas de sens lorsque les capitaux propres sont négatifs.",
         "Les sociétés peu capitalistiques (logiciels, services) affichent naturellement un C/VC plus élevé.",
       ],
     },
     methodology: {
-      tr: "Sektör medyanı hesabında yalnızca pozitif PD/DD değerleri dikkate alınır (en az 3 şirket).",
-      en: "Sector medians count only positive P/B observations (minimum 3 companies).",
-      fr: "Les médianes sectorielles ne retiennent que les valeurs C/VC positives (minimum 3 sociétés).",
+      tr: "Sektör medyanına yalnızca pozitif PD/DD değerleri girer (en az 3 şirket).",
+      en: "Sector medians count only positive P/B values (minimum 3 companies).",
+      fr: "Les médianes sectorielles ne retiennent que les C/VC positifs (minimum 3 sociétés).",
     },
     source: {
       tr: "KAP son dönem bilançosu ve TradingView değerleme verisi",
@@ -558,27 +552,24 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
     points: {
       tr: [
         "Yüksek borçlu şirketlerde F/K düşük görünse bile net borç eklendiğinde FD/FAVÖK yüksek çıkabilir.",
-        "Bankalar, sigorta şirketleri ve finansal kurumlarda borç iş modelinin hammaddesidir; bu yüzden FD/FAVÖK finans sektöründe kullanılmaz.",
+        "Bankalarda, sigorta şirketlerinde ve diğer finans kurumlarında borç işin hammaddesidir; bu yüzden FD/FAVÖK kullanılmaz.",
         "FAVÖK yatırım harcamalarını (CAPEX) düşmez; çok yüksek bakım yatırımı gerektiren sektörlerde nakit akışı ayrıca kontrol edilmelidir.",
-        "FAVÖK negatif olduğunda oran tanımlı değildir.",
       ],
       en: [
         "Heavily leveraged firms can look cheap on P/E while looking expensive on EV/EBITDA once net debt is included.",
         "Banks and insurers treat deposits and debt as operating inventory, so EV/EBITDA is not applicable to financials.",
         "EBITDA excludes capital expenditure (CAPEX); always check free cash flow in capital-intensive industries.",
-        "The ratio is undefined when trailing EBITDA is negative.",
       ],
       fr: [
         "Une forte dette peut rendre le PER bas tout en laissant le VE/EBITDA élevé.",
         "Le ratio ne s'applique pas aux banques ni aux assureurs, où la dette fait partie du métier.",
         "L'EBITDA exclut les investissements (CAPEX) ; vérifiez le flux de trésorerie libre.",
-        "Le multiple n'est pas défini lorsque l'EBITDA est négatif.",
       ],
     },
     methodology: {
-      tr: "Son 12 ay (TTM) pozitif FAVÖK üreten sanayi ve hizmet şirketleri için hesaplanır; banka ve sigorta karşılaştırmalarında otomatik gizlenir.",
-      en: "Computed for non-financial stocks with positive trailing 12-month EBITDA; hidden automatically in bank/insurer peer comparisons.",
-      fr: "Calculé pour les sociétés non financières à EBITDA TTM positif ; masqué automatiquement pour les banques et assureurs.",
+      tr: "Yalnızca son 12 ayda (TTM) FAVÖK'ü pozitif olan finans dışı şirketler için hesaplanır; negatif FAVÖK'te oran tanımsızdır.",
+      en: "Computed only for non-financial companies with positive trailing 12-month (TTM) EBITDA; the ratio is undefined when EBITDA is negative.",
+      fr: "Calculé uniquement pour les sociétés non financières à EBITDA positif sur 12 mois (TTM) ; le multiple n'est pas défini si l'EBITDA est négatif.",
     },
     source: {
       tr: "KAP finansal tabloları ve TradingView TTM çarpanları",
@@ -643,7 +634,7 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
     },
     points: {
       tr: [
-        "Yüksek borçluluk özkaynağı küçülttüğü için ROE'yi yapay olarak yükseltebilir; bu yüzden ROE her zaman Net Borç / FAVÖK ve ROA ile birlikte okunmalıdır.",
+        "Yüksek borçluluk özkaynağı küçülterek ROE'yi yapay olarak yükseltebilir; Net Borç / FAVÖK ve ROA ile birlikte okunmalıdır.",
         "DuPont ayrışması: ROE = Net Kâr Marjı × Aktif Devir Hızı × Finansal Kaldıraç.",
         "Bankalarda PD/DD ile ROE arasında güçlü bir ilişki vardır; sektör medyanının üstünde sürdürülebilir ROE daha yüksek PD/DD'yi destekler.",
       ],
@@ -659,9 +650,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Sektör medyanları tüm sonlu ROE gözlemleri (negatif değerler dahil) üzerinden hesaplanır; böylece kârlılık dağılımı olduğundan iyimser görünmez.",
-      en: "Sector medians include all finite ROE values (including negative ones) so sector profitability is not biased upward.",
-      fr: "Les médianes sectorielles incluent toutes les valeurs finies de ROE (y compris négatives) pour éviter tout biais optimiste.",
+      tr: "Sektör medyanına negatif ROE değerleri de girer; böylece kârlılık olduğundan iyi görünmez.",
+      en: "Sector medians include negative ROE values, so profitability is not overstated.",
+      fr: "Les médianes sectorielles incluent les ROE négatifs, pour ne pas surestimer la rentabilité.",
     },
     source: {
       tr: "KAP finansal tabloları ve TradingView kârlılık göstergeleri",
@@ -728,26 +719,20 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       tr: [
         "Çok yüksek görünen temettü verimi bazen temettü artışı değil, hisse fiyatının sert düşmesi sonucu oluşur ('temettü tuzağı').",
         "Süreklilik için dağıtma oranı, serbest nakit akışı ve son 5 yıllık temettü geçmişi (Temel Analiz → Temettü Geçmişi) kontrol edilmelidir.",
-        "Hisse Analizi fiyat grafiklerinde 'Toplam Getiri' seçeneği temettülerin hak kullanım gününde hisseye yeniden yatırıldığı eğriyi çizer.",
-        "Sektör temettü verimi medyanı yalnızca temettü ödeyen şirketler üzerinden hesaplanır.",
       ],
       en: [
         "An unusually high yield can result from a sharp share-price drop rather than sustainable payouts (a dividend trap).",
         "Check payout sustainability, free cash flow and multi-year history in the Dividend History card.",
-        "Price charts offer a Total Return overlay that reinvests each cash dividend on its ex-date.",
-        "Sector dividend yield medians are computed across dividend payers only.",
       ],
       fr: [
         "Un rendement très élevé peut provenir d'une chute du cours plutôt que d'une hausse pérenne du dividende.",
         "Vérifiez l'historique pluriannuel et la génération de trésorerie dans la fiche dividende.",
-        "Les graphiques proposent la courbe de rendement total (dividendes réinvestis au détachement).",
-        "La médiane sectorielle de rendement ne compte que les sociétés distributrices.",
       ],
     },
     methodology: {
-      tr: "Temettü verimi medyanında yalnızca pozitif verime sahip (temettü dağıtan) şirketler sayılır; grafiklerdeki toplam getiri serisi her hak kullanım gününde `1 + D / önceki kapanış` çarpanıyla güncellenir.",
-      en: "Dividend yield medians count payers only (positive yield); chart total-return curves step up by `1 + D / prior close` on each ex-date.",
-      fr: "Les médianes ne comptent que les payeurs ; la courbe de rendement total applique `1 + D / clôture précédente` à chaque date de détachement.",
+      tr: "Sektör medyanına yalnızca temettü ödeyen şirketler girer. Fiyat grafiğindeki 'Toplam Getiri' seçeneği temettüyü hak kullanım gününde yeniden yatırır: seri o gün `1 + D / önceki kapanış` ile çarpılır.",
+      en: "Sector medians count dividend payers only. The Total Return option on price charts reinvests each dividend on its ex-date, multiplying the series by `1 + D / prior close`.",
+      fr: "Les médianes sectorielles ne comptent que les sociétés distributrices. L'option Rendement total des graphiques réinvestit chaque dividende au détachement en multipliant la série par `1 + D / clôture précédente`.",
     },
     source: {
       tr: "KAP temettü dağıtım bildirimleri ve TradingView temettü verisi",
@@ -791,9 +776,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       fr: "En quoi les bilans bancaires diffèrent-ils de l'industrie ?",
     },
     intro: {
-      tr: "Sanayi şirketlerinde borç, fabrikaları ve stokları finanse eden bir kaynaktır; bankalarda ise mevduat ve krediler işin kendisidir. Bu yapısal fark nedeniyle tüm BIST hisselerini tek bir şablonla puanlamak yanıltıcı olur: bankalar PD/DD, ROE, net faiz marjı ve sermaye yeterliliğiyle; sanayi şirketleri ise FD/FAVÖK, FAVÖK marjı, Net Borç/FAVÖK ve cari oranla değerlendirilir.",
-      en: "For an industrial firm, debt funds factories and inventory; for a bank, deposits and loans are the product itself. Scoring both with identical weights misleads: analyze banks with P/B, ROE and capital adequacy, and industrials with EV/EBITDA, operating margins, Net Debt/EBITDA and current ratio.",
-      fr: "Dans l'industrie, la dette finance l'outil de production ; dans une banque, dépôts et crédits sont le métier même. Analysez les banques via C/VC et ROE, et l'industrie via VE/EBITDA, marges et dette nette/EBITDA.",
+      tr: "Sanayi şirketlerinde borç, fabrikaları ve stokları finanse eden bir kaynaktır; bankalarda ise mevduat ve krediler işin kendisidir. Bu yapısal fark nedeniyle tüm BIST hisselerini tek bir şablonla puanlamak yanıltıcı olur: bankalar PD/DD, ROE, net faiz marjı ve sermaye yeterliliğiyle; sanayi, enerji, ulaştırma ve perakende şirketleri ise FD/FAVÖK, FAVÖK marjı, Net Borç/FAVÖK ve cari oranla değerlendirilir.",
+      en: "For an industrial firm, debt funds factories and inventory; for a bank, deposits and loans are the product itself. Scoring both with identical weights misleads: analyze banks with P/B, ROE and capital adequacy, and industrial, energy, transport and retail companies with EV/EBITDA, operating margins, Net Debt/EBITDA and current ratio.",
+      fr: "Dans l'industrie, la dette finance l'outil de production ; dans une banque, dépôts et crédits sont le métier même. Analysez les banques via C/VC et ROE, et l'industrie, l'énergie, le transport et la distribution via VE/EBITDA, marges et dette nette/EBITDA.",
     },
     askTicker: {
       tr: "{t} için hangi oranlar hesaplanıyor, hangileri hesaplanmıyor?",
@@ -803,27 +788,21 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
     points: {
       tr: [
         "Bankalarda brüt kâr marjı, FAVÖK, FD/FAVÖK ve cari oran muhasebe yapısı gereği anlamlı değildir.",
-        "Banka analizinde birincil değerleme ikilisi PD/DD ve ROE (Özkaynak Kârlılığı) dengesidir.",
-        "Sanayi, enerji, ulaştırma ve perakendede borçluluk farklarını görmek için F/K'nın yanında mutlaka FD/FAVÖK ve Net Borç/FAVÖK incelenir.",
-        "Holdingler ve GYO'larda ise net aktif değer (NAD) iskontosu ve PD/DD ön plana çıkar.",
+        "Holdinglerde ve GYO'larda net aktif değer (NAD) iskontosu ve PD/DD ön plana çıkar.",
       ],
       en: [
         "Gross margin, EBITDA, EV/EBITDA and current ratio are structurally meaningless for banks.",
-        "The core bank valuation pair is P/B relative to sustainable ROE.",
-        "For industrials, energy, transport and retail, pair P/E with EV/EBITDA and Net Debt / EBITDA.",
         "Holdings and REITs are commonly evaluated via P/B and discount to net asset value (NAV).",
       ],
       fr: [
         "Marge brute, EBITDA, VE/EBITDA et ratio courant n'ont pas de sens pour une banque.",
-        "L'évaluation bancaire repose d'abord sur le couple C/VC et ROE.",
-        "Dans l'industrie et les services, associez PER, VE/EBITDA et Dette nette / EBITDA.",
         "Holdings et foncières s'analysent avant tout par le C/VC et la décote sur actif net.",
       ],
     },
     methodology: {
-      tr: "Hisse Analizi emsal tabloları her şirketi yalnızca kendi KAP sektörüyle kıyaslar; bir sektörde anlamlı olmayan sütunları (ör. bankalarda FD/FAVÖK) otomatik olarak gizler.",
-      en: "Hisse Analizi peer tables compare each stock exclusively within its KAP sector and automatically omit columns that do not apply (such as EV/EBITDA for banks).",
-      fr: "Les tableaux de pairs comparent chaque action uniquement à son secteur KAP et masquent automatiquement les colonnes non pertinentes.",
+      tr: "Hisse Analizi her şirketi yalnızca kendi KAP sektörüyle kıyaslar ve o sektörde anlamsız olan sütunları (ör. bankalarda FD/FAVÖK) gizler.",
+      en: "Hisse Analizi compares each company only within its own KAP sector and hides columns that do not apply there (such as EV/EBITDA for banks).",
+      fr: "Hisse Analizi compare chaque société à son seul secteur KAP et masque les colonnes sans objet (par exemple VE/EBITDA pour les banques).",
     },
     source: {
       tr: "KAP sektör sınıflandırması (48 KAP sektörü) ve BDDK/TFRS finansal tabloları",
@@ -910,9 +889,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Tarama ekranındaki 'Altın Kesişim' ve 'Ölüm Kesişimi' filtreleri son günlük barda SMA 50 ve SMA 200'ün yön değiştirdiği hisseleri yakalar; 'Yükseliş trendi' ise fiyatın her iki ortalamanın üzerinde olmasını arar.",
-      en: "Screener cross filters detect SMA 50 / SMA 200 crossovers on the latest daily bar, while the Uptrend screen requires price above both averages.",
-      fr: "Les filtres de croisement détectent le passage MM 50 / MM 200 sur la dernière séance ; le filtre Tendance haussière exige un cours au-dessus des deux moyennes.",
+      tr: "Taramadaki 'Golden cross' ve 'Death cross' filtreleri yalnızca son işlem gününde kesişen hisseleri, 'Yükseliş trendi' ise fiyatı iki ortalamanın da üzerinde olanları listeler.",
+      en: "The Golden Cross and Death Cross screens list only stocks that crossed on the latest trading day; the Uptrend screen lists those priced above both averages.",
+      fr: "Les filtres Croisement doré et Croisement de la mort ne retiennent que les croisements de la dernière séance ; le filtre Tendance haussière, les cours au-dessus des deux moyennes.",
     },
     source: {
       tr: "BIST günlük kapanış serileri ve TradingView SMA hesaplaması",
@@ -972,16 +951,16 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
     },
     points: {
       tr: [
-        "Hisse Analizi'nde bir KAP sektöründe en az 3 geçerli şirket yoksa medyan üretilmez (küçük örneklem gürültüsünü önlemek için).",
+        "Hisse Analizi, bir KAP sektöründe en az 3 geçerli şirket yoksa medyan göstermez; çok küçük örneklem yanıltır.",
         "F/K, PD/DD ve FD/FAVÖK medyanlarına yalnızca pozitif değerli şirketler girer; temettü verimi medyanı ise yalnızca temettü ödeyenleri sayar.",
         "ROE, net kâr marjı ve fiyat performans medyanlarına negatif değerler de dahil edilir.",
-        "Tarama ekranındaki 'sektör medyanının altında/üstünde' filtreleri her zaman tüm BIST evrenindeki sektör medyanını referans alır; başka filtre ekleseniz de kıstas kaymaz.",
+        "Tarama ekranındaki 'sektör medyanının altında/üstünde' filtreleri, başka filtre ekleseniz de tüm BIST'teki sektör medyanını esas alır.",
       ],
       en: [
         "Hisse Analizi requires at least 3 valid companies in a KAP sector before reporting a median.",
         "P/E, P/B and EV/EBITDA medians count positive multiples only; dividend yield medians count payers only.",
         "ROE, net margin and return medians include negative values so sector health is not overstated.",
-        "Relative screener presets always benchmark against the full-universe KAP sector median, even when combined with other filters.",
+        "Relative screens use the full-universe KAP sector median, even when combined with other filters.",
       ],
       fr: [
         "Hisse Analizi exige au moins 3 sociétés valides dans un secteur KAP avant d'afficher une médiane.",
@@ -991,9 +970,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Tüm sektör sayfaları, hisse sayfaları ve taramadaki göreli filtreler aynı KAP sektör anahtarlarını ve aynı medyan kurallarını (en az 3 şirket) paylaşır.",
-      en: "Sector discovery pages, stock peer cards and screener relative filters all share the exact same KAP sector keys and median rules (at least 3 companies).",
-      fr: "Les pages secteurs, fiches valeurs et filtres relatifs partagent les mêmes clés KAP et la même règle de médiane (au moins 3 sociétés).",
+      tr: "Sektör sayfaları, hisse sayfaları ve taramadaki göreli filtreler aynı KAP sektörlerini ve aynı medyan kurallarını kullanır.",
+      en: "Sector pages, stock pages and relative screens share the same KAP sectors and the same median rules.",
+      fr: "Les pages secteurs, les fiches valeurs et les filtres relatifs partagent les mêmes secteurs KAP et la même règle de médiane.",
     },
     source: {
       tr: "KAP resmi sektör sınıflandırması ve BIST tarama evreni",
@@ -1077,9 +1056,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Temel analiz sayfasındaki Finansal Sağlık kartı ve sektör karşılaştırması, KAP bilanço ve gelir tablosu kalemlerinden hesaplanan son dönem oranlarını gösterir.",
-      en: "The Financial Health scorecard and peer comparison on stock pages report latest-period leverage and liquidity metrics derived from KAP statements.",
-      fr: "La fiche de santé financière et la comparaison sectorielle présentent ces ratios calculés sur les derniers états KAP.",
+      tr: "Son dönem KAP tablolarından hesaplanır; temel analiz sayfasında finansal oranlar kartında ve şirket analiz karnesinde görünür.",
+      en: "Calculated from the latest KAP statements; shown in the ratios card and the scorecard on the fundamentals page.",
+      fr: "Calculés sur les derniers états KAP ; affichés dans la fiche des ratios et le bulletin de la page fondamentale.",
     },
     source: {
       tr: "KAP bilanço ve gelir tablosu verileri",
@@ -1144,28 +1123,28 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
     },
     points: {
       tr: [
-        "F/S kârlılığı ölçmez: düşük marjlı perakende şirketleri doğal olarak düşük, yüksek marjlı yazılım şirketleri yüksek F/S ile işlem görür. Bu yüzden kâr marjlarıyla birlikte okunmalıdır.",
+        "Düşük marjlı perakende şirketleri doğal olarak düşük, yüksek marjlı yazılım şirketleri yüksek F/S ile işlem görür; kâr marjlarıyla birlikte okunmalıdır.",
         "Borcu hesaba katmaz; yüksek borçlu bir şirket F/S'ye göre ucuz görünebilir. Borç yapısı için FD/FAVÖK ve Net Borç / FAVÖK'e bakılır.",
         "En anlamlı kıyas aynı sektördeki şirketler arasındadır; farklı sektörlerin F/S'leri karşılaştırılamaz.",
         "Banka ve sigorta şirketlerinde hasılat tanımı farklı olduğu için F/S hesaplanmaz.",
       ],
       en: [
-        "P/S does not measure profitability: low-margin retailers naturally trade on low P/S and high-margin software companies on high P/S, so read it together with profit margins.",
+        "Low-margin retailers naturally trade on low P/S and high-margin software companies on high P/S; read it together with profit margins.",
         "It ignores debt; a heavily indebted company can look cheap on P/S. Use EV/EBITDA and Net Debt / EBITDA for the debt picture.",
         "The comparison is most meaningful between companies in the same sector; P/S values of different sectors are not comparable.",
         "P/S is not calculated for banks and insurers, whose revenue is defined differently.",
       ],
       fr: [
-        "Le C/CA ne mesure pas la rentabilité : la distribution à faible marge se traite à un C/CA bas, le logiciel à forte marge à un C/CA élevé. Lisez-le avec les marges.",
+        "La distribution à faible marge se traite à un C/CA bas, le logiciel à forte marge à un C/CA élevé : lisez-le avec les marges.",
         "Il ignore la dette ; une société très endettée peut paraître bon marché. Pour la dette, voyez VE/EBITDA et Dette nette / EBITDA.",
         "La comparaison n'a de sens qu'entre sociétés d'un même secteur.",
         "Le C/CA n'est pas calculé pour les banques et les assureurs, dont le chiffre d'affaires se définit autrement.",
       ],
     },
     methodology: {
-      tr: "Hisse Analizi F/S'yi piyasa değerini son 12 ay (TTM) hasılata bölerek hesaplar ve temel analiz sayfasındaki oran kartında gösterir. Banka ve sigorta şirketlerinde hesaplanmaz.",
-      en: "Hisse Analizi computes P/S as market cap divided by trailing 12-month (TTM) revenue and shows it in the ratios card on the fundamentals page. It is not calculated for banks and insurers.",
-      fr: "Hisse Analizi calcule le C/CA en divisant la capitalisation par le chiffre d'affaires sur 12 mois (TTM) et l'affiche dans la fiche des ratios. Il n'est pas calculé pour les banques et les assureurs.",
+      tr: "Hisse Analizi F/S'yi son 12 ayın (TTM) hasılatıyla hesaplar ve temel analiz sayfasındaki şirket profili kartında gösterir.",
+      en: "Hisse Analizi computes P/S on trailing 12-month (TTM) revenue and shows it in the company profile card on the fundamentals page.",
+      fr: "Hisse Analizi calcule le C/CA sur le chiffre d'affaires des 12 derniers mois (TTM) et l'affiche dans le profil de la société, page fondamentale.",
     },
     source: {
       tr: "KAP finansal tabloları ve gecikmeli BIST fiyat verisi",
@@ -1249,9 +1228,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Hisse Analizi brüt kârı, esas faaliyet kârını, FAVÖK'ü ve net dönem kârını son 12 ay (TTM) hasılatına böler. Taramadaki 'Yüksek net marj' filtresi net kâr marjı %20 ve üzerindeki hisseleri listeler; sektör medyanına negatif net marjlar da dahil edilir.",
-      en: "Hisse Analizi divides gross profit, operating profit, EBITDA and net income by trailing 12-month (TTM) revenue. The 'High net margin' screen lists stocks with a net margin of 20% or more; sector medians include negative net margins.",
-      fr: "Hisse Analizi divise le bénéfice brut, le résultat opérationnel, l'EBITDA et le résultat net par le chiffre d'affaires sur 12 mois (TTM). Le filtre « Marge nette élevée » retient les marges nettes d'au moins 20 % ; les médianes sectorielles incluent les marges négatives.",
+      tr: "Taramadaki 'Yüksek net marj' filtresi, net kâr marjı %20 ve üzerindeki hisseleri listeler; sektör medyanına negatif net marjlar da girer.",
+      en: "The 'High net margin' screen lists stocks with a net margin of 20% or more; sector medians include negative net margins.",
+      fr: "Le filtre « Marge nette élevée » retient les marges nettes d'au moins 20 % ; les médianes sectorielles incluent les marges négatives.",
     },
     source: {
       tr: "KAP gelir tablosu ve nakit akış tablosu",
@@ -1335,9 +1314,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Son bilançodaki toplam yükümlülükler toplam özkaynaklara bölünür. Şirket analiz karnesinin finansal sağlık bölümünde oran 0,5 ve altı için 5, 1 ve altı için 4, 2 ve altı için 3, 3 ve altı için 2, üzeri için 1 puan verilir.",
-      en: "Total liabilities on the latest balance sheet are divided by total equity. In the financial-health part of the stock scorecard the ratio scores 5 at 0.5 or below, 4 up to 1, 3 up to 2, 2 up to 3 and 1 above that.",
-      fr: "Le total des passifs du dernier bilan est divisé par le total des capitaux propres. Dans le volet santé financière du bulletin, le ratio vaut 5 points jusqu'à 0,5, 4 jusqu'à 1, 3 jusqu'à 2, 2 jusqu'à 3 et 1 au-delà.",
+      tr: "Şirket analiz karnesinde oran 0,5 ve altındaysa 5, 1'e kadar 4, 2'ye kadar 3, 3'e kadar 2, daha yüksekse 1 puan alır.",
+      en: "In the stock scorecard the ratio scores 5 at 0.5 or below, 4 up to 1, 3 up to 2, 2 up to 3 and 1 above that.",
+      fr: "Dans le bulletin de l'action, le ratio vaut 5 points jusqu'à 0,5, 4 jusqu'à 1, 3 jusqu'à 2, 2 jusqu'à 3 et 1 au-delà.",
     },
     source: {
       tr: "KAP son dönem bilançosu",
@@ -1402,28 +1381,28 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
     },
     points: {
       tr: [
-        "Oranlar nominal TL ile hesaplanır, enflasyondan arındırılmaz; gerçek büyümeyi görmek için aynı dönemin enflasyonuyla karşılaştırın.",
+        "Sitedeki büyüme oranları nominal TL'dir, enflasyondan arındırılmamıştır.",
         "Önceki dönemin değeri sıfır veya negatifse (zarardan kâra geçiş) büyüme hesaplanmaz; yüzde anlamını yitirir.",
         "Net kâr büyümesi tek seferlik gelirlerle (varlık satışı, değerleme kazancı) sıçrayabilir; hasılat büyümesi ve marjlarla birlikte okunmalıdır.",
         "Hasılat büyürken marj daralıyorsa büyüme kâra dönüşmüyor demektir.",
       ],
       en: [
-        "The rates use nominal TRY and are not inflation-adjusted; compare them with inflation over the same period to see real growth.",
+        "The growth rates on this site use nominal TRY and are not inflation-adjusted.",
         "Growth is not calculated when the prior-period value is zero or negative (a swing from loss to profit): the percentage loses its meaning.",
         "Net income growth can jump on one-off items (asset sales, revaluation gains); read it with revenue growth and margins.",
         "If revenue grows while margins shrink, growth is not turning into profit.",
       ],
       fr: [
-        "Les taux sont en TRY nominales, sans correction de l'inflation ; comparez-les à l'inflation de la période.",
+        "Les taux affichés sur le site sont en TRY nominales, sans correction de l'inflation.",
         "La croissance n'est pas calculée si la valeur précédente est nulle ou négative (passage d'une perte à un bénéfice).",
         "La croissance du résultat net peut bondir sur des éléments exceptionnels ; lisez-la avec celle du chiffre d'affaires et les marges.",
         "Si le chiffre d'affaires croît alors que les marges se réduisent, la croissance ne se transforme pas en bénéfice.",
       ],
     },
     methodology: {
-      tr: "Hisse Analizi büyümeyi son 12 ay (TTM) toplamını bir yıl önceki aynı TTM toplamıyla karşılaştırarak hesaplar. Şirket analiz karnesinin büyüme bölümünde %50 ve üzeri 5, %30 ve üzeri 4, %15 ve üzeri 3, %0 ve üzeri 2, negatif büyüme 1 puan alır.",
-      en: "Hisse Analizi computes growth by comparing the trailing 12-month (TTM) total with the same TTM total a year earlier. In the growth part of the stock scorecard, 50% or more scores 5, 30% or more 4, 15% or more 3, 0% or more 2 and negative growth 1.",
-      fr: "Hisse Analizi compare le total sur 12 mois (TTM) au même total un an plus tôt. Dans le volet croissance du bulletin, 50 % ou plus vaut 5 points, 30 % ou plus 4, 15 % ou plus 3, 0 % ou plus 2 et une croissance négative 1.",
+      tr: "Şirket analiz karnesi büyümeyi enflasyon düşüldükten sonra puanlar: reel büyüme %20 ve üzeriyse 5, %10 ve üzeriyse 4, %0 ve üzeriyse 3, −%10 ve üzeriyse 2, daha düşükse 1 puan.",
+      en: "The stock scorecard scores growth after inflation: real growth of 20% or more scores 5, 10% or more 4, 0% or more 3, −10% or more 2 and anything lower 1.",
+      fr: "Le bulletin de l'action note la croissance après inflation : 20 % réels ou plus = 5, 10 % ou plus = 4, 0 % ou plus = 3, −10 % ou plus = 2, moins = 1.",
     },
     source: {
       tr: "KAP gelir tablosu (yıllık ve ara dönem)",
@@ -1457,9 +1436,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       fr: "Bulletin de l'action (note de 1 à 5)",
     },
     cardDesc: {
-      tr: "Kârlılık, büyüme, finansal sağlık, değerleme ve teknik trendi sabit eşiklerle 1–5 arasında puanlayan özet.",
-      en: "A summary that scores profitability, growth, financial health, valuation and technical trend from 1 to 5 using fixed thresholds.",
-      fr: "Une synthèse qui note de 1 à 5 la rentabilité, la croissance, la santé financière, la valorisation et la tendance technique selon des seuils fixes.",
+      tr: "Kârlılık, büyüme, finansal sağlık ve değerlemeyi sabit eşiklerle 1–5 arasında puanlayan özet.",
+      en: "A summary that scores profitability, growth, financial health and valuation from 1 to 5 using fixed thresholds.",
+      fr: "Une synthèse qui note de 1 à 5 la rentabilité, la croissance, la santé financière et la valorisation selon des seuils fixes.",
     },
     question: {
       tr: "Şirket analiz karnesi nedir ve puanlar nasıl hesaplanır?",
@@ -1467,9 +1446,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       fr: "Qu'est-ce que le bulletin de l'action et comment ses notes sont-elles calculées ?",
     },
     intro: {
-      tr: "Şirket analiz karnesi, hisse sayfasındaki oranları beş başlıkta toplayıp her birine 1 ile 5 arasında puan verir: kârlılık, büyüme, finansal sağlık, değerleme ve teknik trend. Amacı tek bakışta genel bir resim vermektir. Puanlar sabit eşiklere dayanan mekanik bir özettir; sektör farklarını yansıtmaz ve yatırım tavsiyesi değildir.",
-      en: "The stock scorecard groups the ratios on the stock page under five headings and scores each from 1 to 5: profitability, growth, financial health, valuation and technical trend. Its purpose is a picture at a glance. The scores are a mechanical summary based on fixed thresholds; they do not reflect sector differences and are not investment advice.",
-      fr: "Le bulletin regroupe les ratios de la fiche en cinq rubriques notées de 1 à 5 : rentabilité, croissance, santé financière, valorisation et tendance technique. Il donne une vue d'ensemble. Les notes sont une synthèse mécanique fondée sur des seuils fixes ; elles ignorent les différences sectorielles et ne constituent pas un conseil.",
+      tr: "Şirket analiz karnesi, hisse sayfasındaki oranları dört başlıkta toplayıp her birine 1 ile 5 arasında puan verir: kârlılık, büyüme, finansal sağlık ve değerleme. Puanlar sabit eşiklere dayanan mekanik bir özettir; sektör farklarını yansıtmaz ve yatırım tavsiyesi değildir.",
+      en: "The stock scorecard groups the ratios on the stock page under four headings and scores each from 1 to 5: profitability, growth, financial health and valuation. The scores are a mechanical summary based on fixed thresholds; they do not reflect sector differences and are not investment advice.",
+      fr: "Le bulletin regroupe les ratios de la fiche en quatre rubriques notées de 1 à 5 : rentabilité, croissance, santé financière et valorisation. Les notes sont une synthèse mécanique fondée sur des seuils fixes ; elles ignorent les différences sectorielles et ne constituent pas un conseil.",
     },
     formula: {
       tr: "Kategori puanı = göstergelerin ortalaması   ·   Genel puan = puanlanabilen kategorilerin ortalaması",
@@ -1477,9 +1456,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       fr: "Note de rubrique = moyenne de ses indicateurs   ·   Note globale = moyenne des rubriques notées",
     },
     example: {
-      tr: "Kârlılık 4, büyüme 3, finansal sağlık 5, değerleme 2 ve teknik trend 3 puan almışsa genel puan (4 + 3 + 5 + 2 + 3) / 5 = 3,4'tür.",
-      en: "With scores of 4 for profitability, 3 for growth, 5 for financial health, 2 for valuation and 3 for technical trend, the overall score is (4 + 3 + 5 + 2 + 3) / 5 = 3.4.",
-      fr: "Avec 4 en rentabilité, 3 en croissance, 5 en santé financière, 2 en valorisation et 3 en tendance technique, la note globale est (4 + 3 + 5 + 2 + 3) / 5 = 3,4.",
+      tr: "Kârlılık 4, büyüme 3, finansal sağlık 5 ve değerleme 2 puan almışsa genel puan (4 + 3 + 5 + 2) / 4 = 3,5'tir.",
+      en: "With scores of 4 for profitability, 3 for growth, 5 for financial health and 2 for valuation, the overall score is (4 + 3 + 5 + 2) / 4 = 3.5.",
+      fr: "Avec 4 en rentabilité, 3 en croissance, 5 en santé financière et 2 en valorisation, la note globale est (4 + 3 + 5 + 2) / 4 = 3,5.",
     },
     askTicker: {
       tr: "{t} analiz karnesinde hangi kategoriden kaç puan alıyor?",
@@ -1488,33 +1467,33 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
     },
     points: {
       tr: [
-        "Kârlılık ROE ve net kâr marjına, büyüme hasılat ve net kâr büyümesine, finansal sağlık cari oran, Yükümlülük / Özkaynak ve Net Borç / FAVÖK'e, değerleme F/K ve PD/DD'ye, teknik trend günlük teknik özete bakar.",
-        "Verisi olmayan gösterge veya kategori ortalamaya girmez; bu yüzden bazı şirketlerde karne daha az başlıkla hesaplanır.",
+        "Kârlılık ROE ve net kâr marjına, büyüme hasılat ve net kâr büyümesine, finansal sağlık cari oran, Yükümlülük / Özkaynak ve Net Borç / FAVÖK'e, değerleme F/K ve PD/DD'ye bakar. Teknik sinyaller karneye girmez.",
+        "Verisi olmayan gösterge veya kategori ortalamaya girmez; en az üç kategori puanlanmadan genel puan verilmez.",
         "Eşikler tüm şirketler için aynıdır: F/K 8 olan bir banka ile bir teknoloji şirketi aynı değerleme puanını alır. Emsal kıyası için sektör medyanına bakın.",
         "Düşük değerleme puanı 'pahalı', yüksek puan 'ucuz' hükmü değildir; yalnızca çarpanın eşiklere göre yerini gösterir.",
       ],
       en: [
-        "Profitability looks at ROE and net margin; growth at revenue and net income growth; financial health at current ratio, liabilities-to-equity and Net Debt / EBITDA; valuation at P/E and P/B; technical trend at the daily technical summary.",
-        "An indicator or category without data is left out of the average, so some companies are scored on fewer headings.",
+        "Profitability looks at ROE and net margin; growth at revenue and net income growth; financial health at current ratio, liabilities-to-equity and Net Debt / EBITDA; valuation at P/E and P/B. Technical signals are not part of the scorecard.",
+        "An indicator or category without data is left out of the average; there is no overall score unless at least three categories are scored.",
         "The thresholds are the same for every company: a bank and a technology company with a P/E of 8 get the same valuation score. Use sector medians for peer comparison.",
         "A low valuation score is not a verdict of 'expensive', nor a high one of 'cheap'; it only shows where the multiple sits against the thresholds.",
       ],
       fr: [
-        "La rentabilité repose sur le ROE et la marge nette ; la croissance sur celle du chiffre d'affaires et du résultat net ; la santé financière sur le ratio courant, Passifs / Capitaux propres et Dette nette / EBITDA ; la valorisation sur le PER et le C/VC ; la tendance sur la synthèse technique.",
-        "Un indicateur ou une rubrique sans donnée est exclu de la moyenne.",
+        "La rentabilité repose sur le ROE et la marge nette ; la croissance sur celle du chiffre d'affaires et du résultat net ; la santé financière sur le ratio courant, Passifs / Capitaux propres et Dette nette / EBITDA ; la valorisation sur le PER et le C/VC. Les signaux techniques n'entrent pas dans le bulletin.",
+        "Un indicateur ou une rubrique sans donnée est exclu de la moyenne ; il n'y a pas de note globale sous trois rubriques notées.",
         "Les seuils sont identiques pour toutes les sociétés : une banque et une société technologique au PER de 8 reçoivent la même note. Pour comparer des pairs, utilisez la médiane sectorielle.",
         "Une note de valorisation basse n'est pas un verdict de cherté ; elle situe seulement le multiple par rapport aux seuils.",
       ],
     },
     methodology: {
-      tr: "Her gösterge eşiklere göre 1–5 puan alır. Örnekler: ROE %30 ve üzeri 5, %20 ve üzeri 4, %10 ve üzeri 3, %0 ve üzeri 2; F/K 8 ve altı 5, 12 ve altı 4, 18 ve altı 3, 25 ve altı 2 (zarar eden şirkette 1); teknik trendde Güçlü al 5, Al 4, Nötr 3, Sat 2, Güçlü sat 1. Eşikler nominal TL verileri için basit kurallardır.",
-      en: "Each indicator is scored 1–5 against thresholds. Examples: ROE of 30% or more scores 5, 20% or more 4, 10% or more 3, 0% or more 2; P/E of 8 or less scores 5, up to 12 scores 4, up to 18 scores 3, up to 25 scores 2 (1 for a loss-making company); in technical trend, Strong buy is 5, Buy 4, Neutral 3, Sell 2, Strong sell 1. The thresholds are simple rules for nominal TRY data.",
-      fr: "Chaque indicateur est noté de 1 à 5 selon des seuils. Exemples : ROE d'au moins 30 % = 5, 20 % = 4, 10 % = 3, 0 % = 2 ; PER jusqu'à 8 = 5, jusqu'à 12 = 4, jusqu'à 18 = 3, jusqu'à 25 = 2 (1 pour une société déficitaire) ; tendance technique : Achat fort 5, Achat 4, Neutre 3, Vente 2, Vente forte 1. Ces seuils sont des règles simples pour des données en TRY nominales.",
+      tr: "Örnek eşikler: ROE %30 ve üzeri 5, %20 ve üzeri 4, %10 ve üzeri 3, %0 ve üzeri 2; F/K 8 ve altı 5, 12 ve altı 4, 18 ve altı 3, 25 ve altı 2 (zarar eden şirkette 1). Büyüme, enflasyon düşüldükten sonra puanlanır.",
+      en: "Example thresholds: ROE of 30% or more scores 5, 20% or more 4, 10% or more 3, 0% or more 2; P/E of 8 or less scores 5, up to 12 scores 4, up to 18 scores 3, up to 25 scores 2 (1 for a loss-making company). Growth is scored after inflation.",
+      fr: "Exemples de seuils : ROE d'au moins 30 % = 5, 20 % = 4, 10 % = 3, 0 % = 2 ; PER jusqu'à 8 = 5, jusqu'à 12 = 4, jusqu'à 18 = 3, jusqu'à 25 = 2 (1 pour une société déficitaire). La croissance est notée après inflation.",
     },
     source: {
-      tr: "KAP finansal tabloları, gecikmeli BIST fiyatları ve TradingView teknik derecelendirmesi",
-      en: "KAP financial statements, delayed BIST prices & TradingView technical rating",
-      fr: "États financiers KAP, cours BIST différés et note technique TradingView",
+      tr: "KAP finansal tabloları, gecikmeli BIST fiyatları ve TÜİK enflasyon verisi",
+      en: "KAP financial statements, delayed BIST prices & TurkStat inflation data",
+      fr: "États financiers KAP, cours BIST différés et inflation TurkStat",
     },
     keywords: ["karne", "analiz karnesi", "sirket karnesi", "skor", "puan", "genel puan", "scorecard", "finansal saglik puani"],
     actions: [
@@ -1522,7 +1501,7 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
         kind: "chart",
         href: "/hisse/THYAO",
         label: { tr: "Şirket analiz karnesi: THYAO", en: "Stock scorecard: THYAO", fr: "Bulletin de l'action : THYAO" },
-        description: { tr: "Beş kategorinin puanını ve altındaki göstergeleri hisse sayfasında görün.", en: "See the five category scores and their indicators on the stock page.", fr: "Consultez les cinq notes et leurs indicateurs sur la fiche de l'action." },
+        description: { tr: "Dört kategorinin puanını ve göstergelerini hisse sayfasında görün.", en: "See the four category scores and their indicators on the stock page.", fr: "Consultez les quatre notes et leurs indicateurs sur la fiche de l'action." },
       },
       {
         kind: "sector",
@@ -1553,9 +1532,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       fr: "Qu'est-ce que la synthèse technique journalière et sur quels indicateurs repose-t-elle ?",
     },
     intro: {
-      tr: "Günlük teknik özet, çok sayıda teknik göstergenin ayrı ayrı verdiği al, sat veya nötr oylarını sayarak hisse için 'Güçlü al' ile 'Güçlü sat' arasında tek bir etiket üretir. Göstergelerin o günkü durumunu hızlıca görmeye yarar. Bir öneri değildir; göstergelerin mekanik özetidir.",
-      en: "The daily technical summary counts the separate buy, sell or neutral votes of many technical indicators and produces one label for the stock, from 'Strong buy' to 'Strong sell'. It is a quick view of where the indicators stand that day. It is not a recommendation — it is a mechanical summary of the indicators.",
-      fr: "La synthèse technique journalière compte les votes achat, vente ou neutre de nombreux indicateurs et produit une étiquette unique, d'« Achat fort » à « Vente forte ». Elle donne l'état des indicateurs du jour. Ce n'est pas une recommandation, mais une synthèse mécanique.",
+      tr: "Günlük teknik özet, çok sayıda teknik göstergenin ayrı ayrı verdiği al, sat veya nötr oylarını sayarak hisse için 'Güçlü al' ile 'Güçlü sat' arasında tek bir etiket üretir. Bir öneri değil, göstergelerin o günkü mekanik özetidir.",
+      en: "The daily technical summary counts the separate buy, sell or neutral votes of many technical indicators and produces one label for the stock, from 'Strong buy' to 'Strong sell'. It is a mechanical summary of that day's indicators, not a recommendation.",
+      fr: "La synthèse technique journalière compte les votes achat, vente ou neutre de nombreux indicateurs et produit une étiquette unique, d'« Achat fort » à « Vente forte ». C'est une synthèse mécanique des indicateurs du jour, pas une recommandation.",
     },
     formula: {
       tr: "Özet = 11 osilatör + 15 hareketli ortalamanın al / sat / nötr oyları",
@@ -1588,9 +1567,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Hisse Analizi TradingView'in günlük teknik derecelendirmesini kullanır: 11 osilatör (RSI, Stokastik, CCI, ADX, MACD ve diğerleri) ile 15 hareketli ortalama (EMA ve SMA 10–200, Ichimoku, VWMA, HullMA) al, sat veya nötr oyu verir; toplam puana göre Güçlü al, Al, Nötr, Sat veya Güçlü sat etiketi oluşur. Aynı etiket şirket analiz karnesinin teknik trend puanını belirler.",
-      en: "Hisse Analizi uses TradingView's daily technical rating: 11 oscillators (RSI, Stochastic, CCI, ADX, MACD and others) and 15 moving averages (EMA and SMA 10–200, Ichimoku, VWMA, HullMA) each vote buy, sell or neutral, and the total gives Strong buy, Buy, Neutral, Sell or Strong sell. The same label sets the technical-trend score of the stock scorecard.",
-      fr: "Hisse Analizi utilise la note technique journalière de TradingView : 11 oscillateurs (RSI, Stochastique, CCI, ADX, MACD…) et 15 moyennes mobiles (EMA et SMA 10–200, Ichimoku, VWMA, HullMA) votent achat, vente ou neutre ; le total donne Achat fort, Achat, Neutre, Vente ou Vente forte. La même étiquette fixe la note de tendance technique du bulletin.",
+      tr: "Hisse Analizi TradingView'in günlük teknik derecelendirmesini kullanır: 11 osilatör (RSI, Stokastik, CCI, ADX, MACD ve diğerleri) ve 15 hareketli ortalama (EMA ve SMA 10–200, Ichimoku, VWMA, HullMA). Toplam puan Güçlü al, Al, Nötr, Sat veya Güçlü sat etiketini verir.",
+      en: "Hisse Analizi uses TradingView's daily technical rating: 11 oscillators (RSI, Stochastic, CCI, ADX, MACD and others) and 15 moving averages (EMA and SMA 10–200, Ichimoku, VWMA, HullMA). The total gives Strong buy, Buy, Neutral, Sell or Strong sell.",
+      fr: "Hisse Analizi utilise la note technique journalière de TradingView : 11 oscillateurs (RSI, Stochastique, CCI, ADX, MACD…) et 15 moyennes mobiles (EMA et SMA 10–200, Ichimoku, VWMA, HullMA). Le total donne Achat fort, Achat, Neutre, Vente ou Vente forte.",
     },
     source: {
       tr: "BIST günlük fiyat serileri ve TradingView teknik derecelendirmesi",

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildTickerIndex } from "./ticker-index.ts";
+import { getAtlasConcept } from "../../../lib/atlas.ts";
 import { GUIDE_ENTRIES, getQuickAccessItems, searchUnified } from "./catalog.ts";
 
 const SAMPLE_STOCKS = buildTickerIndex({
@@ -66,5 +67,17 @@ describe("unified search catalog", () => {
     const quickFr = getQuickAccessItems("fr");
     assert.ok(quickFr.length >= 3);
     assert.ok(GUIDE_ENTRIES.every((entry) => entry.title.tr && entry.title.en && entry.title.fr));
+  });
+
+  it("keeps guide cards short and sends readers to the Atlas for the full text", () => {
+    const linked = GUIDE_ENTRIES.filter((entry) => entry.detailHref);
+    assert.ok(linked.length >= 8);
+    for (const entry of linked) {
+      const concept = getAtlasConcept(entry.detailHref!.replace("/atlas/", ""));
+      assert.ok(concept, `${entry.id} links to a missing Atlas page`);
+      for (const locale of ["tr", "en", "fr"] as const) {
+        assert.notEqual(entry.explanation[locale], concept.intro[locale]);
+      }
+    }
   });
 });
