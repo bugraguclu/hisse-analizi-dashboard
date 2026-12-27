@@ -95,7 +95,7 @@ export function NewsCard({ ticker }: { ticker: string }) {
       <>
         <NewsList items={items} now={now} labels={labels} hideTicker={ticker} />
         {!fill && newsQ.data.length > VISIBLE_ITEMS ? (
-          <div className="border-t border-border px-4 py-2.5">
+          <div className="px-4 py-2.5">
             <ShowAllButton expanded={expanded} count={newsQ.data.length} onToggle={() => setExpanded((v) => !v)} />
           </div>
         ) : null}

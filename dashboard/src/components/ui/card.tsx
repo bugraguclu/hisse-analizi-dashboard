@@ -11,6 +11,8 @@ export const OPTION_CARD = `group flex w-full items-start gap-3 rounded-lg borde
 /**
  * Title row of every card: the title (with an optional line under it) on the left, actions on the
  * right. Actions wrap under the title when the card is narrow and then start at its edge.
+ * No rule under it: a rule stands between two items, never under a heading. A body that scrolls
+ * shows one while its content passes under the title (`scroll-edge`).
  */
 export function CardHeader({
   id,
@@ -30,7 +32,7 @@ export function CardHeader({
 }) {
   const Heading = level === 3 ? "h3" : "h2";
   return (
-    <header className={cn("flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-4 py-2", className)}>
+    <header className={cn("flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 pb-2 pt-3", className)}>
       <div className="min-w-0">
         <Heading id={id} className="text-ui font-semibold leading-5 text-foreground">
           {title}

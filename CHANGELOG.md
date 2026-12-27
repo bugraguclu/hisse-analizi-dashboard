@@ -2,6 +2,14 @@
 
 ## Yayımlanmamış
 
+### Gereksiz ince çizgiler kalktı
+
+- Çizgi artık yalnızca iki öğenin arasında durur. Kart ve sayfa başlıklarının altındaki, listelerin sonundaki ve renkli gün bantlarının yanındaki çizgiler sitede ve iPhone uygulamasında kaldırıldı; satır araları duruyor.
+- Yüksekliği sabitlenmiş kartlarda, yan panellerde ve pencerelerde başlığın altındaki çizgi yalnızca içerik başlığın altından kayarken görünür.
+- Uyarı bantları, medyan ve seçili hisse satırları gibi renkli satırların yanında ayrıca çizgi yok.
+- Kural `dashboard/AGENTS.md`'de yazılı; sitede ve iPhone uygulamasında bozulursa testler hata verir.
+- Endeks grafiğinin altındaki rakamlar, ekonomik takvimin arama ve gün şeridi, KAP bildiriminin şirket bilgisi ayrı kutular gibi bölünmüyor.
+
 ### Ortak tasarım: tek buton, tek alan, tek pencere, tek hareket
 
 - **Butonlar:** grafik, haber, hisse ve kart düzenleme ekranlarında elle yazılmış son butonlar da ortak `Button` bileşenine geçti; geçiş bekleyen dosya kalmadı.

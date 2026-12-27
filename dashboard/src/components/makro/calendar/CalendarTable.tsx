@@ -136,7 +136,7 @@ export function CalendarTable(props: TableProps) {
       tabIndex={0}
       className="relative max-h-[min(72vh,780px)] overflow-auto overscroll-contain scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
-      <table className="w-full border-separate border-spacing-0 text-xs">
+      <table className="w-full border-separate border-spacing-0 text-xs [&>tbody>tr:last-child>*]:border-b-0">
         <caption className="sr-only">{tt("tableCaption", { n: rows.length })}</caption>
         <thead>
           <tr className="[&>th]:sticky [&>th]:top-0 [&>th]:z-20 [&>th]:border-b [&>th]:border-border [&>th]:bg-card">
@@ -162,7 +162,7 @@ export function CalendarTable(props: TableProps) {
                     colSpan={columns}
                     scope="rowgroup"
                     data-day-header={group.date}
-                    className="sticky top-8 z-10 border-b border-border bg-card px-4 py-1.5 text-left font-normal"
+                    className="sticky top-8 z-10 bg-surface px-4 py-1.5 text-left font-normal"
                   >
                     <DayHeader date={group.date} today={today} totals={totals} locale={locale} tt={tt} />
                   </th>
@@ -329,7 +329,7 @@ function CalendarRowView({
         data-row-id={row.id}
         className={cn(
           "group transition-colors [&>td]:border-b [&>td]:border-border hover:bg-row-hover",
-          expanded && "bg-muted/40",
+          expanded && "bg-muted/40 [&>td]:border-b-0",
         )}
       >
         <td className="relative w-[4.75rem] whitespace-nowrap py-2 pl-4 pr-2 align-top font-mono text-2xs tabular-nums">
@@ -441,7 +441,7 @@ function CalendarRowView({
       </tr>
       {expanded && (
         <tr id={detailId}>
-          <td colSpan={columns} className="border-b border-border bg-muted/20 p-0">
+          <td colSpan={columns} className="bg-muted/20 p-0">
             <EventDetail
               row={row}
               scheduled={scheduled}

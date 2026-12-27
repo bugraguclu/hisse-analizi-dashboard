@@ -121,7 +121,7 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
       <Dialog.Portal>
         <Dialog.Backdrop className="dialog-backdrop motion-dialog" />
         <Dialog.Popup className="dialog-surface fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden motion-dialog">
-          <div className="flex items-center justify-between gap-3 border-b border-border py-2 pl-5 pr-3">
+          <div className="flex items-center justify-between gap-3 py-2 pl-5 pr-3">
             <Dialog.Title className="text-ui font-semibold text-foreground">{t("kap.detailTitle")}</Dialog.Title>
             <Dialog.Close
               aria-label={t("common.close")}
@@ -130,7 +130,7 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
               <X aria-hidden className="h-4 w-4" strokeWidth={1.75} />
             </Dialog.Close>
           </div>
-          <div className="space-y-4 overflow-y-auto p-5 scrollbar-thin">
+          <div className="scroll-edge space-y-4 overflow-y-auto px-5 pb-5 pt-3 scrollbar-thin">
             {detailQ.isPending ? (
               <SectionSkeleton rows={5} />
             ) : detailQ.isError ? (

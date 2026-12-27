@@ -99,7 +99,7 @@ export function PagesSkeleton() {
   return (
     <div className="mx-auto min-h-dvh max-w-7xl space-y-6" role="status" aria-live="polite">
       <span className="sr-only">{t("pages.loading")}</span>
-      <div aria-hidden className="space-y-2 border-b border-border pb-4">
+      <div aria-hidden className="space-y-2">
         <Skeleton className="h-3 w-24" />
         <Skeleton className="h-8 w-64" />
       </div>
@@ -391,13 +391,13 @@ function PageDialog({ open, title, onClose, wide = false, children }: { open: bo
             wide ? "w-[min(44rem,calc(100vw-2rem))]" : "w-[min(26rem,calc(100vw-2rem))]",
           )}
         >
-          <div className="flex items-center gap-2 border-b border-border py-2 pl-5 pr-2">
+          <div className="flex items-center gap-2 pb-1 pl-5 pt-2 pr-2">
             <Dialog.Title className="min-w-0 grow truncate text-base font-semibold">{title}</Dialog.Title>
             <Dialog.Close aria-label={t("settings.close")} className={buttonVariants({ variant: "close" })}>
               <X aria-hidden strokeWidth={1.75} />
             </Dialog.Close>
           </div>
-          <div className="p-5">{children}</div>
+          <div className="px-5 pb-5 pt-3">{children}</div>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

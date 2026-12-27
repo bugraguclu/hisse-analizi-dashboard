@@ -102,7 +102,7 @@ export function MobileNav() {
         data-ending-style={ending}
         onTransitionEnd={finishExit}
       >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
+        <div className="flex h-14 shrink-0 items-center justify-between px-4">
           <Link href="/" onClick={closeMobileNav} aria-label={t("shell.home")} className="rounded-sm">
             <Wordmark />
           </Link>

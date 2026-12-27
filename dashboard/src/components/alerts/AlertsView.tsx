@@ -168,7 +168,7 @@ export function AlertsView() {
         ) : list.length === 0 ? (
           <p className="text-ui text-muted-foreground">{t("alerts.empty")}</p>
         ) : (
-          <ul className="divide-y divide-border border-y border-border">
+          <ul className="divide-y divide-border">
             {newestFirst.map((rule) => (
               <AlertRow
                 key={rule.id}
@@ -201,7 +201,7 @@ export function AlertsView() {
         ) : deliveryList.length === 0 ? (
           <p className="text-ui text-muted-foreground">{t("alerts.deliveriesEmpty")}</p>
         ) : (
-          <ul className="divide-y divide-border border-y border-border">
+          <ul className="divide-y divide-border">
             {deliveryList.map((delivery) => (
               <li key={delivery.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
                 <div className="min-w-0">

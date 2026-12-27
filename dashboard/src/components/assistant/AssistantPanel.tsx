@@ -473,7 +473,7 @@ export function AssistantPanel() {
             "md:inset-y-0 md:left-auto md:right-0 md:w-full md:max-w-[30rem] md:border-l md:border-border",
           )}
         >
-          <div className="flex items-center gap-1 border-b border-border py-2 pl-4 pr-2">
+          <div className="flex items-center gap-1 py-2 pl-4 pr-2">
             <Sparkles aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             <Dialog.Title className="ml-1.5 flex-1 truncate text-sm font-semibold">{t("assistant.title")}</Dialog.Title>
             <span className="mr-1 rounded-sm border border-border px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
@@ -489,7 +489,7 @@ export function AssistantPanel() {
             </Dialog.Close>
           </div>
 
-          <div ref={attachScroll} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 scrollbar-thin">
+          <div ref={attachScroll} onScroll={onScroll} className="scroll-edge min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 scrollbar-thin">
             {turns.length === 0 ? (
               <div className="space-y-4">
                 <Dialog.Description className="text-ui leading-relaxed text-muted-foreground">{t("assistant.intro")}</Dialog.Description>

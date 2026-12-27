@@ -369,10 +369,10 @@ export default function MakroScreen() {
     );
   };
 
-  const renderCalendarRow = (ev: EconomicCalendarEvent) => (
+  const renderCalendarRow = (ev: EconomicCalendarEvent, idx: number, all: readonly EconomicCalendarEvent[]) => (
     <View
       key={ev.id}
-      style={[styles.calRow, { borderBottomColor: colors.border }]}
+      style={[styles.calRow, { borderBottomColor: colors.border }, idx === all.length - 1 && styles.lastRow]}
       accessible
       accessibilityLabel={[
         formatIstanbulDate(ev.date),
@@ -553,7 +553,7 @@ export default function MakroScreen() {
                     subtitle="Grafiğini incelemek için bir göstergeye dokunun"
                   >
                     <View style={styles.quoteList}>
-                      {data.markets.slice(0, 6).map((q) => {
+                      {data.markets.slice(0, 6).map((q, idx, all) => {
                         const selected = q.key === resolvedMarketKey;
                         const ch = q.unit === "percent" ? q.change : q.change_percent;
                         const chColor =
@@ -573,6 +573,7 @@ export default function MakroScreen() {
                                 borderBottomColor: colors.border,
                                 backgroundColor: selected ? colors.accentLight : "transparent",
                               },
+                              idx === all.length - 1 && styles.lastRow,
                             ]}
                             onPress={() => setSelectedMarketKey(q.key)}
                             accessibilityRole="button" accessibilityState={{ selected }} accessibilityHint="Geçmiş grafiğini gösterir"
@@ -627,8 +628,8 @@ export default function MakroScreen() {
                   {data.corridor.recentChanges.length > 0 ? (
                     <View style={{ gap: Spacing.xs, marginTop: Spacing.xs }}>
                       <Text style={[styles.subLabel, { color: colors.textMuted }]}>SON FAİZ KARARLARI</Text>
-                      {data.corridor.recentChanges.slice(0, 5).map((chg) => (
-                        <View key={chg.date} style={[styles.kvRow, { borderBottomColor: colors.border }]}>
+                      {data.corridor.recentChanges.slice(0, 5).map((chg, idx, all) => (
+                        <View key={chg.date} style={[styles.kvRow, { borderBottomColor: colors.border }, idx === all.length - 1 && styles.lastRow]}>
                           <Text style={{ color: colors.textSecondary, fontSize: FontSize.xs }}>
                             {formatIstanbulDate(chg.date)}
                           </Text>
@@ -646,8 +647,8 @@ export default function MakroScreen() {
                   {data.corridor.upcomingPublications.length > 0 ? (
                     <View style={{ gap: Spacing.xs, marginTop: Spacing.xs }}>
                       <Text style={[styles.subLabel, { color: colors.textMuted }]}>TCMB YAYIN TAKVİMİ</Text>
-                      {data.corridor.upcomingPublications.map((pub) => (
-                        <View key={`${pub.type}-${pub.date}`} style={[styles.kvRow, { borderBottomColor: colors.border }]}>
+                      {data.corridor.upcomingPublications.map((pub, idx, all) => (
+                        <View key={`${pub.type}-${pub.date}`} style={[styles.kvRow, { borderBottomColor: colors.border }, idx === all.length - 1 && styles.lastRow]}>
                           <Text style={{ color: colors.textPrimary, fontSize: FontSize.xs }}>
                             {TCMB_EVENT_LABELS[pub.type] ?? pub.type}
                           </Text>
@@ -748,7 +749,7 @@ export default function MakroScreen() {
                           <Text style={[styles.subLabel, { color: colors.textMuted }]}>
                             {trUpper(MARKET_GROUP_LABELS[group] ?? group)}
                           </Text>
-                          {items.map((q) => {
+                          {items.map((q, idx, all) => {
                             const selected = q.key === resolvedMarketKey;
                             const ch = q.unit === "percent" ? q.change : q.change_percent;
                             const chColor =
@@ -768,6 +769,7 @@ export default function MakroScreen() {
                                     borderBottomColor: colors.border,
                                     backgroundColor: selected ? colors.accentLight : "transparent",
                                   },
+                                  idx === all.length - 1 && styles.lastRow,
                                 ]}
                                 onPress={() => setSelectedMarketKey(q.key)}
                                 accessibilityRole="button" accessibilityState={{ selected }} accessibilityHint="Geçmiş grafiğini gösterir"
@@ -803,8 +805,8 @@ export default function MakroScreen() {
                       <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>Satış</Text>
                       <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>Değişim</Text>
                     </View>
-                    {data.fxBulletinRates.slice(0, 10).map((rate) => (
-                      <View key={rate.currency} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
+                    {data.fxBulletinRates.slice(0, 10).map((rate, idx, all) => (
+                      <View key={rate.currency} style={[styles.tableRow, { borderBottomColor: colors.border }, idx === all.length - 1 && styles.lastRow]}>
                         <Text style={[styles.td, { flex: 1.2, color: colors.textPrimary, fontWeight: "600" }]}>
                           {rate.currency}
                         </Text>
@@ -1004,6 +1006,8 @@ export default function MakroScreen() {
 }
 
 const styles = StyleSheet.create({
+  // A rule stands between two rows, never after the last one.
+  lastRow: { borderBottomWidth: 0 },
   content: { paddingHorizontal: Spacing.lg, gap: Spacing.md },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   chipRow: { gap: Spacing.xs, paddingVertical: 2 },

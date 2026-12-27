@@ -249,7 +249,6 @@ export function MarketBreadthCard({ className }: { className?: string }) {
     <DashboardCard labelledBy={headingId} className={className} entranceOrder={2}>
       <CardHeading
         id={headingId}
-        className="border-b-0 pb-2"
         title={t("dashboard.breadth")}
         subtitle={breadth ? t(breadth.scope === "bist100" ? "dashboard.universeBist100" : "dashboard.universeAll") : undefined}
       />

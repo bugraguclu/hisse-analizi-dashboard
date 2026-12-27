@@ -263,7 +263,7 @@ export function EventsView() {
 export function EventsViewFallback() {
   return (
     <div aria-hidden="true" className="mx-auto max-w-7xl space-y-5">
-      <div className="space-y-2 border-b border-border pb-4">
+      <div className="space-y-2">
         <Skeleton className="h-8 w-56 max-w-full origin-left" />
         <Skeleton className="h-3.5 w-80 max-w-full origin-left bg-skeleton/70" />
       </div>

@@ -122,7 +122,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
           ]}
         />
 
-        <div className="border-b border-border pb-6">
+        <div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="rounded-sm bg-surface px-1.5 py-0.5 font-mono text-2xs font-semibold text-foreground">
               {concept.badge}
@@ -243,7 +243,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
       )}
 
       {/* Sequential prev / next navigation */}
-      <nav aria-label={copy.back} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5 text-xs">
+      <nav aria-label={copy.back} className="flex flex-wrap items-center justify-between gap-3 text-xs">
         {prev ? (
           <Link
             href={atlasHref(prev.slug)}

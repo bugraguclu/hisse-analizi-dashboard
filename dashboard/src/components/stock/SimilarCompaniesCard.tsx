@@ -173,7 +173,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
           ))}
         </tr>
         <tr>
-          <td colSpan={columns.length + 2} className="border-b border-border px-4 pb-2 text-left transition-colors group-hover:bg-row-hover">
+          <td colSpan={columns.length + 2} className="border-b border-border px-4 pb-2 text-left group-last:border-b-0 transition-colors group-hover:bg-row-hover">
             <p
               className="sticky left-4 w-[100cqw] whitespace-normal text-2xs leading-snug text-muted-foreground"
               title={t("similar.reasonTitle", { ticker })}
@@ -209,12 +209,12 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
           </thead>
           <tbody>
             <tr className="font-semibold">
-              <th scope="row" className={cn(STICKY, "border-b border-border bg-muted pb-2 font-normal")}>
+              <th scope="row" className={cn(STICKY, "bg-muted pb-2 font-normal")}>
                 <span className="block min-w-0">{nameBlock(data.company.symbol, data.company.name, true)}</span>
               </th>
-              <td className={cn(CELL, "border-b border-border bg-muted text-muted-foreground/70")}>{EMPTY_VALUE}</td>
+              <td className={cn(CELL, "bg-muted text-muted-foreground/70")}>{EMPTY_VALUE}</td>
               {columns.map((column) => (
-                <td key={column.metric} className={cn(CELL, "border-b border-border bg-muted text-foreground")}>
+                <td key={column.metric} className={cn(CELL, "bg-muted text-foreground")}>
                   {cell({ ...data.company.values, ...own }, data.company.loss && own.pe === undefined, column)}
                 </td>
               ))}

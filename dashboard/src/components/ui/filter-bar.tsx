@@ -909,7 +909,7 @@ export function FilterPanelSection({
   className?: string;
 }) {
   return (
-    <div className={cn("border-t border-border px-[18px] py-3", className)}>
+    <div className={cn("border-t border-border px-[18px] py-3 first:border-t-0", className)}>
       {label || actions ? (
         <div className="flex min-h-5 items-center justify-between gap-2 pb-2">
           <span id={labelId} className="text-2xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
@@ -1281,7 +1281,7 @@ function GroupsPanel({
     <>
       <div
         data-sheet-header=""
-        className="flex shrink-0 items-center justify-between border-b border-border py-1 pl-[18px] pr-1.5 text-2xs font-semibold uppercase tracking-[0.2em] text-muted-foreground"
+        className="flex shrink-0 items-center justify-between py-1 pl-[18px] pr-1.5 text-2xs font-semibold uppercase tracking-[0.2em] text-muted-foreground"
       >
         <span>{title}</span>
         <Button variant="close" onClick={() => menu.close(true)} aria-label={text.closePanel}>
@@ -1297,7 +1297,7 @@ function GroupsPanel({
           if (foldable && event.currentTarget.scrollTop > 0) unfold();
         }}
         className={cn(
-          "fb-fade-y min-h-0 flex-1 overflow-y-auto [scroll-padding-block-start:44px]",
+          "fb-fade-y scroll-edge min-h-0 flex-1 overflow-y-auto [scroll-padding-block-start:44px]",
           bodyCanScroll ? "overscroll-contain" : "overscroll-auto",
         )}
       >

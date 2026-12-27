@@ -20,6 +20,16 @@ const RULES: { pattern: RegExp; instead: string; allowed?: string[] }[] = [
   { pattern: /rounded-\[(?![12]px\])/, instead: "rounded-sm (tags), -md (controls), -lg (popups), -2xl (cards, dialogs)" },
   { pattern: /\bduration-|\bease-|\banimate-/, instead: "the motion-* classes (globals.css) and tokens (lib/motion.ts)" },
   { pattern: /transition-transform|transition-all/, instead: "motion-turn (globals.css)" },
+  // Hairlines: a rule stands between two items (AGENTS.md, Design).
+  { pattern: /divide-y[^"`]*(?<![\w:-])border-[ytb](?![\w-])|(?<![\w:-])border-[ytb](?![\w-])[^"`]*divide-y/, instead: "divide-y alone: no line before the first row or after the last" },
+  { pattern: /<(h[1-6]|Dialog\.Title)\b[^>]*(?<![\w:-])border-b(?![\w-])/, instead: "no line under a heading; a body that scrolls gets scroll-edge (globals.css)" },
+  { pattern: /<(tr|li)\b[^>]*\bkey=[^>]*(?<![\w:-])border-b(?![\w-])(?![^"`]*last:border)/, instead: "last:border-b-0 on the row" },
+  {
+    pattern: /(?<![\w:-])border-[ytb] [^"`]*\bbg-(muted|warn|surface)\b/,
+    instead: "the tint alone: a band needs no line beside it",
+    // The line under a table's column names stays.
+    allowed: ["components/discovery/DiscoveryStockTable.tsx", "components/events/EventContent.tsx"],
+  },
   { pattern: /transition-colors[^"`]*motion-press|motion-press[^"`]*transition-colors/, instead: "motion-press(-subtle) alone: it moves the colours too" },
 ];
 

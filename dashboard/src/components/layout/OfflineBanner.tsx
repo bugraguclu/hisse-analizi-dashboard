@@ -33,7 +33,7 @@ export function OfflineBanner() {
   if (!disconnected) return null;
 
   return (
-    <div role="status" className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-xs md:px-6">
+    <div role="status" className="bg-warn/10 px-4 py-2 text-xs md:px-6">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-foreground">
           <WifiOff className="h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />

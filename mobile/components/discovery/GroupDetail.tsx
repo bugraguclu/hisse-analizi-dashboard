@@ -70,7 +70,7 @@ const StockCard = React.memo(function StockCard({
           <ChangePill value={row.change_pct} size="sm" />
         </View>
       </View>
-      <View style={[styles.cardMetrics, { borderTopColor: colors.separator }]}>
+      <View>
         <MetricGrid
           activeKey={sortKey}
           items={metrics.map((key) => ({ key, label: STOCK_LABELS[key], value: stockMetricText(row, key) }))}
@@ -325,5 +325,4 @@ const styles = StyleSheet.create({
   identityStacked: { gap: 2 },
   price: { alignItems: "flex-end", gap: 2 },
   priceText: { fontSize: FontSize.md, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  cardMetrics: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm },
 });

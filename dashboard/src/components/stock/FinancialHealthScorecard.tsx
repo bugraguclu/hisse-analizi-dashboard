@@ -154,7 +154,7 @@ function AreaTable({
   return (
     <table className="w-full table-fixed border-collapse">
       <thead>
-        <tr className="border-b border-border">
+        <tr>
           <th scope="col" className="pb-1.5 text-left align-bottom text-xs font-semibold text-foreground">
             {t(AREA_LABEL[area.id])}
           </th>

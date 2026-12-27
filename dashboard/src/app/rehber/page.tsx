@@ -114,7 +114,7 @@ function GuideContent() {
                 )}
               </div>
 
-              <div className="space-y-2 border-t border-border pt-3">
+              <div className="space-y-2">
                 {entry.methodology && (
                   <p className="text-2xs leading-4 text-muted-foreground">{entry.methodology[locale]}</p>
                 )}

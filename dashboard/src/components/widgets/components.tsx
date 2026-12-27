@@ -21,7 +21,7 @@ export type { WidgetComponentProps, WidgetComponents };
 function Loading() {
   return (
     <div aria-hidden className="card-surface flex min-h-48 flex-col overflow-hidden">
-      <div className="flex h-12 shrink-0 items-center border-b border-border px-4">
+      <div className="flex h-10 shrink-0 items-center px-4 pt-2">
         <Skeleton className="h-3 w-32" />
       </div>
       <div className="space-y-3.5 p-4">

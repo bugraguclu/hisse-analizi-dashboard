@@ -94,7 +94,7 @@ export function DividendHistory({ ticker }: { ticker: string }) {
               </thead>
               <tbody>
                 {visible.map((d) => (
-                  <tr key={`${d.date}-${d.grossPerShare}`} className="border-b border-border/20 transition-colors hover:bg-row-hover">
+                  <tr key={`${d.date}-${d.grossPerShare}`} className="border-b border-border/20 last:border-b-0 transition-colors hover:bg-row-hover">
                     <th scope="row" className="whitespace-nowrap py-2 pl-4 pr-3 text-left font-mono font-normal text-muted-foreground">
                       {formatDay(d.date)}
                       {now !== null && d.time > now ? (
