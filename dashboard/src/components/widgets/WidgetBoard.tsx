@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import { Inbox, Plus } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { ChartHeightContext, MIN_CARD_CHART_HEIGHT } from "@/components/charts/chart-height";
 import { useMediaQuery } from "@/components/charts/use-coarse-pointer";

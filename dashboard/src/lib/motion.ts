@@ -1,10 +1,12 @@
+import { WAIT } from "./timing.ts";
+
 export const motionDuration = {
   press: 150,
   popover: 200,
   panel: 260,
   move: 250,
   fade: 220,
-  reveal: 420,
+  reveal: 400,
   pulse: 1760,
 } as const;
 
@@ -43,6 +45,7 @@ export function cubicBezier(curve: readonly [number, number, number, number]): s
 
 /** Applied at the document root so portaled surfaces share the same CSS tokens. */
 export const motionCss = {
+  "--wait-indicator": `${WAIT.indicator}ms`,
   "--motion-press": `${motionDuration.press}ms`,
   "--motion-popover": `${motionDuration.popover}ms`,
   "--motion-row": `${motionDuration.popover - staggerDelay(motionStagger.steps - 1)}ms`,
@@ -54,7 +57,7 @@ export const motionCss = {
   "--motion-fade-exit": `${exitDuration(motionDuration.fade)}ms`,
   "--motion-reveal": `${motionDuration.reveal}ms`,
   "--motion-pulse": `${motionDuration.pulse}ms`,
-  "--motion-pulse-step": "90ms",
+  "--motion-pulse-step": "60ms",
   "--motion-scale-press": motionScale.press,
   "--motion-scale-popover": motionScale.popover,
   "--motion-ease-out": cubicBezier(motionCurve.easeOut),

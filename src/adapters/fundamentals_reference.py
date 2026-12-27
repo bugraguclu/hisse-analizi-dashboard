@@ -66,6 +66,10 @@ logger = structlog.get_logger(__name__)
 # Reference data (dividends, capital increases, recommendations, holders, targets)
 # ---------------------------------------------------------------------------
 
+#: Long enough for the request after an early-served copy to pick up the finished fetch.
+TTL_SHARED_FETCH = 60
+
+
 @cached(TTL_REFERENCE, "fund_sermaye")
 async def _get_sermaye_items(ticker: str) -> list[dict[str, Any]]:
     """İş Yatırım "sermaye artırımları" records.
@@ -643,10 +647,16 @@ def _holder_records_sync(ticker: str) -> list[HolderRecord]:
     return records
 
 
+@cached(TTL_SHARED_FETCH, "fund_holders_raw")
+async def _get_holder_records(ticker: str) -> list[HolderRecord]:
+    records: list[HolderRecord] = await run_sync(_holder_records_sync, ticker)
+    return records
+
+
 async def fetch_holders(ticker: str) -> list[HolderRecord]:
     """İş Yatırım ownership structure (the legacy ``/holders`` source), provider order."""
     try:
-        records: list[HolderRecord] = await run_sync(_holder_records_sync, ticker)
+        records = await _get_holder_records(ticker)
     except Exception as e:
         status = 503 if isinstance(e, _UNREACHABLE_ERRORS) or "timed out" in str(e).lower() else 502
         raise MarketDataError(_MSG_REFERENCE, status_code=status) from e

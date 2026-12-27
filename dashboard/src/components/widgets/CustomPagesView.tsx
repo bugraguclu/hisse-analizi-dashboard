@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
 import { ArrowLeft, ArrowRight, BarChart3, ChartCandlestick, Coins, Copy, Ellipsis, Globe, LayoutDashboard, Pencil, Plus, Scale, SquarePlus, Trash2, X, type LucideIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { OPTION_CARD } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { MotionMenuPopup } from "@/components/ui/motion-surface";

@@ -24,6 +24,7 @@ from src.adapters.fundamentals import (
     get_live_news,
 )
 from src.adapters.utils import InvalidInputError, MarketDataError, finite_float, normalize_symbol, upstream_failure
+from src.core.latency import COPY_WAIT_SECONDS
 from src.core.meta import DataMeta, as_of_label, with_meta
 from src.core.time import utcnow
 from src.db.models import Company
@@ -238,6 +239,7 @@ async def company_info(ticker: str, db: AsyncSession = Depends(get_db)):
         session=db,
         delay_seconds=market_service.TV_DELAY_SECONDS,
         is_valid=lambda p: bool(p.get("info")),
+        copy_wait=COPY_WAIT_SECONDS,
     )
     failure = upstream_failure(payload)
     if failure is not None and failure[0] >= 500:
@@ -259,26 +261,34 @@ async def balance_sheet(ticker: str, quarterly: bool = False):
 
     Depo öncelikli (KAP ilk açıklanan + İş Yatırım ara dönemler); ``meta`` ile.
     """
-    return _respond(await fundamentals_service.get_statement_view(_symbol(ticker), section="balance", quarterly=quarterly))
+    return _respond(
+        await fundamentals_service.get_statement_view(
+            _symbol(ticker), section="balance", quarterly=quarterly, copy_wait=COPY_WAIT_SECONDS
+        )
+    )
 
 
 @fundamentals_router.get("/{ticker}/income-statement")
 async def income_statement(ticker: str, quarterly: bool = False):
     """Gelir tablosu (TL, mali yıl başından kümülatif; çeyreklikte ``discrete`` tek çeyrek değerleri)."""
-    return _respond(await fundamentals_service.get_statement_view(_symbol(ticker), section="income", quarterly=quarterly))
+    return _respond(
+        await fundamentals_service.get_statement_view(
+            _symbol(ticker), section="income", quarterly=quarterly, copy_wait=COPY_WAIT_SECONDS
+        )
+    )
 
 
 @fundamentals_router.get("/{ticker}/cashflow")
 async def cashflow(ticker: str, quarterly: bool = False):
     """Nakit akış tablosu (TL, kümülatif). Bankalarda ``available: false``. Depo öncelikli."""
-    return _respond(await fundamentals_service.get_cashflow_view(_symbol(ticker), quarterly=quarterly))
+    return _respond(await fundamentals_service.get_cashflow_view(_symbol(ticker), quarterly=quarterly, copy_wait=COPY_WAIT_SECONDS))
 
 
 async def _reference(fetch: Any, ticker: str, db: AsyncSession) -> dict[str, Any]:
     """Store-first reference payload (+ ``meta``); provider failures keep the legacy error contract."""
     symbol = _symbol(ticker)
     try:
-        payload, meta = await fetch(db, symbol)
+        payload, meta = await fetch(db, symbol, copy_wait=COPY_WAIT_SECONDS)
     except MarketDataError as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     return with_meta(payload, meta)
@@ -320,7 +330,7 @@ async def live_ratios(ticker: str):
 
     Tablolar depodan (KAP ilk açıklanan bazında kanonik kalemler), fiyat canlı; ``meta`` ile.
     """
-    return _respond(await fundamentals_service.get_live_ratios_view(_symbol(ticker)))
+    return _respond(await fundamentals_service.get_live_ratios_view(_symbol(ticker), copy_wait=COPY_WAIT_SECONDS))
 
 
 @fundamentals_router.get("/{ticker}/live-news")
@@ -337,6 +347,7 @@ async def live_news(ticker: str, db: AsyncSession = Depends(get_db)):
         ttl=timedelta(days=7),
         session=db,
         as_of=_latest_news_date,
+        copy_wait=COPY_WAIT_SECONDS,
     )
     failure = upstream_failure(payload)
     if failure is not None:

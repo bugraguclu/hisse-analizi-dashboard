@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useMemo, useState, type JSX, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AlertTriangle, CalendarPlus, Crosshair, Download, Hourglass, Info, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatMarketDate } from "@/lib/format";
@@ -40,6 +40,8 @@ import {
   toCsv,
   toIcs,
 } from "./calendar/utils";
+import { useBusyIndicator } from "@/hooks/use-wait";
+import { askAgain } from "@/lib/ask-again";
 
 /** @deprecated Legacy row shape (the calendar now fetches and normalizes its own data). */
 export interface CalendarItem {
@@ -126,7 +128,7 @@ function CalendarBody() {
         await api.economicCalendar({ countries: countriesKey.split(","), start: requested?.from, end: requested?.to }, signal),
       ),
     staleTime: 5 * 60_000,
-    refetchInterval: 10 * 60_000,
+    refetchInterval: askAgain(10 * 60_000),
     placeholderData: keepPreviousData,
   });
   // Viewing another window (a past month), the default one still supplies what is
@@ -138,6 +140,7 @@ function CalendarBody() {
     staleTime: 5 * 60_000,
     enabled: requested !== null,
   });
+  const [refreshing, beginRefresh] = useBusyIndicator(query.isFetching);
   const data = query.data;
   const allRows = data?.rows ?? EMPTY_ROWS;
   const homeData = requested !== null ? homeQuery.data : undefined;
@@ -277,9 +280,12 @@ function CalendarBody() {
         </div>
         <div className="flex items-center gap-1.5">
           <ToolbarButton
-            onClick={() => void query.refetch()}
-            label={query.isFetching ? tt("updating") : tt("refresh")}
-            icon={query.isFetching ? <Hourglass className="skeleton-pulse" aria-hidden /> : <RefreshCw aria-hidden />}
+            onClick={() => {
+              beginRefresh();
+              void query.refetch();
+            }}
+            label={refreshing ? tt("updating") : tt("refresh")}
+            icon={refreshing ? <Hourglass className="skeleton-pulse" aria-hidden /> : <RefreshCw aria-hidden />}
             iconOnly
           />
           <ToolbarButton

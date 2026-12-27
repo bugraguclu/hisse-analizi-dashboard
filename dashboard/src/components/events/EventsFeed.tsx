@@ -303,7 +303,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
         {/* Refetch with data on screen: a hairline progress cue instead of a skeleton flash. */}
         {isFetching && !isPending ? (
           <span aria-hidden="true" className="absolute inset-x-0 -bottom-px h-0.5 overflow-hidden">
-            <span className="block h-full w-full bg-primary/60 skeleton-pulse" />
+            <span className="block h-full w-full bg-primary/60 skeleton-wait" />
           </span>
         ) : null}
       </div>
@@ -312,7 +312,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
         <StaleNotice error={error} onRetry={onRetry} className="px-4 py-2 sm:px-5" />
       ) : null}
 
-      <div aria-busy={isFetching} className={cn("motion-fade", isPlaceholder && "opacity-60")}>
+      <div aria-busy={isFetching} className={cn("motion-fade", isPlaceholder && "dim-late")}>
         {body}
       </div>
 

@@ -67,6 +67,7 @@ from src.adapters.utils import (
 )
 from src.core import market_calendar
 from src.core.config import settings
+from src.core.latency import EXTRA_WAIT_SECONDS
 from src.core.meta import DataMeta, ServedFrom
 from src.core.time import period_months_ago, utcnow
 from src.db.repositories.market import (
@@ -717,7 +718,7 @@ async def get_quote_extras() -> QuoteExtras | None:
 # ---------------------------------------------------------------------------
 
 # An optional İş Yatırım read may add at most this much latency to a per-symbol payload.
-OFFICIAL_TIMEOUT_SECONDS = 3.0
+OFFICIAL_TIMEOUT_SECONDS = EXTRA_WAIT_SECONDS
 # Multi-symbol snapshots (watchlists) only add the official figures up to this size.
 OFFICIAL_OVERLAY_MAX_SYMBOLS = 3
 # companies.paid_in_capital is read for the whole table at most this often (it changes with statements).

@@ -14,6 +14,7 @@ import type {
   TcmbCalendarOut,
   TcmbRatesOut,
 } from "./types";
+import { askAgain } from "@/lib/ask-again";
 
 /**
  * Query keys live under ["macro", …] so they never collide with other pages
@@ -74,7 +75,7 @@ export function useMarkets() {
     queryKey: [...MACRO_QUERY_ROOT, "markets"],
     queryFn: ({ signal }) => api.macroMarkets(signal) as Promise<MarketsOut>,
     staleTime: STALE_TIME.market,
-    refetchInterval: MARKETS_REFRESH_MS,
+    refetchInterval: askAgain(MARKETS_REFRESH_MS),
   });
 }
 

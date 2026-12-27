@@ -3,6 +3,7 @@
 import type { ComponentType } from "react";
 import dynamic from "next/dynamic";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useIndicatorHandover } from "@/hooks/use-wait";
 import { HeadingWidget, NoteWidget } from "./basic";
 import type { WidgetComponentProps, WidgetComponents } from "./types";
 
@@ -19,6 +20,7 @@ export type { WidgetComponentProps, WidgetComponents };
 
 /** Stand-in while a card's code loads: a card-shaped skeleton. */
 function Loading() {
+  useIndicatorHandover();
   return (
     <div aria-hidden className="card-surface flex min-h-48 flex-col overflow-hidden">
       <div className="flex h-10 shrink-0 items-center px-4 pt-2">

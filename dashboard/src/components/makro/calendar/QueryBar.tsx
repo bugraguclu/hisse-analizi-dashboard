@@ -13,6 +13,7 @@ import { countryLabel, countrySearchNames, POPULAR_SEARCHES, useCalendarText } f
 import { CountryCodeBadge, Highlight } from "./parts";
 import type { CalendarCountry, CalendarRow, Importance } from "./types";
 import { fold, formatDay, isUpcoming, searchTerms } from "./utils";
+import { TYPING } from "@/lib/timing";
 
 type Option =
   | { kind: "popular"; id: string; query: string; next: CalendarRow | null }
@@ -21,7 +22,6 @@ type Option =
 
 /** belif's result count (Search.astro, sss.astro). */
 const MAX_RESULTS = 8;
-const COMMIT_DELAY_MS = 250;
 const WEIGHT: Record<Importance, number> = { high: 3, mid: 2, low: 1 };
 
 const matches = (row: CalendarRow, terms: string[]) => terms.every((term) => row.search.includes(term));
@@ -184,7 +184,7 @@ export function QueryBar({
     commitTimer.current = setTimeout(() => {
       setDraftState((cur) => (cur ? { base: next.trim(), text: cur.text } : null));
       onCommit(next.trim());
-    }, COMMIT_DELAY_MS);
+    }, TYPING.localFilter);
   }
 
   function commitNow(next: string) {

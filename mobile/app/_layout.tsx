@@ -31,6 +31,7 @@ import {
   useIsDarkTheme,
   useThemeColors,
 } from "../lib/theme";
+import { COPIED_MS } from "../lib/timing";
 
 // Hold the native splash until a real surface is ready (TusAnkiM pattern).
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -131,7 +132,7 @@ function ErrorFallback({
         `[Hisse Analizi Error]\nMessage: ${message}\nStack: ${componentStack || "N/A"}`,
       );
       setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      setTimeout(() => setCopied(false), COPIED_MS);
     } catch {
       // Ignore clipboard failures.
     }

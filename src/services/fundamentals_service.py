@@ -68,6 +68,7 @@ from src.adapters.fundamentals_common import (
 )
 from src.adapters.utils import MarketDataError, SymbolNotFoundError, tradingview_scan
 from src.core.config import settings
+from src.core.latency import COPY_WAIT_SECONDS, REFRESHING_NOTE
 from src.core.meta import DATA_META_HEADER, DataMeta, ServedFrom, meta_header, with_meta
 from src.core.time import utcnow
 from src.db.models import Company, DataSnapshot, FinancialFact, FinancialRatio, FinancialStatement
@@ -1324,6 +1325,7 @@ class StoreState:
             served_from=served_from,
             stale=stale,
             notes=list(notes),
+            refreshing=REFRESHING_NOTE in notes,
         )
 
 
@@ -1362,11 +1364,29 @@ def _is_error(payload: Any) -> bool:
     return isinstance(payload, dict) and bool(payload.get("error"))
 
 
-async def _live_sources(ticker: str, isy_wait: float) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    """Adapter sources within the view's latency budget; the full fetch is stored in the background."""
-    return await asyncio.wait_for(
-        fs._load_statement_sources(ticker, isy_wait=isy_wait), timeout=settings.fundamentals_live_timeout_seconds
-    )
+class _StillFetching(Exception):
+    """The provider needs longer than a visitor should wait, and there are stored figures to show."""
+
+
+def _stale_reason(error: BaseException) -> str:
+    return REFRESHING_NOTE if isinstance(error, _StillFetching) else _STALE_NOTE
+
+
+async def _live_sources(
+    ticker: str, isy_wait: float, copy_wait: float | None = None
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Adapter sources within the view's latency budget; the full fetch is stored in the background.
+
+    ``copy_wait``: the shorter budget of a view that has stored figures to show instead.
+    """
+    budget = asyncio.timeout(settings.fundamentals_live_timeout_seconds if copy_wait is None else copy_wait)
+    try:
+        async with budget:
+            return await fs._load_statement_sources(ticker, isy_wait=isy_wait)
+    except TimeoutError as e:
+        if budget.expired() and copy_wait is not None:
+            raise _StillFetching from e
+        raise
 
 
 async def _store_first_view(
@@ -1379,6 +1399,7 @@ async def _store_first_view(
     message: str,
     event: str,
     session_factory: SessionFactory,
+    copy_wait: float | None = None,
 ) -> dict[str, Any]:
     now = utcnow()
     max_age = timedelta(hours=settings.fundamentals_max_age_statements_hours)
@@ -1400,7 +1421,7 @@ async def _store_first_view(
     try:
         if store.tracked:
             start_background_refresh(ticker, session_factory)
-        kap, isy = await _live_sources(ticker, isy_wait)
+        kap, isy = await _live_sources(ticker, isy_wait, copy_wait if store.rows else None)
         payload = build(kap, isy, store.reference, store.cpi_factors)
         return with_meta(payload, _live_meta(ticker, kap, isy, payload.get("as_of")))
     except SymbolNotFoundError as e:
@@ -1410,7 +1431,7 @@ async def _store_first_view(
     except Exception as e:
         if store.rows:
             logger.info("fundamentals_served_stale", ticker=ticker, error=_error_text(e))
-            return from_store("stale", True, [_STALE_NOTE])
+            return from_store("stale", True, [_stale_reason(e)])
         return _failure(e, message, event, ticker, data=[])
 
 
@@ -1420,6 +1441,7 @@ async def get_statement_view(
     section: str,
     quarterly: bool = False,
     session_factory: SessionFactory = async_session_factory,
+    copy_wait: float | None = None,
 ) -> dict[str, Any]:
     """``/fundamentals/{t}/balance-sheet`` (``section="balance"``) and ``/income-statement`` (``"income"``)."""
     ticker = ticker.strip().upper()
@@ -1438,11 +1460,16 @@ async def get_statement_view(
         message=_MSG_STATEMENTS,
         event="fundamentals_balance_sheet_error" if section == "balance" else "fundamentals_income_stmt_error",
         session_factory=session_factory,
+        copy_wait=copy_wait,
     )
 
 
 async def get_cashflow_view(
-    ticker: str, *, quarterly: bool = False, session_factory: SessionFactory = async_session_factory
+    ticker: str,
+    *,
+    quarterly: bool = False,
+    session_factory: SessionFactory = async_session_factory,
+    copy_wait: float | None = None,
 ) -> dict[str, Any]:
     """``/fundamentals/{t}/cashflow``."""
     ticker = ticker.strip().upper()
@@ -1459,6 +1486,7 @@ async def get_cashflow_view(
         message=_MSG_CASHFLOW,
         event="fundamentals_cashflow_error",
         session_factory=session_factory,
+        copy_wait=copy_wait,
     )
 
 
@@ -1486,7 +1514,7 @@ async def _market_snapshot(ticker: str, company: Company | None, session_factory
 
 
 async def get_live_ratios_view(
-    ticker: str, *, session_factory: SessionFactory = async_session_factory
+    ticker: str, *, session_factory: SessionFactory = async_session_factory, copy_wait: float | None = None
 ) -> dict[str, Any]:
     """``/fundamentals/{t}/live-ratios``: stored facts (fresh) + live price; live statements otherwise."""
     ticker = ticker.strip().upper()
@@ -1519,7 +1547,7 @@ async def get_live_ratios_view(
     try:
         if store.tracked:
             start_background_refresh(ticker, session_factory)
-        kap, isy = await _live_sources(ticker, fs._ISY_WAIT_RATIOS)
+        kap, isy = await _live_sources(ticker, fs._ISY_WAIT_RATIOS, copy_wait if store.facts else None)
         facts = fs.facts_from_sources(kap, isy, reference=store.reference)
         snapshot = await fs.live_market_snapshot(ticker)
         payload = fs.build_live_ratios_view(
@@ -1535,7 +1563,7 @@ async def get_live_ratios_view(
     except Exception as e:
         if store.facts:
             logger.info("fundamentals_ratios_served_stale", ticker=ticker, error=_error_text(e))
-            return await from_store("stale", True, [_STALE_NOTE])
+            return await from_store("stale", True, [_stale_reason(e)])
         return _failure(e, _MSG_RATIOS, "live_ratios_error", ticker, ratios=None)
 
 
@@ -1618,14 +1646,15 @@ async def statements_for_api(
             try:
                 result = await asyncio.wait_for(
                     refresh_company_statements(ticker, session_factory=session_factory),
-                    timeout=settings.fundamentals_live_timeout_seconds,
+                    timeout=COPY_WAIT_SECONDS if rows else settings.fundamentals_live_timeout_seconds,
                 )
                 if not result.ok:
                     raise MarketDataError(_MSG_STATEMENTS, status_code=503)
                 served_from = "live"
             except Exception as e:
                 logger.info("fundamentals_financials_stale", ticker=ticker, error=_error_text(e))
-                served_from, stale, notes = "stale", True, [_STALE_NOTE]
+                slow = bool(rows) and isinstance(e, TimeoutError)
+                served_from, stale, notes = "stale", True, [REFRESHING_NOTE if slow else _STALE_NOTE]
             state.manifest = Manifest.from_row(
                 ticker, (await repo.manifests([ticker], populate_existing=True)).get(ticker)
             )
@@ -1658,7 +1687,8 @@ async def ratios_for_api(
         await _release_read_tx(session)  # end idle read tx: no connection held while waiting
         try:
             task = _start_recompute_task(ticker, session_factory=session_factory)
-            await asyncio.wait_for(asyncio.shield(task), timeout=settings.fundamentals_live_timeout_seconds)
+            wait = COPY_WAIT_SECONDS if rows else settings.fundamentals_live_timeout_seconds
+            await asyncio.wait_for(asyncio.shield(task), timeout=wait)
             rows = await repo.ratio_rows(company_id, populate_existing=True)
             manifest = Manifest.from_row(
                 ticker, (await repo.manifests([ticker], populate_existing=True)).get(ticker)
@@ -1667,12 +1697,13 @@ async def ratios_for_api(
             if not rows:
                 served_from, stale, notes = "stale", True, [_STALE_NOTE]
         except Exception as e:
+            slow = bool(rows) and isinstance(e, TimeoutError)
             logger.info("fundamentals_ratios_stale", ticker=ticker, error=_error_text(e))
             rows = await repo.ratio_rows(company_id, populate_existing=True)
             manifest = Manifest.from_row(
                 ticker, (await repo.manifests([ticker], populate_existing=True)).get(ticker)
             )
-            served_from, stale, notes = "stale", True, [_STALE_NOTE]
+            served_from, stale, notes = "stale", True, [REFRESHING_NOTE if slow else _STALE_NOTE]
         await _rehydrate_company(repo, company, ticker)
     selected = [r for r in rows if basis is None or r.basis == basis]
     latest_calc = max((_aware_utc(r.calculated_at) for r in selected), default=None)
@@ -1684,6 +1715,7 @@ async def ratios_for_api(
         served_from=served_from,
         stale=stale,
         notes=notes,
+        refreshing=REFRESHING_NOTE in notes,
     )
     return selected, meta
 

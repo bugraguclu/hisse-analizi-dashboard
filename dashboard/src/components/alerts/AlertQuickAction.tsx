@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BellPlus, Check, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { emptyAlertForm, sameAlert, type AlertRuleInput } from "@/lib/alerts/model";
 import { useLocale } from "@/lib/locale-context";

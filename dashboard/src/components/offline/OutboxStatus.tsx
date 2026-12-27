@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CloudUpload, TriangleAlert } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/use-network-status";
 import { useOutbox } from "@/hooks/use-outbox";
@@ -65,7 +65,6 @@ export function OutboxStatus() {
         if (entry.entity.startsWith("note:")) adoptServerNote(entry.target, resolution === "use-server" ? entry.current ?? null : undefined);
         void queryClient.invalidateQueries({ queryKey: ["me"] });
         toast(t("outbox.dropped", { what: whatOf(entry) }), {
-          duration: 10_000,
           action: { label: t("watchlist.undo"), onClick: () => void bringBack(entry).catch(() => toast.error(t("outbox.failed"))) },
         });
       }

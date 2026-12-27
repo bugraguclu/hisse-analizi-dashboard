@@ -54,6 +54,10 @@ logger = structlog.get_logger(__name__)
 
 RawHeaders = list[tuple[bytes, bytes]]
 
+#: ``meta.refreshing`` as the endpoints serialise it: a stored copy served while the provider's
+#: answer is still on its way. Never kept: the next request a few seconds later gets the new one.
+REFRESHING_MARK = b'"refreshing":true'
+
 #: After a failed background refresh the stale copy is served this long before the next try.
 REFRESH_RETRY_SECONDS = 5.0
 
@@ -112,6 +116,10 @@ class CachedResponse:
     created: float = field(default_factory=lambda: _now())
     etag: bytes = b""
     refresh_after: float = 0.0  # no background refresh before this moment
+
+    @property
+    def keepable(self) -> bool:
+        return self.status == 200 and REFRESHING_MARK not in self.body
 
     @property
     def size(self) -> int:
@@ -338,7 +346,7 @@ class ResponseCacheMiddleware:
         try:
             response = await self._execute(key, scope)
         finally:
-            new = response if response is not None and response.status == 200 else None
+            new = response if response is not None and response.keepable else None
             self.shared.store.background(self.shared.finish(key, claim.token, new, policy))
         return response
 
@@ -371,7 +379,7 @@ class ResponseCacheMiddleware:
         body = b"".join(chunks)
         etag = b'W/"' + hashlib.blake2b(body, digest_size=12).hexdigest().encode("ascii") + b'"'
         response = CachedResponse(status, headers, body, etag=etag)
-        if status == 200:
+        if response.keepable:
             self._keep(key, response)
         return response
 
@@ -381,7 +389,7 @@ class ResponseCacheMiddleware:
         if status == 200:
             headers += [
                 (b"etag", response.etag),
-                (b"cache-control", f"public, max-age=0, s-maxage={policy.fresh:.0f}".encode("ascii")),
+                (b"cache-control", f"public, max-age=0, s-maxage={policy.fresh if response.keepable else 0:.0f}".encode("ascii")),
                 (b"age", str(int(_now() - response.created)).encode("ascii")),
             ]
             if _etag_matches(request.headers.get("if-none-match"), response.etag):

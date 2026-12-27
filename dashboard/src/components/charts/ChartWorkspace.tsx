@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalSt
 import { createPortal } from "react-dom";
 import { onlineManager } from "@tanstack/react-query";
 import { Hourglass, RotateCcw, WifiOff, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState } from "@/components/shared/ErrorState";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
@@ -475,7 +475,7 @@ export function ChartWorkspace({
     return (
       <div className={cn("relative flex min-h-0 flex-col", fill && "flex-1")}>
         <div
-          className={cn("flex min-h-0 flex-col motion-fade", fill && "flex-1", status.placeholder && "opacity-50")}
+          className={cn("flex min-h-0 flex-col motion-fade", fill && "flex-1", status.placeholder && "dim-late")}
           aria-busy={status.placeholder || undefined}
         >
           <FinancialChart
@@ -543,7 +543,7 @@ export function ChartWorkspace({
         {busy ? (
           <span
             role="status"
-            className="pointer-events-none absolute right-0 top-0 inline-flex items-center gap-1 rounded-sm bg-card/90 px-1.5 py-0.5 text-2xs text-muted-foreground"
+            className="pointer-events-none absolute right-0 top-0 inline-flex items-center gap-1 rounded-sm bg-card/90 px-1.5 py-0.5 text-2xs text-muted-foreground indicator-late"
           >
             {online ? <Hourglass aria-hidden className="h-3 w-3 skeleton-pulse" /> : <WifiOff aria-hidden className="h-3 w-3" />}
             {t(online ? "chart.updating" : "chart.offline")}

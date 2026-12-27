@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import Link from "next/link";
 import { Dialog } from "@base-ui/react/dialog";
 import { Check, ChevronDown, ChevronUp, ExternalLink, LineChart, Link2, ListFilter, Hourglass, RefreshCw, Sparkles, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { categoryKeys, SEVERITY_TEXT_CLASS, severityKeys } from "@/components/shared/SeverityBadge";
 import { useNow } from "@/hooks/use-now";
 import { isApiError } from "@/lib/api";
@@ -30,6 +30,7 @@ import {
 } from "./model";
 import { useEventContent, useEventDetail } from "./queries";
 import { SeverityMarker } from "./ui";
+import { NOTICE } from "@/lib/timing";
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -129,7 +130,7 @@ function EventDetailBody({
       await navigator.clipboard.writeText(window.location.href);
       setCopied(true);
       clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => setCopied(false), 2000);
+      copyTimer.current = setTimeout(() => setCopied(false), NOTICE.copied);
       toast.success(t("drawer.copied"));
     } catch {
       toast.error(t("drawer.copyFailed"));

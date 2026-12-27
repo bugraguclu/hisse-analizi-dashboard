@@ -15,7 +15,7 @@ import {
   Landmark,
   Minus,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants, FOCUS_RING } from "@/components/ui/button";
 import { EMPTY_VALUE } from "@/lib/format";
@@ -39,6 +39,7 @@ import {
   toIcs,
   type ValueChange,
 } from "./utils";
+import { NOTICE } from "@/lib/timing";
 
 /** Rows rendered per "show more" step — keeps month-wide, all-country views fast. */
 export const PAGE_SIZE = 150;
@@ -512,7 +513,7 @@ function EventDetail({
 
   useEffect(() => {
     if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1_500);
+    const timer = setTimeout(() => setCopied(false), NOTICE.copied);
     return () => clearTimeout(timer);
   }, [copied]);
 

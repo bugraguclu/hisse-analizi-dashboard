@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { useLocale } from "@/lib/locale-context";
 import { UNSAVED_EVENT } from "@/lib/local-store/unsaved";
 
