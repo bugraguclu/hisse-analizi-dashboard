@@ -143,7 +143,8 @@ export function useCompareSeries(
   items: ReadonlyArray<{ symbol: string; kind: ChartKind }>,
   period: ChartPeriod,
   currency: ChartCurrency = "TRY",
-): CompareQueries {
+): CompareQueries & { retry: () => void } {
+  const queryClient = useQueryClient();
   const combined = useQueries({
     queries: items.map((item) => ({ ...chartHistoryOptions(item.kind, item.symbol, period, currency), select: selectChartHistory })),
     combine: combineCompare,
@@ -153,14 +154,20 @@ export function useCompareSeries(
     () => ({
       ...combined,
       series: combined.series.map((series) => (series && series.period === period && series.currency === currency ? series : undefined)),
+      retry: () => {
+        items.forEach((item, i) => {
+          if (combined.failed[i]) void queryClient.refetchQueries({ queryKey: chartHistoryOptions(item.kind, item.symbol, period, currency).queryKey });
+        });
+      },
     }),
-    [combined, period, currency],
+    [combined, period, currency, items, queryClient],
   );
 }
 
 interface CompareQueries {
   series: Array<ChartSeries | undefined>;
   pending: boolean;
+  /** Nothing to draw: the request failed, or the symbol has no bars in this period. */
   failed: boolean[];
 }
 
@@ -172,7 +179,7 @@ function combineCompare(results: Array<{ data?: ChartSeries; isPending: boolean;
   return {
     series: results.map((result) => result.data),
     pending: results.some((result) => result.isPending || result.isFetching),
-    failed: results.map((result) => result.isError && !result.data),
+    failed: results.map((result) => (result.isError && !result.data) || result.data?.bars.length === 0),
   };
 }
 

@@ -183,7 +183,7 @@ function ScaleGroup({ prefs, set, comparing }: { prefs: ChartPrefs; set: SetPref
           <Menu.RadioItem key={scale} value={scale} className={ITEM_CLASS} closeOnClick={false}>
             <RadioMark checked={value === scale} />
             <span className="flex-1">{t(SCALE_LABEL[scale])}</span>
-            {scale !== "normal" ? <kbd className="font-mono text-2xs text-muted-foreground">{scale === "log" ? "Alt+L" : "Alt+P"}</kbd> : null}
+            {scale !== "normal" ? <kbd className="pointer-coarse:hidden font-mono text-2xs text-muted-foreground">{scale === "log" ? "Alt+L" : "Alt+P"}</kbd> : null}
           </Menu.RadioItem>
         ))}
       </Menu.RadioGroup>
@@ -199,7 +199,7 @@ function SnapshotItems({ onSnapshot }: { onSnapshot: (action: "download" | "copy
       <Menu.Item className={ITEM_CLASS} onClick={() => onSnapshot("download")}>
         <Download aria-hidden className={ITEM_ICON_CLASS} />
         <span className="flex-1">{t("snapshot.download")}</span>
-        <kbd className="font-mono text-2xs text-muted-foreground">Alt+S</kbd>
+        <kbd className="pointer-coarse:hidden font-mono text-2xs text-muted-foreground">Alt+S</kbd>
       </Menu.Item>
       <Menu.Item className={ITEM_CLASS} onClick={() => onSnapshot("copy")}>
         <Copy aria-hidden className={ITEM_ICON_CLASS} />
@@ -239,7 +239,7 @@ function SetupItems({ onCostEdit, onShortcuts, onReset }: { onCostEdit: (() => v
       <Menu.Item className={ITEM_CLASS} onClick={onShortcuts}>
         <Keyboard aria-hidden className={ITEM_ICON_CLASS} />
         <span className="flex-1">{t("settings.shortcuts")}</span>
-        <kbd className="font-mono text-2xs text-muted-foreground">?</kbd>
+        <kbd className="pointer-coarse:hidden font-mono text-2xs text-muted-foreground">?</kbd>
       </Menu.Item>
       <Menu.Item className={ITEM_CLASS} onClick={onReset}>
         <RotateCcw aria-hidden className={ITEM_ICON_CLASS} />
@@ -405,7 +405,7 @@ function SimpleRest({
           onOpenChange={changeMenu}
           onOpenChangeComplete={finishMenu}
           trigger={
-            <ChipButton title={t("more.title")} aria-label={t("more.title")}>
+            <ChipButton data-chart-action="options" title={t("more.title")} aria-label={t("more.title")}>
               <Ellipsis />
               {compact ? null : <span>{t("more.button")}</span>}
             </ChipButton>
@@ -522,7 +522,7 @@ function FullRest({
             <SnapshotItems onSnapshot={onSnapshot} />
           </MenuPopup>
         </ReleaseMenu>
-        <ReleaseMenu onOpenChange={changeMenu} onOpenChangeComplete={finishMenu} trigger={<ToolButton label={t("settings.button")}><Settings2 /></ToolButton>}>
+        <ReleaseMenu onOpenChange={changeMenu} onOpenChangeComplete={finishMenu} trigger={<ToolButton action="options" label={t("settings.button")}><Settings2 /></ToolButton>}>
           <MenuPopup className="min-w-60">
             <DisplayGroup prefs={prefs} set={set} hasVolume={hasVolume} events={features.events} targets={targets} watermark label="settings.display" />
             <MenuSeparator />

@@ -38,7 +38,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
     [
       "keys.group.draw",
       [
-        [["Alt+T", "Alt+H", "Alt+V", "Alt+F", "Alt+B"], "keys.tools"],
+        [["Alt+T", "Alt+J", "Alt+H", "Alt+V", "Alt+F", "Alt+B"], "keys.tools"],
         [["Alt+M"], "keys.measure"],
         [["Delete"], "keys.delete"],
         [[`${mod}+Z`], "keys.undo"],

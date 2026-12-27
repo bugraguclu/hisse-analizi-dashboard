@@ -328,7 +328,65 @@ test("a key pressed the moment the chart appears keeps the period on screen", as
   const plot = await openChart(page, "/hisse/ASELS");
   await expect(plot).toHaveAttribute("data-early", "1");
   const { data } = recorded("market_ticker_ASELS_history__period_3mo_warmup_250.json");
+  // The crosshair is on the last bar, not where that bar was before the period was painted.
+  await page.mouse.move(5, 5);
+  const { x, y } = await box(plot);
+  const clip = { x, y, width: (await box(plot)).width, height: 260 };
+  // The price scale settles a few frames after the bars; a fast computer would catch it on the way.
+  await page.waitForTimeout(500);
+  const early = await page.screenshot({ clip });
+  await page.keyboard.press("Home");
+  await page.keyboard.press("End");
+  await page.waitForTimeout(200);
+  expect(await changedPixels(page, early, await page.screenshot({ clip }))).toBeLessThan(30);
   await page.keyboard.press("Home");
   await expect(summaryOf(page)).toContainText(tr(data[0].Close));
   await expect(page.getByRole("button", { name: "Görünümü sıfırla" })).toHaveCount(0);
+});
+
+test("another period never flashes figures read at the old one's place", async ({ page }) => {
+  await openChart(page, "/hisse/THYAO");
+  await choosePeriod(page, "5G");
+  // Every frame from now on: the price written next to "Tüm veriler".
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    Object.assign(window, { seenPrices: seen });
+    const look = () => {
+      const text = document.querySelector("[data-chart-summary]")?.textContent ?? "";
+      if (text.includes("Tüm veriler")) seen.add(text.slice(0, text.indexOf(" TL")));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.keyboard.press("Escape");
+  await page.mouse.move(5, 5);
+  await choosePeriod(page, "Tümü");
+  await page.mouse.move(5, 5);
+  await expect(summaryOf(page)).toContainText("Tüm veriler");
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => [...(window as unknown as { seenPrices: Set<string> }).seenPrices])).toEqual(["321,00"]);
+});
+
+test("a layer that arrives late leaves the keyboard's crosshair on the bar's price", async ({ page }) => {
+  // The analyst targets stretch the price scale after the key was pressed.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/ASELS\/price-targets/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const plot = await openChart(page, "/hisse/ASELS");
+  await page.mouse.move(5, 5);
+  await plot.focus();
+  await page.keyboard.press("End");
+  const clip = { ...(await box(plot)), height: 260 };
+  const without = await page.screenshot({ clip });
+  release();
+  await expect.poll(async () => changedPixels(page, without, await page.screenshot({ clip }))).toBeGreaterThan(1000);
+  await page.waitForTimeout(500);
+  const late = await page.screenshot({ clip });
+  await page.keyboard.press("Home");
+  await page.keyboard.press("End");
+  await page.waitForTimeout(200);
+  expect(await changedPixels(page, late, await page.screenshot({ clip }))).toBeLessThan(30);
 });

@@ -61,9 +61,15 @@ const DICT = {
   "compare.noResults": { tr: "Eşleşen hisse yok", en: "No matching stock", fr: "Aucune action correspondante" },
   "compare.clear": { tr: "Karşılaştırmayı kapat", en: "Stop comparing", fr: "Arrêter la comparaison" },
   "compare.loading": { tr: "Yükleniyor", en: "Loading", fr: "Chargement" },
+  "compare.retry": { tr: "Yeniden dene", en: "Try again", fr: "Réessayer" },
   "compare.failed": { tr: "{symbol} yüklenemedi", en: "Could not load {symbol}", fr: "Impossible de charger {symbol}" },
 
   "draw.button": { tr: "Çizim", en: "Draw", fr: "Dessin" },
+  "draw.liraOnly": {
+    tr: "Çizimler çizildikleri birimde durur: TL görünümünde {n} çizim var.",
+    en: "Drawings stay in the unit they were made in: {n} in the lira view.",
+    fr: "Les dessins restent dans leur unité : {n} dans la vue en livres.",
+  },
   "draw.title": { tr: "Çizim araçları: trend, yatay çizgi, Fibonacci…", en: "Drawing tools: trend line, horizontal line, Fibonacci…", fr: "Outils de dessin : tendance, ligne horizontale, Fibonacci…" },
 
   "unit.label": { tr: "Birim", en: "Unit", fr: "Unité" },
@@ -219,7 +225,7 @@ const DICT = {
   "keys.currency": { tr: "Dolar bazında / TL", en: "US dollars / lira", fr: "Dollars US / livres" },
   "keys.snapshot": { tr: "Görüntüyü PNG olarak indir", en: "Download the image as PNG", fr: "Télécharger l'image en PNG" },
   "keys.measure": { tr: "Ölçüm (veya Shift + sürükle)", en: "Measure (or Shift + drag)", fr: "Mesure (ou Maj + glisser)" },
-  "keys.tools": { tr: "Trend / yatay / dikey çizgi, Fibonacci, dikdörtgen", en: "Trend / horizontal / vertical line, Fibonacci, rectangle", fr: "Tendance / ligne horizontale / verticale, Fibonacci, rectangle" },
+  "keys.tools": { tr: "Trend, ışın, yatay ve dikey çizgi, Fibonacci, dikdörtgen", en: "Trend line, ray, horizontal and vertical line, Fibonacci, rectangle", fr: "Tendance, rayon, ligne horizontale et verticale, Fibonacci, rectangle" },
   "keys.delete": { tr: "Seçili çizimi sil", en: "Delete the selected drawing", fr: "Supprimer le dessin sélectionné" },
   "keys.undo": { tr: "Son çizim işlemini geri al", en: "Undo the last drawing change", fr: "Annuler la dernière modification" },
   "keys.escape": { tr: "İmleci, ölçümü veya seçimi kaldır", en: "Clear the cursor, measurement or selection", fr: "Effacer le curseur, la mesure ou la sélection" },
@@ -228,6 +234,7 @@ const DICT = {
   "chart.roleDescription": { tr: "etkileşimli grafik", en: "interactive chart", fr: "graphique interactif" },
   "chart.loading": { tr: "Grafik yükleniyor", en: "Loading chart", fr: "Chargement du graphique" },
   "chart.error": { tr: "Grafik verisi yüklenemedi", en: "Could not load the chart data", fr: "Impossible de charger les données du graphique" },
+  "chart.offline": { tr: "Çevrimdışı · bağlantı gelince yenilenir", en: "Offline · refreshes once connected", fr: "Hors ligne · actualisé dès la reconnexion" },
   "chart.updating": { tr: "Güncelleniyor", en: "Updating", fr: "Mise à jour" },
   "chart.live": { tr: "Canlı", en: "Live", fr: "En direct" },
   "chart.visibleRange": { tr: "Görünen aralık", en: "Visible range", fr: "Plage affichée" },
@@ -294,6 +301,11 @@ const DICT = {
   "cost.clear": { tr: "Kaldır", en: "Remove", fr: "Retirer" },
   "cost.close": { tr: "Kapat", en: "Close", fr: "Fermer" },
   "cost.note": { tr: "Yalnızca bu tarayıcıda saklanır", en: "Stored in this browser only", fr: "Enregistré dans ce navigateur uniquement" },
+  "cost.liraNote": {
+    tr: "Çizgi TL görünümünde çizilir · yalnızca bu tarayıcıda saklanır",
+    en: "The line is drawn in the lira view · stored in this browser only",
+    fr: "La ligne s'affiche dans la vue en livres · enregistré dans ce navigateur uniquement",
+  },
   "cost.invalid": { tr: "Sıfırdan büyük bir fiyat girin", en: "Enter a price above zero", fr: "Saisissez un prix supérieur à zéro" },
 
   // Expected events in the future space
@@ -301,8 +313,11 @@ const DICT = {
   "upcoming.earningsDetail": { tr: "KAP'ın beklenen bildirim takvimine göre", en: "From KAP's expected disclosure calendar", fr: "D'après le calendrier des publications attendues du KAP" },
   "upcoming.dividend": { tr: "İlan edilmiş temettü", en: "Announced dividend", fr: "Dividende annoncé" },
   "upcoming.dividendDetail": { tr: "Hisse başı brüt {gross} TL", en: "Gross {gross} TRY per share", fr: "Brut {gross} TRY par action" },
-  "upcoming.nextDividend": { tr: "Sonraki temettü: {date} ({days} gün) · {gross} TL", en: "Next dividend: {date} ({days} days) · {gross} TRY", fr: "Prochain dividende : {date} ({days} jours) · {gross} TRY" },
-  "upcoming.nextReport": { tr: "Sonraki bilanço: {date} ({days} gün)", en: "Next report: {date} ({days} days)", fr: "Prochain rapport : {date} ({days} jours)" },
+  "upcoming.nextDividend": { tr: "Sonraki temettü: {date} ({when}) · {gross} TL", en: "Next dividend: {date} ({when}) · {gross} TRY", fr: "Prochain dividende : {date} ({when}) · {gross} TRY" },
+  "upcoming.nextReport": { tr: "Sonraki bilanço: {date} ({when})", en: "Next report: {date} ({when})", fr: "Prochain rapport : {date} ({when})" },
+  "upcoming.today": { tr: "bugün", en: "today", fr: "aujourd'hui" },
+  "upcoming.tomorrow": { tr: "yarın", en: "tomorrow", fr: "demain" },
+  "upcoming.inDays": { tr: "{days} gün", en: "{days} days", fr: "{days} jours" },
 
   // One-click indicator sets
   "templates.title": { tr: "Hazır setler", en: "Presets", fr: "Préréglages" },

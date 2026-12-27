@@ -157,7 +157,7 @@ export function DrawingToolbar({
       aria-orientation={orientation}
       onKeyDown={onKeyDown}
       onFocus={onFocus}
-      className={cn("flex items-center gap-0.5 pointer-coarse:gap-1", vertical && "flex-col", className)}
+      className={cn("flex items-center gap-0.5 pointer-coarse:gap-1", vertical ? "flex-col" : "flex-wrap", className)}
     >
       {TOOLS.map((entry, index) => (
         <ToolButton

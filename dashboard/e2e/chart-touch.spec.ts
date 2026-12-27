@@ -96,3 +96,30 @@ test("a phone held sideways in full screen gives the height to the price", async
   // Nothing was removed: the menu still counts all four.
   await expect(dialog.getByRole("button", { name: /Göstergeler/ })).toContainText("4");
 });
+
+test("the drawing tools and the edit bar fit a phone", async ({ page }) => {
+  const plot = await openChart(page, "/hisse/ASELS");
+  await page.getByRole("button", { name: "Diğer grafik seçenekleri" }).tap();
+  await page.getByRole("menuitem", { name: /Çizim araçları/ }).tap();
+  const strip = page.getByRole("toolbar", { name: "Çizim araçları" });
+  const width = page.viewportSize()?.width ?? 0;
+  const fits = async (bar: Locator) => {
+    for (const button of await bar.getByRole("button").all()) {
+      const rect = await button.boundingBox();
+      expect(rect && rect.x >= 0 && rect.x + rect.width <= width, `${await button.getAttribute("aria-label")} is on the screen`).toBe(true);
+    }
+  };
+  await fits(strip);
+  await strip.getByRole("button", { name: /^Trend/ }).tap();
+  const rect = await box(plot);
+  await page.touchscreen.tap(rect.x + 70, rect.y + 130);
+  await expect(page.getByText("İkinci noktaya dokunun")).toBeVisible();
+  await page.touchscreen.tap(rect.x + 190, rect.y + 170);
+  const edit = page.getByRole("toolbar", { name: "Çizimi düzenle" });
+  await expect(edit).toBeVisible();
+  await fits(edit);
+  await edit.getByRole("button", { name: "Çizimi sil" }).tap();
+  await expect(edit).toHaveCount(0);
+  await strip.getByRole("button", { name: /^Geri al/ }).tap();
+  await expect(page.getByRole("button", { name: "Çizim", exact: true })).toContainText("1");
+});

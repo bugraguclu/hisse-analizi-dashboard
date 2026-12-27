@@ -55,7 +55,19 @@
 - **Görünüm korunur:** yeni veri ya da tema değişimi imleci, yakınlaştırmayı, elle ayarlanan fiyat ölçeğini ve sürüklenen bölme yüksekliğini sıfırlamaz. Grafik açılır açılmaz bir tuşa basılırsa seçili dönem kaymaz.
 - **Telefon:** dokununca o günün değeri okunur ve ekranda kalır. Tam ekranda kısa araç çubuğu kullanılır. Yatay tutulduğunda fiyat alanı sıkışıp ters dönüyordu; düzeltildi, sığmayan göstergeler belirtilir.
 - **Okunurluk:** analist hedefi uzun dönemlerde ekseni 2036'ya kadar uzatmaz; olay işaretleri birbirine değmez, aynı gün yinelenen KAP bildirimi tek satırda "×4" diye sayılır. Çok büyüyen hisselerde "Logaritmik göster" önerilir. İndirilen görselde uzun adlar taşmaz.
-- **Testler:** 17 göstergenin hepsi bağımsız hesapla karşılaştırılır; grafik için masaüstü ve dokunmatik tarayıcı testleri eklendi (`e2e/chart.spec.ts`, `e2e/chart-touch.spec.ts`).
+- **İşlevler tek tek denendi:**
+  - Ok tuşlarıyla görünen aralığın dışına yürürken günler atlanmaz; açılışta basılan tuş imleci doğru güne koyar.
+  - "Maliyetim" alanına yazılan "1.250" artık 1,25 değil 1.250 TL'dir; dört ondalığa kadar olduğu gibi kalır. TL dışındaki görünümde çizginin nerede çizildiği yazar.
+  - Çizimler gizliyken bir araç seçilirse çizimler geri gelir; önceden yapılan çizim ekrana düşmüyordu. Tam ekranda seçilen araç karta taşınıp ilk sürüklemede istenmeden çizmez.
+  - Tam ekranda Esc önce elindeki aracı ya da açık menüyü bırakır, sonra çıkar. Tab tuşu grafiğin arkasındaki sayfaya kaçmaz.
+  - Telefonda çizim araçlarının ve seçili çizimin düğmeleri (geri al, sil) ekranın dışında kalmaz.
+  - Karşılaştırılan hissenin verisi gelmezse adı ve "Yeniden dene" görünür. Dönem yüklenemezse kart küçülüp sayfayı zıplatmaz. Bağlantı yoksa "Güncelleniyor" yerine "Çevrimdışı" yazar.
+  - "Olaylar" kapatılınca beklenen temettü ve bilanço işaretleri de kalkar. Yarınki temettü "0 gün" değil "yarın" diye yazılır.
+  - Bir menüde seçim yapıp Esc ile kapatınca klavye odağı menünün düğmesine döner; önceden sayfanın başına düşüyordu.
+  - Aynı göstergeden ikincisi aynı uzunlukla eklenmez. Kısayol listesine ışın (Alt+J) eklendi.
+  - Dönem değişince üstteki satırda bir an eski dönemin konumundan okunan yanlış fiyat görünmez.
+  - Klavyeyle seçilen günün fiyat etiketi, ölçek sonradan değişse de o günün fiyatında kalır.
+- **Testler:** 17 göstergenin hepsi bağımsız hesapla karşılaştırılır; grafik için masaüstü ve dokunmatik tarayıcı testleri eklendi (`e2e/chart.spec.ts`, `e2e/chart-tools.spec.ts`, `e2e/chart-touch.spec.ts`).
 
 ### Alarmlar: kaçan ve yanlış çalan alarmlar, sitede görünen sonuç
 

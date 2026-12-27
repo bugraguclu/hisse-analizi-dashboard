@@ -26,7 +26,7 @@ import { sectorIndexOf } from "@/components/charts/sector-index";
 import { formatBarTime } from "@/components/charts/time";
 import { totalReturn } from "@/components/charts/total-return";
 import type { ChartBar, ChartEvent, ChartSeries, ChartType, ChartUnit, ChartView } from "@/components/charts/types";
-import { requestCurrency, seriesUnit } from "@/components/charts/units";
+import { istanbulDayIndex, requestCurrency, seriesUnit } from "@/components/charts/units";
 import { useMinWidth } from "@/hooks/use-min-width";
 import { useUnitConversion } from "@/components/charts/use-unit";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
@@ -270,6 +270,12 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
   const periodName = (value: ChartPeriod, lastTime: number) =>
     t(value === "1d" && now !== null && formatBarTime(lastTime, "date") !== formatBarTime(now, "date") ? "period.1d.last" : PERIOD_LABELS[value].long);
 
+  /** Counted in calendar days: at nine in the evening tomorrow's dividend is "yarın", not "0 gün". */
+  const daysAway = (time: number, from: number) => {
+    const days = Math.max(0, istanbulDayIndex(time) - istanbulDayIndex(from));
+    return days === 0 ? tc("upcoming.today") : days === 1 ? tc("upcoming.tomorrow") : tc("upcoming.inDays", { days });
+  };
+
   const summary = ({ series: shown, view, hoverIndex, mode, tight }: SummaryState) => {
     const range = view ?? windowView(shown);
     // Default 1D window: measure from the official previous close like the page header.
@@ -356,7 +362,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
           <span key="next-dividend" className="whitespace-nowrap text-muted-foreground">
             {tc("upcoming.nextDividend", {
               date: formatMarketDate(nextDividend.time, "dayMonth"),
-              days: Math.max(0, Math.round((nextDividend.time - now) / DAY_MS)),
+              when: daysAway(nextDividend.time, now),
               gross: nextDividend.grossPerShare ? formatNumber(nextDividend.grossPerShare, 2) : "—",
             })}
           </span>,
@@ -365,7 +371,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
       if (nextReport) {
         extras.push(
           <span key="next-report" className="whitespace-nowrap text-muted-foreground">
-            {tc("upcoming.nextReport", { date: formatMarketDate(nextReport.time, "dayMonth"), days: Math.max(0, Math.round((nextReport.time - now) / DAY_MS)) })}
+            {tc("upcoming.nextReport", { date: formatMarketDate(nextReport.time, "dayMonth"), when: daysAway(nextReport.time, now) })}
           </span>,
         );
       }
@@ -507,7 +513,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
         layers={{ targets, levels, extraLines, upcoming }}
         targetsToggle={hasTargets ? { on: prefs.targets, onChange: (on) => setPrefs({ ...prefs, targets: on }) } : null}
         onCostEdit={() => setCostOpen(true)}
-        belowToolbar={costOpen ? <CostEditor cost={cost} onSave={setCost} onClose={() => setCostOpen(false)} /> : null}
+        belowToolbar={costOpen ? <CostEditor cost={cost} lira={lira} onSave={setCost} onClose={() => setCostOpen(false)} /> : null}
         compareSuggestions={compareSuggestions}
       />
     </SectionCard>

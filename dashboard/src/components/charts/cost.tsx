@@ -4,7 +4,7 @@ import { useCallback, useId, useState, useSyncExternalStore } from "react";
 import { Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { parseDecimal } from "@/components/tarama/model";
+import { parseTypedDecimal } from "@/components/tarama/model";
 import { formatNumber } from "@/lib/format";
 import { WORKSPACE_STORAGE_EVENT } from "@/lib/local-store/storage";
 import { useChartI18n } from "./i18n";
@@ -50,11 +50,27 @@ export function useCostPref(symbol: string): [number | null, (cost: number | nul
   return [cost, write];
 }
 
+/** Two decimals like every price, up to four when the viewer typed them (an average is rarely round). */
+function costDecimals(cost: number): number {
+  return [2, 3].find((digits) => Math.abs(cost - Number(cost.toFixed(digits))) < 1e-9) ?? 4;
+}
+
 /** Row under the toolbar: "Ortalama maliyetiniz (TL) [____] Kaydet · Kaldır". */
-export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onSave: (cost: number | null) => void; onClose: () => void }) {
-  const { t } = useChartI18n();
+export function CostEditor({
+  cost,
+  lira,
+  onSave,
+  onClose,
+}: {
+  cost: number | null;
+  /** The chart shows lira: only there is the cost line drawn. */
+  lira: boolean;
+  onSave: (cost: number | null) => void;
+  onClose: () => void;
+}) {
+  const { t, locale } = useChartI18n();
   const inputId = useId();
-  const [text, setText] = useState(cost !== null ? formatNumber(cost) : "");
+  const [text, setText] = useState(cost !== null ? formatNumber(cost, costDecimals(cost)) : "");
   const [invalid, setInvalid] = useState(false);
   return (
     <form
@@ -67,7 +83,7 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        const value = parseDecimal(text);
+        const value = parseTypedDecimal(text, locale !== "en");
         if (value === null || !(value > 0)) {
           setInvalid(true);
           return;
@@ -114,7 +130,7 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
           {t("cost.invalid")}
         </span>
       ) : (
-        <span className="text-2xs text-muted-foreground">{t("cost.note")}</span>
+        <span className="text-2xs text-muted-foreground">{t(lira ? "cost.note" : "cost.liraNote")}</span>
       )}
       <Button variant="ghost" size="icon-xs" touch="area" onClick={onClose} aria-label={t("cost.close")} className="ml-auto">
         <X aria-hidden />
