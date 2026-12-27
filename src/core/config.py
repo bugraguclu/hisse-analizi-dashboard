@@ -307,10 +307,10 @@ class Settings(BaseSettings):
     # coupons, ...) never reach the model. Uses the LLM_* key and endpoint; without a key
     # (or with KAP_TRIAGE_ENABLED=false) the keyword rules keep deciding.
     kap_triage_enabled: bool = True
-    kap_triage_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
-    # Tried once when kap_triage_model stays rate limited (429); empty = off. Lightning
-    # scored 124/140 on the labelled test set (Ultra 132/140, the rules 95/140).
-    kap_triage_fallback_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    kap_triage_model: str = "qwen/qwen4-35b-a3b"
+    # Tried once when kap_triage_model stays rate limited (429); empty = off. On 89
+    # labelled disclosures: Qwen4 81, Super VL 76, Lightning 63 (docs/kap-onem-siniflandirma.md).
+    kap_triage_fallback_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     kap_triage_timeout_seconds: float = 60.0
     kap_triage_lookback_hours: float = 72.0  # disclosures published this recently are triaged
     kap_triage_batch_size: int = 20

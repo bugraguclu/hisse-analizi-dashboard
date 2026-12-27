@@ -2,10 +2,10 @@
 
 ## Yayımlanmamış
 
-### Yapay zekâ yeni modelde: Nemotron 3.5 Super VL
+### Yapay zekâ yeni modellerde: KAP önemi Qwen4, asistan Nemotron 3.5 Super VL
 
-- **Neden:** NVIDIA, `nemotron-3-ultra-550b-a55b` modelini 23 Aralık'tan beri "bulunamadı" (404) diye geri çeviriyordu; KAP önem ayrımı durmuştu. Asistan ve KAP önemi artık `nvidia/nemotron-3.5-super-vl-120b-a12b` kullanır (`LLM_MODEL`, `KAP_TRIAGE_MODEL`).
-- **KAP önemi:** yönerge yeni modele göre netleşti: ulusal kredi notundaki kademe değişikliği, yaklaşık 1 milyar TL ve üzerindeki sözleşmeler ve pazar değişikliği "yüksek"; fon, banka ve yabancı kurumların alım satımları ile MKK'nın günlük pay listeleri "bilgi" (`TRIAGE_VERSION` 4).
+- **Neden:** NVIDIA, `nemotron-3-ultra-550b-a55b` modelini 23 Aralık'tan beri "bulunamadı" (404) diye geri çeviriyordu; KAP önem ayrımı durmuştu. Beş model aynı işlerde denendi. KAP önemi artık `qwen/qwen4-35b-a3b` (`KAP_TRIAGE_MODEL`, yoğunlukta yedeği Super VL), asistan `nvidia/nemotron-3.5-super-vl-120b-a12b` (`LLM_MODEL`) kullanır.
+- **KAP önemi:** yönerge netleşti: ulusal kredi notundaki kademe değişikliği, yaklaşık 1 milyar TL ve üzerindeki sözleşmeler ve pazar değişikliği "yüksek"; fon, banka ve yabancı kurumların alım satımları ile MKK'nın günlük pay listeleri "bilgi" (`TRIAGE_VERSION` 4).
 - **Asistan:** milyar ile milyon karışırsa rakam veriyle karşılaştırılıp düzeltilir; yanıta karışan Çince sözcükler silinir; "BIST 100 bugün kaç?" gibi sorular veriye bakılmadan yanıtlanmaz.
 
 ### Borsa takvimi resmî kaynaktan, kendiliğinden

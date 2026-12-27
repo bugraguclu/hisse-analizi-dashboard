@@ -93,7 +93,7 @@ Asistan, OpenAI uyumlu bir sohbet uç noktası üzerinden çalışan, araç ça�
 Her KAP bildirimi **Yüksek**, **İzle** ya da **Bilgi** önem düzeyi alır. KAP alarmları bu düzeye göre push gönderir. Önem düzeyi iki yoldan verilir:
 
 - **Sabit formlar:** finansal rapor, devre kesici, sorumluluk beyanı, borçlanma aracı ihraçları gibi önemi içerikten bağımsız formlar bir tabloyla anında karara bağlanır.
-- **İçeriği değişen formlar:** Özel Durum, Pay Alım Satım, Geri Alım, Kredi Notu, Kâr Payı gibi formları dil modeli (varsayılan `nvidia/nemotron-3.5-super-vl-120b-a12b`) metni ve PDF ekleriyle birlikte okur. Model bir önem düzeyi ve tek cümlelik bir özet verir. Taranmış ekler önce görsel bir modelle okunur.
+- **İçeriği değişen formlar:** Özel Durum, Pay Alım Satım, Geri Alım, Kredi Notu, Kâr Payı gibi formları dil modeli (varsayılan `qwen/qwen4-35b-a3b`, yoğunlukta yedek `nvidia/nemotron-3.5-super-vl-120b-a12b`) metni ve PDF ekleriyle birlikte okur. Model bir önem düzeyi ve tek cümlelik bir özet verir. Taranmış ekler önce görsel bir modelle okunur.
 
 Bu formların push bildirimi en fazla 5 dakika model kararını bekler. Model yoksa ya da yanıt vermezse eski anahtar kelime kuralları devreye girer. Özette metinde geçmeyen bir rakam varsa özet atılır.
 
