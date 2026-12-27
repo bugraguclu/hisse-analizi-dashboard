@@ -52,6 +52,12 @@ describe("scorecard", () => {
     assert.deepEqual(ratios?.previous, { roe: 14.44, net_margin: 11.93 });
   });
 
+  test("a ratio built from the last fiscal year is labelled with that year", () => {
+    const ratios = mergeRatios(live({ pe_ratio: 6, ev_ebitda: 4 }, { ratio_bases: { ev_ebitda: "annual:2025/12" } }), []);
+    assert.deepEqual(ratios?.periods.ev_ebitda, { label: "2025", ttm: false });
+    assert.deepEqual(ratios?.periods.pe_ratio, { label: "2026/09", ttm: true });
+  });
+
   test("missing inputs: no overall score, nothing counted as zero", () => {
     const card = phone.buildScorecard({ ratios: null });
     assert.equal(card.overall, null);

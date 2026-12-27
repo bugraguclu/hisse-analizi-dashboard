@@ -25,6 +25,8 @@ export interface DragControls {
   isDragging: boolean;
   /** Lift the row; the next finger movement drags it. Call from onLongPress or a grip's onPressIn. */
   lift: () => void;
+  /** One step up (-1) or down (1), for VoiceOver, where dragging is not available. */
+  step: (delta: -1 | 1) => void;
   /** Put the row back if the finger lifted without moving. Call from onPressOut. */
   drop: () => void;
 }
@@ -258,6 +260,12 @@ export function ReorderableList<T>({
               isDragging,
               lift: () => arm(key),
               drop: disarm,
+              step: (delta) => {
+                const to = index + delta;
+                if (isDragging || to < 0 || to >= data.length) return;
+                haptic.light();
+                onReorder(index, to);
+              },
             })}
           </Animated.View>
         );
@@ -276,7 +284,13 @@ export function DragGrip({ controls, label }: { controls: DragControls; label: s
       hitSlop={12}
       accessibilityRole="adjustable"
       accessibilityLabel={label}
-      accessibilityHint="Sürükleyerek sırasını değiştir"
+      accessibilityHint="Yukarı kaydırınca bir üst sıraya, aşağı kaydırınca bir alt sıraya taşınır"
+      accessibilityValue={{ text: `${controls.index + 1}. sırada` }}
+      accessibilityActions={[
+        { name: "increment", label: "Yukarı taşı" },
+        { name: "decrement", label: "Aşağı taşı" },
+      ]}
+      onAccessibilityAction={(event) => controls.step(event.nativeEvent.actionName === "increment" ? -1 : 1)}
       style={styles.grip}
     >
       <Icon name="line.3.horizontal" size={17} color={colors.textMuted} weight="medium" />

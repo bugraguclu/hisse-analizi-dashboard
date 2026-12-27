@@ -193,7 +193,7 @@ function PeerRow({ peer, kapNames, isLast }: { peer: Peer; kapNames: Record<stri
     <Pressable
       onPress={() => openStock(peer.symbol)}
       accessibilityRole="link"
-      accessibilityLabel={[peer.symbol, peer.name, score, `${stockText("similar.why", "tr")} ${why}`]
+      accessibilityLabel={[peer.symbol, peer.name, score, why]
         .filter(Boolean)
         .join(", ")}
       style={({ pressed }) => [
@@ -213,7 +213,7 @@ function PeerRow({ peer, kapNames, isLast }: { peer: Peer; kapNames: Record<stri
           </Text>
         ) : null}
         <Text style={{ color: colors.textSecondary, fontSize: FontSize.xs, lineHeight: 17 }}>
-          <Text style={{ fontWeight: "600" }}>{stockText("similar.why", "tr")}</Text> {why}
+          {why}
         </Text>
       </View>
       <Icon name="chevron.right" size={12} color={colors.textMuted} weight="semibold" />

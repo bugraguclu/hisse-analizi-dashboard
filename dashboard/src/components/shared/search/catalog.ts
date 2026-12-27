@@ -140,9 +140,9 @@ export const GUIDE_ENTRIES: readonly GuideEntry[] = [
       fr: "Règles de catégorisation et de gravité des publications KAP.",
     },
     explanation: {
-      tr: "Temettü, sermaye artırımı, finansal sonuçlar ve pay geri alımı gibi kritik bildirimler Yüksek önemle işaretlenir. KAP sayfasında hisse, kategori, tarih ve serbest metinle filtreleme yapılabilir.",
-      en: "Dividends, capital increases, financial results and buybacks are highlighted as High severity. Filter by ticker, category, date and text on the KAP feed.",
-      fr: "Dividendes, augmentations de capital, résultats et rachats sont classés gravité Élevée sur le flux KAP.",
+      tr: "Önem, bildirimin içeriğine göre verilir. Finansal raporlar, yeni temettü ve sermaye kararları ile yeni geri alım programları genellikle Yüksek; süren bir programın günlük geri alımları ve temettü dağıtmama kararı Orta; hak kullanım tarihi gibi usule ilişkin duyurular Bilgi olarak işaretlenir. KAP sayfasında hisse, kategori, tarih ve serbest metinle filtreleme yapılabilir.",
+      en: "Severity follows the content of the filing. Financial reports, new dividend or capital decisions and new buyback programmes are usually High; daily buybacks under a running programme and decisions not to pay a dividend are Medium; procedural notices such as ex-dates are Info. Filter by ticker, category, date and text on the KAP feed.",
+      fr: "La gravité dépend du contenu de la publication. Les rapports financiers, les nouvelles décisions de dividende ou de capital et les nouveaux programmes de rachat sont en général au niveau Élevé ; les rachats quotidiens d'un programme en cours et l'absence de dividende au niveau Moyen ; les avis de procédure, comme les dates de détachement, au niveau Info. Le flux KAP se filtre par action, catégorie, date et texte.",
     },
     methodology: {
       tr: "Kaynak: Kamuyu Aydınlatma Platformu (KAP) bildirim akışı.",
@@ -183,12 +183,12 @@ export const GUIDE_ENTRIES: readonly GuideEntry[] = [
     category: "usage",
     title: { tr: "Arama, Klavye Kısayolları ve Sayfa Düzeni", en: "Search, Shortcuts & Workspace Layout", fr: "Recherche, raccourcis et disposition" },
     summary: {
-      tr: "⌘K / Ctrl+K veya / ile her yerden arama açın; Özelleştir ile kartları sürükleyip boyutlandırın.",
+      tr: "⌘K / Ctrl+K veya / ile her yerden arama açın; «Düzenle» ile kartları sürükleyip boyutlandırın.",
       en: "Open search anywhere with ⌘K / Ctrl+K or /; use Customize to drag and resize page cards.",
       fr: "Ouvrez la recherche partout avec ⌘K / Ctrl+K ou / ; utilisez Personnaliser pour réorganiser les cartes.",
     },
     explanation: {
-      tr: "Tek arama kutusu hisseleri, hazır taramaları, makro bölümleri, teknik göstergeleri ve kavram rehberini birlikte bulur. Geniş ekranda «Özelleştir» düğmesiyle kart düzeninizi kaydedebilirsiniz.",
+      tr: "Tek arama kutusu hisseleri, hazır taramaları, makro bölümleri, teknik göstergeleri ve kavram rehberini birlikte bulur. Geniş ekranda «Düzenle» düğmesiyle kart düzeninizi kaydedebilirsiniz.",
       en: "One search bar finds stocks, screener presets, macro sections, indicators and concept guides. On desktop, click «Customize» to arrange and save card layouts.",
       fr: "Une seule barre de recherche trouve actions, filtres, sections macro, indicateurs et guides. Sur grand écran, « Personnaliser » permet d'enregistrer votre disposition.",
     },
@@ -430,9 +430,9 @@ const TOOL_SPECS: readonly ToolSpec[] = [
   screenTool(
     "buy_rec",
     "TARAMA",
-    { tr: "Analist AL Önerisi Olanlar", en: "Analyst Buy Consensus", fr: "Consensus d'achat analystes" },
-    { tr: "Analist tavsiyesi AL olan ve hedef potansiyeli yüksek hisseler", en: "Stocks with analyst Buy rating sorted by upside", fr: "Actions recommandées à l'achat triées par potentiel" },
-    ["analist", "hedef fiyat", "al onerisi", "buy recommendation", "upside", "potansiyel"],
+    { tr: "İş Yatırım AL Önerisi Olanlar", en: "İş Yatırım Buy Rating", fr: "Recommandation Achat d'İş Yatırım" },
+    { tr: "İş Yatırım'ın AL önerdiği hisseler, hedef fiyat potansiyeline göre sıralı", en: "Stocks İş Yatırım rates Buy, sorted by upside", fr: "Actions recommandées à l'achat par İş Yatırım, triées par potentiel" },
+    ["analist", "analist tavsiyesi", "analyst buy rating", "analystes", "hedef fiyat", "al onerisi", "buy recommendation", "upside", "potansiyel"],
   ),
 ];
 

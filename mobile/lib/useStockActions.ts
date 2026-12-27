@@ -6,6 +6,7 @@ import { useAppContext } from "../contexts/AppContext";
 import { routeForAction, routeHref } from "./externalLinking";
 import { formatPrice, formatSignedPercent } from "./format";
 import { useIsDarkTheme } from "./theme";
+import { announceWatchlistAdd } from "./watchlistFeedback";
 
 export interface StockActionInfo {
   name?: string | null;
@@ -56,8 +57,7 @@ export function useStockActions() {
               removeTickerFromWatchlist(ticker, list?.id);
               haptic.warning();
             } else {
-              addTickerToWatchlist(ticker, list?.id);
-              haptic.success();
+              announceWatchlistAdd(addTickerToWatchlist(ticker, list?.id));
             }
           }
           if (index === 2) {

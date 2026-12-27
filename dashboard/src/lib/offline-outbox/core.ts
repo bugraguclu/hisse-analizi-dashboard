@@ -71,18 +71,32 @@ export interface ReplaySummary {
   applied: AppliedResult[];
 }
 
+export interface ReplayOptions {
+  apiBase?: string;
+  now?: () => number;
+  /** How long one request may stay unanswered before the run stops and retries later. */
+  timeoutMs?: number;
+  /** Runs a queue read-modify-write so that no other context changes the queue meanwhile. */
+  exclusive?: <T>(task: () => Promise<T>) => Promise<T>;
+  /** Called for each accepted entry, inside the same `exclusive` step that removes it. */
+  onApplied?: (result: AppliedResult) => void;
+}
+
 /**
  * Replay pending entries in order. Self-contained on purpose (see module doc).
  * Callers serialize runs (Web Locks) so a page and the service worker never
- * replay at the same time.
+ * replay at the same time. Requests are sent outside `exclusive`: a change saved
+ * while one is waiting is queued at once, so the queue is read again after it.
  */
 export async function replayOutbox(
   store: OutboxStoreLike,
   fetchImpl: typeof fetch,
-  options: { apiBase?: string; now?: () => number } = {},
+  options: ReplayOptions = {},
 ): Promise<ReplaySummary> {
   const apiBase = options.apiBase ?? "/api";
   const now = options.now ?? (() => Date.now());
+  const timeoutMs = options.timeoutMs ?? 30000;
+  const exclusive = options.exclusive ?? (<T>(task: () => Promise<T>) => task());
   const summary: ReplaySummary = { sent: 0, conflicts: 0, rejected: 0, transient: false, applied: [] };
 
   const build = (entry: OutboxEntry): { method: string; path: string; body: unknown } => {
@@ -108,23 +122,64 @@ export async function replayOutbox(
     return data && typeof data.version === "number" ? data.version : null;
   };
 
-  const entries = (await store.list()).slice().sort((a, b) => a.seq - b.seq);
-  const blocked: Record<string, true> = {};
-
-  for (let index = 0; index < entries.length; index += 1) {
-    const entry = entries[index];
-    if (entry.status !== "pending") {
-      blocked[entry.entity] = true;
-      continue;
+  const parseObject = (text: string): Record<string, unknown> | null => {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
     }
-    if (blocked[entry.entity]) continue;
+  };
+
+  const readQueue = async () => (await store.list()).slice().sort((a, b) => a.seq - b.seq);
+
+  /** The first entry that may be sent, marked as attempted; null when nothing is left to send. */
+  const takeNext = async (): Promise<OutboxEntry | null> => {
+    const entries = await readQueue();
+    const blocked: Record<string, true> = {};
+    for (let index = 0; index < entries.length; index += 1) {
+      const entry = entries[index];
+      if (entry.status === "pending" && !blocked[entry.entity]) {
+        entry.attempts += 1;
+        entry.lastAttemptAt = now();
+        await store.put(entry);
+        return entry;
+      }
+      blocked[entry.entity] = true;
+    }
+    return null;
+  };
+
+  /** Keep an entry's new state, unless the user dropped it while its request was under way. */
+  const update = (entry: OutboxEntry) =>
+    exclusive(async () => {
+      const entries = await store.list();
+      if (entries.some((candidate) => candidate.id === entry.id)) await store.put(entry);
+    });
+
+  const accept = (entry: OutboxEntry, data: Record<string, unknown> | null) =>
+    exclusive(async () => {
+      await store.remove(entry.id);
+      const entries = await readQueue();
+      const later = entries.find((candidate) => candidate.entity === entry.entity && candidate.id !== entry.id);
+      if (later && later.baseFrom === "previous") {
+        later.base = resultVersion(entry, data);
+        later.baseFrom = "fixed";
+        await store.put(later);
+      }
+      summary.sent += 1;
+      summary.applied.push({ entry, data });
+      if (options.onApplied) options.onApplied({ entry, data });
+    });
+
+  for (;;) {
+    const entry = await exclusive(takeNext);
+    if (!entry) return summary;
 
     const request = build(entry);
-    entry.attempts += 1;
-    entry.lastAttemptAt = now();
-    await store.put(entry);
-
-    let response: Response;
+    let status = 0;
+    let data: Record<string, unknown> | null = null;
+    let failure: string | null = null;
     try {
       const headers: Record<string, string> = {
         accept: "application/json",
@@ -132,82 +187,55 @@ export async function replayOutbox(
         "Idempotency-Key": entry.id,
       };
       if (request.body !== undefined) headers["content-type"] = "application/json";
-      response = await fetchImpl(apiBase + request.path, {
+      const response = await fetchImpl(apiBase + request.path, {
         method: request.method,
         headers,
         body: request.body === undefined ? undefined : JSON.stringify(request.body),
         cache: "no-store",
         credentials: "same-origin",
+        signal: typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(timeoutMs) : undefined,
       });
+      status = response.status;
+      if (status >= 500 || status === 429 || status === 408) failure = "HTTP " + status;
+      else if (status !== 204) {
+        data = parseObject(await response.text());
+        // Not our server's answer (a hotel or airport sign-in page, for example): nothing was saved.
+        if (response.ok && data === null) failure = "unreadable answer";
+      }
     } catch (error) {
-      entry.error = error instanceof Error ? error.message : "network error";
-      await store.put(entry);
+      failure = error instanceof Error ? error.message : "network error";
+    }
+
+    if (failure !== null) {
+      entry.error = failure;
+      await update(entry);
       summary.transient = true;
-      break;
+      return summary;
     }
 
-    if (response.status >= 500 || response.status === 429 || response.status === 408) {
-      entry.error = "HTTP " + response.status;
-      await store.put(entry);
-      summary.transient = true;
-      break;
-    }
-
-    let data: Record<string, unknown> | null = null;
-    if (response.status !== 204) {
-      try {
-        const parsed: unknown = await response.json();
-        data = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
-      } catch {
-        data = null;
-      }
-    }
-
-    if (response.ok) {
-      await store.remove(entry.id);
-      summary.sent += 1;
-      summary.applied.push({ entry, data });
-      const version = resultVersion(entry, data);
-      for (let next = index + 1; next < entries.length; next += 1) {
-        const later = entries[next];
-        if (later.entity !== entry.entity) continue;
-        if (later.baseFrom === "previous") {
-          later.base = version;
-          later.baseFrom = "fixed";
-          await store.put(later);
-        }
-        break;
-      }
+    if (status >= 200 && status < 300) {
+      await accept(entry, data);
       continue;
     }
 
     const code = data && typeof data.code === "string" ? data.code : null;
-    const detail = data && typeof data.detail === "string" ? data.detail : "HTTP " + response.status;
-    if (response.status === 409 && code === "version_conflict") {
+    entry.error = data && typeof data.detail === "string" ? data.detail : "HTTP " + status;
+    if (status === 409 && code === "version_conflict") {
       const current = data && data.current && typeof data.current === "object" ? (data.current as Record<string, unknown>) : null;
       // The server already holds exactly this text: nothing to decide.
       if (entry.kind === "note.put" && current && entry.payload && current.text === entry.payload.text) {
-        await store.remove(entry.id);
-        summary.sent += 1;
-        summary.applied.push({ entry, data: current });
+        await accept(entry, current);
         continue;
       }
       entry.status = "conflict";
       entry.current = current;
-      entry.error = detail;
-      await store.put(entry);
-      blocked[entry.entity] = true;
       summary.conflicts += 1;
-      continue;
+    } else {
+      entry.status = "rejected";
+      summary.rejected += 1;
     }
-
-    entry.status = "rejected";
-    entry.error = detail;
-    await store.put(entry);
-    blocked[entry.entity] = true;
-    summary.rejected += 1;
+    await update(entry);
   }
-  return summary;
 }
 
 // --- Enqueue planning (pure) -----------------------------------------------------------
@@ -232,17 +260,37 @@ export interface OutboxPlan {
 
 const neverSent = (entry: OutboxEntry) => entry.status === "pending" && entry.attempts === 0;
 
+const newestVersion = (...versions: Array<number | null>): number | null =>
+  versions.reduce((newest, version) => (version !== null && (newest === null || version > newest) ? version : newest), null);
+
 /**
  * Where a new change goes. Unsent edits of the same item are merged (the server
  * only needs the latest text); creating and deleting an item that never reached
  * the server cancels out. Anything that may already have reached the server is
  * kept and the new change chains on its result. `confirmedVersion` is the version the
- * server gave this item last: an edit form opened before the create was answered does
- * not know it, and by now there may be no entry left to chain on.
+ * server gave this item last: an edit started before the previous change was answered
+ * does not know it, and by now there may be no entry left to chain on. A refused change
+ * is never sent again, so the new one takes its place instead of waiting behind it.
  */
 export function planEnqueue(existing: readonly OutboxEntry[], draft: OutboxDraft, confirmedVersion: number | null = null): OutboxPlan {
   const same = existing.filter((entry) => entry.entity === draft.entity).sort((a, b) => a.seq - b.seq);
   const last = same.at(-1);
+
+  const refused = same.find((entry) => entry.status === "rejected");
+  if (refused) {
+    const remove = same.map((entry) => entry.id);
+    const isDelete = draft.kind === "alert.delete" || draft.kind === "note.delete";
+    const base = newestVersion(draft.base, refused.base, confirmedVersion);
+    const neverOnServer = refused.kind === "alert.create" || (refused.kind === "note.put" && base === null);
+    if (neverOnServer && isDelete) return { put: [], remove };
+    const entry: OutboxEntry = { ...draft, base, baseFrom: "fixed", status: "pending", attempts: 0, error: null };
+    if (refused.kind === "alert.create" && draft.kind === "alert.update") {
+      entry.kind = "alert.create";
+      entry.base = null;
+      entry.payload = Object.assign({}, ...same.map((queued) => queued.payload), draft.payload);
+    }
+    return { put: [entry], remove };
+  }
 
   if (last && neverSent(last)) {
     if (draft.kind === "note.put" && last.kind === "note.put") {
@@ -259,7 +307,7 @@ export function planEnqueue(existing: readonly OutboxEntry[], draft: OutboxDraft
 
   const entry: OutboxEntry = {
     ...draft,
-    base: draft.kind === "alert.update" && same.length === 0 ? (draft.base ?? confirmedVersion) : draft.base,
+    base: draft.kind !== "alert.create" && same.length === 0 ? newestVersion(draft.base, confirmedVersion) : draft.base,
     baseFrom: same.length > 0 ? "previous" : "fixed",
     status: "pending",
     attempts: 0,

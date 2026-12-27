@@ -10,6 +10,7 @@
 - **Hareket:** makro açıklamaları, hisse seçici, sayfa menüsü ve çizim silme onayı diğer menüler gibi açılır. Yasal uyarı, yedekleme ve alarm pencereleri birden belirmek yerine yumuşak açılıp kapanır. Renk geçişleri tek süreyi kullanır; "hareketi azalt" ayarında kayma ve dönme olmaz.
 - **Satır vurgusu ve odak halkası:** sekiz ayrı ton ve dört ayrı halka yerine birer tane.
 - **Koruma:** `design-usage.test.ts` bu parçaların ikinci bir kopyası yazılırsa hata verir; `e2e/motion.spec.ts` açılış ve kapanış hareketini tarayıcıda ölçer. Görsel karşılaştırma masaüstünü sessizce atlıyordu, düzeltildi.
+
 ### Site metinleri kısaltıldı
 
 - Atlas'taki 18 kavramda aynı bilgiyi ikinci kez veren maddeler ve cümleler çıkarıldı (tr/en/fr). Başlıklar, sayfa açıklamaları, sorular, adresler, formüller ve kaynaklar değişmedi.
@@ -167,6 +168,57 @@ Yeni sayfa eklenmedi; düzenleme ekranındaki özen bütün sayfalara taşındı
 - Asistan bir hissenin sektörünü, oranlarının sektör medyanına göre yerini, 1 yıllık getirisini ve temettü verimini yanıtlayabiliyor.
 - Asistan, KAP önem düzeyinin bildirimin tamamı ve okunabilen PDF ekleri okunarak belirlendiğini doğru anlatıyor.
 - Günlük soru sınırına ulaşıldığında asistan bekleme süresini saniye yerine saat olarak gösteriyor.
+
+**Grafik, takvim ve tarihler**
+
+- Kavram Atlası'ndaki şirket analiz karnesi, büyüme oranları ve teknik özet sayfaları artık karnenin gerçek kurallarını anlatıyor: dört başlık, enflasyon düşüldükten sonra puanlanan büyüme, teknik sinyal yok.
+- "Dün" ve "yarın" gibi ifadeler artık İstanbul takvim gününe göre yazılıyor; aylar ve yıllar da "geçen yıl" yerine "11 ay önce" gibi sayıyla gösteriliyor.
+- Ekonomik takvimde 124 güne kadar olan özel tarih aralıklarının son günleri artık eksik kalmıyor.
+- 5 yıllık ve Tümü grafiklerindeki "Temettü dahil" çizgisi, temettüyü bir sonraki hafta veya ayda değil, hak kullanım tarihinin bulunduğu hafta veya ayda ekliyor.
+- Ekonomik takvimin CSV dosyasında eksi yüzdelerin başına artık fazladan kesme işareti konmuyor.
+- Grafik altın gramı, dolar veya euro ile gösterilirken çok küçük ATR değerlerinin ekseni artık değerlere uygun aralıklarla bölünüyor.
+- Bedelsiz sermaye artırımından sonra temettü verimi ve "Temettü dahil" çizgisi güncel pay sayısına göre hesaplanıyor.
+
+**Not, alarm, arama ve düzen**
+
+- Bağlantı takıldığında kaydedilen not ya da alarm artık hemen sıraya alınıyor ve sekme kapansa da kaybolmuyor.
+- Bir notu arka arkaya iki kez kaydetmek artık kendi değişikliğinizle çakışma uyarısı vermiyor.
+- Sunucunun kabul etmediği bir alarmı düzenlemek ya da silmek artık işe yarıyor; değişiklik sırada takılı kalmıyor.
+- Alarm fiyatına 1.250 veya 1,234.50 gibi binlik ayırıcıyla yazılan sayılar artık doğru okunuyor.
+- Alarmda Düzenle'ye basınca form ekrana geliyor, kaydedince ya da vazgeçince listeye dönülüyor.
+- Takip listesi dolduğunda veya liste sayısı sınırına gelindiğinde artık bunu söyleyen bir mesaj çıkıyor.
+- Düzeni hiç değiştirilmemiş sayfalarda kaldırılan ilk kart da artık mesajdaki Geri al ile geri geliyor.
+- Aramada hisse listesi yüklenmeden Enter'a basınca artık başka bir sayfa değil, yazdığınız hisse açılıyor.
+- Tarayıcının depolama alanı dolu olsa da grafik türü ve gösterge seçimleri sayfa açık kaldıkça çalışıyor.
+- Bildirime tıklamak artık açık sekmedeki sayfayı değiştirmiyor; yazmakta olduğunuz not silinmiyor.
+- Geçersiz karakter ya da tarih içeren istekler artık sunucu hatası yerine açık bir hata yanıtı alıyor.
+- Aynı anda çok sayıda KAP bildirimi açıldığında sitenin geri kalanı artık beklemiyor.
+
+**Metinler ve diller**
+
+- Widget galerisindeki fiyat özeti, analist görüşleri, finansal oranlar ve şirket profili açıklamaları artık kartlarda gerçekten bulunan bilgileri anlatıyor.
+- KAP rehberi önem seviyesinin bildirimin içeriğine göre verildiğini, süren bir programın günlük geri alımlarının Orta sayıldığını açıklıyor.
+- Aramadaki hazır AL taraması artık önerinin İş Yatırım'a ait olduğunu adında belirtiyor.
+- Sayfa düzeni yardımı doğru düğme adını, «Düzenle»yi gösteriyor.
+- İngilizce ve Fransızca kullanımda finansal tabloların satırları ve altındaki notlar, hata mesajları, alt sektörler ile endeks adları artık Türkçe kalmıyor; hata mesajlarında sunucu adresi görünmüyor.
+- Fransızca sayfalarda TCMB için her yerde BCRT kısaltması kullanılıyor.
+- Kavram Atlası F/K ve F/S için doğru kartı, şirket profilini gösteriyor.
+
+**iPhone**
+
+- Analist kartında her hedef fiyatın potansiyeli o hedefe ve son fiyata göre hesaplanır; İş Yatırım hedefi ayrı gösterilir.
+- Finansal oranlar, karne ve teknik veriler yüklenirken ya da alınamadığında artık "veri yok" yazmaz; hata ve yeniden deneme düğmesi görünür.
+- Eksik gelen bir yanıt, telefonda kayıtlı eksiksiz hisse verisinin yerine geçmez.
+- Takvim sekmesinde "Daha fazla göster" ile 50'den eski KAP bildirimlerine de ulaşılır.
+- Takip listesi 40 hisseye ulaştığında yeni hisse eklenemediği açıkça bildirilir.
+- Sıfır veya negatif F/K ve PD/DD değerleri artık çarpan gibi gösterilmez, yerine "—" yazar.
+- Analiz sekmesinde RSI ve MACD grafikleri çizilir; RSI grafiği kapatılsa da özetteki RSI değeri görünür.
+- Arama endeksleri de bulur; klavyedeki ara tuşu listede olmayan bir kelime için hisse sayfası açmaz.
+- Ana sayfa bölümleri VoiceOver ile gösterilip gizlenebilir ve sıralanabilir.
+- Koyu temada mavi düğmelerin üzerindeki yazılar daha okunaklıdır.
+- Büyük harfli başlıklarda "İ" harfi doğru yazılır.
+- Bedelsiz sermaye artırımından sonra temettü verimi güncel pay sayısına göre hesaplanır.
+- Haber listesi seçilen aralığın tamamını göstermediğinde bu, listenin altında belirtilir.
 
 **Güvenlik ve kurulum**
 

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Company } from "@/types";
 import { useEventsI18n } from "./i18n";
-import { matchCompanies, MIN_QUERY_LENGTH, type CompanyMatch } from "./model";
+import { matchCompanies, MAX_QUERY_LENGTH, MIN_QUERY_LENGTH, type CompanyMatch } from "./model";
 
 const COMMIT_DELAY_MS = 400;
 
@@ -186,7 +186,7 @@ export function EventsSearchBox({
         autoCorrect="off"
         spellCheck={false}
         enterKeyHint="search"
-        maxLength={120}
+        maxLength={MAX_QUERY_LENGTH}
         onChange={(event) => {
           setText(event.target.value);
           setOpen(event.target.value.trim().length >= MIN_QUERY_LENGTH);

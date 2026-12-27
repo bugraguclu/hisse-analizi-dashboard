@@ -166,6 +166,36 @@ export function buildAskBody(question: string, context: AskContext, history: rea
 }
 
 // ---------------------------------------------------------------------------
+// Question limit
+// ---------------------------------------------------------------------------
+
+const RATE_LIMITED: Record<"short" | "daily", Record<Locale, string>> = {
+  short: {
+    tr: "Çok sık soru soruldu. {wait} sonra tekrar deneyin.",
+    en: "Too many questions. Try again in {wait}.",
+    fr: "Trop de questions. Réessayez dans {wait}.",
+  },
+  daily: {
+    tr: "Günlük soru sınırına ulaştınız. {wait} sonra tekrar deneyin.",
+    en: "You have reached the daily question limit. Try again in {wait}.",
+    fr: "Vous avez atteint la limite quotidienne de questions. Réessayez dans {wait}.",
+  },
+};
+
+/** "45 saniye", "12 dakika", "24 saat" — rounded up, so the wait is never too short. */
+export function waitText(seconds: number, locale: Locale): string {
+  const minutes = Math.ceil(seconds / 60);
+  const [value, unit] =
+    seconds < 90 ? [Math.ceil(seconds), "second"] : minutes < 90 ? [minutes, "minute"] : [Math.ceil(minutes / 60), "hour"];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(value);
+}
+
+/** The per-minute limit clears within a minute, so any longer wait is the daily one. */
+export function rateLimitMessage(seconds: number, locale: Locale): string {
+  return RATE_LIMITED[seconds >= 90 ? "daily" : "short"][locale].replace("{wait}", waitText(seconds, locale));
+}
+
+// ---------------------------------------------------------------------------
 // Answer text → blocks (paragraphs, bullet lists) of inline tokens
 // ---------------------------------------------------------------------------
 

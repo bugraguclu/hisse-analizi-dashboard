@@ -19,6 +19,7 @@ import {
   MAX_QUESTION_CHARS,
   buildAskBody,
   parseAnswer,
+  rateLimitMessage,
   suggestedQuestions,
   type AnswerBlock,
   type AssistantEvent,
@@ -249,9 +250,7 @@ function CopyAnswer({ turn }: { turn: Turn }) {
 
 function errorMessage(error: unknown, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
   if (error instanceof AssistantRequestError) {
-    if (error.code === "rate_limited") {
-      return error.retryAfter ? t("assistant.err.rateLimited", { seconds: error.retryAfter }) : t("assistant.err.rateLimitedShort");
-    }
+    if (error.code === "rate_limited") return t("assistant.err.rateLimitedShort");
     if (error.code === "not_configured") return t("assistant.notConfigured");
     if (error.code === "network") return t("assistant.err.network");
     if (error.code === "busy") return t("assistant.err.busy");
@@ -368,7 +367,10 @@ export function AssistantPanel() {
             update(id, (turn) => (turn.state === "streaming" ? { ...turn, state: "stopped", tool: null } : turn));
             return;
           }
-          const message = errorMessage(error, t);
+          const message =
+            error instanceof AssistantRequestError && error.code === "rate_limited" && error.retryAfter
+              ? rateLimitMessage(error.retryAfter, locale)
+              : errorMessage(error, t);
           update(id, (turn) => ({ ...turn, state: "error", tool: null, error: message }));
           setAnnouncement(message);
         })

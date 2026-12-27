@@ -618,13 +618,9 @@ export function ChartWorkspace({
         {failedCompare.length > 0 && !compareQ.pending ? (
           <p role="status" className="-mt-1 flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
             {failedCompare.map((item) => t("compare.failed", { symbol: item.label })).join(" · ")}
-            <button
-              type="button"
-              onClick={compareQ.retry}
-              className="rounded-sm px-1 font-medium text-foreground underline underline-offset-2 outline-none motion-press-subtle focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11"
-            >
+            <Button variant="text" size="inline" onClick={compareQ.retry} className="font-medium text-foreground">
               {t("compare.retry")}
-            </button>
+            </Button>
           </p>
         ) : null}
         {strip ? (

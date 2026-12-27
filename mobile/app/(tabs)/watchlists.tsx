@@ -38,6 +38,7 @@ import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../../lib
 import { useMarketUniverse } from "../../lib/useMarketUniverse";
 import { useStockActions } from "../../lib/useStockActions";
 import { isFetching } from "../../lib/useResource";
+import { announceWatchlistAdd } from "../../lib/watchlistFeedback";
 
 type SortMode = "manual" | "change" | "alpha";
 
@@ -111,8 +112,7 @@ export default function WatchlistsScreen() {
   const add = (raw: string) => {
     const clean = raw.trim().toUpperCase();
     if (!clean || tickers.includes(clean)) return;
-    haptic.success();
-    addTickerToWatchlist(clean, activeList?.id);
+    announceWatchlistAdd(addTickerToWatchlist(clean, activeList?.id));
   };
 
   const closeSheet = () => {
@@ -259,8 +259,7 @@ export default function WatchlistsScreen() {
           bottom={Spacing.lg}
           message={`${undo.ticker} listeden çıkarıldı`}
           onUndo={() => {
-            addTickerToWatchlist(undo.ticker, activeList?.id, undo.index);
-            haptic.light();
+            announceWatchlistAdd(addTickerToWatchlist(undo.ticker, activeList?.id, undo.index));
             setUndo(null);
           }}
         />

@@ -17,9 +17,11 @@ import {
   statementRowDecimals,
 } from "../lib/format";
 import {
+  analystUpside,
   CASHFLOW_SUMMARY_ITEMS,
   computeTrailingDividendYield,
   isStatementEmphasisLine,
+  positiveMultiple,
   signalLabelTr,
   type AnalystSummary,
   type CompanyProfile,
@@ -40,7 +42,7 @@ import {
   type StockQuote,
   type TimeframeSignal,
 } from "../lib/stockParsers";
-import type { StatementKind } from "../lib/api";
+import type { StatementKind, StockExtrasPart } from "../lib/api";
 import {
   buildScorecard,
   extremeAreas,
@@ -55,6 +57,7 @@ import {
 import { BorderRadius, FontSize, Spacing, useThemeColors, type ThemeColors } from "../lib/theme";
 import { NewsList } from "./NewsList";
 import { EmptyCard, ErrorCard, LoadingBlock, MetricTile, SectionCard } from "./StatusViews";
+import { trUpper } from "./ui";
 
 export function signalColor(level: SignalLevel | null, colors: ThemeColors): string {
   if (level === "strongBuy" || level === "buy") return colors.up;
@@ -73,8 +76,8 @@ export function QuoteStatsPanel({
   ratios: RatioSet | null;
 }) {
   // Same order as the Analiz tab: the multiples at the latest price first.
-  const pe = fastInfo?.pe ?? ratios?.values.pe_ratio ?? null;
-  const pb = fastInfo?.pb ?? ratios?.values.pb_ratio ?? null;
+  const pe = positiveMultiple(fastInfo?.pe ?? ratios?.values.pe_ratio);
+  const pb = positiveMultiple(fastInfo?.pb ?? ratios?.values.pb_ratio);
   const dayRange =
     quote?.low != null && quote?.high != null
       ? `${formatNumber(quote.low)} – ${formatNumber(quote.high)}`
@@ -125,12 +128,15 @@ export function AnalystPanel({
       </SectionCard>
     );
   }
-  const primaryTarget = analyst.mean ?? analyst.target ?? analyst.median;
-  const upside =
-    analyst.upside ??
-    (primaryTarget != null && currentPrice != null && currentPrice > 0
-      ? ((primaryTarget / currentPrice) - 1) * 100
-      : null);
+  // Each target is shown with its own upside: the two come from different sources.
+  const targets = [
+    analyst.mean !== null
+      ? { label: "Ortalama hedef", value: analyst.mean }
+      : analyst.median !== null
+        ? { label: "Medyan hedef", value: analyst.median }
+        : null,
+    analyst.target !== null ? { label: "İş Yatırım hedefi", value: analyst.target } : null,
+  ].filter((target) => target !== null);
 
   return (
     <SectionCard
@@ -149,12 +155,18 @@ export function AnalystPanel({
                 : "default"
           }
         />
-        <MetricTile
-          label="Ortalama hedef"
-          value={formatPrice(primaryTarget)}
-          subValue={upside != null ? `Potansiyel: ${formatSignedPercent(upside, 1)}` : null}
-          tone={upside != null ? (upside >= 0 ? "up" : "down") : "default"}
-        />
+        {targets.map(({ label, value }) => {
+          const upside = analystUpside(analyst, value, currentPrice);
+          return (
+            <MetricTile
+              key={label}
+              label={label}
+              value={formatPrice(value)}
+              subValue={upside != null ? `Potansiyel: ${formatSignedPercent(upside, 1)}` : null}
+              tone={upside != null ? (upside >= 0 ? "up" : "down") : "default"}
+            />
+          );
+        })}
         <MetricTile label="En düşük hedef" value={formatPrice(analyst.low)} />
         <MetricTile label="En yüksek hedef" value={formatPrice(analyst.high)} />
       </View>
@@ -165,12 +177,14 @@ export function AnalystPanel({
 export function DividendsPanel({
   dividends,
   currentPrice,
+  currentShares,
 }: {
   dividends: readonly DividendItem[];
   currentPrice: number | null;
+  currentShares: number | null;
 }) {
   const colors = useThemeColors();
-  const trailing = computeTrailingDividendYield(dividends, currentPrice);
+  const trailing = computeTrailingDividendYield(dividends, currentPrice, currentShares);
 
   return (
     <SectionCard
@@ -329,30 +343,35 @@ function SignalVoteRow({ label, group }: { label: string; group: SignalGroup | n
 export function TechnicalSummaryPanel({
   signals,
   timeframes,
+  failed,
 }: {
   signals: ParsedTechnicalSignals | null;
   timeframes: readonly TimeframeSignal[];
+  /** Cards whose request failed are left out instead of claiming there is no data. */
+  failed: ReadonlySet<StockExtrasPart>;
 }) {
   const colors = useThemeColors();
 
   return (
     <>
-      <SectionCard
-        title="Teknik Özet"
-        subtitle={signals?.interval ? `Zaman dilimi: ${signals.interval}` : "Günlük TradingView teknik derecelendirmesi"}
-      >
-        {!signals ? (
-          <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>
-            Teknik derecelendirme verisi bulunamadı.
-          </Text>
-        ) : (
-          <View>
-            <SignalVoteRow label="Genel Özet" group={signals.summary} />
-            <SignalVoteRow label="Hareketli Ortalamalar" group={signals.movingAverages} />
-            <SignalVoteRow label="Osilatörler" group={signals.oscillators} />
-          </View>
-        )}
-      </SectionCard>
+      {failed.has("signals") ? null : (
+        <SectionCard
+          title="Teknik Özet"
+          subtitle={signals?.interval ? `Zaman dilimi: ${signals.interval}` : "Günlük TradingView teknik derecelendirmesi"}
+        >
+          {!signals ? (
+            <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>
+              Teknik derecelendirme verisi bulunamadı.
+            </Text>
+          ) : (
+            <View>
+              <SignalVoteRow label="Genel Özet" group={signals.summary} />
+              <SignalVoteRow label="Hareketli Ortalamalar" group={signals.movingAverages} />
+              <SignalVoteRow label="Osilatörler" group={signals.oscillators} />
+            </View>
+          )}
+        </SectionCard>
+      )}
 
       {timeframes.length > 0 ? (
         <SectionCard title="Zaman Dilimlerine Göre Sinyaller">
@@ -388,106 +407,113 @@ export function MovingAveragesAndPivotsPanel({
   rows,
   lastCross,
   pivots,
+  failed,
 }: {
   rows: readonly MovingAverageRow[];
   lastCross: MovingAverageCross | null;
   pivots: PivotLevels | null;
+  /** Cards whose request failed are left out instead of claiming there is no data. */
+  failed: ReadonlySet<StockExtrasPart>;
 }) {
   const colors = useThemeColors();
 
   return (
     <>
-      <SectionCard
-        title="Hareketli Ortalamalar"
-        subtitle={
-          lastCross
-            ? `Son kesişim: ${lastCross.type === "golden" ? "Golden Cross" : "Death Cross"}${lastCross.date ? ` (${formatIstanbulDate(lastCross.date)})` : ""}`
-            : null
-        }
-      >
-        {rows.length === 0 ? (
-          <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>
-            Hareketli ortalama tablosu bulunamadı.
-          </Text>
-        ) : (
-          <View style={styles.tableWrap}>
-            <View style={[styles.tableHeader, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.th, { width: 52, color: colors.textMuted }]}>Dönem</Text>
-              <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>SMA</Text>
-              <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>EMA</Text>
-              <Text style={[styles.th, { width: 64, textAlign: "right", color: colors.textMuted }]}>Sinyal</Text>
+      {failed.has("movingAverages") ? null : (
+        <SectionCard
+          title="Hareketli Ortalamalar"
+          subtitle={
+            lastCross
+              ? `Son kesişim: ${lastCross.type === "golden" ? "Golden Cross" : "Death Cross"}${lastCross.date ? ` (${formatIstanbulDate(lastCross.date)})` : ""}`
+              : null
+          }
+        >
+          {rows.length === 0 ? (
+            <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>
+              Hareketli ortalama tablosu bulunamadı.
+            </Text>
+          ) : (
+            <View style={styles.tableWrap}>
+              <View style={[styles.tableHeader, { borderBottomColor: colors.border }]}>
+                <Text style={[styles.th, { width: 52, color: colors.textMuted }]}>Dönem</Text>
+                <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>SMA</Text>
+                <Text style={[styles.th, styles.numCol, { color: colors.textMuted }]}>EMA</Text>
+                <Text style={[styles.th, { width: 64, textAlign: "right", color: colors.textMuted }]}>Sinyal</Text>
+              </View>
+              {rows.map((row) => (
+                <View key={row.period} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
+                  <Text style={[styles.td, { width: 52, fontWeight: "600", color: colors.textPrimary }]}>
+                    {row.period}
+                  </Text>
+                  <Text style={[styles.td, styles.numCol, { color: colors.textPrimary }]}>
+                    {formatNumber(row.sma)}
+                  </Text>
+                  <Text style={[styles.td, styles.numCol, { color: colors.textSecondary }]}>
+                    {formatNumber(row.ema)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.td,
+                      {
+                        width: 64,
+                        textAlign: "right",
+                        fontWeight: "700",
+                        color: signalColor(row.smaVote ?? row.emaVote, colors),
+                      },
+                    ]}
+                  >
+                    {signalLabelTr(row.smaVote ?? row.emaVote)}
+                  </Text>
+                </View>
+              ))}
             </View>
-            {rows.map((row) => (
-              <View key={row.period} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
-                <Text style={[styles.td, { width: 52, fontWeight: "600", color: colors.textPrimary }]}>
-                  {row.period}
-                </Text>
-                <Text style={[styles.td, styles.numCol, { color: colors.textPrimary }]}>
-                  {formatNumber(row.sma)}
-                </Text>
-                <Text style={[styles.td, styles.numCol, { color: colors.textSecondary }]}>
-                  {formatNumber(row.ema)}
-                </Text>
-                <Text
-                  style={[
-                    styles.td,
-                    {
-                      width: 64,
-                      textAlign: "right",
-                      fontWeight: "700",
-                      color: signalColor(row.smaVote ?? row.emaVote, colors),
-                    },
-                  ]}
-                >
-                  {signalLabelTr(row.smaVote ?? row.emaVote)}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-      </SectionCard>
+          )}
+        </SectionCard>
+      )}
 
-      <SectionCard
-        title="Pivot, Destek ve Direnç Seviyeleri"
-        subtitle={pivots?.sessionDate ? `Seans: ${formatIstanbulDate(pivots.sessionDate)}` : null}
-      >
-        {!pivots ? (
-          <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>
-            Klasik pivot seviyeleri bulunamadı.
-          </Text>
-        ) : (
-          <View style={styles.pivotGrid}>
-            {[
-              { label: "Direnç 3 (R3)", value: pivots.r3, tone: "down" as const },
-              { label: "Direnç 2 (R2)", value: pivots.r2, tone: "down" as const },
-              { label: "Direnç 1 (R1)", value: pivots.r1, tone: "down" as const },
-              { label: "Pivot (P)", value: pivots.pivot, tone: "accent" as const },
-              { label: "Destek 1 (S1)", value: pivots.s1, tone: "up" as const },
-              { label: "Destek 2 (S2)", value: pivots.s2, tone: "up" as const },
-              { label: "Destek 3 (S3)", value: pivots.s3, tone: "up" as const },
-            ].map((item) => (
-              <View key={item.label} style={[styles.pivotRow, { borderBottomColor: colors.border }]}>
-                <Text style={{ color: colors.textSecondary, fontSize: FontSize.sm }}>{item.label}</Text>
-                <Text
-                  style={{
-                    color:
-                      item.tone === "up"
-                        ? colors.up
-                        : item.tone === "down"
-                          ? colors.down
-                          : colors.accent,
-                    fontSize: FontSize.sm,
-                    fontWeight: "700",
-                    fontVariant: ["tabular-nums"],
-                  }}
-                >
-                  {formatPrice(item.value)}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-      </SectionCard>
+      {failed.has("pivots") ? null : (
+        <SectionCard
+          title="Pivot, Destek ve Direnç Seviyeleri"
+          subtitle={pivots?.sessionDate ? `Seans: ${formatIstanbulDate(pivots.sessionDate)}` : null}
+        >
+          {!pivots ? (
+            <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>
+              Klasik pivot seviyeleri bulunamadı.
+            </Text>
+          ) : (
+            <View style={styles.pivotGrid}>
+              {[
+                { label: "Direnç 3 (R3)", value: pivots.r3, tone: "down" as const },
+                { label: "Direnç 2 (R2)", value: pivots.r2, tone: "down" as const },
+                { label: "Direnç 1 (R1)", value: pivots.r1, tone: "down" as const },
+                { label: "Pivot (P)", value: pivots.pivot, tone: "accent" as const },
+                { label: "Destek 1 (S1)", value: pivots.s1, tone: "up" as const },
+                { label: "Destek 2 (S2)", value: pivots.s2, tone: "up" as const },
+                { label: "Destek 3 (S3)", value: pivots.s3, tone: "up" as const },
+              ].map((item) => (
+                <View key={item.label} style={[styles.pivotRow, { borderBottomColor: colors.border }]}>
+                  <Text style={{ color: colors.textSecondary, fontSize: FontSize.sm }}>{item.label}</Text>
+                  <Text
+                    style={{
+                      color:
+                        item.tone === "up"
+                          ? colors.up
+                          : item.tone === "down"
+                            ? colors.down
+                            : colors.accent,
+                      fontSize: FontSize.sm,
+                      fontWeight: "700",
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
+                    {formatPrice(item.value)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </SectionCard>
+      )}
     </>
   );
 }
@@ -549,7 +575,7 @@ export function RatiosPanel({ ratios, compact = false }: { ratios: RatioSet | nu
           {(compact ? RATIO_GROUPS.slice(0, 2) : RATIO_GROUPS).map((group) => (
             <View key={group.title} style={{ gap: Spacing.xs }}>
               <Text style={[styles.subGroupTitle, { color: colors.textMuted }]}>
-                {group.title.toUpperCase()}
+                {trUpper(group.title)}
               </Text>
               <View style={styles.tileGrid}>
                 {group.items.map((item) => {
@@ -1139,12 +1165,10 @@ export function ScorecardPanel({
   ratios,
   fastInfo,
   inflation,
-  loading,
 }: {
   ratios: RatioSet | null;
   fastInfo: StockFastInfo | null;
   inflation: InflationByMonth | null;
-  loading?: boolean;
 }) {
   const colors = useThemeColors();
   const card = buildScorecard({ ratios, marketPe: fastInfo?.pe, marketPb: fastInfo?.pb, inflation });
@@ -1163,9 +1187,7 @@ export function ScorecardPanel({
             : undefined
       }
     >
-      {loading && card.scoredAreas === 0 ? (
-        <LoadingBlock message="Karne hesaplanıyor…" />
-      ) : card.scoredAreas === 0 ? (
+      {card.scoredAreas === 0 ? (
         <Text style={{ color: colors.textMuted, fontSize: FontSize.sm }}>Karne için yeterli veri yok.</Text>
       ) : (
         <View style={{ gap: Spacing.md }}>

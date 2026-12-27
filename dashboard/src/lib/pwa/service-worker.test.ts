@@ -3,6 +3,7 @@ import { beforeEach, describe, test } from "node:test";
 import { sanitizeSwVersion, serviceWorkerScript } from "./service-worker.ts";
 import { basic, fetchLog, FakeCacheStorage, loadWorker, networkDown, ORIGIN, setNetwork } from "./sw-test-harness.ts";
 import { LOCAL_DB_VERSION, OUTBOX_STORE } from "../local-store/idb.ts";
+import { OUTBOX_LOCK, OUTBOX_REPLAY_LOCK } from "../offline-outbox/runtime.ts";
 import { createMemoryOutboxStore } from "../offline-outbox/store.ts";
 
 const OFFLINE_HTML =
@@ -243,6 +244,31 @@ describe("service worker push notifications", () => {
   });
 });
 
+describe("clicking a notification while the site is open", () => {
+  async function click(openPages: string[]) {
+    const worker = loadWorker();
+    const focused: string[] = [];
+    const navigated: string[] = [];
+    const clients = (worker.context.self as { clients: { matchAll: () => Promise<unknown[]> } }).clients;
+    clients.matchAll = async () =>
+      openPages.map((path) => ({
+        url: ORIGIN + path,
+        focus: async () => void focused.push(path),
+        navigate: async (url: string) => void navigated.push(url),
+      }));
+    await worker.dispatch("notificationclick", { notification: { data: { url: "/hisse/THYAO" }, close: () => undefined } });
+    return { focused, navigated, opened: worker.state.opened };
+  }
+
+  test("a tab with something else in it is left alone", async () => {
+    assert.deepEqual(await click(["/hisse/GARAN"]), { focused: [], navigated: [], opened: [`${ORIGIN}/hisse/THYAO`] });
+  });
+
+  test("a tab already on the page comes to the front", async () => {
+    assert.deepEqual(await click(["/hisse/GARAN", "/hisse/THYAO"]), { focused: ["/hisse/THYAO"], navigated: [], opened: [] });
+  });
+});
+
 describe("service worker background sync", () => {
   const entry = (id: string, ticker: string, text: string) => ({
     id, seq: Number(id.slice(1)), entity: `note:${ticker}`, kind: "note.put", target: ticker, payload: { text }, base: null,
@@ -252,6 +278,30 @@ describe("service worker background sync", () => {
   test("uses the same IndexedDB version and stores as the pages", () => {
     assert.match(serviceWorkerScript("v"), new RegExp(`var LOCAL_DB_VERSION = ${LOCAL_DB_VERSION};`));
     assert.match(serviceWorkerScript("v"), new RegExp(`var OUTBOX_STORE = "${OUTBOX_STORE}";`));
+  });
+
+  test("takes the same locks as the pages and holds the queue lock only between requests", async () => {
+    const held: string[] = [];
+    const during: string[][] = [];
+    const locks = {
+      request: async (name: string, task: () => Promise<unknown>) => {
+        held.push(name);
+        try {
+          return await task();
+        } finally {
+          held.splice(held.indexOf(name), 1);
+        }
+      },
+    };
+    setNetwork(() => {
+      during.push([...held]);
+      return basic(JSON.stringify({ ticker: "THYAO", text: "not", version: 1 }), { contentType: "application/json" });
+    });
+    const worker = loadWorker("v1", undefined, { BroadcastChannel: undefined });
+    Object.assign(worker.context.self as object, { navigator: { locks }, __outboxStoreOverride: createMemoryOutboxStore([entry("e1", "THYAO", "not") as never]) });
+    await worker.dispatch("sync", { tag: "hisse-outbox" });
+    assert.deepEqual(during, [[OUTBOX_REPLAY_LOCK]]);
+    assert.match(serviceWorkerScript("v"), new RegExp(`var OUTBOX_TAG = "${OUTBOX_LOCK}";`));
   });
 
   test("replays the queue with the embedded outbox code and asks for a retry while offline", async () => {

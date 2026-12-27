@@ -31,7 +31,7 @@ const COPY = {
     fr: "Explications concises des ratios, indicateurs techniques, notions macro et règles de données avec liens directs.",
   },
   detail: { tr: "Ayrıntılı açıklama", en: "Full explanation", fr: "Explication complète" },
-  formula: { tr: "Formül", en: "Formula", fr: "Formule" },
+  formula: { tr: "Formül", en: "Formula", fr: "Formule\u00a0" },
   filterLabel: { tr: "Kategori filtresi", en: "Category filter", fr: "Filtre de catégorie" },
 } as const;
 

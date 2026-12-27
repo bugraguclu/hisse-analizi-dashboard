@@ -155,7 +155,7 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
         kind: "chart",
         href: "/temel/THYAO",
         label: { tr: "Örnek temel analiz: THYAO", en: "Sample fundamental view: THYAO", fr: "Exemple d'analyse fondamentale : THYAO" },
-        description: { tr: "Oran kartlarında hissenin F/K'sını ve sektör medyanını inceleyin.", en: "Inspect P/E alongside the sector median in the ratios card.", fr: "Consultez le PER face à la médiane sectorielle." },
+        description: { tr: "Şirket profili kartında hissenin F/K'sını ve sektör medyanını inceleyin.", en: "See P/E alongside the sector median in the company profile card.", fr: "Consultez le PER face à la médiane sectorielle dans le profil de la société." },
       },
     ],
     relatedSlugs: ["ttm-son-12-ay", "pddd-orani", "fd-favok", "sektor-medyani"],
@@ -1156,7 +1156,7 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       {
         kind: "chart",
         href: "/temel/THYAO",
-        label: { tr: "Oran kartı: THYAO", en: "Ratios card: THYAO", fr: "Fiche des ratios : THYAO" },
+        label: { tr: "Şirket profili: THYAO", en: "Company profile: THYAO", fr: "Profil de la société : THYAO" },
         description: { tr: "Değerleme oranları arasında F/S'yi F/K ve FD/FAVÖK ile yan yana görün.", en: "See P/S next to P/E and EV/EBITDA among the valuation ratios.", fr: "Consultez le C/CA à côté du PER et du VE/EBITDA." },
       },
       {
@@ -1400,9 +1400,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       ],
     },
     methodology: {
-      tr: "Şirket analiz karnesi büyümeyi enflasyon düşüldükten sonra puanlar: reel büyüme %20 ve üzeriyse 5, %10 ve üzeriyse 4, %0 ve üzeriyse 3, −%10 ve üzeriyse 2, daha düşükse 1 puan.",
-      en: "The stock scorecard scores growth after inflation: real growth of 20% or more scores 5, 10% or more 4, 0% or more 3, −10% or more 2 and anything lower 1.",
-      fr: "Le bulletin de l'action note la croissance après inflation : 20 % réels ou plus = 5, 10 % ou plus = 4, 0 % ou plus = 3, −10 % ou plus = 2, moins = 1.",
+      tr: "Hisse Analizi büyümeyi son 12 ay (TTM) toplamını bir yıl önceki aynı TTM toplamıyla karşılaştırarak hesaplar. Şirket analiz karnesi reel büyümeyi puanlar: (1 + büyüme) / (1 + yıllık TÜFE) − 1 sonucu %20 ve üzeri 5, %10 ve üzeri 4, %0 ve üzeri 3, −%10 ve üzeri 2, daha düşüğü 1 puan alır. Döneme ait TÜFE verisi yoksa büyüme puanlanmaz.",
+      en: "Hisse Analizi computes growth by comparing the trailing 12-month (TTM) total with the same TTM total a year earlier. The stock scorecard scores real growth, (1 + growth) / (1 + annual CPI) − 1: 20% or more scores 5, 10% or more 4, 0% or more 3, −10% or more 2 and anything lower 1. Without CPI for the period, growth is not scored.",
+      fr: "Hisse Analizi compare le total sur 12 mois (TTM) au même total un an plus tôt. Le bulletin note la croissance réelle, (1 + croissance) / (1 + IPC annuel) − 1 : 20 % ou plus vaut 5 points, 10 % ou plus 4, 0 % ou plus 3, −10 % ou plus 2 et en dessous 1. Sans IPC pour la période, la croissance n'est pas notée.",
     },
     source: {
       tr: "KAP gelir tablosu (yıllık ve ara dönem)",
@@ -1446,9 +1446,9 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
       fr: "Qu'est-ce que le bulletin de l'action et comment ses notes sont-elles calculées ?",
     },
     intro: {
-      tr: "Şirket analiz karnesi, hisse sayfasındaki oranları dört başlıkta toplayıp her birine 1 ile 5 arasında puan verir: kârlılık, büyüme, finansal sağlık ve değerleme. Puanlar sabit eşiklere dayanan mekanik bir özettir; sektör farklarını yansıtmaz ve yatırım tavsiyesi değildir.",
-      en: "The stock scorecard groups the ratios on the stock page under four headings and scores each from 1 to 5: profitability, growth, financial health and valuation. The scores are a mechanical summary based on fixed thresholds; they do not reflect sector differences and are not investment advice.",
-      fr: "Le bulletin regroupe les ratios de la fiche en quatre rubriques notées de 1 à 5 : rentabilité, croissance, santé financière et valorisation. Les notes sont une synthèse mécanique fondée sur des seuils fixes ; elles ignorent les différences sectorielles et ne constituent pas un conseil.",
+      tr: "Şirket analiz karnesi, hisse sayfasındaki oranları dört başlıkta toplayıp her birine 1 ile 5 arasında puan verir: kârlılık, büyüme, finansal sağlık ve değerleme. Her göstergenin yanında geçen yılki değeri ve sektör medyanı da yazar. Puanlar sabit eşiklere dayanan mekanik bir özettir; sektör farklarını yansıtmaz ve yatırım tavsiyesi değildir.",
+      en: "The stock scorecard groups the ratios on the stock page under four headings and scores each from 1 to 5: profitability, growth, financial health and valuation. Each indicator is shown with its value a year ago and the sector median. The scores are a mechanical summary based on fixed thresholds; they do not reflect sector differences and are not investment advice.",
+      fr: "Le bulletin regroupe les ratios de la fiche en quatre rubriques notées de 1 à 5 : rentabilité, croissance, santé financière et valorisation. Chaque indicateur est affiché avec sa valeur un an plus tôt et la médiane du secteur. Les notes sont une synthèse mécanique fondée sur des seuils fixes ; elles ignorent les différences sectorielles et ne constituent pas un conseil.",
     },
     formula: {
       tr: "Kategori puanı = göstergelerin ortalaması   ·   Genel puan = puanlanabilen kategorilerin ortalaması",
@@ -1467,28 +1467,28 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
     },
     points: {
       tr: [
-        "Kârlılık ROE ve net kâr marjına, büyüme hasılat ve net kâr büyümesine, finansal sağlık cari oran, Yükümlülük / Özkaynak ve Net Borç / FAVÖK'e, değerleme F/K ve PD/DD'ye bakar. Teknik sinyaller karneye girmez.",
-        "Verisi olmayan gösterge veya kategori ortalamaya girmez; en az üç kategori puanlanmadan genel puan verilmez.",
+        "Kârlılık ROE ve net kâr marjına, büyüme enflasyon düşülmüş hasılat ve net kâr büyümesine, finansal sağlık cari oran, Yükümlülük / Özkaynak ve Net Borç / FAVÖK'e, değerleme F/K ve PD/DD'ye bakar. Günlük teknik al/sat sinyali karneye girmez.",
+        "Verisi olmayan gösterge veya kategori ortalamaya girmez. Üçten az başlık puanlanabiliyorsa genel puan verilmez. Bankalarda marj, cari oran ve borç oranları hesaplanmadığı için finansal sağlık puanlanmaz.",
         "Eşikler tüm şirketler için aynıdır: F/K 8 olan bir banka ile bir teknoloji şirketi aynı değerleme puanını alır. Emsal kıyası için sektör medyanına bakın.",
         "Düşük değerleme puanı 'pahalı', yüksek puan 'ucuz' hükmü değildir; yalnızca çarpanın eşiklere göre yerini gösterir.",
       ],
       en: [
-        "Profitability looks at ROE and net margin; growth at revenue and net income growth; financial health at current ratio, liabilities-to-equity and Net Debt / EBITDA; valuation at P/E and P/B. Technical signals are not part of the scorecard.",
-        "An indicator or category without data is left out of the average; there is no overall score unless at least three categories are scored.",
+        "Profitability looks at ROE and net margin; growth at revenue and net income growth after inflation; financial health at current ratio, liabilities-to-equity and Net Debt / EBITDA; valuation at P/E and P/B. The daily technical buy/sell signal is not part of the scorecard.",
+        "An indicator or category without data is left out of the average. With fewer than three scored headings there is no overall score. Margins, liquidity and leverage are not computed for banks, so their financial health is not scored.",
         "The thresholds are the same for every company: a bank and a technology company with a P/E of 8 get the same valuation score. Use sector medians for peer comparison.",
         "A low valuation score is not a verdict of 'expensive', nor a high one of 'cheap'; it only shows where the multiple sits against the thresholds.",
       ],
       fr: [
-        "La rentabilité repose sur le ROE et la marge nette ; la croissance sur celle du chiffre d'affaires et du résultat net ; la santé financière sur le ratio courant, Passifs / Capitaux propres et Dette nette / EBITDA ; la valorisation sur le PER et le C/VC. Les signaux techniques n'entrent pas dans le bulletin.",
-        "Un indicateur ou une rubrique sans donnée est exclu de la moyenne ; il n'y a pas de note globale sous trois rubriques notées.",
+        "La rentabilité repose sur le ROE et la marge nette ; la croissance sur celle du chiffre d'affaires et du résultat net, hors inflation ; la santé financière sur le ratio courant, Passifs / Capitaux propres et Dette nette / EBITDA ; la valorisation sur le PER et le C/VC. Le signal technique quotidien n'entre pas dans le bulletin.",
+        "Un indicateur ou une rubrique sans donnée est exclu de la moyenne. Avec moins de trois rubriques notées, il n'y a pas de note globale. Marges, liquidité et endettement ne sont pas calculés pour les banques : leur santé financière n'est pas notée.",
         "Les seuils sont identiques pour toutes les sociétés : une banque et une société technologique au PER de 8 reçoivent la même note. Pour comparer des pairs, utilisez la médiane sectorielle.",
         "Une note de valorisation basse n'est pas un verdict de cherté ; elle situe seulement le multiple par rapport aux seuils.",
       ],
     },
     methodology: {
-      tr: "Örnek eşikler: ROE %30 ve üzeri 5, %20 ve üzeri 4, %10 ve üzeri 3, %0 ve üzeri 2; F/K 8 ve altı 5, 12 ve altı 4, 18 ve altı 3, 25 ve altı 2 (zarar eden şirkette 1). Büyüme, enflasyon düşüldükten sonra puanlanır.",
-      en: "Example thresholds: ROE of 30% or more scores 5, 20% or more 4, 10% or more 3, 0% or more 2; P/E of 8 or less scores 5, up to 12 scores 4, up to 18 scores 3, up to 25 scores 2 (1 for a loss-making company). Growth is scored after inflation.",
-      fr: "Exemples de seuils : ROE d'au moins 30 % = 5, 20 % = 4, 10 % = 3, 0 % = 2 ; PER jusqu'à 8 = 5, jusqu'à 12 = 4, jusqu'à 18 = 3, jusqu'à 25 = 2 (1 pour une société déficitaire). La croissance est notée après inflation.",
+      tr: "Her gösterge eşiklere göre 1–5 puan alır. Örnekler: ROE %30 ve üzeri 5, %20 ve üzeri 4, %10 ve üzeri 3, %0 ve üzeri 2; F/K 8 ve altı 5, 12 ve altı 4, 18 ve altı 3, 25 ve altı 2 (zarar eden şirkette 1). Büyümede dönem sonu ayının yıllık TÜFE'siyle hesaplanan reel oran, yani (1 + büyüme) / (1 + TÜFE) − 1 puanlanır: %20 ve üzeri 5, %10 ve üzeri 4, %0 ve üzeri 3, −%10 ve üzeri 2, daha düşüğü 1. Negatif özkaynak ve net borç varken negatif FAVÖK 1 puan alır. Tüm ölçek karnedeki \"Nasıl puanlandı?\" bölümündedir.",
+      en: "Each indicator is scored 1–5 against thresholds. Examples: ROE of 30% or more scores 5, 20% or more 4, 10% or more 3, 0% or more 2; P/E of 8 or less scores 5, up to 12 scores 4, up to 18 scores 3, up to 25 scores 2 (1 for a loss-making company). Growth is scored in real terms, (1 + growth) / (1 + CPI) − 1, using annual CPI for the period's last month: 20% or more scores 5, 10% or more 4, 0% or more 3, −10% or more 2 and anything lower 1. Negative equity, and negative EBITDA with net debt, score 1. The full scale is on the scorecard itself.",
+      fr: "Chaque indicateur est noté de 1 à 5 selon des seuils. Exemples : ROE d'au moins 30 % = 5, 20 % = 4, 10 % = 3, 0 % = 2 ; PER jusqu'à 8 = 5, jusqu'à 12 = 4, jusqu'à 18 = 3, jusqu'à 25 = 2 (1 pour une société déficitaire). La croissance est notée en termes réels, (1 + croissance) / (1 + IPC) − 1, avec l'IPC annuel du dernier mois de la période : 20 % ou plus = 5, 10 % ou plus = 4, 0 % ou plus = 3, −10 % ou plus = 2, en dessous = 1. Des capitaux propres négatifs, ou un EBITDA négatif avec une dette nette, valent 1. Le barème complet figure dans le bulletin.",
     },
     source: {
       tr: "KAP finansal tabloları, gecikmeli BIST fiyatları ve TÜİK enflasyon verisi",
@@ -1507,10 +1507,10 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
         kind: "sector",
         href: "/sektor",
         label: { tr: "KAP sektör medyanları", en: "KAP sector medians", fr: "Médianes sectorielles KAP" },
-        description: { tr: "Karnenin yansıtmadığı sektör farklarını emsal medyanlarıyla görün.", en: "See the sector differences the scorecard does not reflect.", fr: "Voyez les différences sectorielles que le bulletin ne reflète pas." },
+        description: { tr: "Puana girmeyen sektör farklarını emsal medyanlarıyla görün.", en: "See the sector differences the scorecard does not reflect.", fr: "Voyez les différences sectorielles que le bulletin ne reflète pas." },
       },
     ],
-    relatedSlugs: ["roe-ozkaynak-karliligi", "fk-orani", "borc-ozkaynak", "teknik-ozet"],
+    relatedSlugs: ["roe-ozkaynak-karliligi", "fk-orani", "borc-ozkaynak", "buyume-oranlari"],
   },
   {
     slug: "teknik-ozet",
@@ -1591,7 +1591,7 @@ export const ATLAS_CONCEPTS: readonly AtlasConcept[] = [
         description: { tr: "BIST hisselerini teknik görünüm sütununa göre sıralayın.", en: "Sort BIST stocks by the technical rating column.", fr: "Triez les actions BIST selon la note technique." },
       },
     ],
-    relatedSlugs: ["rsi", "sma-kesisimleri", "analiz-karnesi"],
+    relatedSlugs: ["rsi", "sma-kesisimleri"],
   },
 ];
 

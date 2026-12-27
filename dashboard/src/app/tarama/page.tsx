@@ -104,7 +104,7 @@ function Screener() {
     refetchInterval,
   });
   const data = universeQ.data;
-  const status = data ? "ready" : universeQ.isError ? "error" : "loading";
+  const status = data ? "ready" : universeQ.isPending ? "loading" : "error";
 
   const turkishSectors = useMemo(() => new Map((data?.sectors ?? []).map((sector) => [sector.key, sector.name_tr])), [data]);
   const kapSectors = useMemo(() => new Map((data?.kap_sectors ?? []).map((sector) => [sector.key, sector.name])), [data]);

@@ -41,6 +41,12 @@ async function resolveDefaultStore(): Promise<KeyValueStore> {
   return defaultStorePromise;
 }
 
+/** A combined answer lists the requests that failed in `failed` (see `failedParts` in api.ts). */
+function hasFailedParts(data: unknown): boolean {
+  const failed = data && typeof data === "object" ? (data as { failed?: unknown }).failed : null;
+  return Array.isArray(failed) && failed.length > 0;
+}
+
 /** Index key written by older builds (which capped the cache at 48 entries); removed once. */
 const LEGACY_INDEX_KEY = `${CACHE_PREFIX}__index`;
 
@@ -86,6 +92,18 @@ export function createSnapshotCache(store?: KeyValueStore) {
         // Storage quota / availability failures never block live UI rendering.
       }
       return entry;
+    },
+
+    /**
+     * Like `write`, but an answer with failed parts never replaces a saved complete one:
+     * offline, the older complete copy is worth more than a newer one with holes.
+     */
+    async save<T>(key: string, data: T, savedAt?: string): Promise<void> {
+      if (hasFailedParts(data)) {
+        const saved = await this.read(key);
+        if (saved && !hasFailedParts(saved.data)) return;
+      }
+      await this.write(key, data, savedAt);
     },
 
     async clear(key: string): Promise<void> {

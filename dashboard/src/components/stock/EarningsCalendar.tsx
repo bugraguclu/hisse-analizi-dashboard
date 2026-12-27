@@ -1,7 +1,7 @@
 "use client";
 
 import { useNow } from "@/hooks/use-now";
-import { formatDay, formatNumber, formatPercent, formatRelativeTime } from "@/lib/format";
+import { formatDay, formatNumber, formatPercent, formatRelativeDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { isNotFoundError, useEarningsCalendar } from "./hooks";
 import { useSlotted } from "@/components/workspace/panel";
@@ -57,7 +57,7 @@ export function EarningsCalendar({ ticker }: { ticker: string }) {
                 ) : null}
                 {now !== null ? (
                   <span className={cn("text-2xs", isNext ? "font-semibold text-warn" : "text-muted-foreground")}>
-                    {formatRelativeTime(item.time, now)}
+                    {formatRelativeDay(item.time, now)}
                   </span>
                 ) : null}
                 {hasEps ? (

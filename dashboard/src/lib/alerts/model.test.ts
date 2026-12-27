@@ -17,6 +17,11 @@ describe("alert form", () => {
     assert.equal(parseDecimalInput("1,250", false), 1250);
     assert.equal(parseDecimalInput("1,250.75", false), 1250.75);
     assert.equal(parseDecimalInput("1.250", false), 1.25);
+    for (const decimalComma of [true, false]) {
+      assert.equal(parseDecimalInput("1,234.50", decimalComma), 1234.5, "the last mark is the decimal one");
+      assert.equal(parseDecimalInput("1.234,50", decimalComma), 1234.5, "the last mark is the decimal one");
+      assert.equal(parseDecimalInput("1.234.56", decimalComma), null);
+    }
     assert.equal(parseDecimalInput("12a"), null);
     assert.equal(parseDecimalInput(""), null);
   });

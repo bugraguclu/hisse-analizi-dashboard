@@ -660,6 +660,7 @@ export function ListRow({
   showChevron = false,
   isLast = false,
   accessibilityLabel,
+  accessible,
   titleStyle,
   onLongPress,
   onPressOut,
@@ -675,6 +676,8 @@ export function ListRow({
   showChevron?: boolean;
   isLast?: boolean;
   accessibilityLabel?: string;
+  /** `false` lets VoiceOver reach the controls inside a pressable row. */
+  accessible?: boolean;
   titleStyle?: StyleProp<TextStyle>;
 }) {
   const colors = useThemeColors();
@@ -709,6 +712,7 @@ export function ListRow({
       onLongPress={onLongPress}
       onPressOut={onPressOut}
       delayLongPress={320}
+      accessible={accessible}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       style={({ pressed }) => ({ backgroundColor: pressed ? colors.pressed : "transparent" })}

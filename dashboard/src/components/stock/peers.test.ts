@@ -115,7 +115,11 @@ describe("reason text", () => {
     ]);
     setFormatLocale("fr");
     assert.equal(reasonText(peers.peers[1].reasons[0], "fr"), "même secteur (Transport et entreposage)");
-    assert.equal(industryName({ key: "Airlines", name: "Havayolları" }, "fr"), "Airlines");
+    assert.equal(industryName({ key: "Airlines", name: "Havayolları" }, "fr"), "Compagnies aériennes");
+    assert.equal(industryName({ key: "Oil Refining/Marketing", name: "Petrol rafineri/pazarlama" }, "tr"), "Petrol rafinerisi ve dağıtımı");
+    // Unknown sub-sector: the provider's name, with its broken "i" repaired.
+    assert.equal(industryName({ key: "New One", name: "Yeni i\u0307letişim" }, "tr"), "Yeni iletişim");
+    assert.equal(industryName({ key: "New One", name: "Yeni" }, "fr"), "New One");
   });
 
   test("an unlisted sector falls back to KAP's name, not its key", () => {

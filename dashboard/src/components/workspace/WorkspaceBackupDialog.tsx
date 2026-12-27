@@ -52,15 +52,11 @@ import {
 } from "@/lib/local-store/offline-cache";
 import { MAX_BACKUP_BYTES, readWorkspaceData } from "@/lib/local-store/schema";
 import { createBrowserStorage, subscribeWorkspaceStorage } from "@/lib/local-store/storage";
+import { indexByCode } from "@/lib/discovery";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
 
-const HEADLINE_INDICES = [
-  { symbol: "XU100", label: "BIST 100" },
-  { symbol: "XU030", label: "BIST 30" },
-  { symbol: "XBANK", label: "BIST Banka" },
-  { symbol: "XUSIN", label: "BIST Sınai" },
-] as const;
+const HEADLINE_INDICES = ["XU100", "XU030", "XBANK", "XUSIN"] as const;
 
 function errorTranslationKey(code: BackupValidationErrorCode): TranslationKey {
   switch (code) {
@@ -119,7 +115,7 @@ const SITE_PAGE_LABELS: Record<string, TranslationKey> = {
  */
 export function WorkspaceBackupDialog() {
   const { workspaceManagerOpen, workspaceManagerTab, closeWorkspaceManager } = useShell();
-  const { t, setLocale } = useLocale();
+  const { t, locale, setLocale } = useLocale();
   const { setTheme } = useTheme();
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
@@ -836,7 +832,8 @@ export function WorkspaceBackupDialog() {
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {HEADLINE_INDICES.map(({ symbol, label }) => {
+                  {HEADLINE_INDICES.map((symbol) => {
+                    const label = indexByCode(symbol)?.name[locale] ?? symbol;
                     const quote = offlineSummary.indices?.quotes.find((q) => q.symbol === symbol);
                     if (!quote) return null;
                     return (

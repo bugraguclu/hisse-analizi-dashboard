@@ -2,12 +2,19 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createSnapshotCache, type KeyValueStore } from "./cache.ts";
 import { formatCompactCount, formatCompactMoney, formatCompactTry, formatPercent, formatSignedPercent } from "./format.ts";
+import { computeWindowIndicators, latestFinite, latestRsi14 } from "./indicators.ts";
 import {
+  analystUpside,
+  computeTrailingDividendYield,
   extractMovingAverageRows,
+  parseAnalystSummary,
   parseChartHistory,
+  parseDividends,
+  parseFastInfo,
   parsePivots,
   parseStatement,
   parseTechnicalSignals,
+  positiveMultiple,
 } from "./stockParsers.ts";
 
 // Shapes trimmed from the live API (THYAO, 2026-11-23).
@@ -76,6 +83,48 @@ describe("stock parsers against live response shapes", () => {
   });
 });
 
+describe("figures on the stock page", () => {
+  test("each analyst target gets its own upside at the latest price", () => {
+    const analyst = parseAnalystSummary(
+      { recommendations: { recommendation: "AL", target_price: 450, upside_potential: 40.63 } },
+      { targets: { mean: 400, low: 300, high: 500 } },
+    );
+    assert.ok(analyst);
+    const at = (target: number | null, price: number | null) => analystUpside(analyst, target, price)?.toFixed(1);
+    assert.equal(at(analyst.mean, 350), "14.3");
+    assert.equal(at(analyst.target, 350), "28.6");
+    // Without a price the upstream figure stands in, but only for the target it belongs to.
+    assert.equal(at(analyst.target, null), "40.6");
+    assert.equal(at(analyst.mean, null), undefined);
+  });
+
+  test("dividends paid before a bonus issue are spread over today's shares", () => {
+    // BIMAS: 13 TL on 600 mn shares, then a 2:1 bonus and no dividend since.
+    const dividends = parseDividends({ dividends: [{ Date: "2025-12-17", Amount: 13, TotalDividend: 7_800_000_000 }] });
+    const now = Date.parse("2026-06-16T00:00:00Z");
+    const shares = parseFastInfo({ fast_info: { last_price: 386, shares: 1_200_000_000 } })?.shares ?? null;
+    assert.equal(computeTrailingDividendYield(dividends, 386, shares, now).perShare, 6.5);
+    assert.equal(computeTrailingDividendYield(dividends, 386, shares, now).yieldPct?.toFixed(2), "1.68");
+    // Unknown share count: the newest dividend row is all there is to go by.
+    assert.equal(computeTrailingDividendYield(dividends, 386, null, now).perShare, 13);
+  });
+
+  test("a multiple at or below zero is not shown, while the parsed value keeps its sign", () => {
+    assert.equal(parseFastInfo({ fast_info: { pb_ratio: -3.2 } })?.pb, -3.2);
+    for (const value of [-3.2, 0, null, undefined]) assert.equal(positiveMultiple(value), null);
+    assert.equal(positiveMultiple(0.8), 0.8);
+  });
+
+  test("the RSI figure is there without the RSI chart and equals its last point", () => {
+    const closes = Array.from({ length: 40 }, (_, i) => 100 + Math.sin(i) * 5);
+    const [warmup, window] = [closes.slice(0, 30), closes.slice(30)];
+    const latest = latestRsi14(warmup, window);
+    assert.notEqual(latest, null);
+    assert.equal(latest, latestFinite(computeWindowIndicators(warmup, window, ["RSI 14"]).rsi14));
+    assert.equal(latestRsi14([], [1, 2]), null);
+  });
+});
+
 describe("formatting", () => {
   test("missing values are a dash, never zero", () => {
     for (const value of [null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -119,6 +168,18 @@ describe("snapshot cache", () => {
     await cache.write("a", { x: 1 }, "2026-11-23T10:00:00.000Z");
     assert.deepEqual(await cache.read("a"), { savedAt: "2026-11-23T10:00:00.000Z", data: { x: 1 } });
     assert.equal(await cache.read("missing"), null);
+  });
+
+  test("an answer with failed parts does not replace a complete saved copy", async () => {
+    const cache = createSnapshotCache(memoryStore());
+    const partial = { ratios: null, failed: ["ratios"] };
+    await cache.save("a", partial);
+    assert.deepEqual((await cache.read("a"))?.data, partial, "kept while there is nothing better");
+    await cache.save("a", { ratios: 1, failed: [] });
+    await cache.save("a", partial);
+    assert.deepEqual((await cache.read("a"))?.data, { ratios: 1, failed: [] });
+    await cache.save("a", { ratios: 2, failed: [] });
+    assert.deepEqual((await cache.read("a"))?.data, { ratios: 2, failed: [] });
   });
 
   test("keeps every snapshot (no entry cap) and drops the legacy index", async () => {

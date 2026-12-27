@@ -323,14 +323,7 @@ function openAppPath(path) {
       var client = windows[i];
       if (client.url === target && "focus" in client) return client.focus();
     }
-    for (var j = 0; j < windows.length; j += 1) {
-      var candidate = windows[j];
-      if ("navigate" in candidate && "focus" in candidate) {
-        return candidate.navigate(target).then(function (navigated) { return (navigated || candidate).focus(); })
-          // A page this worker does not control yet refuses to be navigated: open a new one.
-          .catch(function () { return self.clients.openWindow(target); });
-      }
-    }
+    // Never navigate a tab that shows something else: a note may be half written in it.
     return self.clients.openWindow(target);
   });
 }
@@ -347,6 +340,7 @@ var LOCAL_DB = "hisse-analizi-local";
 var LOCAL_DB_VERSION = 2;
 var OUTBOX_STORE = "outbox";
 var OUTBOX_TAG = "hisse-outbox";
+var OUTBOX_REPLAY_LOCK = "hisse-outbox-replay";
 
 function openLocalDb() {
   return new Promise(function (resolve, reject) {
@@ -388,9 +382,10 @@ function outboxStore() {
   };
 }
 
-function withOutboxLock(task) {
+// The same two locks as lib/offline-outbox/runtime.ts: queue changes, and one replay at a time.
+function withOutboxLock(name, task) {
   var locks = self.navigator && self.navigator.locks;
-  return locks && locks.request ? locks.request(OUTBOX_TAG, task) : task();
+  return locks && locks.request ? locks.request(name, task) : task();
 }
 
 function broadcastOutbox(message) {
@@ -404,10 +399,12 @@ function broadcastOutbox(message) {
 }
 
 function syncOutbox() {
-  return withOutboxLock(function () {
-    return replayOutbox(outboxStore(), fetch.bind(self), {});
+  return withOutboxLock(OUTBOX_REPLAY_LOCK, function () {
+    return replayOutbox(outboxStore(), fetch.bind(self), {
+      exclusive: function (task) { return withOutboxLock(OUTBOX_TAG, task); },
+      onApplied: function (result) { broadcastOutbox({ type: "applied", applied: [result] }); },
+    });
   }).then(function (summary) {
-    if (summary.applied.length) broadcastOutbox({ type: "applied", applied: summary.applied });
     broadcastOutbox({ type: "changed" });
     // Rejecting makes the browser schedule another sync attempt later.
     if (summary.transient) throw new Error("outbox: connection still unavailable");

@@ -3,16 +3,17 @@
 import { forwardRef, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorState, StaleNotice } from "@/components/shared/ErrorState";
 import { isApiError } from "@/lib/api";
 import { formatNumber, getIntlLocale } from "@/lib/format";
+import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Company, EventOut } from "@/types";
 import { EventRow } from "./EventRow";
 import { useEventsI18n } from "./i18n";
 import type { EventsKey } from "./i18n-dict";
 import { eventDate, formatDayKey, groupByDay, MAX_OFFSET, pageWindow, shiftDay, type PageSize } from "./model";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** Items published within this window get the "Yeni" marker. */
@@ -87,7 +88,7 @@ function Pagination({ page, pages, pageHref }: { page: number; pages: number; pa
   const { t } = useEventsI18n();
   const slots = pageWindow(page, pages);
   return (
-    <nav aria-label={t("pagination.label")} className="flex items-center gap-0.5 pointer-coarse:gap-1">
+    <nav aria-label={t("pagination.label")} className="flex max-w-full shrink-0 flex-wrap items-center gap-0.5 pointer-coarse:gap-1">
       <PageLink href={pageHref(1)} disabled={page <= 1} label={t("pagination.first")}>
         <ChevronsLeft aria-hidden="true" className="h-4 w-4" />
       </PageLink>
@@ -122,13 +123,13 @@ function Pagination({ page, pages, pageHref }: { page: number; pages: number; pa
   );
 }
 
-function errorMessage(error: unknown, fallback: string, t: (key: EventsKey) => string): string {
+function errorMessage(error: unknown, fallback: string, t: (key: EventsKey) => string, locale: Locale): string {
   if (!isApiError(error)) return fallback;
   if (error.code === "network") return t("error.network");
   if (error.code === "timeout") return t("error.timeout");
   if (error.status === 429) return t("error.rateLimited");
-  // Validation errors carry a useful backend message; server errors do not.
-  if (error.status !== null && error.status >= 400 && error.status < 500 && error.detail) return error.detail;
+  // Validation errors carry a useful backend message (Turkish only); server errors do not.
+  if (locale === "tr" && error.status !== null && error.status >= 400 && error.status < 500 && error.detail) return error.detail;
   return fallback;
 }
 
@@ -182,7 +183,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
   },
   ref,
 ) {
-  const { t, tp } = useEventsI18n();
+  const { t, tp, locale } = useEventsI18n();
   const groups = useMemo(() => (items && grouped ? groupByDay(items) : null), [items, grouped]);
   const currentYear = today ? today.slice(0, 4) : null;
   const yesterday = today ? shiftDay(today, -1) : null;
@@ -215,7 +216,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
 
   let body: ReactNode;
   if (showError) {
-    body = <ErrorState message={errorMessage(error, t("feed.error"), t)} onRetry={onRetry} />;
+    body = <ErrorState message={errorMessage(error, t("feed.error"), t, locale)} onRetry={onRetry} />;
   } else if (isPending || !items) {
     body = <FeedSkeleton rows={Math.min(size, 10)} />;
   } else if (items.length === 0) {
@@ -295,7 +296,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
           ) : null}
         </p>
         {filtersActive && items && items.length > 0 ? (
-          <Button variant="link" touch="area" className="text-xs" onClick={onClearFilters}>
+          <Button variant="link" touch="area" className="h-auto px-0 text-xs" onClick={onClearFilters}>
             {t("active.clearAll")}
           </Button>
         ) : null}

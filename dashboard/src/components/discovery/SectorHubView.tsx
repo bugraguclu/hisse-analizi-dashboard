@@ -164,6 +164,7 @@ export function SectorHubView() {
     { key: "pb", label: copy.pb },
     { key: "roe", label: copy.roe, className: "pr-4" },
   ];
+  const orderPending = universeQ.isPending && sort.key !== "label";
   const cell = (value: string) => (universeQ.isPending ? <Skeleton as="span" className="inline-block h-3 w-12" /> : value);
 
   return (
@@ -252,12 +253,19 @@ export function SectorHubView() {
                 {sectors.map((sector) => (
                   <tr key={sector.key} className="group relative border-b border-border/60 transition-colors last:border-b-0 hover:bg-row-hover">
                     <th scope="row" className={HUB_ROW_HEAD}>
-                      <HubRowLink href={sectorPageHref(sector.key)}>{sector.label}</HubRowLink>
+                      {/* Until the figures arrive the order is not known: names that would jump to another row stay hidden. */}
+                      <HubRowLink href={sectorPageHref(sector.key)} className={cn(orderPending && "invisible")}>
+                        {sector.label}
+                      </HubRowLink>
+                      {orderPending ? <Skeleton as="span" className="absolute left-4 top-3 h-3.5 w-28" /> : null}
                       {sector.size !== null ? (
                         <span className="mt-0.5 block text-2xs text-muted-foreground md:hidden">
                           <span className="sm:hidden">{copy.companyCount(sector.size)} · </span>
                           {sector.cap ? `${formatCompact(sector.cap)} ₺` : EMPTY_VALUE}
                         </span>
+                      ) : universeQ.isPending ? (
+                        // Keeps the row's height, so the list does not grow under the finger when the figures arrive.
+                        <Skeleton as="span" className="mb-0.5 mt-1 block h-3 w-24 md:hidden" />
                       ) : null}
                     </th>
                     <td className={cn(HUB_CELL, "hidden sm:table-cell")}>{cell(sector.size === null ? EMPTY_VALUE : String(sector.size))}</td>

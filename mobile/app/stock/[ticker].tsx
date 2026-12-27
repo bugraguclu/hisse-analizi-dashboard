@@ -56,13 +56,14 @@ import {
 } from "../../lib/format";
 import {
   computeWindowIndicators,
-  latestFinite,
+  latestRsi14,
   MOBILE_INDICATORS,
   type MobileIndicatorId,
 } from "../../lib/indicators";
-import { signalLabelTr } from "../../lib/stockParsers";
+import { analystUpside, positiveMultiple, signalLabelTr } from "../../lib/stockParsers";
 import { BorderRadius, FontSize, Spacing, useThemeColors } from "../../lib/theme";
 import { useResource } from "../../lib/useResource";
+import { announceWatchlistAdd } from "../../lib/watchlistFeedback";
 
 const SECTIONS: readonly { id: StockSection; label: string }[] = [
   { id: "hisse", label: "Genel" },
@@ -193,6 +194,8 @@ export default function StockDetailScreen() {
     fetcher: (signal) => getAssistantStatus(signal),
   });
 
+  const ratiosFailed = overview.data?.failed?.includes("ratios") ?? false;
+  const technicalFailed = new Set<StockExtrasPart>(technical.data?.failed ?? []);
   const extrasFailed = new Set<StockExtrasPart>(extras.data?.failed ?? []);
   const fundFailed = new Set<StockExtrasPart>(fundamentalsExtras.data?.failed ?? []);
 
@@ -222,6 +225,29 @@ export default function StockDetailScreen() {
         onRetry={onRetry}
       />
     ) : null;
+
+  /** A failed first load of the overview already has its error card at the top of the page. */
+  const ratiosGate = (content: () => React.ReactNode) => {
+    if (overview.data) return ratiosFailed ? partialFailure(["ratios"], overview.reload) : content();
+    return overview.status === "loading" ? <LoadingBlock message="Finansal oranlar yükleniyor…" /> : null;
+  };
+
+  const technicalPanels = (movingAverageRows?: number) => (
+    <>
+      {partialFailure([...technicalFailed], technical.reload)}
+      <TechnicalSummaryPanel
+        signals={technical.data?.signals ?? null}
+        timeframes={technical.data?.timeframes ?? []}
+        failed={technicalFailed}
+      />
+      <MovingAveragesAndPivotsPanel
+        rows={(technical.data?.movingAverages ?? []).slice(0, movingAverageRows)}
+        lastCross={technical.data?.lastCross ?? null}
+        pivots={technical.data?.pivots ?? null}
+        failed={technicalFailed}
+      />
+    </>
+  );
 
   const toggleIndicator = (id: MobileIndicatorId) => {
     setActiveIndicators((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
@@ -254,6 +280,7 @@ export default function StockDetailScreen() {
           : formatIstanbulDate(b.time),
     );
     const indicators = computeWindowIndicators(warmupCloses, closes, activeIndicators);
+    const latestRsi = latestRsi14(warmupCloses, closes);
     const firstClose = chart.data?.referenceClose ?? (closes.length > 0 ? closes[0] : null);
     const lastClose = closes.length > 0 ? closes[closes.length - 1] : null;
     const periodReturnPct =
@@ -266,12 +293,16 @@ export default function StockDetailScreen() {
       closes,
       labels,
       indicators,
+      latestRsi,
       referenceClose: chart.data?.referenceClose ?? null,
       periodReturnPct,
     };
   }, [activeIndicators, chart.data, period]);
 
   const quote = overview.data?.quote ?? null;
+  // The rating on Analiz is İş Yatırım's, so it goes with İş Yatırım's own target.
+  const analyst = extras.data?.analyst ?? null;
+  const ratingUpside = analyst ? analystUpside(analyst, analyst.target, quote?.last ?? null) : null;
   const changePct = quote?.changePct ?? null;
   const changeAmount = quote?.change ?? null;
   const priceTone =
@@ -420,7 +451,7 @@ export default function StockDetailScreen() {
     const showMacd = activeIndicators.includes("MACD 12 26 9");
     if (!showRsi && !showMacd) return null;
 
-    const latestRsi = latestFinite(chartView.indicators.rsi14);
+    const { latestRsi } = chartView;
     const rsiZone =
       latestRsi === null
         ? null
@@ -533,8 +564,7 @@ export default function StockDetailScreen() {
                   haptic.light();
                   removeTickerFromWatchlist(ticker, activeWatchlist?.id);
                 } else {
-                  haptic.success();
-                  addTickerToWatchlist(ticker, activeWatchlist?.id);
+                  announceWatchlistAdd(addTickerToWatchlist(ticker, activeWatchlist?.id));
                 }
               }}
             />
@@ -629,7 +659,11 @@ export default function StockDetailScreen() {
                   <AnalystPanel analyst={extras.data?.analyst ?? null} currentPrice={quote?.last ?? null} />
                 ) : null}
                 {!extrasFailed.has("dividends") ? (
-                  <DividendsPanel dividends={extras.data?.dividends ?? []} currentPrice={quote?.last ?? null} />
+                  <DividendsPanel
+                    dividends={extras.data?.dividends ?? []}
+                    currentPrice={quote?.last ?? null}
+                    currentShares={overview.data?.fastInfo?.shares ?? null}
+                  />
                 ) : null}
                 {!(extrasFailed.has("kap") && extrasFailed.has("news")) ? (
                   <KapAndNewsPanel
@@ -668,15 +702,7 @@ export default function StockDetailScreen() {
                     onRetry={technical.reload}
                   />
                 ) : null}
-                <TechnicalSummaryPanel
-                  signals={technical.data?.signals ?? null}
-                  timeframes={technical.data?.timeframes ?? []}
-                />
-                <MovingAveragesAndPivotsPanel
-                  rows={technical.data?.movingAverages ?? []}
-                  lastCross={technical.data?.lastCross ?? null}
-                  pivots={technical.data?.pivots ?? null}
-                />
+                {technicalPanels()}
               </>
             )}
           </>
@@ -685,7 +711,7 @@ export default function StockDetailScreen() {
         {/* TEMEL */}
         {section === "temel" ? (
           <>
-            <RatiosPanel ratios={overview.data?.ratios ?? null} />
+            {ratiosGate(() => <RatiosPanel ratios={overview.data?.ratios ?? null} />)}
             <FinancialStatementsPanel
               kind={statementKind}
               onKindChange={(k) => {
@@ -732,7 +758,11 @@ export default function StockDetailScreen() {
                   extras.reload,
                 )}
                 {!extrasFailed.has("dividends") ? (
-                  <DividendsPanel dividends={extras.data?.dividends ?? []} currentPrice={quote?.last ?? null} />
+                  <DividendsPanel
+                    dividends={extras.data?.dividends ?? []}
+                    currentPrice={quote?.last ?? null}
+                    currentShares={overview.data?.fastInfo?.shares ?? null}
+                  />
                 ) : null}
               </>
             ))}
@@ -753,7 +783,9 @@ export default function StockDetailScreen() {
                   subValue={
                     technical.data?.signals?.summary
                       ? `Al ${technical.data.signals.summary.buy ?? EMPTY_VALUE} · Sat ${technical.data.signals.summary.sell ?? EMPTY_VALUE}`
-                      : tileState(technical)
+                      : technicalFailed.has("signals")
+                        ? "Alınamadı"
+                        : tileState(technical)
                   }
                   tone={
                     technical.data?.signals?.summary?.level === "buy" ||
@@ -773,8 +805,8 @@ export default function StockDetailScreen() {
                       : extras.data?.analyst?.raw ?? EMPTY_VALUE
                   }
                   subValue={
-                    extras.data?.analyst?.upside != null
-                      ? `Potansiyel ${formatSignedPercent(extras.data.analyst.upside, 1)}`
+                    ratingUpside !== null
+                      ? `Potansiyel ${formatSignedPercent(ratingUpside, 1)}`
                       : extrasFailed.has("analyst")
                         ? "Alınamadı"
                         : tileState(extras)
@@ -782,13 +814,13 @@ export default function StockDetailScreen() {
                 />
                 <MetricTile
                   label="RSI (14)"
-                  value={formatNumber(latestFinite(chartView.indicators.rsi14), 1)}
+                  value={formatNumber(chartView.latestRsi, 1)}
                   subValue={`Dönem: ${PERIODS.find((p) => p.id === period)?.label ?? period}`}
                 />
                 <MetricTile
                   label="F/K · PD/DD"
                   // The multiples at the latest price first, the ones the scorecard uses.
-                  value={`${formatNumber(overview.data?.fastInfo?.pe ?? overview.data?.ratios?.values.pe_ratio, 1)} · ${formatNumber(overview.data?.fastInfo?.pb ?? overview.data?.ratios?.values.pb_ratio, 2)}`}
+                  value={`${formatNumber(positiveMultiple(overview.data?.fastInfo?.pe ?? overview.data?.ratios?.values.pe_ratio), 1)} · ${formatNumber(positiveMultiple(overview.data?.fastInfo?.pb ?? overview.data?.ratios?.values.pb_ratio), 2)}`}
                   subValue={
                     overview.data?.fastInfo?.pe != null
                       ? overview.data.fastInfo.peSource === "provider"
@@ -800,14 +832,16 @@ export default function StockDetailScreen() {
               </View>
             </SectionCard>
 
-            <ScorecardPanel
-              ratios={overview.data?.ratios ?? null}
-              fastInfo={overview.data?.fastInfo ?? null}
-              inflation={overview.data?.inflation ?? null}
-              loading={overview.status === "loading"}
-            />
+            {ratiosGate(() => (
+              <ScorecardPanel
+                ratios={overview.data?.ratios ?? null}
+                fastInfo={overview.data?.fastInfo ?? null}
+                inflation={overview.data?.inflation ?? null}
+              />
+            ))}
             {renderPriceChartCard(true)}
-            <RatiosPanel ratios={overview.data?.ratios ?? null} compact />
+            {renderIndicatorSubPanels()}
+            {overview.data && !ratiosFailed ? <RatiosPanel ratios={overview.data.ratios} compact /> : null}
             {gate(fundamentalsExtras, "Sektör karşılaştırması yükleniyor…", "Sektör verisi alınamadı", () =>
               fundFailed.has("sector") ? (
                 partialFailure(["sector"], fundamentalsExtras.reload)
@@ -819,19 +853,9 @@ export default function StockDetailScreen() {
                 />
               ),
             )}
-            {gate(technical, "Teknik sinyaller ve pivot seviyeleri yükleniyor…", "Teknik analiz alınamadı", () => (
-              <>
-                <TechnicalSummaryPanel
-                  signals={technical.data?.signals ?? null}
-                  timeframes={technical.data?.timeframes ?? []}
-                />
-                <MovingAveragesAndPivotsPanel
-                  rows={(technical.data?.movingAverages ?? []).slice(0, 6)}
-                  lastCross={technical.data?.lastCross ?? null}
-                  pivots={technical.data?.pivots ?? null}
-                />
-              </>
-            ))}
+            {gate(technical, "Teknik sinyaller ve pivot seviyeleri yükleniyor…", "Teknik analiz alınamadı", () =>
+              technicalPanels(6),
+            )}
           </>
         ) : null}
       </ScrollView>

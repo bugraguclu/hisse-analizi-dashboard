@@ -72,8 +72,8 @@ export function sourceLabel(source: string, t: (key: MakroKey) => string): strin
 
 /** "Kaynak: TCMB · 22 Eyl 2026 itibarıyla" line; empty parts are dropped. */
 export function SourceLine({ source, parts }: { source?: string | null; parts?: Array<ReactNode | null | undefined | false> }) {
-  const { t } = useMakroI18n();
-  const items = [source ? `${t("common.source")}: ${sourceLabel(source, t)}` : null, ...(parts ?? [])].filter(Boolean);
+  const { t, locale } = useMakroI18n();
+  const items = [source ? `${t("common.source")}${locale === "fr" ? " :" : ":"} ${sourceLabel(source, t)}` : null, ...(parts ?? [])].filter(Boolean);
   if (items.length === 0) return null;
   return (
     <span>

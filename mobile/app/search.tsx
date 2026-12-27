@@ -10,18 +10,13 @@ import { mobileApi } from "../lib/api";
 import { normalizeTicker } from "../lib/externalLinking";
 import { formatPrice } from "../lib/format";
 import { describeApiFailure, isAbortError, RequestGuard } from "../lib/requestState";
-import { foldText, type ScreenerStockRow } from "../lib/screener";
+import type { ScreenerStockRow } from "../lib/screener";
+import { searchLocal, type SearchHit, type StockHit } from "../lib/searchHits";
 import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../lib/theme";
 import { useMarketUniverse } from "../lib/useMarketUniverse";
 import { useStockActions } from "../lib/useStockActions";
 
 const POPULAR = ["THYAO", "GARAN", "AKBNK", "ASELS", "EREGL", "TUPRS", "KCHOL", "SISE"] as const;
-
-interface Hit {
-  code: string;
-  name: string | null;
-  row?: ScreenerStockRow;
-}
 
 export default function SearchModalScreen() {
   const params = useLocalSearchParams<{ q?: string }>();
@@ -38,28 +33,16 @@ export default function SearchModalScreen() {
   const guardRef = useRef(new RequestGuard());
 
   const trimmed = query.trim();
-  const folded = foldText(trimmed);
 
-  // Local, instant matches from the quote board (all BIST shares).
-  const localHits = useMemo<Hit[]>(() => {
-    if (folded.length === 0) return [];
-    const rows = (universe.data?.rows ?? []) as ScreenerStockRow[];
-    const exact: Hit[] = [];
-    const starts: Hit[] = [];
-    const contains: Hit[] = [];
-    for (const row of rows) {
-      const sym = foldText(row.symbol);
-      const name = foldText(row.name ?? "");
-      const hit = { code: row.symbol, name: row.name ?? null, row };
-      if (sym === folded) exact.push(hit);
-      else if (sym.startsWith(folded) || name.startsWith(folded)) starts.push(hit);
-      else if (folded.length >= 2 && (name.includes(folded) || sym.includes(folded))) contains.push(hit);
-    }
-    return [...exact, ...starts, ...contains].slice(0, 30);
-  }, [folded, universe.data?.rows]);
+  // Local, instant matches: the quote board (all BIST shares) and the index pages.
+  const localHits = useMemo(
+    () => searchLocal(trimmed, (universe.data?.rows ?? []) as ScreenerStockRow[]),
+    [trimmed, universe.data?.rows],
+  );
+  const hasLocalStock = localHits.some((hit) => hit.kind === "stock");
 
-  // Remote search only fills in when the local board has nothing (offline cache, new listings).
-  const needRemote = trimmed.length >= 2 && localHits.length === 0 && universe.status !== "loading";
+  // Remote search only fills in when the local board has no share (offline cache, new listings).
+  const needRemote = trimmed.length >= 2 && !hasLocalStock && universe.status !== "loading";
 
   useEffect(() => {
     const guard = guardRef.current;
@@ -71,10 +54,12 @@ export default function SearchModalScreen() {
       return;
     }
 
+    // Results of the previous text must not be listed, or opened with Return, for this one.
+    setRemoteResults([]);
+    setLoading(true);
+    setError(null);
     const timer = setTimeout(() => {
       const { token, signal } = guard.begin(trimmed);
-      setLoading(true);
-      setError(null);
       void mobileApi
         .searchSymbols(trimmed, signal)
         .then((res) => {
@@ -96,28 +81,28 @@ export default function SearchModalScreen() {
     };
   }, [needRemote, trimmed]);
 
-  const remoteHits = useMemo<Hit[]>(
+  const remoteHits = useMemo<StockHit[]>(
     () =>
       remoteResults
-        .map((item): Hit | null => {
+        .map((item): StockHit | null => {
           const code = normalizeTicker(item.symbol ?? item.ticker ?? "");
-          return code ? { code, name: item.name ?? item.description ?? null, row: universe.bySymbol.get(code) } : null;
+          return code ? { kind: "stock", code, name: item.name ?? item.description ?? null, row: universe.bySymbol.get(code) } : null;
         })
-        .filter((h): h is Hit => h !== null)
+        .filter((h): h is StockHit => h !== null)
         .slice(0, 20),
     [remoteResults, universe.bySymbol],
   );
 
   const watchSet = useMemo(() => new Set(watchlists[0]?.tickers ?? []), [watchlists]);
 
-  const suggestions = useMemo<Hit[]>(() => {
+  const suggestions = useMemo<StockHit[]>(() => {
     const seen = new Set<string>();
-    const list: Hit[] = [];
+    const list: StockHit[] = [];
     for (const code of [...(watchlists[0]?.tickers ?? []), ...POPULAR]) {
       if (seen.has(code)) continue;
       seen.add(code);
       const row = universe.bySymbol.get(code);
-      list.push({ code, name: row?.name ?? null, row });
+      list.push({ kind: "stock", code, name: row?.name ?? null, row });
     }
     return list.slice(0, 10);
   }, [universe.bySymbol, watchlists]);
@@ -128,9 +113,19 @@ export default function SearchModalScreen() {
     router.replace(`/stock/${ticker}` as never);
   };
 
-  const hits = localHits.length > 0 ? localHits : remoteHits;
+  const openHit = (hit: SearchHit) => {
+    if (hit.kind === "index") router.replace(`/endeks/${hit.slug}` as never);
+    else openTicker(hit.code);
+  };
+
+  const hits: SearchHit[] = needRemote ? [...localHits, ...remoteHits] : localHits;
+  const submit = () => {
+    if (hits[0]) openHit(hits[0]);
+    // Without the share list a typed code cannot be checked, so it is opened as it is.
+    else if (!universe.data) openTicker(query);
+  };
   const showingSuggestions = trimmed.length === 0;
-  const list = showingSuggestions ? suggestions : hits;
+  const list: SearchHit[] = showingSuggestions ? suggestions : hits;
 
   return (
     <View
@@ -153,11 +148,11 @@ export default function SearchModalScreen() {
             autoCapitalize="characters"
             autoCorrect={false}
             returnKeyType="search"
-            onSubmitEditing={() => openTicker(hits[0]?.code ?? query)}
-            placeholder="Hisse kodu veya şirket adı"
+            onSubmitEditing={submit}
+            placeholder="Hisse kodu, şirket veya endeks"
             placeholderTextColor={colors.textMuted}
             style={[styles.input, { color: colors.textPrimary }]}
-            accessibilityLabel="Hisse ara"
+            accessibilityLabel="Hisse, şirket veya endeks ara"
           />
           {query ? (
             <Pressable onPress={() => setQuery("")} hitSlop={8} accessibilityRole="button" accessibilityLabel="Aramayı temizle">
@@ -175,7 +170,7 @@ export default function SearchModalScreen() {
           {trUpper(showingSuggestions ? (watchSet.size > 0 ? "Takip listen ve popüler" : "Popüler") : `${hits.length} sonuç`)}
         </Text>
 
-        {!showingSuggestions && (loading || (universe.status === "loading" && !universe.data)) ? (
+        {!showingSuggestions && hits.length === 0 && (loading || (universe.status === "loading" && !universe.data)) ? (
           <Card padded={false}>
             <SkeletonRows count={4} />
           </Card>
@@ -186,7 +181,7 @@ export default function SearchModalScreen() {
             <Icon name="magnifyingglass" size={28} color={colors.textMuted} />
             <Text style={[Type.headline, { color: colors.textPrimary }]}>Sonuç yok</Text>
             <Text style={{ color: colors.textMuted, fontSize: FontSize.sm, textAlign: "center" }}>
-              “{trimmed}” ile eşleşen BIST şirketi bulunamadı. Kodu veya şirket adını kontrol edin.
+              “{trimmed}” ile eşleşen BIST şirketi veya endeksi bulunamadı. Kodu veya adı kontrol edin.
             </Text>
           </View>
         ) : (
@@ -196,14 +191,19 @@ export default function SearchModalScreen() {
                 key={hit.code}
                 title={hit.code}
                 subtitle={hit.name}
-                onPress={() => openTicker(hit.code)}
-                onLongPress={() =>
-                  stockActions(hit.code, { name: hit.name, price: hit.row?.close, changePct: hit.row?.change_pct })
+                onPress={() => openHit(hit)}
+                onLongPress={
+                  hit.kind === "stock"
+                    ? () =>
+                        stockActions(hit.code, { name: hit.name, price: hit.row?.close, changePct: hit.row?.change_pct })
+                    : undefined
                 }
                 isLast={i === list.length - 1}
-                accessibilityLabel={`${hit.code} ${hit.name ?? ""} analizini aç`}
+                accessibilityLabel={hit.kind === "index" ? `${hit.name} endeksini aç` : `${hit.code} ${hit.name ?? ""} analizini aç`}
                 trailing={
-                  hit.row ? (
+                  hit.kind === "index" ? (
+                    <Text style={{ color: colors.textMuted, fontSize: FontSize.xs }}>Endeks</Text>
+                  ) : hit.row ? (
                     <View style={styles.trailing}>
                       <Text style={[Type.number, { color: colors.textPrimary, fontSize: FontSize.sm, fontWeight: "600" }]}>
                         {formatPrice(hit.row.close)}

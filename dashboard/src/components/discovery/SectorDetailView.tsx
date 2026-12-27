@@ -165,7 +165,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
   // The screener answered but could not say who belongs here: that is an outage, not "0 companies".
   const membershipDown = companies.length === 0 && (universeQ.data?.warnings.includes("sectors") ?? false);
 
-  const linkedIndex = sectorIndexOf(sectorKey);
+  const linkedIndex = sectorIndexOf(sectorKey, locale);
   const canonicalIndex = linkedIndex ? indexByCode(linkedIndex.symbol) : null;
   const linkedIndexQuote = linkedIndex ? findQuote(quotesQ.data?.quotes, linkedIndex.symbol) : null;
 

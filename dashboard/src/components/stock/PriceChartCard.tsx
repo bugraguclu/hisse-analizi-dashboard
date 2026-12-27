@@ -134,7 +134,7 @@ function benchmarkChange(bench: ChartSeries, range: ChartView, baseTime: number 
  * dividend. Prices can be shown in lira, dollars, euros, grams of gold or real lira.
  */
 export function PriceChartCard({ ticker, variant = "overview" }: { ticker: string; variant?: "overview" | "technical" }) {
-  const { t } = useStockI18n();
+  const { t, locale } = useStockI18n();
   const { t: tc } = useChartI18n();
   const technical = variant === "technical";
   // In a layout slot the plot takes whatever height the card has left.
@@ -192,13 +192,13 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
   const sectorQ = useCompanySector(ticker);
   const compareSuggestions = useMemo<CompareSuggestion[]>(() => {
     const out: CompareSuggestion[] = [{ symbol: BENCHMARK.symbol, kind: "index", label: BENCHMARK.symbol, name: BENCHMARK.name, hint: tc("bench.market") }];
-    const sectorIndex = sectorIndexOf(sectorQ.data?.key);
+    const sectorIndex = sectorIndexOf(sectorQ.data?.key, locale);
     if (sectorIndex) out.push({ symbol: sectorIndex.symbol, kind: "index", label: sectorIndex.symbol, name: sectorIndex.name, hint: tc("bench.sector") });
     for (const peer of (sectorQ.data?.peers ?? []).filter((peer) => peer.symbol !== ticker).slice(0, PEER_SUGGESTIONS)) {
       out.push({ symbol: peer.symbol, kind: "ticker", label: peer.symbol, name: peer.name ?? peer.symbol });
     }
     return out;
-  }, [sectorQ.data, ticker, tc]);
+  }, [sectorQ.data, ticker, tc, locale]);
 
   // Analyst consensus (today's lira): drawn on lira and real-lira charts of daily or weekly bars
   // (among decades of monthly bars twelve months are a sliver).

@@ -73,6 +73,7 @@ const TICKER_RE = /^[A-Z0-9]{2,10}$/;
 /**
  * "1.234,50" / "1234.5" / "1 234,5" → number; null when it is not a plain decimal. "1.250" is
  * one thousand two hundred and fifty where the comma is the decimal mark, "1,250" where it is not.
+ * With both marks present ("1,234.50", "1.234,50") the last one is the decimal mark in every language.
  */
 export function parseDecimalInput(raw: string, decimalComma = true): number | null {
   const compact = raw.trim().replace(/[\s ]/g, "");
@@ -80,7 +81,7 @@ export function parseDecimalInput(raw: string, decimalComma = true): number | nu
   let normalized = compact;
   if (/^[1-9]\d{0,2}([.,]\d{3})+$/.test(compact) && compact.includes(decimalComma ? "." : ",") && !compact.includes(decimalComma ? "," : ".")) {
     normalized = compact.replace(/[.,]/g, "");
-  } else if (!decimalComma && /^\d{1,3}(,\d{3})+\.\d+$/.test(compact)) {
+  } else if (compact.includes(",") && compact.lastIndexOf(".") > compact.lastIndexOf(",")) {
     normalized = compact.replace(/,/g, "");
   } else if (compact.includes(",")) normalized = compact.replace(/\./g, "").replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(normalized)) return null;

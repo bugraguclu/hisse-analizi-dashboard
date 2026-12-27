@@ -175,8 +175,9 @@ export function SectionError({
   /** Also show the backend's explanation (e.g. "no KAP page for this company"). */
   showDetail?: boolean;
 }) {
-  const { t } = useStockI18n();
-  const detail = showDetail && isApiError(error) && error.status !== null ? error.detail : null;
+  const { t, locale } = useStockI18n();
+  // The server's explanation is written in Turkish only.
+  const detail = locale === "tr" && showDetail && isApiError(error) && error.status !== null ? error.detail : null;
   return (
     <ErrorState compact={compact} message={message ?? t(errorKey(error))} detail={detail} onRetry={onRetry} />
   );

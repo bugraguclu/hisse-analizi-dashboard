@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DEFAULT_HOME_SECTIONS, type HomeSectionPref, sanitizeHomeSections } from "./reorder";
 import type { ThemeMode } from "./theme";
+import { MAX_WATCHLIST_TICKERS } from "./watchlist";
 
 export const LOCAL_SCHEMA_VERSION = 1;
 const STORAGE_KEY = "hisse_analizi_local_state_v1";
@@ -84,7 +85,7 @@ export function sanitizeLocalState(raw: unknown): LocalAppState {
                     .map((t) => t.trim().toUpperCase())
                     .filter((t) => /^[A-Z0-9]{2,10}$/.test(t)),
                 ),
-              ).slice(0, 40)
+              ).slice(0, MAX_WATCHLIST_TICKERS)
             : [],
         }))
     : DEFAULT_LOCAL_STATE.watchlists;

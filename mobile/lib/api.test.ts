@@ -54,6 +54,12 @@ test("events screen consumes the backend array and preserves filters", async () 
   assert.equal(requests[0].searchParams.get("severity"), "watch");
 });
 
+test("later pages of the KAP feed are asked for by offset", async () => {
+  responses["/api/events"] = [];
+  await mobileApi.events({ limit: 50, offset: 100 });
+  assert.equal(requests[0].search, "?limit=50&offset=100");
+});
+
 test("HTTP failures are surfaced and an already cancelled request stays cancelled", async () => {
   await assert.rejects(mobileApi.marketOverview(), (error: unknown) => error instanceof MobileApiError && error.status === 404);
   const controller = new AbortController();
@@ -74,6 +80,41 @@ test("failed extras parts are reported, while a 404 (nothing for this symbol) is
   };
   const extras = await mobileApi.stockOverviewExtras("THYAO");
   assert.deepEqual(extras.failed, ["dividends", "analyst"]);
+});
+
+/** Every request fails with 500 except the paths listed in `ok`; a listed `null` answers 404. */
+function failExcept(ok: Record<string, unknown>) {
+  globalThis.fetch = async (input) => {
+    const { pathname } = new URL(String(input));
+    if (!(pathname in ok)) return new Response(null, { status: 500 });
+    return ok[pathname] === null ? new Response(null, { status: 404 }) : Response.json(ok[pathname]);
+  };
+}
+
+test("missing ratios are reported as failed only when a ratio request broke", async () => {
+  const snapshot = { snapshot: { THYAO: { last_price: 310 } } };
+  failExcept({ "/api/market/snapshot": snapshot });
+  const broken = await mobileApi.stockAnalysisOverview("THYAO");
+  assert.equal(broken.quote?.last, 310);
+  assert.deepEqual([broken.ratios, broken.failed], [null, ["ratios"]]);
+
+  failExcept({ "/api/market/snapshot": snapshot, "/api/fundamentals/THYAO/live-ratios": null, "/api/financials/ratios": [] });
+  assert.deepEqual((await mobileApi.stockAnalysisOverview("THYAO")).failed, []);
+
+  failExcept({ "/api/market/snapshot": snapshot, "/api/financials/ratios": [{ pe_ratio: 5.5, period: "2026/09" }] });
+  const fromDb = await mobileApi.stockAnalysisOverview("THYAO");
+  assert.equal(fromDb.ratios?.values.pe_ratio, 5.5);
+  assert.deepEqual(fromDb.failed, []);
+});
+
+test("failed parts of the technical data are reported", async () => {
+  failExcept({ "/api/technical/THYAO/moving-averages": { sma: { "20": 300 }, ema: { "20": 301 } } });
+  const technical = await mobileApi.stockTechnical("THYAO");
+  assert.equal(technical.movingAverages.length, 1);
+  assert.deepEqual(technical.failed, ["signals", "timeframes", "pivots"]);
+
+  failExcept({ "/api/technical/THYAO/pivots": null, "/api/technical/THYAO/signals/all-timeframes": {} });
+  assert.deepEqual((await mobileApi.stockTechnical("THYAO")).failed, ["signals", "movingAverages"]);
 });
 
 test("stock news keeps the tickers and the other outlets' copies, newest first", async () => {
