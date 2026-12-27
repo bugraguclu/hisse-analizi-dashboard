@@ -5,7 +5,14 @@
 @source not "../../scripts/type-scale.mjs";
 @source not "../lib/type-scale.test.ts";
 
-@custom-variant dark (&:is(.dark *));
+/* Paper is always light: browsers leave out backgrounds, so dark-theme text would print pale on white. */
+@custom-variant dark {
+  @media not print {
+    &:is(.dark *) {
+      @slot;
+    }
+  }
+}
 @custom-variant focus-visible (
   &:where(
     html[data-keyboard] *,
@@ -163,6 +170,7 @@
   --grid: oklch(0.922 0.004 85);
 }
 
+@media not print {
 .dark {
   /* Neutral near-black: #0e0e0e page, #161616 panels, #2b2b2b hairlines. */
   --background: oklch(0.165 0.002 75);
@@ -197,6 +205,7 @@
   --warn: oklch(0.8 0.12 80);
   --surface: oklch(0.225 0.002 75);
   --grid: oklch(0.255 0.003 75);
+}
 }
 
 @layer base {
@@ -308,7 +317,7 @@ html[data-keyboard] .close-icon-btn:focus-visible {
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
   select,
   textarea {
-    font-size: 16px;
+    font-size: var(--text-base);
   }
 }
 /* .sr-only text is absolutely positioned: without this it escapes a scroll container's
@@ -330,6 +339,71 @@ html[data-keyboard] .close-icon-btn:focus-visible {
   html[data-keyboard] :where(a:any-link, button, summary, input, select, textarea):focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
+  }
+}
+/* Printing and "save as PDF": the page's content only, whole tables, rows never cut in half. */
+@media print {
+  @page {
+    margin: 14mm 12mm;
+  }
+  html {
+    color-scheme: light !important;
+  }
+  body {
+    --background: #fff;
+    background: #fff;
+    /* Score bars, meters and tints carry meaning. */
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  main {
+    padding: 0 !important;
+  }
+  main :is(.sticky, thead, th) {
+    position: static !important;
+  }
+  main :is([class*="overflow-auto"], [class*="overflow-x-auto"], [class*="overflow-y-auto"], .discovery-table-wrap) {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  /* A card moves to the next page whole; one longer than a page still splits. */
+  main :is(tr, li, canvas, svg, .card-surface) {
+    break-inside: avoid;
+  }
+  main :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+  /* As a flex column a card may be squeezed to what is left of the page and lose its lower half. */
+  main .card-surface {
+    overflow: visible !important;
+  }
+  /* Only what is laid out as flex or grid: a closed dialog is a card too, and stays off the paper. */
+  main .card-surface:is(.flex, .grid) {
+    display: block !important;
+  }
+  /* Cards stack in one plain column: grid and flex boxes are sized before the page breaks are known,
+     so a card pushed to the next page would be drawn over the one after it. */
+  main :is(.grid, .flex-col):has(.card-surface) {
+    display: block !important;
+  }
+  main :is(.grid, .flex-col):has(.card-surface) > * + * {
+    margin-top: 1rem !important;
+  }
+  /* Charts were measured for the screen; on paper they shrink to the column, keeping their shape. */
+  main :is(.recharts-responsive-container, .recharts-wrapper),
+  main :has(> :is(.recharts-responsive-container, .recharts-wrapper)) {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  main .recharts-surface {
+    width: auto !important;
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  /* The chart is a picture painted for the active theme. */
+  .dark main .tv-lightweight-charts {
+    background-color: #161616 !important;
   }
 }
 .motion-fade {

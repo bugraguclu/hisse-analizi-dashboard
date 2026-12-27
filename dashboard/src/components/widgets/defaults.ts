@@ -72,7 +72,7 @@ export const DEFAULT_LAYOUTS: Readonly<Record<BuiltInPage, Layout>> = {
       [
         6,
         heading("fundamental", undefined, "caps"),
-        "stock.scorecard",
+        { type: "stock.scorecard", options: { compact: true } },
         "stock.analysts",
         { type: "stock.sector", options: { compact: true } },
         { type: "stock.similar", options: { compact: true } },

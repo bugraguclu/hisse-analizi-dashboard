@@ -137,3 +137,10 @@ describe("workspace layout migration", () => {
     assert.ok(retry.home);
   });
 });
+
+test("no built-in page shows the same card twice", () => {
+  for (const [page, layout] of Object.entries(DEFAULT_LAYOUTS)) {
+    const types = widgetsInOrder(layout).map((widget) => widget.type).filter((type) => type !== "general.heading");
+    assert.deepEqual(types.filter((type, index) => types.indexOf(type) !== index), [], page);
+  }
+});

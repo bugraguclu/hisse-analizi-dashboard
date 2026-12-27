@@ -22,6 +22,12 @@ export const SERIES_COLOR = {
 
 export const AXIS_TICK = { fontSize: 11, fill: "var(--color-muted-foreground)" } as const;
 export const GRID_STROKE = "var(--grid)";
+
+/**
+ * Horizontal lines only. Recharts still works out the vertical ones when they are off, measuring one
+ * label per data point in the page: twenty years of days froze a phone for seconds. Hence the empty generator.
+ */
+export const GRID_PROPS = { vertical: false, stroke: GRID_STROKE, verticalCoordinatesGenerator: (): number[] => [] } as const;
 export const CURSOR_STYLE = { stroke: "var(--color-muted-foreground)", strokeOpacity: 0.45, strokeWidth: 1 } as const;
 
 /**

@@ -259,7 +259,9 @@ function interpolate(template: string, vars?: WidgetVars): string {
 }
 
 export function widgetText(key: WidgetKey, locale: Locale, vars?: WidgetVars): string {
-  const entry: Entry = dict[key];
+  const entry: Entry | undefined = dict[key];
+  // Keys built from a server value ("rec.…") can be new to this build: no label, never a broken page.
+  if (!entry) return "";
   return interpolate(entry[locale] ?? entry.tr, vars);
 }
 

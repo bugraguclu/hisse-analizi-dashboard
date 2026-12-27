@@ -146,7 +146,7 @@ function EventDetailBody({
         ) : null}
         {date && now !== null ? <span> · {formatRelativeTime(date, now)}</span> : null}
       </p>
-      <Dialog.Title className="mt-2 text-lg font-semibold leading-snug text-foreground sm:text-xl">{headline}</Dialog.Title>
+      <Dialog.Title lang="tr" className="mt-2 text-lg font-semibold leading-snug text-foreground sm:text-xl">{headline}</Dialog.Title>
       {formName ? <p className="mt-1.5 text-ui text-muted-foreground">{formName}</p> : null}
       {event.severity_source === "ai" && event.ai_summary?.trim() ? (
         <section aria-label={t("drawer.ai.label")} className="mt-4 rounded-md border border-border bg-surface px-3 py-2.5">
@@ -154,7 +154,7 @@ function EventDetailBody({
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
             {t("drawer.ai.label")}
           </p>
-          <p className="mt-1 text-ui leading-relaxed text-foreground">{event.ai_summary.trim()}</p>
+          <p lang="tr" className="mt-1 text-ui leading-relaxed text-foreground">{event.ai_summary.trim()}</p>
           <p className="mt-1.5 text-2xs text-muted-foreground">{t("drawer.ai.note")}</p>
         </section>
       ) : null}

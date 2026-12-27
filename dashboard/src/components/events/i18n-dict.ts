@@ -262,7 +262,9 @@ function interpolate(template: string, vars?: EventsVars): string {
 }
 
 export function eventsText(key: EventsKey, locale: Locale, vars?: EventsVars): string {
-  const entry: Entry = dict[key];
+  const entry: Entry | undefined = dict[key];
+  // Keys built from a server value ("rec.…") can be new to this build: no label, never a broken page.
+  if (!entry) return "";
   return interpolate(entry[locale] ?? entry.tr, vars);
 }
 

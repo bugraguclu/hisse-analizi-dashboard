@@ -8,7 +8,7 @@ import { useMakroI18n, type MakroKey } from "./i18n";
 import { useIndicators, useInflation } from "./queries";
 import { formatPeriod, formatPp } from "./format";
 import { inflationSeries, lastMonths, type MonthlyInflation } from "./series";
-import { AXIS_TICK, CURSOR_STYLE, GRID_STROKE, SERIES_COLOR, ChartLegend, ChartTable, ChartTooltipBox, edgeSafeTick, monthTicks } from "./chart-kit";
+import { AXIS_TICK, CURSOR_STYLE, GRID_PROPS, SERIES_COLOR, ChartLegend, ChartTable, ChartTooltipBox, edgeSafeTick, monthTicks } from "./chart-kit";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { NeutralChange, Panel, PanelEmpty, PanelError, RangePicker, SourceLine, StatTile, TileGrid, ViewToggle, sourceLabel, type ChartView } from "./ui";
 import type { InflationLatest, InflationRow } from "./types";
@@ -218,7 +218,7 @@ export function InflationTrendPanel({ className }: { className?: string }) {
           <div className="min-h-0 flex-1" style={{ minHeight: TREND_HEIGHT }}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 600, height: TREND_HEIGHT }}>
               <LineChart data={points} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+                <CartesianGrid {...GRID_PROPS} />
                 <XAxis
                   dataKey="month"
                   ticks={ticks}
@@ -350,7 +350,7 @@ export function MonthlyCpiPanel({ className }: { className?: string }) {
         >
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 320, height: MONTHLY_HEIGHT }}>
             <BarChart data={points} margin={{ top: 18, right: 0, left: 0, bottom: 0 }} barCategoryGap={2}>
-              <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+              <CartesianGrid {...GRID_PROPS} />
               <XAxis
                 dataKey="month"
                 ticks={ticks}

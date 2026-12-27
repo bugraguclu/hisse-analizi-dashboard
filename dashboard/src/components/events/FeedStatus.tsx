@@ -44,7 +44,7 @@ export function FeedStatus({
       : null;
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex min-w-0 max-w-full items-center gap-1.5">
       <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" title={tooltip || undefined}>
         {health === "loading" ? (
           <Skeleton as="span" className="h-3 w-44 origin-left" />
@@ -68,7 +68,7 @@ export function FeedStatus({
           </>
         )}
       </p>
-      <Button variant="ghost" size="icon" onClick={onRefresh} aria-label={t("action.refresh")} title={t("action.refresh")} aria-busy={refreshing}>
+      <Button variant="ghost" size="icon" className="shrink-0" onClick={onRefresh} aria-label={t("action.refresh")} title={t("action.refresh")} aria-busy={refreshing}>
         {refreshing ? <Hourglass aria-hidden className="skeleton-pulse" /> : <RefreshCw aria-hidden />}
       </Button>
     </div>

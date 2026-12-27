@@ -30,7 +30,7 @@ import { istanbulDayIndex, requestCurrency, seriesUnit } from "@/components/char
 import { useMinWidth } from "@/hooks/use-min-width";
 import { useUnitConversion } from "@/components/charts/use-unit";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
-import { useMarketStatus } from "@/hooks/use-market-status";
+import { useSessionStatus } from "@/components/dashboard/queries";
 import { useNow } from "@/hooks/use-now";
 import { chartHistoryPath } from "@/lib/api";
 import { formatChangePercent, formatCompact, formatMarketDate, formatNumber, formatPrice, formatSigned, trendTone, TREND_TEXT_CLASS } from "@/lib/format";
@@ -156,7 +156,7 @@ export function PriceChartCard({ ticker, variant = "overview" }: { ticker: strin
   const warmPeriods = usePrefetchChartPeriods("ticker", ticker, currency);
   const { quote, updatedAt: quoteFetchedAt } = useQuote(ticker);
   const identity = useStockIdentity(ticker).identity;
-  const market = useMarketStatus();
+  const market = useSessionStatus();
   const now = useNow();
 
   // The last bar follows the live quote, so the chart ends where the page header's price is

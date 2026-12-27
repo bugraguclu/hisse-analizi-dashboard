@@ -1,7 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4400);
-const API_PORT = Number(process.env.E2E_API_PORT ?? 4401);
+// Each checkout gets its own pair of ports: worktrees tested side by side must not meet each other's build.
+const checkout = [...process.cwd()].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 1000, 7);
+const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 24_400 + checkout * 2);
+const API_PORT = Number(process.env.E2E_API_PORT ?? WEB_PORT + 1);
 const baseURL = `http://127.0.0.1:${WEB_PORT}`;
 
 /** Browser tests against the production build (`npm run build` first) and a replayed API. */
@@ -31,17 +33,18 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }, testIgnore: /(visual|chart-touch)\.spec\.ts/ },
     { name: "phone", use: { ...devices["Pixel 7"] }, testMatch: /(smoke|a11y|phone|chart-touch)\.spec\.ts/ },
   ],
+  // Never a server left from another run: it would show the wrong build.
   webServer: [
     {
       command: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/support/api-server.ts ${API_PORT}`,
       url: `http://127.0.0.1:${API_PORT}/health/ready`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
     {
       command: "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/support/web-server.ts",
       url: `${baseURL}/offline`,
       env: { API_URL: `http://127.0.0.1:${API_PORT}`, HOSTNAME: "127.0.0.1", PORT: String(WEB_PORT) },
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
   ],
 });

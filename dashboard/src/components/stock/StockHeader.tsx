@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Info, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useMarketStatus } from "@/hooks/use-market-status";
+import { useSessionStatus } from "@/components/dashboard/queries";
 import { useNow } from "@/hooks/use-now";
 import {
   TREND_TEXT_CLASS,
@@ -70,7 +70,7 @@ export function StockHeader({ ticker, identity, actions }: { ticker: string; ide
   const { t } = useStockI18n();
   const { quote, isPending, isError, updatedAt, refetch } = useQuote(ticker);
   const sector = useCompanySector(ticker).data ?? null;
-  const market = useMarketStatus();
+  const market = useSessionStatus();
   const now = useNow();
   const tone = trendTone(quote?.change ?? null);
   const TrendIcon = TREND_ICON[tone];
@@ -111,9 +111,10 @@ export function StockHeader({ ticker, identity, actions }: { ticker: string; ide
         {isPending ? (
           <div role="status" className="flex flex-col gap-2 skeleton-rows md:items-end">
             <span className="sr-only">{t("state.loading")}</span>
-            <Skeleton className="h-8 w-40" />
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-3 w-56" />
+            {/* As tall as the quote, so the page below does not move when it arrives. */}
+            <Skeleton className="h-7 w-40 md:h-8" />
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="mb-1.5 h-3 w-56" />
           </div>
         ) : quote ? (
           <>

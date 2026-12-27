@@ -90,7 +90,7 @@ export function LatestEventsCard({ className }: { className?: string }) {
                 >
                   <span className="font-mono text-xs font-semibold text-foreground">{event.ticker ?? event.tickers?.[0] ?? "KAP"}</span>
                   <span className="min-w-0">
-                    <span className="block truncate text-ui text-foreground">
+                    <span lang="tr" className="block truncate text-ui text-foreground">
                       {event.summary || event.title || event.excerpt || t("events.untitled")}
                     </span>
                     <span className="mt-0.5 block truncate text-2xs text-muted-foreground">

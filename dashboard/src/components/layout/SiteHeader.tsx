@@ -10,7 +10,7 @@ import { useAssistantStatus } from "@/components/assistant/client";
 import { TickerSearch, type TickerSearchHandle } from "@/components/shared/TickerSearch";
 import { SearchOverlay } from "@/components/shared/search/SearchOverlay";
 import { useSearchHotkey } from "@/components/shared/search/use-search-hotkey";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { LocaleToggle } from "@/components/ui/locale-toggle";
 import { useLocale } from "@/lib/locale-context";
@@ -184,7 +184,7 @@ export function SiteHeader() {
     // and when the bar is pinned instead (entry, keyboard focus, the search sheet), are in
     // use-scroll-linked-bar.ts. data-pin is rendered so the bar shows before hydration;
     // the hook owns it from then on.
-    <div className="relative h-[calc(3.5rem+1px)]">
+    <div className="relative h-[calc(3.5rem+1px)] print:hidden">
       <div className="pointer-events-none absolute inset-x-0 top-0 z-40 h-full">
         <header
           ref={barRef}

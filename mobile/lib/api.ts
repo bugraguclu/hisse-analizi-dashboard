@@ -398,7 +398,10 @@ function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
 export const mobileApi = {
   async marketOverview(signal?: AbortSignal): Promise<MarketOverviewPayload> {
     const data = await fetchJson<IndicesOut>("/market/indices", signal);
+    const stamps = data.quotes.map((quote) => quote.timestamp).filter((at): at is number => typeof at === "number" && at > 0);
     return {
+      // Quote time, not download time: on a Sunday the levels are Friday's.
+      updated_at: stamps.length > 0 ? new Date(Math.max(...stamps) * 1000).toISOString() : undefined,
       indices: data.quotes.map((quote) => ({
         code: quote.symbol,
         name: quote.name ?? quote.description ?? quote.symbol,
@@ -467,7 +470,12 @@ export const mobileApi = {
     if (universeMemo && reusable) {
       return abortable(universeMemo.promise, signal);
     }
-    const promise = fetchJson<ScreenerUniverseOut>("/market/screener/universe");
+    // A row without its symbol would crash every list that sorts or looks stocks up; it is left out.
+    const promise = fetchJson<ScreenerUniverseOut>("/market/screener/universe").then((data) => ({
+      ...data,
+      rows: (data?.rows ?? []).filter((row) => typeof row?.symbol === "string" && row.symbol !== ""),
+      warnings: data?.warnings ?? [],
+    }));
     const entry = { at: now, promise, settled: false };
     universeMemo = entry;
     promise.then(

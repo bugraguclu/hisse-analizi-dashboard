@@ -328,7 +328,9 @@ export type MakroKey = keyof typeof dict;
 export type MakroVars = Record<string, string | number>;
 
 export function makroText(key: MakroKey, locale: Locale, vars?: MakroVars): string {
-  let text: string = dict[key][locale] ?? dict[key].tr;
+  const entry: Partial<Record<Locale, string>> | undefined = dict[key];
+  // Keys built from a server value can be new to this build: no label, never a broken page.
+  let text: string = entry?.[locale] ?? entry?.tr ?? "";
   if (vars) {
     for (const [name, value] of Object.entries(vars)) text = text.split(`{${name}}`).join(String(value));
   }

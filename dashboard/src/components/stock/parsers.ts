@@ -511,14 +511,6 @@ export function fiscalPeriodLabel(raw: string | null): string | null {
   return `${m[1]}/${m[2].padStart(2, "0")}`;
 }
 
-/** Fiscal period one year earlier: "2026/09" → "2025/09". */
-function yearEarlier(period: string | null): string | null {
-  const m = period?.match(/^(\d{4})[/-](\d{1,2})$/);
-  return m ? `${Number(m[1]) - 1}/${m[2].padStart(2, "0")}` : null;
-}
-
-const FINANCIAL_TEMPLATES: ReadonlySet<string> = new Set(["bank", "insurance", "financial"]);
-
 function isTtmRow(row: Obj | null | undefined): boolean {
   if (!row) return false;
   const basis = asStr(row.basis)?.toLowerCase();
@@ -526,6 +518,14 @@ function isTtmRow(row: Obj | null | undefined): boolean {
   if (basis === "annual") return false;
   return Array.isArray(row.ttm_quarters) && row.ttm_quarters.length > 0;
 }
+
+/** Fiscal period one year earlier: "2026/09" → "2025/09". */
+function yearEarlier(period: string | null): string | null {
+  const m = period?.match(/^(\d{4})[/-](\d{1,2})$/);
+  return m ? `${Number(m[1]) - 1}/${m[2].padStart(2, "0")}` : null;
+}
+
+const FINANCIAL_TEMPLATES: ReadonlySet<string> = new Set(["bank", "insurance", "financial"]);
 
 /** Period of a ratio that could not be built from the last twelve months: `ratio_bases: { ev_ebitda: "annual:2025/12" }`. */
 function ownPeriod(root: Obj | null | undefined, key: string): RatioPeriod | null {
@@ -591,7 +591,7 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
   const mainRaw = usedLive || !db ? asStr(liveRoot?.as_of) : asStr(db.period);
   const wanted = yearEarlier(mainRaw);
   const earlier = dbRows.filter((row) => wanted !== null && asStr(row.period) === wanted);
-  const previousRow = earlier.find((row) => asStr(row.basis) === "ttm") ?? earlier[0] ?? null;
+  const previousRow = earlier.find(isTtmRow) ?? earlier[0] ?? null;
   const previous: RatioSet["values"] = {};
   for (const key of RATIO_KEYS) {
     const value = toNum(previousRow?.[key]);

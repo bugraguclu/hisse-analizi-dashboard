@@ -203,3 +203,30 @@ describe("api client metadata, headers, timeouts and encoding", () => {
     ]);
   });
 });
+
+describe("incomplete answers", () => {
+  test("rows without their key are left out, the rest of the list survives", async () => {
+    globalThis.fetch = (async () => jsonResponse({ rows: [{ symbol: "THYAO" }, { symbol: null }, null, { symbol: "" }, { symbol: "ASELS" }] })) as typeof fetch;
+    const universe = await api.screenerUniverse();
+    assert.deepEqual(universe.rows.map((row) => row.symbol), ["THYAO", "ASELS"]);
+    assert.deepEqual(universe.warnings, []);
+  });
+
+  test("only the server's own words count as an explanation, not the fallback that names the endpoint", async () => {
+    const failure = async (response: Response) => {
+      globalThis.fetch = (async () => response) as typeof fetch;
+      return api.companies().then(() => assert.fail("must reject"), (error: unknown) => error as ApiError);
+    };
+    assert.equal((await failure(jsonResponse({ detail: "KAP sayfası yok" }, 404))).explained, true);
+    assert.equal((await failure(jsonResponse({ error: "Kaynak yanıt vermedi" }))).explained, true);
+    assert.equal((await failure(new Response("<html>Bad gateway</html>", { status: 502 }))).explained, false);
+    assert.equal((await failure(new Response("<html></html>", { status: 200 }))).explained, false);
+  });
+
+  test("an answer without the list is an error, not an empty market", async () => {
+    globalThis.fetch = (async () => jsonResponse({})) as typeof fetch;
+    await assert.rejects(api.screenerUniverse(), (error) => isApiError(error) && error.code === "invalid_response");
+    await assert.rejects(api.companies(), (error) => isApiError(error) && error.code === "invalid_response");
+    assert.deepEqual((await api.snapshot(["THYAO"])).snapshot, {});
+  });
+});

@@ -17,7 +17,7 @@ import { inflationSeries, lastMonths, policyInflationSeries, type PolicyInflatio
 import {
   AXIS_TICK,
   CURSOR_STYLE,
-  GRID_STROKE,
+  GRID_PROPS,
   SERIES_COLOR,
   ChartLegend,
   ChartTable,
@@ -136,8 +136,10 @@ export function CorridorPanel({ className }: { className?: string }) {
   } else if (!meetingChange && changes && now !== null) {
     outcome = t("mp.outcomePending");
   }
-  const publications = PUBLICATION_ORDER.map((type) => calendarQ.data?.next?.[type])
-    .filter((event): event is TcmbEvent => Boolean(event))
+  const publications = PUBLICATION_ORDER.flatMap((type): TcmbEvent[] => {
+    const event = calendarQ.data?.next?.[type];
+    return event?.date ? [{ ...event, type }] : [];
+  })
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const decisions = useMemo(() => [...(changes ?? [])].reverse().filter((c) => c.change_bp !== null), [changes]);
@@ -413,7 +415,7 @@ export function PolicyInflationPanel({ className }: { className?: string }) {
           <div className="min-h-0 flex-1" style={{ minHeight: MAIN_HEIGHT }}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 600, height: MAIN_HEIGHT }}>
               <LineChart data={points} syncId="macro-policy-inflation" margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+                <CartesianGrid {...GRID_PROPS} />
                 <XAxis dataKey="month" hide />
                 <YAxis
                   orientation="right"
@@ -466,7 +468,7 @@ export function PolicyInflationPanel({ className }: { className?: string }) {
           <div style={{ height: REAL_HEIGHT }}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 600, height: REAL_HEIGHT }}>
               <AreaChart data={points} syncId="macro-policy-inflation" margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+                <CartesianGrid {...GRID_PROPS} />
                 <XAxis
                   dataKey="month"
                   ticks={ticks}

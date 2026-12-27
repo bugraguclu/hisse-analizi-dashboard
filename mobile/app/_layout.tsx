@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import ReadableWidth from "../components/ReadableWidth";
 import StartupIssueScreen from "../components/StartupIssueScreen";
 import { AppProvider, useAppContext } from "../contexts/AppContext";
 import { describeLinkRejection, routeHref } from "../lib/externalLinking";
@@ -296,6 +297,10 @@ function AppStack() {
           contentStyle: { backgroundColor: colors.bgPrimary },
           freezeOnBlur: true,
         }}
+        // The tab bar keeps the full width; the tabs centre their own screens.
+        screenLayout={({ route, children }) =>
+          route.name === "(tabs)" ? children : <ReadableWidth>{children}</ReadableWidth>
+        }
       >
         <Stack.Screen name="(tabs)" />
         {CARD_SCREENS.map((name) => (

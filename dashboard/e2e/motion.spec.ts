@@ -1,11 +1,13 @@
 import type { Locator } from "@playwright/test";
-import { expect, test } from "./support/test";
+import { expect, settle, test } from "./support/test";
 
 /** Popups and dialogs fade in and out on the shared tokens (lib/motion.ts), and jump under reduced motion. */
 
 /** Runs `act` and returns every transition the element started meanwhile: "opacity 220". */
 async function transitionsOf(target: Locator, act: () => Promise<unknown>): Promise<string[]> {
   const page = target.page();
+  // While the page starts, next-themes turns every transition off for a moment (disableTransitionOnChange).
+  await settle(page);
   await page.evaluate(() => {
     const seen: string[] = [];
     (window as unknown as { seen: string[] }).seen = seen;
@@ -13,10 +15,11 @@ async function transitionsOf(target: Locator, act: () => Promise<unknown>): Prom
       "transitionrun",
       (event) => {
         const element = event.target as HTMLElement;
-        const animation = element
-          .getAnimations()
-          .find((item) => (item as CSSTransition).transitionProperty === event.propertyName);
-        seen.push(`${element.className}|${event.propertyName} ${animation?.effect?.getTiming().duration}`);
+        // From the style, not getAnimations(): on a slow computer the transition may already be over here.
+        const style = getComputedStyle(element);
+        const durations = style.transitionDuration.split(", ");
+        const index = style.transitionProperty.split(", ").indexOf(event.propertyName);
+        seen.push(`${element.className}|${event.propertyName} ${Math.round(parseFloat(durations[index % durations.length]) * 1000)}`);
       },
       true,
     );
@@ -45,7 +48,6 @@ test.describe("with motion", () => {
   test("the macro page's explanations open like every other popover", async ({ page }) => {
     await page.goto("/makro");
     const info = page.locator("main button:has(svg.lucide-info)").first();
-    await info.scrollIntoViewIfNeeded();
     const popup = page.locator(".popover-surface.motion-popover");
     const opened = await transitionsOf(popup, () => info.click());
     await expect(popup).toBeVisible();
@@ -56,7 +58,6 @@ test.describe("with motion", () => {
 test("under reduced motion nothing moves", async ({ page }) => {
   await page.goto("/makro");
   const info = page.locator("main button:has(svg.lucide-info)").first();
-  await info.scrollIntoViewIfNeeded();
   const popup = page.locator(".popover-surface.motion-popover");
   const opened = await transitionsOf(popup, () => info.click());
   await expect(popup).toBeVisible();

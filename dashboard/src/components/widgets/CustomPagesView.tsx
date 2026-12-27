@@ -94,10 +94,10 @@ export function CustomPagesView() {
   return <PageScreen key={active.id} page={active} pages={pages} onCreate={create} initialEditing={editOnOpen === active.id} />;
 }
 
-function PagesSkeleton() {
+export function PagesSkeleton() {
   const { t } = useWidgetI18n();
   return (
-    <div className="mx-auto max-w-7xl space-y-6" role="status" aria-live="polite">
+    <div className="mx-auto min-h-dvh max-w-7xl space-y-6" role="status" aria-live="polite">
       <span className="sr-only">{t("pages.loading")}</span>
       <div aria-hidden className="space-y-2 border-b border-border pb-4">
         <Skeleton className="h-3 w-24" />

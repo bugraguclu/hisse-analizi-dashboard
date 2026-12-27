@@ -207,11 +207,11 @@ function KapRow({ item, now, onOpen }: { item: KapItem; now: number | null; onOp
   const content = (
     <>
       <span className="min-w-0">
-        <span className="line-clamp-2 text-ui leading-snug text-foreground" title={title}>
+        <span lang="tr" className="line-clamp-2 text-ui leading-snug text-foreground" title={title}>
           {title}
         </span>
         {summary ? (
-          <span className="mt-0.5 line-clamp-1 text-xs text-muted-foreground" title={summary}>
+          <span lang="tr" className="mt-0.5 line-clamp-1 text-xs text-muted-foreground" title={summary}>
             {summary}
           </span>
         ) : null}

@@ -233,3 +233,16 @@ describe("DataStatus model (/data/status + /data/quality)", () => {
     assert.ok(formatFeedLine(model.feeds[1], "legacy", tr, now).includes("3 ardışık hata"));
   });
 });
+
+test("a nameless row from the server is skipped instead of breaking the footer", () => {
+  const status = healthyDataStatus();
+  const nameless = { ...status.domains[0], domain: null } as unknown as DataStatusOut["domains"][number];
+  const checks = [
+    { check_name: null, status: "fail" },
+    { check_name: "prices.fresh", status: "warn" },
+    { check_name: null, status: "warn" },
+  ] as unknown as QualityCheckOut[];
+  const model = buildPlatformStatusModel({ ...status, domains: [nameless, nameless, ...status.domains] }, checks, makeTranslator());
+  assert.equal(model.feeds.length, status.domains.length);
+  assert.deepEqual(model.quality?.issues.map((issue) => issue.checkName), ["prices.fresh"]);
+});

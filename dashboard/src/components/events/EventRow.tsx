@@ -223,7 +223,8 @@ export const EventRow = memo(function EventRow({
               severity === "HIGH" && "font-medium",
             )}
           >
-            <span className="line-clamp-2 break-words sm:line-clamp-1">{headline}</span>
+            {/* Disclosures are Turkish in every site language: screen readers need to know. */}
+            <span lang="tr" className="line-clamp-2 break-words sm:line-clamp-1">{headline}</span>
           </button>
         </div>
 

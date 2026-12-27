@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState } from "@/components/shared/ErrorState";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
-import { useMarketStatus } from "@/hooks/use-market-status";
+import { useSessionStatus } from "@/components/dashboard/queries";
 import { useNow } from "@/hooks/use-now";
 import { cn } from "@/lib/utils";
 import type { ChartPeriod } from "@/types";
@@ -427,7 +427,7 @@ export function ChartWorkspace({
   };
 
   const now = useNow();
-  const market = useMarketStatus();
+  const market = useSessionStatus();
   const clock = now !== null ? formatWallTime(toChartTime(now), "time") : null;
   const intraday = series?.interval === "intraday";
   const hasVolume = series ? series.bars.some((bar) => bar.volume !== null && bar.volume > 0) : false;

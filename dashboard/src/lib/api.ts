@@ -240,11 +240,22 @@ export function chartHistoryPath(
   return kind === "index" ? `/market/index/${seg(symbol)}?${query}` : `/market/ticker/${seg(symbol)}/history?${query}`;
 }
 
+/**
+ * The rows a page builds its lists from. One row without its key (a symbol, a date) would take the
+ * whole page down where it is sorted or looked up, so such rows are left out; an answer without the
+ * list at all is an error, and the page says so instead of showing an empty market.
+ */
+function keyedRows<T>(value: unknown, key: keyof T & string, path: string): T[] {
+  if (!Array.isArray(value)) throw new ApiError(`Geçersiz API yanıtı: ${path}`, path, 200, "invalid_response");
+  return value.filter((row): row is T => typeof row?.[key] === "string" && row[key] !== "");
+}
+
 export const api = {
   // Core
   health: () => get<HealthResponse>("/health"),
   stats: () => get<StatsOut>("/stats", "no-store"),
-  companies: () => get<Company[]>("/companies"),
+  companies: () =>
+    request<Company[]>("/companies", { mapResponse: (payload) => keyedRows<Company>(payload, "ticker", "/companies") }),
   company: (ticker: string) => get<Company>(`/companies/${seg(ticker)}`),
   sources: () => get<SourceOut[]>("/sources"),
 
@@ -435,7 +446,10 @@ export const api = {
   /** Bond yields, FX, gold/silver, Brent, DXY — one snapshot (backend caches 60 s). */
   macroMarkets: (signal?: AbortSignal) => get("/macro/markets", "no-store", signal),
   macroMarketHistory: (key: string, period: string, signal?: AbortSignal) =>
-    get(`/macro/markets/${seg(key)}/history?period=${encodeURIComponent(period)}`, "default", signal),
+    request<{ points?: unknown }>(`/macro/markets/${seg(key)}/history?period=${encodeURIComponent(period)}`, {
+      signal,
+      mapResponse: (payload) => ({ ...payload, points: keyedRows<{ date: string }>(payload?.points ?? [], "date", "/macro/markets/history") }),
+    }),
   /** Growth, labour, external, fiscal indicators (backend caches 1 h). */
   macroIndicators: (signal?: AbortSignal) => get("/macro/indicators", "default", signal),
 
@@ -447,7 +461,14 @@ export const api = {
   screenerTemplates: () => get("/market/screener/templates"),
   /** Every BIST stock with price, ratio, technical and analyst fields (the /tarama page filters it client-side). */
   screenerUniverse: (signal?: AbortSignal) =>
-    get<ScreenerUniverseOut>("/market/screener/universe", "default", signal),
+    request<ScreenerUniverseOut>("/market/screener/universe", {
+      signal,
+      mapResponse: (payload) => ({
+        ...payload,
+        rows: keyedRows<ScreenerUniverseOut["rows"][number]>(payload?.rows, "symbol", "/market/screener/universe"),
+        warnings: payload.warnings ?? [],
+      }),
+    }),
   scanner: (condition?: string) =>
     get(`/market/scanner${condition ? `?${new URLSearchParams({ condition })}` : ""}`),
   indices: (signal?: AbortSignal) => get<IndicesOut>("/market/indices", "default", signal),
@@ -458,7 +479,11 @@ export const api = {
     get<SymbolSearchOut>(`/market/search?q=${encodeURIComponent(q)}`, "default", signal),
   allCompanies: (signal?: AbortSignal) => get<AllCompaniesOut>("/market/companies/all", "default", signal),
   snapshot: (symbols: string[], signal?: AbortSignal) =>
-    get<SnapshotOut>(`/market/snapshot?symbols=${symbols.map(seg).join(",")}`, "no-store", signal),
+    request<SnapshotOut>(`/market/snapshot?symbols=${symbols.map(seg).join(",")}`, {
+      cache: "no-store",
+      signal,
+      mapResponse: (payload) => ({ ...payload, snapshot: payload?.snapshot ?? {} }),
+    }),
   tickerHistory: (ticker: string, period = "1ay", signal?: AbortSignal) =>
     get<{ ticker: string; period: string; data: Array<Record<string, unknown>> }>(
       `/market/ticker/${seg(ticker)}/history?period=${encodeURIComponent(period)}`,

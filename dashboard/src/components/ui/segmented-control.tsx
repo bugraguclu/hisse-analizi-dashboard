@@ -14,7 +14,7 @@ export interface SegmentedOption<T extends string | number> {
 }
 
 const SIZE_CLASS = {
-  xs: "h-6 px-1.5 sm:px-[7px] text-2xs pointer-coarse:min-h-11",
+  xs: "h-6 px-2 text-2xs pointer-coarse:min-h-11",
   sm: "h-7 px-2 sm:px-2.5 text-2xs pointer-coarse:min-h-11",
   md: "h-8 px-2.5 sm:px-3 text-xs pointer-coarse:min-h-11",
 } as const;

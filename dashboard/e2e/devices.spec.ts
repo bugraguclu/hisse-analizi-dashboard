@@ -59,7 +59,7 @@ test.describe("on a phone", () => {
   });
 
   test("fields are large enough that iOS does not zoom the page", async ({ page }) => {
-    for (const path of ["/tarama", "/events", "/endeks/bist-100", "/sektor", "/atlas", "/alarmlar", "/makro"]) {
+    for (const path of ["/tarama", "/events", "/endeks/bist-100", "/sektor", "/atlas", "/sayfalarim", "/alarmlar", "/makro"]) {
       await page.goto(path);
       await settle(page);
       const small = await page
@@ -71,9 +71,9 @@ test.describe("on a phone", () => {
 });
 
 test.describe("without a connection to the API", () => {
-  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, allowedErrors: [/ERR_|Failed to load resource/] });
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true, allowedErrors: [/ERR_|Failed to load resource/] });
 
-  for (const [locale, text] of [["tr", "Veri yüklenemedi"], ["en", "Could not load data"], ["fr", "Impossible de charger les données"]]) {
+  for (const [locale, text] of [["tr", "Sunucuya ulaşılamadı"], ["en", "Could not reach the server"], ["fr", "Serveur injoignable"]]) {
     test(`the error is short, translated and fits a phone (${locale})`, async ({ page, context, baseURL }) => {
       await context.addCookies([{ name: "locale", value: locale, url: baseURL }]);
       await page.route("**/api/**", (route) => route.abort("connectionfailed"));
@@ -108,5 +108,68 @@ test("the site works where the browser refuses all storage", async ({ page }) =>
   });
   await page.goto("/hisse/THYAO");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/THYAO/);
+  await expect(page.getByText(/Beklenmeyen/)).toHaveCount(0);
+});
+
+test("a change the browser cannot store is kept for the visit and announced once", async ({ page }) => {
+  await page.addInitScript(() => {
+    // The notice flag is written by the fixture before the storage "fills up".
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await page.goto("/hisse/THYAO");
+  const favourite = page.getByRole("button", { name: /favorilerden çıkar/ }).first();
+  await favourite.click();
+  await expect(page.getByText(/veri saklamaya izin vermiyor/)).toBeVisible();
+  const add = page.getByRole("button", { name: /favorilere ekle/ }).first();
+  await expect(add).toBeVisible();
+  await add.click();
+  await expect(page.getByText(/veri saklamaya izin vermiyor/)).toHaveCount(1);
+});
+
+test("a weekday without trading is not shown as an open session", async ({ page }) => {
+  // 29 October, noon: the newest index quote is from another day.
+  await page.clock.setFixedTime(new Date("2027-10-29T09:00:00Z"));
+  await page.goto("/hisse/THYAO");
+  await settle(page);
+  await expect(page.locator("header").filter({ hasText: "THYAO" }).getByText("Seans kapalı")).toBeAttached();
+  await expect(page.getByText("Seans açık")).toHaveCount(0);
+});
+
+test("the dark theme prints as dark text on white, without the site's menus", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("theme", "dark"));
+  await page.goto("/hisse/THYAO");
+  await settle(page);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  const lightness = await page.locator("h1").evaluate((node) => {
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.fillStyle = getComputedStyle(node).color;
+    context.fillRect(0, 0, 1, 1);
+    return context.getImageData(0, 0, 1, 1).data[0];
+  });
+  expect(lightness).toBeLessThan(80);
+  await expect(page.getByRole("banner").first()).toBeHidden();
+  await expect(page.getByRole("button", { name: "Asistana sor" })).toBeHidden();
+  for (const dialog of await page.locator("dialog").all()) await expect(dialog).toBeHidden();
+});
+
+test("a nameless status row or publication from the server does not take the page down", async ({ page }) => {
+  await page.route("**/api/data/status*", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const nameless = { ...body.domains[0], domain: null };
+    await route.fulfill({ response, json: { ...body, domains: [nameless, nameless, ...body.domains] } });
+  });
+  await page.route("**/api/macro/tcmb-calendar*", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const next = Object.fromEntries(Object.entries(body.next).map(([type, event]) => [type, { ...(event as object), type: null }]));
+    await route.fulfill({ response, json: { ...body, next } });
+  });
+  await page.goto("/makro");
+  await settle(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Makro Ekonomi/);
   await expect(page.getByText(/Beklenmeyen/)).toHaveCount(0);
 });

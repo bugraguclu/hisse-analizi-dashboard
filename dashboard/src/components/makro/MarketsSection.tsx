@@ -10,7 +10,7 @@ import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { useMakroI18n, type MakroKey } from "./i18n";
 import { useMarketHistory, useMarkets } from "./queries";
 import { formatBp, formatMarketValue } from "./format";
-import { AXIS_TICK, CURSOR_STYLE, GRID_STROKE, SERIES_COLOR, ChartTable, ChartTooltipBox, edgeSafeTick, niceScale } from "./chart-kit";
+import { AXIS_TICK, CURSOR_STYLE, GRID_PROPS, SERIES_COLOR, ChartTable, ChartTooltipBox, edgeSafeTick, niceScale } from "./chart-kit";
 import { DataLabel, NeutralChange, Panel, PanelEmpty, PanelError, PriceChange, RangePicker, SourceLine, ViewToggle, Shimmer, type ChartView } from "./ui";
 import { YieldCurvePanel } from "./YieldCurvePanel";
 import { FxBulletinPanel } from "./FxBulletinPanel";
@@ -271,7 +271,7 @@ function MarketChartPanel({ selectedKey, className }: { selectedKey: string; cla
         >
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 600, height: CHART_HEIGHT }}>
             <AreaChart data={points} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
-              <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+              <CartesianGrid {...GRID_PROPS} />
               <XAxis
                 dataKey="date"
                 ticks={ticks}

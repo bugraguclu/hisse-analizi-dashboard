@@ -194,6 +194,7 @@ export default function MarketsScreen() {
             <FreshnessBanner
               status={overview.status}
               fetchedAt={overview.fetchedAt}
+              dataAsOf={overview.data?.updated_at ?? null}
               delayMinutes={15}
               source="Borsa İstanbul"
               refreshing={overview.refreshing}

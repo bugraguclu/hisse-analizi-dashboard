@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RATIO_FORMULA_KEY, useMiniChartI18n } from "@/components/charts/mini";
+import { useMediaQuery } from "@/components/charts/use-coarse-pointer";
 import { inflationQuery } from "@/components/makro/queries";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -296,11 +297,17 @@ const yearBefore = (label: string) => label.replace(/^\d{4}/, (year) => String(N
  * the company's own numbers, a year ago, the sector median and 1–5 points on a
  * fixed scale (rules in scorecard.ts). It describes the company, so the daily
  * buy/sell signal is not part of it; that has its own card.
+ *
+ * A bank has four figures instead of nine. Beside taller cards that left the
+ * lower third of its card blank, so there the scale starts open; `compact` (a
+ * column where nothing is taller) and one-column screens keep it closed.
  */
-export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
+export function FinancialHealthScorecard({ ticker, compact = false }: { ticker: string; compact?: boolean }) {
   const { t } = useStockI18n();
   const periodLabel = usePeriodLabel();
-  const [showMethod, setShowMethod] = useState(false);
+  // Null until the visitor opens or closes the scale.
+  const [methodChoice, setMethodChoice] = useState<boolean | null>(null);
+  const sideBySide = useMediaQuery("(min-width: 64rem)");
   const methodId = useId();
   const ratiosQ = useRatios(ticker);
   // F/K and PD/DD come from the quote's source (consolidated, current), so the page shows
@@ -320,6 +327,7 @@ export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
     marketPb: fastQ.data?.pb,
     inflation: inflationByMonth(inflationQ.data?.tufe_history),
   });
+  const showMethod = methodChoice ?? (card.financial && sideBySide && !compact);
   // Without a trailing P/E the sector data says whether that is a loss; waiting keeps the mark from changing.
   const noTrailingPe = fastQ.data?.pe == null || ratios?.periods.pe_ratio?.ttm === false;
   const lossUnknown = fastQ.isSuccess && noTrailingPe && sectorQ.isPending;
@@ -403,7 +411,7 @@ export function FinancialHealthScorecard({ ticker }: { ticker: string }) {
             variant="link"
             aria-expanded={showMethod}
             aria-controls={methodId}
-            onClick={() => setShowMethod((open) => !open)}
+            onClick={() => setMethodChoice(!showMethod)}
             className="mt-3 text-xs"
           >
             {t("score.howCalculated")}

@@ -139,7 +139,7 @@ export function summarizeQuality(checks: readonly QualityCheckOut[] | null | und
   const issues: QualityIssue[] = [];
 
   for (const check of checks) {
-    if (!check || typeof check !== "object") continue;
+    if (!check || typeof check !== "object" || typeof check.check_name !== "string") continue;
     const checkedAt = parseDate(check.checked_at);
     if (checkedAt) checkedDates.push(checkedAt);
 
@@ -199,6 +199,8 @@ export function buildPlatformStatusModel(
   }
 
   const feeds: FeedStatus[] = dataStatus.domains
+    // The footer sits on every page: a row without a name must not take the whole site down.
+    .filter((domain) => typeof domain?.domain === "string")
     .map((domain) => {
       const labelKey = DOMAIN_LABELS[domain.domain];
       const failures = (domain.jobs ?? []).filter((job) => FAILED_JOB_STATUSES.has((job.status ?? "").toLowerCase())).length;
@@ -269,7 +271,7 @@ export function buildLegacyStatusModel(
   const feeds: FeedStatus[] = pollingState
     .map((state): FeedStatus | null => {
       const source = sourcesById.get(state.source_id);
-      if (!source || !source.enabled) return null;
+      if (!source || !source.enabled || typeof source.name !== "string") return null;
       const lastSuccess = parseDate(state.last_success_at);
       const labelKey = SOURCE_LABELS[source.code];
       const stale = isPollerStale(lastSuccess, source.poll_interval_seconds, now);

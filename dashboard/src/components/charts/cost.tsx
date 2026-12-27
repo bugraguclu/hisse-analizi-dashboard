@@ -7,25 +7,36 @@ import { Input } from "@/components/ui/input";
 import { parseTypedDecimal } from "@/components/tarama/model";
 import { formatNumber } from "@/lib/format";
 import { WORKSPACE_STORAGE_EVENT } from "@/lib/local-store/storage";
+import { reportUnsaved } from "@/lib/local-store/unsaved";
 import { useChartI18n } from "./i18n";
 
 /** The viewer's average cost per symbol, in lira, kept in this browser only. */
+const KEY_PREFIX = "hisse.chart.cost.";
 const listeners = new Set<() => void>();
+/** Costs the browser refused to store; they still draw their line until the tab closes. `null` = removed. */
+const memory = new Map<string, number | null>();
 
 function subscribe(onChange: () => void) {
   listeners.add(onChange);
-  window.addEventListener("storage", onChange);
-  window.addEventListener(WORKSPACE_STORAGE_EVENT, onChange);
+  // Another tab or a restored backup wrote the stored value: it is the newer one.
+  const onStored = (event: Event) => {
+    if (event instanceof StorageEvent && event.key !== null && !event.key.startsWith(KEY_PREFIX)) return;
+    memory.clear();
+    onChange();
+  };
+  window.addEventListener("storage", onStored);
+  window.addEventListener(WORKSPACE_STORAGE_EVENT, onStored);
   return () => {
     listeners.delete(onChange);
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener(WORKSPACE_STORAGE_EVENT, onChange);
+    window.removeEventListener("storage", onStored);
+    window.removeEventListener(WORKSPACE_STORAGE_EVENT, onStored);
   };
 }
 
 export function useCostPref(symbol: string): [number | null, (cost: number | null) => void] {
-  const key = `hisse.chart.cost.${symbol}`;
+  const key = `${KEY_PREFIX}${symbol}`;
   const read = useCallback(() => {
+    if (memory.has(key)) return memory.get(key) ?? null;
     try {
       const raw = window.localStorage.getItem(key);
       const value = raw === null ? NaN : Number(raw);
@@ -40,8 +51,10 @@ export function useCostPref(symbol: string): [number | null, (cost: number | nul
       try {
         if (next === null) window.localStorage.removeItem(key);
         else window.localStorage.setItem(key, String(next));
+        memory.delete(key);
       } catch {
-        // Storage blocked (private mode): the line simply isn't remembered.
+        memory.set(key, next);
+        reportUnsaved();
       }
       listeners.forEach((listener) => listener());
     },

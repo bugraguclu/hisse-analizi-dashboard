@@ -2,6 +2,7 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { WORKSPACE_STORAGE_EVENT } from "@/lib/local-store/storage";
+import { reportUnsaved } from "@/lib/local-store/unsaved";
 import {
   createUndoReceipt,
   evaluateUndo,
@@ -148,6 +149,7 @@ function write(lists: readonly Watchlist[]) {
   } catch {
     // Storage unavailable: keep the change for this session only.
     memoryLists = lists;
+    reportUnsaved();
   }
   listeners.forEach((listener) => listener());
 }

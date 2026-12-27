@@ -9,7 +9,7 @@ import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { useMakroI18n } from "./i18n";
 import { useIndicators, useMarkets, usePolicyRate } from "./queries";
 import { formatBp } from "./format";
-import { AXIS_TICK, CURSOR_STYLE, GRID_STROKE, SERIES_COLOR, ChartTooltipBox, niceScale } from "./chart-kit";
+import { AXIS_TICK, CURSOR_STYLE, GRID_PROPS, SERIES_COLOR, ChartTooltipBox, niceScale } from "./chart-kit";
 import { DataLabel, NeutralChange, Panel, PanelEmpty, PanelError, SourceLine } from "./ui";
 import type { MarketQuote } from "./types";
 
@@ -112,7 +112,7 @@ export function YieldCurvePanel({ selected, onSelect, className }: { selected: s
             >
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 480, height: CURVE_HEIGHT }}>
                 <LineChart data={points} margin={{ top: 18, right: 12, left: 12, bottom: 0 }}>
-                  <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+                  <CartesianGrid {...GRID_PROPS} />
                   <XAxis dataKey="tenor" axisLine={false} tickLine={false} tick={AXIS_TICK} tickMargin={6} padding={{ left: 8, right: 8 }} />
                   <YAxis
                     orientation="right"

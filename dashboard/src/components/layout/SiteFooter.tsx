@@ -16,7 +16,7 @@ export function SiteFooter() {
   const { t } = useLocale();
   const { openWorkspaceManager } = useShell();
   return (
-    <footer className="border-t border-border px-4 md:px-6">
+    <footer className="print:hidden border-t border-border px-4 md:px-6">
       <div className="mx-auto flex max-w-7xl flex-col gap-4 py-6 text-2xs leading-relaxed text-muted-foreground md:flex-row md:items-end md:justify-between">
         <div className="space-y-2">
           <Wordmark className="text-base" />

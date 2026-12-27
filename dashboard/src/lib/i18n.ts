@@ -186,6 +186,7 @@ const translations = {
   "shell.tapeUpdated": { tr: "son güncelleme {time}", en: "last updated {time}", fr: "dernière mise à jour {time}" },
   "shell.tapeChartAt": { tr: "{name} grafiği · {page}", en: "{name} chart · {page}", fr: "Graphique {name} · {page}" },
   "shell.tapeStocksAt": { tr: "{name} hisseleri · {page}", en: "{name} stocks · {page}", fr: "Actions {name} · {page}" },
+  "shell.tape": { tr: "Piyasa şeridi", en: "Market ticker", fr: "Bandeau des marchés" },
   "shell.tapePause": { tr: "Şeridi durdur", en: "Pause ticker", fr: "Mettre le bandeau en pause" },
   "shell.tapePlay": { tr: "Şeridi oynat", en: "Play ticker", fr: "Relancer le bandeau" },
   "nav.short.markets": { tr: "Piyasa", en: "Markets", fr: "Marchés" },

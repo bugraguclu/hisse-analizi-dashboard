@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Info } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
@@ -19,6 +19,8 @@ export function InfoPopover({
   trigger?: ReactNode;
   triggerClassName?: string;
 }) {
+  // Focus the text, not a chart inside it: a focused chart opens its own tooltip, which then takes the first Escape.
+  const contentRef = useRef<HTMLDivElement>(null);
   return (
     <Popover.Root>
       <Popover.Trigger
@@ -35,7 +37,15 @@ export function InfoPopover({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={6} collisionPadding={12} className="z-50">
-          <MotionPopoverPopup className="popover-surface max-w-[min(22rem,calc(100vw-2rem))] p-3 text-xs leading-relaxed">{children}</MotionPopoverPopup>
+          <MotionPopoverPopup
+            aria-label={label}
+            initialFocus={contentRef}
+            className="popover-surface max-h-(--available-height) max-w-[min(22rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain p-3 text-xs leading-relaxed"
+          >
+            <div ref={contentRef} tabIndex={-1} className="outline-none">
+              {children}
+            </div>
+          </MotionPopoverPopup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>

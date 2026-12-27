@@ -121,6 +121,7 @@ function AttachmentText({ attachment, open, kapLink }: { attachment: Attachment;
           {t(attachment.status === "ocr" ? "drawer.attachment.ocr" : "drawer.attachment.extracted")}
         </p>
         <pre
+          lang="tr"
           role="region"
           aria-label={t("drawer.attachment.textLabel", { name: attachment.name })}
           tabIndex={0}
@@ -223,13 +224,13 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
         switch (group.kind) {
           case "heading":
             return (
-              <h4 key={index} className="pt-2 text-2xs font-semibold text-muted-foreground first:pt-0">
+              <h4 key={index} lang="tr" className="pt-2 text-2xs font-semibold text-muted-foreground first:pt-0">
                 {group.text}
               </h4>
             );
           case "fields":
             return (
-              <dl key={index} className="grid grid-cols-1 gap-x-5 gap-y-1 text-ui sm:grid-cols-[minmax(8rem,13rem)_minmax(0,1fr)] sm:gap-y-2">
+              <dl key={index} lang="tr" className="grid grid-cols-1 gap-x-5 gap-y-1 text-ui sm:grid-cols-[minmax(8rem,13rem)_minmax(0,1fr)] sm:gap-y-2">
                 {group.fields.map((field, fieldIndex) => (
                   <Fragment key={fieldIndex}>
                     <dt className="text-muted-foreground">{field.label}</dt>
@@ -240,7 +241,7 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
             );
           case "text":
             return (
-              <div key={index} className="space-y-3">
+              <div key={index} lang="tr" className="space-y-3">
                 {group.paragraphs.map((paragraph, paragraphIndex) => (
                   <p key={paragraphIndex} className="whitespace-pre-line break-words text-sm leading-relaxed text-foreground">
                     {paragraph}

@@ -27,8 +27,9 @@ afterEach(() => {
 });
 
 test("market screen consumes the backend index quote fields", async () => {
-  responses["/api/market/indices"] = { indices: ["XU100"], quotes: [{ symbol: "XU100", last: 10000, change_percent: -0.5 }] };
-  assert.deepEqual(await mobileApi.marketOverview(), { indices: [{ code: "XU100", name: "XU100", price: 10000, change_pct: -0.5 }] });
+  responses["/api/market/indices"] = { indices: ["XU100"], quotes: [{ symbol: "XU100", last: 10000, change_percent: -0.5, timestamp: 1798210800 }] };
+  // The time shown is the quote's own, not the moment of the download.
+  assert.deepEqual(await mobileApi.marketOverview(), { updated_at: "2026-12-25T15:00:00.000Z", indices: [{ code: "XU100", name: "XU100", price: 10000, change_pct: -0.5 }] });
 });
 
 test("stock screen combines snapshot, company name and financial ratios", async () => {
@@ -138,6 +139,12 @@ test("pull-to-refresh refetches the screener universe instead of reusing a finis
   assert.equal(requests.length, 1, "a normal call within 45 s reuses the response");
   await mobileApi.screenerUniverse(undefined, { force: true });
   assert.equal(requests.length, 2, "a forced call goes to the server again");
+});
+
+test("a stock row without its symbol is left out instead of crashing the lists", async () => {
+  responses["/api/market/screener/universe"] = { rows: [{ symbol: "THYAO" }, { symbol: null }, null] };
+  const { rows } = await mobileApi.screenerUniverse(undefined, { force: true });
+  assert.deepEqual(rows.map((row) => row.symbol), ["THYAO"]);
 });
 
 test("requestJson sends method, JSON body and headers, and resolves 204 to null", async () => {
