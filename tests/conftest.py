@@ -27,6 +27,16 @@ def _reset_rate_limits():
     limiter.reset()
 
 
+@pytest.fixture(autouse=True)
+def _reset_market_calendar():
+    """Every test starts on the bundled official calendar."""
+    from src.core import market_calendar
+
+    market_calendar.install(None)
+    yield
+    market_calendar.install(None)
+
+
 # ---------------------------------------------------------------------------
 # PostgreSQL-backed tests (data platform)
 # ---------------------------------------------------------------------------

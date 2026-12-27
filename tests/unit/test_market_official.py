@@ -165,7 +165,6 @@ async def test_small_snapshots_carry_official_volume_and_market_cap(monkeypatch)
 # --- post-close quote time ------------------------------------------------------------------
 
 def test_quote_time_is_capped_at_the_session_close_and_session_state_follows_finality():
-    assert price.SESSION_CLOSE_TIME.isoformat() == "18:10:00"
     assert price.cap_to_session_close(POST_CLOSE_TICK, SESSION) == CLOSE_1810
     assert price.cap_to_session_close(1790163000, SESSION) == 1790163000  # 14:30 in session: untouched
     assert price.cap_to_session_close(None, SESSION) is None

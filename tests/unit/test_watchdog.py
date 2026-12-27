@@ -254,28 +254,37 @@ def test_quality_is_one_finding_per_check():
 
 
 def test_quality_labels_cover_the_daily_checks():
-    assert set(wd.QUALITY_LABELS) == set(CHECK_NAMES) - {"ingestion.health"}
+    assert set(wd.QUALITY_LABELS) == set(CHECK_NAMES) - {"ingestion.health", "calendar"}
 
 
-@pytest.mark.parametrize("first, last", [
-    # Official dates, eve to last day.
-    ("2022-05-01", "2022-05-04"), ("2022-07-08", "2022-07-12"),
-    ("2023-04-20", "2023-04-23"), ("2023-06-27", "2023-07-01"),
-    ("2024-04-09", "2024-04-12"), ("2024-06-15", "2024-06-19"),
-    ("2025-03-29", "2025-04-01"), ("2025-06-05", "2025-06-09"),
-    ("2026-03-19", "2026-03-22"), ("2026-05-26", "2026-05-30"),
-])
-def test_religious_holidays_are_recognised(first, last):
-    day, end = date.fromisoformat(first), date.fromisoformat(last)
-    while day <= end:
-        assert wd.is_religious_holiday(day), day
-        day += timedelta(days=1)
+def test_closed_and_half_days_come_from_the_stored_calendar():
+    days = wd.SessionDays.from_audit({"closed_days": ["2026-10-29"], "half_days": ["2026-10-28"]})
+    rules = {r.job: r for r in wd.job_rules({}, days)}
+    # Thursday the 29th is closed: Wednesday's runs are still the latest ones that were due.
+    assert rules["market.bars.daily"].needed_since(tr("2026-10-29", "22:00")) == tr("2026-10-28", "18:40")
+    assert rules["market.quotes"].needed_since(tr("2026-10-29", "15:00")) == tr("2026-10-28", "12:30")
+    assert rules["market.quotes"].needed_since(tr("2026-10-28", "16:00")) == tr("2026-10-28", "12:30")
+    assert rules["market.quotes"].needed_since(tr("2026-10-30", "12:00")) == tr("2026-10-30", "11:40")
+    # Without a stored calendar only weekends are known.
+    assert wd.SessionDays.from_audit({}) == wd.SessionDays()
 
 
-def test_ordinary_days_are_not_holidays():
-    year = [date(2026, 1, 1) + timedelta(days=n) for n in range(365)]
-    assert sum(wd.is_religious_holiday(day) for day in year) == 13
-    assert not wd.holiday_nearby(NOON)
+def calendar_audit(now: datetime, **failed: str) -> dict[str, Any]:
+    names = ("official_table", "notices", "unread_notice", "coverage", "sources", "trading")
+    return {"checked_at": now.isoformat(), "closed_days": [], "half_days": [], "results": [
+        {"check_name": f"calendar.{n}", "status": "fail" if n in failed else "pass", "details": {"note": failed.get(n)}}
+        for n in names
+    ]}
+
+
+def test_calendar_audit_becomes_findings():
+    def failing(stored: Any) -> dict[str, str]:
+        return {f.key: f.problem for f in wd.evaluate_calendar(stored, NOON) if not f.ok}
+
+    assert failing(calendar_audit(NOON)) == {}
+    assert failing(calendar_audit(NOON, trading="Borsa kapalı görünüyor")) == {"calendar.trading": "Borsa kapalı görünüyor"}
+    assert failing(None) == {"calendar.audit": "henüz hiç güncellenmedi"}
+    assert failing(calendar_audit(NOON - timedelta(hours=1))) == {"calendar.audit": "en son 60 dakika önce güncellendi"}
 
 
 # ---------------------------------------------------------------------------
@@ -418,7 +427,7 @@ class FakeStack:
             "jobs": {name: {"last_ok": now.timestamp() - 60, "recent": []} for name in KNOWN_JOBS},
             "sources": [{"code": "kap", "failures": 0, "last_ok": now.timestamp() - 60},
                         {"code": "price", "failures": 99, "last_ok": None}],
-            "quality": [], "failed_notifications": 0,
+            "quality": [], "failed_notifications": 0, "calendar": calendar_audit(now),
         }
         self.container = ("c1", 0, "2026-12-01T08:00:00.123456789Z")
 
@@ -450,7 +459,7 @@ def context(stack: FakeStack, tmp_path: Path, state: dict[str, Any] | None = Non
         env={"DOMAIN": "hisse.example.com", **env}, now=now, run=stack,
         state=state if state is not None else {"created_at": LONG_AGO.timestamp(), "keys": {}},
         backup_dir=tmp_path, fetch_site=lambda url: "dışarıdan açılmıyor" if "site" in stack.down else None,
-        disk_usage=lambda paths: (50.0, 10.0), clock=lambda: stack.now,
+        disk_usage=lambda paths: (50.0, 10.0), clock=lambda: stack.now, control=FakeControl(),
     )
 
 
@@ -648,16 +657,73 @@ def test_restarts_during_a_database_outage_are_not_reported_afterwards(tmp_path)
     assert [key for _, key in rounds.new] == ["db.ready"]
 
 
-def test_freshness_is_not_judged_around_a_religious_holiday(tmp_path):
-    failed = [{"check": "freshness.price_bars", "subject": "price_bars"}, {"check": "freshness.quotes", "subject": "quotes"}]
-    for now, expected in [
-        (tr("2026-05-28", "20:00"), {"quality.freshness.quotes"}),
-        (NOON, {"quality.freshness.quotes", "quality.freshness.price_bars"}),
-    ]:
-        stack = FakeStack(now)
-        stack.records["quality"] = failed
-        result = {k for k in problems(wd.collect(context(stack, tmp_path, now=now))) if k.startswith("quality.")}
-        assert result == expected
+class FakeControl:
+    """Stands in for scripts/check_market_calendar.py; ``silent`` names sources that do not answer."""
+
+    SourceError = wd.control_test.SourceError
+    HOLIDAY_PAGE = "page"
+
+    def __init__(self) -> None:
+        self.silent: set[str] = set()
+        self.notices: list[str] = []
+        self.days: list[str] = []
+
+    def _answer(self, name: str, value: Any = None) -> Any:
+        if name in self.silent:
+            raise self.SourceError(name)
+        return value
+
+    def fetch_session(self, site: str) -> Any:
+        assert site == "https://hisse.example.com"
+        return self._answer("site", {})
+
+    def fetch_notices(self, now: datetime) -> Any:
+        return self._answer("kap")
+
+    def compare_notices(self, rows: Any, session: Any, now: datetime) -> list[str]:
+        return self.notices
+
+    def fetch(self, url: str) -> Any:
+        return self._answer("page")
+
+    def official_days(self, html: Any) -> Any:
+        return {}
+
+    def compare_days(self, official: Any, session: Any, today: date) -> list[str]:
+        return self.days
+
+
+def test_a_missing_exchange_notice_is_reported_at_once(tmp_path):
+    ctx = context(FakeStack(), tmp_path)
+    ctx.control.notices = ["Borsa İstanbul duyurusu siteye işlenmedi: Piyasaların kapatılması"]
+    assert problems(wd.collect(ctx)) == {"calendar.site_notices"}
+
+
+def test_a_different_holiday_is_reported_once_the_site_had_time_to_follow(tmp_path):
+    state: dict[str, Any] = {"created_at": LONG_AGO.timestamp(), "keys": {}}
+    control, seen = FakeControl(), []
+    control.days = ["12.03.2027: Borsa İstanbul'da kapalı, sitede açık"]
+    for minutes in range(0, 125, 5):
+        now = NOON + timedelta(minutes=minutes)
+        ctx = context(FakeStack(now), tmp_path, state=state, now=now)
+        ctx.control = control
+        seen.append("calendar.site_days" in problems(wd.collect(ctx)))
+    assert seen.index(True) * 5 == 80 and all(seen[16:])
+    control.days = []
+    now = NOON + timedelta(minutes=155)
+    ctx = context(FakeStack(now), tmp_path, state=state, now=now)
+    ctx.control = control
+    assert problems(wd.collect(ctx)) == set()
+
+
+def test_a_silent_source_neither_raises_nor_clears_an_alarm(tmp_path):
+    ctx = context(FakeStack(), tmp_path)
+    ctx.control.silent = {"kap", "page"}
+    result = wd.collect(ctx)
+    assert problems(result) == set() and result.is_held("calendar.site_notices")
+    ctx.control.silent = {"site"}
+    result = wd.collect(ctx)
+    assert problems(result) == {"calendar.site"} and result.is_held("calendar.site_days")
 
 
 def test_heartbeat_written_during_a_slow_round_is_fresh(tmp_path):
@@ -749,6 +815,7 @@ def test_flapping_check_is_one_problem(tmp_path):
         rounds.stack.records["sources"][0]["last_ok"] = rounds.now.timestamp()
         for row in rounds.stack.records["jobs"].values():
             row["last_ok"] = rounds.now.timestamp()
+        rounds.stack.records["calendar"] = calendar_audit(rounds.now)
         rounds.go({"site"} if n % 3 < 2 else set())
     assert rounds.messages == 1
     keys: dict[str, Any] = {}
@@ -1187,7 +1254,7 @@ async def test_status_query(pg_factory):
             raw = (await session.execute(text(wd.STATUS_SQL.replace(":", "\\:")))).scalar_one()
         return json.loads(raw) if isinstance(raw, str) else raw
 
-    assert await fetch() == {"jobs": {}, "sources": [], "quality": [], "failed_notifications": 0}
+    assert await fetch() == {"jobs": {}, "sources": [], "quality": [], "calendar": None, "failed_notifications": 0}
 
     async with pg_factory() as session:
         def add_run(job_name: str, status: str, started: float, scope: str | None = None) -> None:

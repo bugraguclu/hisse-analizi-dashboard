@@ -69,6 +69,7 @@ class Policy(NamedTuple):
 
 _FEED = Policy(10, 20)  # the KAP poller runs every 60 s
 _QUOTES = Policy(10, 20)
+_SESSION = Policy(5, 5)  # holds the current phase: a halt must show within seconds
 _MARKET = Policy(30, 60)  # adapter TTLs 30–120 s, provider delay 15 min
 _COMPANY = Policy(60, 120)
 _SLOW = Policy(60, 600)  # changes daily at most
@@ -80,6 +81,7 @@ POLICIES: tuple[tuple[re.Pattern[str], Policy], ...] = tuple(
     for pattern, policy in (
         (r"/events(/latest|/facets)?", _FEED),
         (r"/polling-state", _FEED),
+        (r"/market/(session|calendar)", _SESSION),
         (r"/market/snapshot", _QUOTES),
         (r"/market/(screener|screener/universe|scanner|indices)", _MARKET),
         (rf"/market/(index|ticker)/{_TICKER}(/info|/history)?", _MARKET),

@@ -15,7 +15,7 @@ writes their results through to ``quotes`` / ``price_bars``; the market worker
 """
 
 import asyncio
-from datetime import date, datetime, time as dtime
+from datetime import date, datetime
 from typing import Any
 
 import pandas as pd
@@ -38,6 +38,7 @@ from src.adapters.utils import (
     run_sync,
     tradingview_scan,
 )
+from src.core import market_calendar
 from src.db.models import PollingState
 
 logger = structlog.get_logger(__name__)
@@ -48,8 +49,6 @@ OHLCV_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 # closing price ("kapanış fiyatından işlemler") end at 18:10 — İş Yatırım's
 # OneEndeks ``updateDate`` of a finished session is 18:09:5x. The free TradingView
 # feed is 15 min delayed: a daily bar is final after ~18:30.
-SESSION_CLOSE_TIME = dtime(18, 10)
-SESSION_FINAL_TIME = dtime(18, 30)
 
 NAN = float("nan")
 
@@ -104,7 +103,7 @@ def is_session_final(bar_date: date, now: datetime | None = None) -> bool:
         current = now.astimezone(ISTANBUL_TZ)
     if bar_date < current.date():
         return True
-    return bar_date == current.date() and current.time() >= SESSION_FINAL_TIME
+    return bar_date == current.date() and current.time() >= market_calendar.current().hours(bar_date).final
 
 
 SESSION_OPEN = "open"
@@ -119,11 +118,11 @@ def session_state(session_date: date | None, now: datetime | None = None) -> str
 
 
 def session_close_epoch(session_date: date) -> int:
-    return int(datetime.combine(session_date, SESSION_CLOSE_TIME, tzinfo=ISTANBUL_TZ).timestamp())
+    return int(datetime.combine(session_date, market_calendar.current().hours(session_date).end, tzinfo=ISTANBUL_TZ).timestamp())
 
 
 def cap_to_session_close(timestamp: Any, session_date: date | None) -> int | None:
-    """Provider time capped at the session's close (18:10 Istanbul).
+    """Provider time capped at the session's close (18:10 Istanbul; 12:40 on half days).
 
     TradingView's ``update_time`` keeps advancing after the close (post-close
     refreshes at ~19:20) although the data is the 18:10 state; the payloads show

@@ -80,15 +80,22 @@ def _too_heavy(page: PageObject) -> bool:
     return contents is not None and len(contents.get_data()) > _MAX_PAGE_CONTENT_BYTES
 
 
-def _page_text(page: PageObject) -> str:
+def _page_text(page: PageObject, layout: bool) -> str:
+    if not layout:
+        return page.extract_text() or ""
     try:
         return page.extract_text(extraction_mode="layout") or ""
     except Exception:  # layout mode fails on some odd fonts; plain mode still reads them
         return page.extract_text() or ""
 
 
-def extract_pdf_text(data: bytes, *, max_pages: int = 20, max_chars: int = 30_000) -> PdfText:
+def extract_pdf_text(
+    data: bytes, *, max_pages: int = 20, max_chars: int = 30_000, layout: bool = True
+) -> PdfText:
     """Text of the first ``max_pages`` pages, pages separated by a blank line.
+
+    ``layout`` keeps columns side by side as on the page; ``False`` gives the text in the
+    order it was written, so that a table cell's sentence stays in one piece.
 
     Raises :class:`PdfTextError` when the PDF cannot be opened at all; a page that fails to
     extract is skipped (logged) so one bad page does not hide the rest.
@@ -118,7 +125,7 @@ def extract_pdf_text(data: bytes, *, max_pages: int = 20, max_chars: int = 30_00
                 truncated = True
                 text = ""
             else:
-                text = _tidy(_page_text(page))
+                text = _tidy(_page_text(page, layout))
         except Exception as e:
             logger.info("pdf_page_unreadable", page=number + 1, error=f"{type(e).__name__}: {e}"[:200])
             text = ""

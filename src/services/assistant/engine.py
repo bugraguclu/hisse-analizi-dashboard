@@ -27,6 +27,7 @@ from typing import Any, Literal
 
 import structlog
 
+from src.core import market_calendar
 from src.core.config import settings
 from src.services.assistant import grounding, guardrails, knowledge
 from src.services.assistant.citations import CitationRegistry
@@ -208,9 +209,40 @@ def _is_small_talk(req: AskRequest) -> bool:
     return bool(_SMALL_TALK_RE.search(req.question)) and not _TICKER_TOKEN_RE.search(req.question) and not req.page_ticker
 
 
+_PHASE_NOTES = {
+    "weekend": "hafta sonu, kapalı",
+    "holiday": "resmî tatil, kapalı",
+    "closure": "Borsa İstanbul kararıyla kapalı",
+    "preOpen": "seans 10:00'da başlayacak",
+    "open": "seans açık",
+    "halted": "işlemler geçici olarak durduruldu",
+    "afterClose": "bugünkü seans bitti",
+}
+
+
+def _session_note(now: datetime) -> str:
+    calendar = market_calendar.current()
+    local = now.astimezone(market_calendar.ISTANBUL_TZ)
+    entry, phase = calendar.day(local.date()), calendar.phase(now)
+    note = f"Borsa İstanbul: {_PHASE_NOTES[phase]}"
+    if phase == "holiday" and entry:
+        note += f" ({market_calendar.HOLIDAY_NAMES.get(entry.name, 'Resmî tatil')})"
+    halt = calendar.active_halt(now) if phase == "halted" else None
+    if halt:
+        note += " (endekse bağlı devre kesici)" if halt.kind == "circuit_breaker" else ""
+        if halt.ends_at:
+            note += f", {halt.ends_at.astimezone(market_calendar.ISTANBUL_TZ):%H:%M}'e kadar"
+    if calendar.is_half_day(local.date()):
+        note += "; bugün yarım gün (10:00-12:30)"
+    if phase != "open":
+        note += f". Sonraki seans: {calendar.next_open(now):%Y-%m-%d %H:%M}"
+    return note + "."
+
+
 def _context_note(req: AskRequest, now: datetime) -> str:
     lines = [
         f"Bugün {now.date().isoformat()} ({_WEEKDAYS[now.weekday()]}), saat {now.strftime('%H:%M')} (İstanbul).",
+        _session_note(now),
     ]
     if req.page_path:
         lines.append(f"Kullanıcının açık sayfası: {req.page_path}" + (f" (hisse: {req.page_ticker})" if req.page_ticker else ""))

@@ -1,11 +1,11 @@
 """Market worker — quotes, daily bars, history backfill and İş Yatırım reconciliation (WS2).
 
-Jobs (``ingestion_runs.job``), all Europe/Istanbul, weekdays:
+Jobs (``ingestion_runs.job``), all Europe/Istanbul, trading days of the exchange:
 
 * ``market.quotes`` — ONE TradingView scanner request for every active company plus
   the main indices, every ``MARKET_QUOTE_INTERVAL_SECONDS`` inside the polling window
   (``MARKET_SESSION_OPEN`` … ``MARKET_SESSION_CLOSE``) and once more after the
-  session became final (``price.SESSION_FINAL_TIME``). Symbols the scanner lacks
+  session became final (``market_calendar.SessionHours.final``). Symbols the scanner lacks
   (e.g. ``XUSIN``) fall back to İş Yatırım ``OneEndeks``. Writes ``quotes``
   (``delay_seconds=900``), the running daily bar (``is_final=false`` until the
   session is final) and the TradingView extras used by fast-info.
@@ -64,7 +64,7 @@ import random
 import time as _time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from statistics import median_low
 from typing import Any
@@ -77,6 +77,7 @@ from src.adapters import price
 from src.adapters.index_adapter import MAIN_INDICES
 from src.adapters.isyatirim_prices import IsyDailyRow, fetch_daily_history, fetch_isyatirim_quotes, fetch_quote
 from src.adapters.utils import MarketDataError, finite_float, tradingview_scan
+from src.core import market_calendar
 from src.core.config import settings
 from src.core.time import to_utc
 from src.db.models import DataQualityCheck, PriceBar
@@ -93,6 +94,7 @@ from src.db.repositories.market import (
     upsert_bars,
 )
 from src.db.session import async_session_factory
+from src.services import market_calendar_service
 from src.services import market_service as ms
 from src.services.ingestion import latest_runs, run_job
 from src.workers.polling_worker import sleep_or_stop, source_lock
@@ -128,6 +130,9 @@ REBASE_SESSIONS = 5
 BACKFILL_BUSY_PAUSE_SECONDS = 30.0
 IDLE_RECHECK_SECONDS = 900.0
 ERROR_RETRY_SECONDS = 120.0
+# Weekdays without a session: a quote run this often shows whether shares trade after all.
+PROBE_FROM = time(10, 15)
+PROBE_EVERY_SECONDS = 600.0
 # İş Yatırım OneEndeks passes (official lots / TL turnover): paced for the WAF and time-boxed.
 OFFICIAL_PASS_CONCURRENCY = 3
 OFFICIAL_PASS_PAUSE_SECONDS = (0.05, 0.15)
@@ -193,6 +198,14 @@ def _extras(row: dict[str, Any]) -> dict[str, Any]:
     return {column: row.get(column) for column in ms.EXTRA_COLUMNS if row.get(column) is not None}
 
 
+async def _note_trading(volumes: dict[str, float | None], now: datetime) -> None:
+    """Tell the calendar whether shares are trading; must never break the quote cycle."""
+    try:
+        await market_calendar_service.note_quotes(volumes, now)
+    except Exception as e:
+        logger.warning("market_pulse_failed", error=f"{type(e).__name__}: {e}"[:200])
+
+
 async def run_quotes(symbols: Sequence[str] | None = None, *, now: datetime | None = None) -> dict[str, Any]:
     """One quote cycle for the universe (or ``symbols``); see the module docstring."""
     async with source_lock(JOB_QUOTES) as acquired:
@@ -233,6 +246,8 @@ async def run_quotes(symbols: Sequence[str] | None = None, *, now: datetime | No
             extras = {s: _extras(r) for s, r in rows.items() if _extras(r)}
             if extras and symbols is None:
                 await ms.save_quote_extras(extras)
+            if symbols is None and rows:
+                await _note_trading({s: finite_float(row.get("volume")) for s, row in rows.items()}, fetched_at)
 
             sessions = sorted({str(q["session_date"]) for q in quotes.values() if q.get("session_date")})
             run.items_total = len(wanted)
@@ -1641,30 +1656,46 @@ def next_quote_run(now: datetime, last_final_run: date | None) -> float:
     today = now.date()
     if ms.in_quote_window(now):
         return 0.0
-    final_at = datetime.combine(today, price.SESSION_FINAL_TIME, tzinfo=price.ISTANBUL_TZ)
-    if ms.is_weekday(today) and now >= final_at and last_final_run != today:
+    final_at = datetime.combine(today, ms.session_final_time(today), tzinfo=price.ISTANBUL_TZ)
+    if ms.is_trading_day(today) and now >= final_at and last_final_run != today:
         return 0.0
     candidates = []
-    if ms.is_weekday(today) and now < final_at:
+    if ms.is_trading_day(today) and now < final_at:
         opens = datetime.combine(today, ms.session_open_time(), tzinfo=price.ISTANBUL_TZ)
         candidates.append(opens if now < opens else final_at)
-    day = today + timedelta(days=1)
-    while not ms.is_weekday(day):
-        day += timedelta(days=1)
+    day = ms.next_trading_day(today)
     candidates.append(datetime.combine(day, ms.session_open_time(), tzinfo=price.ISTANBUL_TZ))
     return max(1.0, (min(candidates) - now).total_seconds())
 
 
+def probe_due_in(now: datetime, last_run: datetime | None) -> float | None:
+    """On weekdays without a session: seconds until the next look at whether shares trade after
+    all, so that a wrong calendar shows up (``calendar.trading``). ``None``: no look needed."""
+    if now.weekday() >= 5 or not PROBE_FROM <= now.time() <= market_calendar.FULL_DAY.final:
+        return None
+    day = now.date()
+    after_half_day = market_calendar.current().is_half_day(day) and now.time() >= ms.session_final_time(day)
+    if ms.is_trading_day(day) and not after_half_day:
+        return None
+    if last_run is None:
+        return 0.0
+    return max(0.0, PROBE_EVERY_SECONDS - (now - last_run).total_seconds())
+
+
 async def _quotes_loop(stop: asyncio.Event) -> None:
     last_final_run: date | None = None
+    last_run: datetime | None = None
     first = True
     while not stop.is_set():
         now = price.now_istanbul()
         wait = 0.0 if first else next_quote_run(now, last_final_run)
+        probe = probe_due_in(now, last_run)
+        if probe is not None:
+            wait = min(wait, probe)
         if wait > 0:
             await sleep_or_stop(stop, min(wait, IDLE_RECHECK_SECONDS))
             continue
-        first = False
+        first, last_run = False, now
         cycle_started = _time.monotonic()
         try:
             result = await run_quotes(now=now)
@@ -1716,11 +1747,11 @@ async def _last_success(job: str) -> datetime | None:
 
 
 def daily_job_due(now: datetime, last_success: datetime | None, after: str, default: str) -> bool:
-    """Due when the most recent weekday ``after`` time passed since the last successful run."""
+    """Due when the most recent trading day's ``after`` time passed since the last successful run."""
     day = now.date()
     scheduled = _at(day, after, default)
-    if not ms.is_weekday(day) or now < scheduled:
-        day = ms.previous_weekday(day)
+    if not ms.is_trading_day(day) or now < scheduled:
+        day = ms.previous_trading_day(day)
         scheduled = _at(day, after, default)
     if last_success is None:
         return True

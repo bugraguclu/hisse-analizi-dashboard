@@ -58,6 +58,9 @@ const PHASE_HINT: Partial<Record<MarketPhase, TranslationKey>> = {
   preOpen: "market.preOpen",
   afterClose: "market.afterClose",
   weekend: "market.weekend",
+  holiday: "market.holiday",
+  closure: "market.closure",
+  halted: "market.halted",
   noTrading: "market.noTrading",
 };
 
@@ -177,6 +180,11 @@ export function MarketStrip() {
   const quoteAt = quoteTimeMs(headline);
   const status = useMarketStatus(quoteAt);
   const hintKey = status ? PHASE_HINT[status.phase] : undefined;
+  const halted = status?.phase === "halted";
+  const resumesAt = status?.halt?.ends_at;
+  const statusText = resumesAt
+    ? t("market.haltedUntil", { time: formatMarketDate(resumesAt, "time") })
+    : t(status?.isOpen ? (status.day?.status === "half" ? "market.openHalfDay" : "dashboard.marketOpen") : (hintKey ?? "dashboard.marketClosed"));
 
   const groups: TapeGroup[] = [];
 
@@ -292,14 +300,10 @@ export function MarketStrip() {
 
         {status && (
           <p className="flex shrink-0 items-center gap-2 text-muted-foreground" title={t("dashboard.sessionHours")}>
-            <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", status.isOpen ? "bg-up" : "bg-muted-foreground/60")} />
+            <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", status.isOpen ? "bg-up" : halted ? "bg-warn" : "bg-muted-foreground/60")} />
             {/* A phone has room for one word next to the tape. */}
-            <span className={cn("sm:hidden", status.isOpen && "text-foreground")}>{t(status.isOpen ? "shell.openShort" : "shell.closedShort")}</span>
-            {status.isOpen ? (
-              <span className="hidden text-foreground sm:inline">{t("dashboard.marketOpen")}</span>
-            ) : (
-              <span className="hidden sm:inline">{hintKey ? t(hintKey) : t("dashboard.marketClosed")}</span>
-            )}
+            <span className={cn("sm:hidden", status.isOpen && "text-foreground")}>{t(status.isOpen ? "shell.openShort" : halted ? "shell.haltedShort" : "shell.closedShort")}</span>
+            <span className={cn("hidden sm:inline", (status.isOpen || halted) && "text-foreground")}>{statusText}</span>
           </p>
         )}
       </div>
