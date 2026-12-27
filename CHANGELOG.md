@@ -10,6 +10,13 @@
 - **Hareket:** makro açıklamaları, hisse seçici, sayfa menüsü ve çizim silme onayı diğer menüler gibi açılır. Yasal uyarı, yedekleme ve alarm pencereleri birden belirmek yerine yumuşak açılıp kapanır. Renk geçişleri tek süreyi kullanır; "hareketi azalt" ayarında kayma ve dönme olmaz.
 - **Satır vurgusu ve odak halkası:** sekiz ayrı ton ve dört ayrı halka yerine birer tane.
 - **Koruma:** `design-usage.test.ts` bu parçaların ikinci bir kopyası yazılırsa hata verir; `e2e/motion.spec.ts` açılış ve kapanış hareketini tarayıcıda ölçer. Görsel karşılaştırma masaüstünü sessizce atlıyordu, düzeltildi.
+### Site metinleri kısaltıldı
+
+- Atlas'taki 18 kavramda aynı bilgiyi ikinci kez veren maddeler ve cümleler çıkarıldı (tr/en/fr). Başlıklar, sayfa açıklamaları, sorular, adresler, formüller ve kaynaklar değişmedi.
+- Kavram Rehberi, Atlas'taki uzun metni tekrarlamıyor: kısa tanımı ve formülü gösterip ayrıntı için Atlas sayfasına bağlanıyor. Seans kartı artık seans saatlerini de yazıyor.
+- Hata, çevrimdışı, alarm, widget, tarama ve hisse kartı dipnotlarındaki tekrarlar kısaltıldı.
+- **Yanlış bilgi düzeltildi:** Atlas, analiz karnesini beş başlıklı ve teknik trendi puanlayan bir özet gibi anlatıyordu. Karne dört başlıklıdır, teknik sinyaller girmez, büyüme enflasyon düşüldükten sonra puanlanır.
+
 ### Sunucu tarafı bölüm bölüm incelendi
 
 **Rakamlar**

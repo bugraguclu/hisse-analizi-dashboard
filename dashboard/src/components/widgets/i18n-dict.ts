@@ -19,8 +19,8 @@ const dict = {
   "scope.label": { tr: "Widget türü", en: "Widget scope", fr: "Type de widget" },
   "scope.stock": { tr: "Hisseye bağlı", en: "Stock-specific", fr: "Liés à une action" },
   "scope.general": { tr: "Genel widget'lar", en: "General widgets", fr: "Widgets généraux" },
-  "scope.stockHint": { tr: "Fiyat, grafik, bilanço ve temettü gibi kartlar seçtiğiniz hisseye göre değişir. Her karta ayrı hisse de seçebilirsiniz.", en: "Prices, charts, statements and dividends follow the selected stock. Each card can also follow its own stock.", fr: "Cours, graphiques, comptes et dividendes suivent l'action choisie. Chaque carte peut aussi suivre sa propre action." },
-  "scope.generalHint": { tr: "Piyasa, makro ekonomi, takvim, başlık ve notlar hisse seçiminden etkilenmez.", en: "Market, macro, calendar, heading and note widgets are independent of the selected stock.", fr: "Marchés, macroéconomie, calendrier, titres et notes ne dépendent pas de l'action choisie." },
+  "scope.stockHint": { tr: "Fiyat, grafik, bilanço ve temettü kartları seçtiğiniz hisseyi izler; her karta ayrı hisse de seçebilirsiniz.", en: "Prices, charts, statements and dividends follow the selected stock; each card can also have its own.", fr: "Cours, graphiques, comptes et dividendes suivent l'action choisie ; chaque carte peut aussi avoir la sienne." },
+  "scope.generalHint": { tr: "Piyasa, makro, takvim, başlık ve notlar hisse seçiminden etkilenmez.", en: "Market, macro, calendar, heading and note widgets ignore the selected stock.", fr: "Marchés, macro, calendrier, titres et notes ne dépendent pas de l'action choisie." },
   "scope.stockAdd": { tr: "Hisse widget'ı ekle", en: "Add stock widget", fr: "Ajouter un widget d'action" },
   "scope.generalAdd": { tr: "Genel widget ekle", en: "Add general widget", fr: "Ajouter un widget général" },
 
@@ -185,7 +185,7 @@ const dict = {
   "announce.width": { tr: "{name}: {span}/12 sütun", en: "{name}: {span}/12 columns", fr: "{name} : {span}/12 colonnes" },
   "announce.height": { tr: "{name}: {height}", en: "{name}: {height}", fr: "{name} : {height}" },
   "board.empty": { tr: "Bu sayfada henüz widget yok", en: "No widgets on this page yet", fr: "Aucun widget sur cette page" },
-  "board.emptyHint": { tr: "Hisseye bağlı kartlar veya genel widget'larla başlayın; ikisini aynı sayfada kullanabilirsiniz.", en: "Start with stock-specific or general widgets; you can use both on the same page.", fr: "Commencez par des widgets liés à une action ou généraux ; vous pouvez les combiner sur la même page." },
+  "board.emptyHint": { tr: "Hisseye bağlı veya genel widget'larla başlayın; ikisi aynı sayfada olabilir.", en: "Start with stock-specific or general widgets; a page can hold both.", fr: "Commencez par des widgets liés à une action ou généraux ; une page accepte les deux." },
   "board.stockFor": { tr: "{ticker} için", en: "for {ticker}", fr: "pour {ticker}" },
   "board.noData": { tr: "Bu hisse için veri yok", en: "No data for this stock", fr: "Aucune donnée pour cette action" },
 
@@ -202,7 +202,7 @@ const dict = {
 
   // Gallery
   "gallery.title": { tr: "Widget ekle", en: "Add a widget", fr: "Ajouter un widget" },
-  "gallery.subtitle": { tr: "Bir karta tıklayın; sayfaya eklenir. İstediğiniz kadar ekleyip sayfaya dönün, sonra sürükleyip boyutlandırabilirsiniz.", en: "Click a card to add it to the page. Add as many as you like, then go back to drag and resize them.", fr: "Cliquez sur une carte pour l'ajouter à la page. Ajoutez-en autant que vous voulez, puis revenez les déplacer et les redimensionner." },
+  "gallery.subtitle": { tr: "Eklemek için bir karta tıklayın. Sonra sayfada sürükleyip boyutlandırabilirsiniz.", en: "Click a card to add it. You can drag and resize it on the page afterwards.", fr: "Cliquez sur une carte pour l'ajouter. Vous pourrez ensuite la déplacer et la redimensionner." },
   "gallery.search": { tr: "Widget ara…", en: "Search widgets…", fr: "Rechercher un widget…" },
   "gallery.clearSearch": { tr: "Aramayı temizle", en: "Clear search", fr: "Effacer la recherche" },
   "gallery.empty": { tr: "Eşleşen widget yok", en: "No matching widget", fr: "Aucun widget correspondant" },
@@ -244,7 +244,7 @@ const dict = {
   "pages.limit": { tr: "En fazla {max} sayfa oluşturabilirsiniz", en: "You can create up to {max} pages", fr: "Vous pouvez créer jusqu'à {max} pages" },
   "pages.stock": { tr: "Hisse", en: "Stock", fr: "Action" },
   "pages.stockNotFound": { tr: "“{ticker}” Borsa İstanbul'da bulunamadı, bu yüzden hisseye bağlı kartlar veri gösteremiyor. Sayfanın hissesini yukarıdan değiştirin.", en: "“{ticker}” wasn't found on Borsa Istanbul, so stock-specific cards can't show data. Change the page's stock above.", fr: "« {ticker} » est introuvable à la Bourse d'Istanbul : les cartes liées à une action ne peuvent rien afficher. Changez l'action de la page ci-dessus." },
-  "pages.stockHint": { tr: "Sayfanın hissesi yalnızca hisseye bağlı widget'ları değiştirir. Her karta ayarlarından ayrı hisse seçebilirsiniz; genel widget'lar bu seçimden etkilenmez.", en: "The page's stock only changes stock-specific widgets. Each card can follow its own stock in settings; general widgets stay independent.", fr: "L'action de la page modifie uniquement les widgets liés à une action. Chaque carte peut suivre sa propre action dans ses réglages ; les widgets généraux restent indépendants." },
+  "pages.stockHint": { tr: "Sayfanın hissesi yalnızca hisseye bağlı widget'ları değiştirir. Bir karta ayarlarından ayrı hisse de seçebilirsiniz.", en: "The page's stock only changes stock-specific widgets. A card can have its own stock in its settings.", fr: "L'action de la page ne modifie que les widgets liés à une action. Une carte peut avoir la sienne dans ses réglages." },
   "pages.changeStock": { tr: "Sayfanın hissesini değiştir", en: "Change the page's stock", fr: "Changer l'action de la page" },
   "pages.storageNote": { tr: "Sayfalar yalnızca bu tarayıcıda saklanır.", en: "Pages are stored in this browser only.", fr: "Les pages sont stockées dans ce navigateur uniquement." },
   "pages.loading": { tr: "Sayfalar yükleniyor…", en: "Loading pages…", fr: "Chargement des pages…" },

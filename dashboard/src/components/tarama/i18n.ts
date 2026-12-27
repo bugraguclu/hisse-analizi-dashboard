@@ -110,9 +110,9 @@ const dict = {
   // so a threshold is never written twice), `.note` for the tooltip.
   "preset.low_pe": { tr: "Düşük F/K", en: "Low P/E", fr: "PER faible" },
   "preset.low_pe.note": {
-    tr: "Zarar eden şirketlerin F/K'sı yoktur; bu tarama onları dışarıda bırakır.",
-    en: "Loss makers have no P/E, so this screen leaves them out.",
-    fr: "Les sociétés déficitaires n'ont pas de PER : ce filtre les exclut.",
+    tr: "Zarar eden şirketlerin F/K'sı yoktur, bu listeye girmez.",
+    en: "Loss makers have no P/E and are left out.",
+    fr: "Les sociétés déficitaires n'ont pas de PER et sont exclues.",
   },
   "preset.pe_below_sector": { tr: "F/K sektör medyanının altında", en: "P/E below sector median", fr: "PER sous la médiane du secteur" },
   "preset.pe_below_sector.rule": {
@@ -121,9 +121,9 @@ const dict = {
     fr: "PER inférieur à la médiane de son secteur KAP",
   },
   "preset.pe_below_sector.note": {
-    tr: "Sektör medyanı: aynı KAP sektöründeki hisselerin medyan F/K'sı (en az 3 hisse; zarar edenler sayılmaz).",
-    en: "Sector median: the median P/E of the stocks in the same KAP sector (at least 3; loss makers don't count).",
-    fr: "Médiane du secteur : PER médian des actions du même secteur KAP (au moins 3 ; les déficitaires ne comptent pas).",
+    tr: "Medyan en az 3 hisseyle hesaplanır; zarar edenler sayılmaz.",
+    en: "The median needs at least 3 stocks; loss makers don't count.",
+    fr: "Médiane sur au moins 3 actions, hors sociétés déficitaires.",
   },
   "preset.low_pb": { tr: "Düşük PD/DD", en: "Low P/B", fr: "C/VC faible" },
   "preset.low_pb.note": { tr: "Defter değerinin altında işlem gören hisseler", en: "Trading at or below book value", fr: "Cotées sous leur valeur comptable" },
@@ -134,9 +134,9 @@ const dict = {
     fr: "C/VC inférieur à la médiane de son secteur KAP",
   },
   "preset.pb_below_sector.note": {
-    tr: "Sektör medyanı: aynı KAP sektöründeki hisselerin medyan PD/DD'si (en az 3 hisse; negatif özkaynak sayılmaz).",
-    en: "Sector median: the median P/B of the stocks in the same KAP sector (at least 3; negative equity doesn't count).",
-    fr: "Médiane du secteur : C/VC médian des actions du même secteur KAP (au moins 3 ; hors capitaux propres négatifs).",
+    tr: "Medyan en az 3 hisseyle hesaplanır; negatif özkaynak sayılmaz.",
+    en: "The median needs at least 3 stocks; negative equity doesn't count.",
+    fr: "Médiane sur au moins 3 actions, hors capitaux propres négatifs.",
   },
   "preset.low_ev_ebitda": { tr: "Düşük FD/FAVÖK", en: "Low EV/EBITDA", fr: "VE/EBITDA faible" },
   "preset.low_ev_ebitda.note": {
@@ -161,9 +161,9 @@ const dict = {
     fr: "ROE supérieur à la médiane de son secteur KAP",
   },
   "preset.roe_above_sector.note": {
-    tr: "Sektör medyanı: aynı KAP sektöründeki hisselerin medyan ROE'si (en az 3 hisse).",
-    en: "Sector median: the median ROE of the stocks in the same KAP sector (at least 3).",
-    fr: "Médiane du secteur : ROE médian des actions du même secteur KAP (au moins 3).",
+    tr: "Medyan en az 3 hisseyle hesaplanır.",
+    en: "The median needs at least 3 stocks.",
+    fr: "Médiane sur au moins 3 actions.",
   },
   "preset.high_net_margin": { tr: "Yüksek net marj", en: "High net margin", fr: "Marge nette élevée" },
   "preset.high_net_margin.note": { tr: "Net kâr / hasılat (son 12 ay)", en: "Net income / revenue (trailing 12 months)", fr: "Résultat net / chiffre d'affaires (12 mois)" },

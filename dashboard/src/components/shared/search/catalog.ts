@@ -50,7 +50,9 @@ export interface GuideEntry {
   readonly summary: LocalizedText;
   readonly explanation: LocalizedText;
   readonly formula?: LocalizedText;
-  readonly methodology: LocalizedText;
+  readonly methodology?: LocalizedText;
+  /** Atlas page holding the full explanation; set when the card only shows the short definition. */
+  readonly detailHref?: string;
   readonly aliases: readonly string[];
   readonly actionLabel: LocalizedText;
   readonly actionHref: (ticker: string) => string;
@@ -62,6 +64,7 @@ export const ATLAS_GUIDE_SLUGS: Readonly<Record<string, string>> = {
 };
 
 // Legacy guide IDs remain valid; the Atlas owns their prose, formulas and search metadata.
+// The guide shows the short definition and links to the full text, so the two pages don't repeat each other.
 const atlasGuides: GuideEntry[] = Object.entries(ATLAS_GUIDE_SLUGS).map(([id, slug]) => {
   const concept = getAtlasConcept(slug);
   if (!concept) throw new Error(`Guide references unknown Atlas concept: ${slug}`);
@@ -69,8 +72,8 @@ const atlasGuides: GuideEntry[] = Object.entries(ATLAS_GUIDE_SLUGS).map(([id, sl
   return {
     id, code: concept.badge,
     category: concept.category === "profitability" || concept.category === "sector" ? "valuation" : concept.category,
-    title: concept.title, summary: concept.cardDesc, explanation: concept.intro,
-    formula: concept.formula, methodology: concept.methodology,
+    title: concept.title, summary: concept.cardDesc, explanation: concept.cardDesc,
+    formula: concept.formula, detailHref: atlasHref(slug),
     aliases: [...concept.keywords, `${concept.badge} aciklamasi`, "rehber"],
     actionLabel: action.label, actionHref: () => action.href,
   };
@@ -161,9 +164,9 @@ export const GUIDE_ENTRIES: readonly GuideEntry[] = [
       fr: "La séance BIST est ouverte de 10h00 à 18h00 (Istanbul) en semaine ; les cours gratuits sont différés d'environ 15 min.",
     },
     explanation: {
-      tr: "Sağlayıcıya geçici olarak ulaşılamadığında sistem son kayıtlı geçerli veriyi tarih ve gecikme uyarısıyla birlikte sunar; hiçbir veri sessizce gizlenmez.",
-      en: "When an upstream provider is temporarily unreachable, the dashboard shows the last saved valid snapshot with an explicit timestamp and stale notice.",
-      fr: "En cas d'indisponibilité temporaire du fournisseur, la dernière copie valide est affichée avec sa date et un avertissement.",
+      tr: "BIST pay piyasası hafta içi 10:00–18:00 (İstanbul) açıktır; fiyatlar yaklaşık 15 dakika gecikmelidir. Sağlayıcıya ulaşılamazsa son geçerli veri, tarihi ve gecikme uyarısıyla gösterilir.",
+      en: "BIST equities trade 10:00–18:00 Istanbul time on weekdays; prices are about 15 minutes delayed. If the provider is unreachable, the last valid data is shown with its date and a delay notice.",
+      fr: "Les actions BIST se négocient de 10h00 à 18h00 (Istanbul) en semaine ; les cours sont différés d'environ 15 minutes. Si le fournisseur est indisponible, la dernière donnée valide est affichée avec sa date et un avertissement.",
     },
     methodology: {
       tr: "Kaynak: Borsa İstanbul seans takvimi ve veri tazelik katmanı.",
