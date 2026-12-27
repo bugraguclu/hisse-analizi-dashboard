@@ -1,6 +1,7 @@
 import React from "react";
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { EMPTY_VALUE, formatFreshnessStamp, formatIstanbulDateTime } from "../lib/format";
+import { EMPTY_VALUE, formatFreshnessStamp, formatIstanbulDateTime, parseIsoOrEpoch } from "../lib/format";
+import { sessionQuoteTime } from "../lib/indexApi";
 import type { ResourceStatus } from "../lib/requestState";
 import { BorderRadius, FontSize, Spacing, useThemeColors } from "../lib/theme";
 import { Icon, type IconName, PillButton } from "./ui";
@@ -118,6 +119,7 @@ export function FreshnessBanner({
           <TouchableOpacity
             style={[styles.inlineRetry, { borderColor: colors.warn }]}
             onPress={onRetry}
+            hitSlop={{ top: 8, bottom: 8 }}
             accessibilityRole="button"
           >
             <Text style={{ color: colors.warn, fontSize: FontSize.xs, fontWeight: "600" }}>
@@ -132,7 +134,9 @@ export function FreshnessBanner({
   const parts: string[] = [];
   if (source) parts.push(source);
   if (delayMinutes != null && delayMinutes > 0) parts.push(`${delayMinutes} dk gecikmeli`);
-  const stamp = dataAsOf ?? fetchedAt;
+  // Every delayed feed here is Borsa İstanbul's; after hours its clock runs on, its prices do not.
+  const at = parseIsoOrEpoch(dataAsOf ?? fetchedAt);
+  const stamp = delayMinutes != null ? sessionQuoteTime(at) : at;
   if (stamp) parts.push(`Güncelleme: ${formatFreshnessStamp(stamp)}`);
   if (parts.length === 0 && !refreshing) return null;
 

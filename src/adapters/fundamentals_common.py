@@ -5,8 +5,11 @@
 """
 
 import asyncio
+import contextlib
 import re
+import uuid
 from datetime import datetime
+from collections.abc import AsyncIterator
 from typing import Any
 from urllib.parse import urljoin
 from zoneinfo import ZoneInfo
@@ -26,6 +29,7 @@ from src.adapters.utils import (
     run_sync,
 )
 from src.core.config import settings
+from src.core.shared_store import KEY_PREFIX, SharedStore, StoreUnavailable, shared_store
 
 logger = structlog.get_logger(__name__)
 
@@ -88,22 +92,58 @@ def _failure(exc: BaseException, message: str, event: str, ticker: str, **payloa
 # ---------------------------------------------------------------------------
 # kap.org.tr's WAF drops every request from an IP for ~6 minutes after ~100
 # requests in ~2 minutes, and retrying extends the block. All KAP *page* fetches
-# of this module family therefore go through one gate per process: one request
-# at a time, at least FUNDAMENTALS_KAP_MIN_INTERVAL_SECONDS apart, and after a
-# transport failure ("Server disconnected") / 403 / 429 KAP is not contacted for
+# of this module family therefore go through one gate: one request at a time, at
+# least FUNDAMENTALS_KAP_MIN_INTERVAL_SECONDS apart, and after a transport failure
+# ("Server disconnected") / 403 / 429 KAP is not contacted for
 # FUNDAMENTALS_KAP_BLOCK_SECONDS (callers fall back to İş Yatırım or the store).
+#
+# The WAF counts per IP, so with REDIS_URL the gate is one for all processes (API
+# replicas and worker). When Redis is down it fails SLOW, neither open nor closed: a
+# blocked server IP costs everybody ~6 minutes of KAP, a slower answer costs one
+# visitor a few seconds. Each process then keeps _UNSHARED_SPACING_FACTOR times the
+# spacing, so that two API replicas and the worker together stay at the normal rate.
 
 _KAP_BLOCK_STATUSES = frozenset({403, 429})
 _MSG_KAP_BLOCKED = "KAP'a şu anda ulaşılamıyor"
 
+_UNSHARED_SPACING_FACTOR = 3
+_KAP_TURN_KEY = KEY_PREFIX + "kap:turn"  # held during a request, then for the spacing after it
+_KAP_BLOCK_KEY = KEY_PREFIX + "kap:blocked"
+_KAP_TURN_LEASE_SECONDS = 60.0  # a process that died in the middle of a request frees the gate
+_KAP_TURN_POLL_SECONDS = 0.25
+_KAP_STORE_TIMEOUT_SECONDS = 2.0  # these callers wait for seconds anyway
+
+# → {cool-down left, wait before asking again} in ms; {0, 0} = the turn is ours.
+_KAP_TAKE_TURN = """
+local blocked = redis.call('PTTL', KEYS[2])
+if blocked > 0 then return {blocked, 0} end
+if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'PX', ARGV[2]) then return {0, 0} end
+return {0, math.max(redis.call('PTTL', KEYS[1]), 1)}
+"""
+# Ends the turn ARGV[1]: spacing of ARGV[2] ms from now on, cool-down of ARGV[3] ms.
+_KAP_END_TURN = """
+if tonumber(ARGV[3]) > redis.call('PTTL', KEYS[2]) and tonumber(ARGV[3]) > 0 then
+  redis.call('SET', KEYS[2], '1', 'PX', ARGV[3])
+end
+local holder = redis.call('GET', KEYS[1])
+if holder and holder ~= ARGV[1] then return 0 end
+if tonumber(ARGV[2]) > 0 then
+  redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+else
+  redis.call('DEL', KEYS[1])
+end
+return 1
+"""
+
 
 class _KapGate:
-    def __init__(self) -> None:
+    def __init__(self, store: SharedStore = shared_store) -> None:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.lock: asyncio.Lock | None = None
         self.last_request = float("-inf")
         self.blocked_until = float("-inf")
         self.requests = 0
+        self.store = store
 
     def _bind(self) -> tuple[asyncio.AbstractEventLoop, asyncio.Lock]:
         loop = asyncio.get_running_loop()
@@ -114,52 +154,128 @@ class _KapGate:
         return loop, self.lock
 
     def blocked_for(self) -> float:
-        """Seconds until KAP may be contacted again (0 when not blocked)."""
+        """Seconds until KAP may be contacted again (0 when not blocked).
+
+        A cool-down started by another process is known here after the first refused request.
+        """
         if self.loop is None:
             return 0.0
         try:
-            now = asyncio.get_running_loop().time()
+            loop = asyncio.get_running_loop()
         except RuntimeError:
             return 0.0
-        return max(0.0, self.blocked_until - now)
+        if loop is not self.loop:
+            return 0.0
+        return max(0.0, self.blocked_until - loop.time())
+
+    def reset(self) -> None:
+        """Forget this process's cooldown, spacing, and loop binding (tests)."""
+        self.loop = None
+        self.lock = None
+        self.last_request = float("-inf")
+        self.blocked_until = float("-inf")
+        self.requests = 0
 
     def block(self, reason: str) -> None:
+        """Start the cool-down; call it inside :meth:`slot`, whose end tells the other processes."""
         loop, _ = self._bind()
         self.blocked_until = loop.time() + settings.fundamentals_kap_block_seconds
         logger.warning("kap_gate_blocked", reason=reason, seconds=settings.fundamentals_kap_block_seconds)
 
-    async def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        min_interval: float | None = None,
+        client: httpx.AsyncClient | None = None,
+        **kwargs: Any,
+    ) -> httpx.Response:
         """One kap.org.tr request through the gate (``kwargs`` go to ``httpx.AsyncClient.request``)."""
-        loop, lock = self._bind()
-        if self.blocked_until > loop.time():
-            raise MarketDataError(_MSG_KAP_BLOCKED, status_code=503)
-        async with lock:
-            wait = self.last_request + max(settings.fundamentals_kap_min_interval_seconds, 0.0) - loop.time()
-            if wait > 0:
-                await asyncio.sleep(wait)
-            if self.blocked_until > loop.time():
-                raise MarketDataError(_MSG_KAP_BLOCKED, status_code=503)
-            self.requests += 1
+        http_client = get_http_client() if client is None else client
+        async with self.slot(min_interval=min_interval):
             try:
-                response = await get_http_client().request(method, url, **kwargs)
+                response = await http_client.request(method, url, **kwargs)
             except httpx.TransportError as e:
                 self.block(f"{type(e).__name__}: {e}")
                 raise
-            finally:
-                self.last_request = loop.time()
-        if response.status_code in _KAP_BLOCK_STATUSES:
-            self.block(f"HTTP {response.status_code}")
+            if response.status_code in _KAP_BLOCK_STATUSES:
+                self.block(f"HTTP {response.status_code}")
         return response
 
     async def get(self, url: str) -> httpx.Response:
         return await self.request("GET", url)
+
+    @contextlib.asynccontextmanager
+    async def slot(self, *, min_interval: float | None = None) -> AsyncIterator[None]:
+        """Hold the gate's spacing slot for a caller that talks to KAP itself (file streaming).
+
+        Raises :class:`MarketDataError` (503) during a cooldown; the caller reports a
+        block-worthy failure with :meth:`block`.
+        """
+        loop, lock = self._bind()
+        self._refuse_while_blocked(loop)
+        interval = max(
+            settings.fundamentals_kap_min_interval_seconds if min_interval is None else min_interval,
+            0.0,
+        )
+        async with lock:
+            self._refuse_while_blocked(loop)
+            token = uuid.uuid4().hex
+            try:
+                shared = await self._take_shared_turn(loop, token)
+                spacing = interval if shared or not self.store.enabled else interval * _UNSHARED_SPACING_FACTOR
+                wait = self.last_request + spacing - loop.time()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                self._refuse_while_blocked(loop)
+                self.requests += 1
+                try:
+                    yield
+                finally:
+                    self.last_request = loop.time()
+            finally:
+                await self._end_shared_turn(token, interval)
+
+    def _refuse_while_blocked(self, loop: asyncio.AbstractEventLoop) -> None:
+        if self.blocked_until > loop.time():
+            raise MarketDataError(_MSG_KAP_BLOCKED, status_code=503)
+
+    async def _take_shared_turn(self, loop: asyncio.AbstractEventLoop, token: str) -> bool:
+        """Wait for this process's turn; ``False`` = no shared store, space requests alone."""
+        lease_ms = int(_KAP_TURN_LEASE_SECONDS * 1000)
+        try:
+            while True:
+                blocked_ms, wait_ms = await self.store.run(
+                    lambda redis: redis.eval(_KAP_TAKE_TURN, 2, _KAP_TURN_KEY, _KAP_BLOCK_KEY, token, lease_ms),
+                    timeout=_KAP_STORE_TIMEOUT_SECONDS,
+                )
+                if blocked_ms > 0:
+                    self.blocked_until = loop.time() + blocked_ms / 1000
+                    self._refuse_while_blocked(loop)
+                if wait_ms <= 0:
+                    return True
+                await asyncio.sleep(min(wait_ms / 1000, _KAP_TURN_POLL_SECONDS))
+        except StoreUnavailable:
+            return False
+
+    async def _end_shared_turn(self, token: str, interval: float) -> None:
+        """Also after a cancelled or failed take: Redis may have granted the turn all the same."""
+        spacing_ms, blocked_ms = int(interval * 1000), int(self.blocked_for() * 1000)
+        with contextlib.suppress(StoreUnavailable):
+            await self.store.run(
+                lambda redis: redis.eval(
+                    _KAP_END_TURN, 2, _KAP_TURN_KEY, _KAP_BLOCK_KEY, token, spacing_ms, blocked_ms
+                ),
+                timeout=_KAP_STORE_TIMEOUT_SECONDS,
+            )
 
 
 kap_gate = _KapGate()
 
 
 async def kap_get(url: str) -> httpx.Response:
-    """GET a kap.org.tr page through the process-wide gate (see above)."""
+    """GET a kap.org.tr page through the gate (see above)."""
     return await kap_gate.request("GET", url)
 
 

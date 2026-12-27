@@ -9,6 +9,7 @@ import {
   type LocalSettings,
   type LocalWatchlist,
 } from "../lib/storage";
+import { addToWatchlist, type WatchlistAddResult } from "../lib/watchlist";
 
 const STARTUP_TIMEOUT_MS = 6000;
 
@@ -28,7 +29,7 @@ interface AppContextValue {
   watchlists: LocalWatchlist[];
   updateSettings: (patch: Partial<LocalSettings>) => void;
   /** `atIndex` restores a removed ticker to its old slot (undo). */
-  addTickerToWatchlist: (ticker: string, listId?: string, atIndex?: number) => void;
+  addTickerToWatchlist: (ticker: string, listId?: string, atIndex?: number) => WatchlistAddResult;
   removeTickerFromWatchlist: (ticker: string, listId?: string) => void;
   /** Drag-to-reorder: moves the ticker at `from` to `to`. */
   moveTickerInWatchlist: (from: number, to: number, listId?: string) => void;
@@ -42,6 +43,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [startupIssue, setStartupIssue] = useState<StartupIssue | null>(null);
   const [attempt, setAttempt] = useState(0);
   const loadedStateRef = useRef<LocalAppState>(DEFAULT_LOCAL_STATE);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     let active = true;
@@ -105,18 +108,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addTickerToWatchlist = useCallback(
     (rawTicker: string, listId = "default", atIndex?: number) => {
-      const ticker = rawTicker.trim().toUpperCase();
-      if (!/^[A-Z0-9]{2,10}$/.test(ticker)) return;
-      persist((prev) => ({
-        ...prev,
-        watchlists: prev.watchlists.map((list) => {
-          if (list.id !== listId || list.tickers.includes(ticker)) return list;
-          const next = [...list.tickers];
-          const slot = atIndex === undefined ? next.length : Math.max(0, Math.min(atIndex, next.length));
-          next.splice(slot, 0, ticker);
-          return { ...list, tickers: next.slice(0, 40) };
-        }),
-      }));
+      const { result } = addToWatchlist(stateRef.current.watchlists, listId, rawTicker, atIndex);
+      if (result === "added") {
+        persist((prev) => ({
+          ...prev,
+          watchlists: addToWatchlist(prev.watchlists, listId, rawTicker, atIndex).watchlists,
+        }));
+      }
+      return result;
     },
     [persist],
   );

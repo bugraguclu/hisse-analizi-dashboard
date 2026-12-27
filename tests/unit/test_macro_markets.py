@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from src.adapters import macro_markets as mm
-from src.adapters.utils import ISTANBUL_TZ
+from src.adapters.utils import ISTANBUL_TZ, adapter_cache
 
 EPOCH = 1788134400  # 2026-08-31T00:00:00Z
 EPOCH_ISTANBUL_ISO = "2026-08-31T03:00:00+03:00"
@@ -389,3 +389,39 @@ async def test_get_market_history_success(monkeypatch):
     assert "error" not in result
     assert result["key"] == "usdtry"
     assert result["points"][0] == {"date": "2026-06-22", "close": 386.0}
+
+
+async def test_global_scan_retries_transient_errors_and_succeeds(monkeypatch):
+    from src.adapters import utils
+
+    monkeypatch.setattr(utils, "_HTTP_RETRY_BASE_DELAY", 0.0)
+
+    class _FlakyPostClient:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def post(self, url, json=None, headers=None, timeout=None):
+            self.calls += 1
+            if self.calls == 1:
+                raise httpx.ConnectError("blip")
+            if self.calls == 2:
+                return _scan_response(429, {})
+            return _scan_response(200, {"data": [{"s": "FX_IDC:USDTRY", "d": [41.5]}]})
+
+    client = _FlakyPostClient()
+    monkeypatch.setattr(mm, "get_http_client", lambda: client)
+    rows = await mm._global_scan(["FX_IDC:USDTRY"], ("close",))
+    assert rows == {"FX_IDC:USDTRY": {"close": 41.5}}
+    assert client.calls == 3
+
+
+async def test_an_empty_indicator_scan_is_not_kept_for_an_hour(monkeypatch):
+    adapter_cache.clear()
+    answers = [{}, {f"ECONOMICS:{mm.MACRO_INDICATORS[0].symbol}": {"close": 8.3, "close[1]": 8.4, "time": None}}]
+
+    async def scan(_tickers, _columns):
+        return answers.pop(0)
+
+    monkeypatch.setattr(mm, "_global_scan", scan)
+    assert (await mm.get_macro_indicators())["error_status"] == 502
+    assert (await mm.get_macro_indicators())["indicators"][0]["value"] == 8.3

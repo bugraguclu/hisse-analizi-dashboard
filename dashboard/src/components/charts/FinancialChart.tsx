@@ -23,6 +23,7 @@ import type {
   ChartOptions,
   DeepPartial,
   IChartApi,
+  IPriceLine,
   ISeriesApi,
   ISeriesMarkersPluginApi,
   ISeriesPrimitive,
@@ -35,21 +36,27 @@ import type {
   UTCTimestamp,
 } from "lightweight-charts";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronsRight, Copy, Download, ExternalLink, Minus, RotateCcw, X } from "lucide-react";
+import { ChartSpline, ChevronsRight, Copy, Download, ExternalLink, Minus, RotateCcw, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useMotionAllowed } from "@/hooks/use-motion-allowed";
 import { cubicBezier, motionCurve, motionDuration, moveProgress } from "@/lib/motion";
 import { MotionMenuPopup } from "@/components/ui/motion-surface";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { formatChangePercent, formatNumber, getIntlLocale, trendTone } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { alignCloses, alignedPercent, alignKey } from "./align";
 import { ChartLegend, IndicatorLegendItem, type LegendCompare } from "./ChartLegend";
 import { observeTheme, readChartPalette, rgba, SERIES_CSS_VAR, type ChartPalette, type Rgb } from "./colors";
 import { CheckMark, MENU_ITEM_CLASS, POPUP_CLASS } from "./controls";
+import { futureSlots } from "./future-slots";
+import { paneSizes } from "./pane-sizes";
+import { toScaleRange } from "./scale-range";
 import { chartMinMove, formatChartChange, formatChartPrice, formatTicks } from "./format";
 import { useChartI18n, type ChartKey } from "./i18n";
 import { buildIndicatorInput } from "./indicator-catalog";
 import { buildIndicatorView, lineRgb, toneRgb, type IndicatorView } from "./indicator-view";
 import { describeMeasure, measureGeometry, MeasureOverlay, type MeasureGeometry, type MeasureState } from "./measure";
+import { withTargets } from "./target-scale";
 import { BandFillPrimitive, EventBadgesPrimitive, SessionBreaksPrimitive, TargetFanPrimitive, type EventBadge } from "./primitives";
 import { composeSnapshot, type SnapshotHeader, type SnapshotLabel } from "./snapshot";
 import { barLabelStyle, formatBarTime, formatWallTime, SESSION_END_MINUTES, tickLabel, toChartTime, wallMinutes } from "./time";
@@ -216,8 +223,16 @@ const CANDLE_TYPES: ReadonlySet<ChartType> = new Set(["candles", "hollow", "heik
 const ZOOM_STEP = 0.7;
 /** Canvas text size (price/time axes, marker labels), in px. */
 const CHART_FONT_SIZE = 11;
-/** Widest bar spacing, in px: short periods on wide plots show extra bars instead of fat ones. */
-const MAX_BAR_SPACING = 48;
+/** Bar spacing cap, px: a short period may widen its bars this far to fill the plot; past it the plot shows earlier bars. */
+const BAR_SPACING_CAP = { min: 48, max: 96 } as const;
+/** Finger reach around an event badge, px. */
+const TOUCH_SLOP = 14;
+/** Closes that grew this many times over make a linear chart flat at its start: offer the log scale. */
+const LOG_SUGGEST_RATIO = 20;
+/** Events listed in a hovered badge's tip; the pinned one lists them all. */
+const TIP_EVENTS = 4;
+/** How long a compared symbol's last close is carried on: minutes (intraday) or days (alignKey). */
+const COMPARE_SLACK: Record<ChartSeries["interval"], number> = { intraday: 24 * 60, daily: 14, weekly: 21, monthly: 45 };
 const NO_DRAWINGS: readonly Drawing[] = [];
 const NO_LEVELS: readonly PriceLevel[] = [];
 const NO_LINES: readonly ExtraLine[] = [];
@@ -265,25 +280,19 @@ function sessionPadTimes(series: ChartSeries, times: readonly UTCTimestamp[]): U
   return pad;
 }
 
-/** Empty daily (weekdays), weekly or monthly slots after the last bar: room for the target fan and upcoming events. */
-function futureSlots(interval: ChartSeries["interval"], last: UTCTimestamp | undefined, count: number): UTCTimestamp[] {
-  if (last === undefined || count <= 0 || interval === "intraday") return [];
-  const out: UTCTimestamp[] = [];
-  let t: number = last;
-  for (let i = 0; i < count; i += 1) {
-    if (interval === "daily") {
-      do t += 86_400;
-      while ([0, 6].includes(new Date(t * 1000).getUTCDay()));
-    } else if (interval === "weekly") {
-      t += 7 * 86_400;
-    } else {
-      const d = new Date(t * 1000);
-      d.setUTCMonth(d.getUTCMonth() + 1);
-      t = d.getTime() / 1000;
-    }
-    out.push(t as UTCTimestamp);
+/** Highest over lowest close of bars[from..to]; 1 when a close is not positive (no log scale then). */
+function growthOf(bars: readonly ChartBar[], from: number, to: number): number {
+  let high = 0;
+  let low = Infinity;
+  for (let i = from; i <= to && i < bars.length; i += 1) {
+    high = Math.max(high, bars[i].close);
+    low = Math.min(low, bars[i].close);
   }
-  return out;
+  return low > 0 && high > 0 ? high / low : 1;
+}
+
+function barSpacingCap(width: number, slots: number): number {
+  return clamp(width / Math.max(1, slots), BAR_SPACING_CAP.min, BAR_SPACING_CAP.max);
 }
 
 /** Index of the last bar at or before `time` (ascending bars, binary search); -1 if none. */
@@ -349,6 +358,7 @@ function chartOptions(
   padded: boolean,
   type: ChartType,
   grid: boolean,
+  maxBarSpacing: number,
 ): DeepPartial<ChartOptions> {
   const muted = rgba(palette.muted);
   const firstWindowBar = series.windowStart > 0 ? series.bars[series.windowStart] : undefined;
@@ -376,7 +386,7 @@ function chartOptions(
       // The right edge is pinned to the last bar, which would clip the empty session slots.
       fixRightEdge: !padded,
       lockVisibleTimeRangeOnResize: true,
-      maxBarSpacing: MAX_BAR_SPACING,
+      maxBarSpacing,
       timeVisible: series.interval === "intraday",
       secondsVisible: false,
       ticksVisible: false,
@@ -455,6 +465,7 @@ function extremeMarkers(
   color: string,
   format: (value: number) => string,
   place: (index: number, label: string) => string,
+  barSpacing: number,
 ): SeriesMarker<Time>[] {
   if (to - from < 3) return [];
   const wicks = CANDLE_TYPES.has(type);
@@ -467,9 +478,11 @@ function extremeMarkers(
     if (low(i) < low(lo)) lo = i;
   }
   if (hi === lo) return [];
+  // The library scales markers with the bars (12–30 px): the arrows keep one quiet size instead.
+  const size = 7 / clamp(barSpacing, 12, 30);
   const markers: SeriesMarker<Time>[] = [
-    { time: times[hi], position: "aboveBar", shape: "arrowDown", color, text: place(hi, format(high(hi))), size: 0.6 },
-    { time: times[lo], position: "belowBar", shape: "arrowUp", color, text: place(lo, format(low(lo))), size: 0.6 },
+    { time: times[hi], position: "aboveBar", shape: "arrowDown", color, text: place(hi, format(high(hi))), size },
+    { time: times[lo], position: "belowBar", shape: "arrowUp", color, text: place(lo, format(low(lo))), size },
   ];
   return markers.sort((a, b) => Number(a.time) - Number(b.time));
 }
@@ -552,6 +565,24 @@ export function FinancialChart({
   const defaultRangeRef = useRef<{ from: number; to: number } | null>(null);
   const shownKeyRef = useRef<string | null>(null);
   const isDefaultRef = useRef(true);
+  /**
+   * The range a rebuild asked for and the library has not painted yet: until its next frame
+   * `getVisibleLogicalRange()` still answers with its own spacing, which read as "the viewer zoomed"
+   * and stuck when data kept arriving (a slow connection).
+   */
+  const pendingRangeRef = useRef<{ from: number; to: number } | null>(null);
+  /**
+   * The bar a key moved the view to, until that view is painted. The library keeps its crosshair at a
+   * pixel, so while the range moves it reports whichever bar slides under it.
+   */
+  const heldHoverRef = useRef<number | null>(null);
+  /** The bar whose crosshair was put on its close by a key or a redraw, until the pointer takes over. */
+  const placedHoverRef = useRef<number | null>(null);
+  const spacingCapRef = useRef<number>(BAR_SPACING_CAP.min);
+  /** Lines whose title sits at the plot's right edge; it steps aside while bars are under it. */
+  const titledLinesRef = useRef<Array<{ line: IPriceLine; price: number; title: string }>>([]);
+  /** Scale, unit and data the price axis belongs to: a dragged axis survives a refetch, not a change of these. */
+  const axisKeyRef = useRef<string | null>(null);
   const zoomFrameRef = useRef(0);
   const entranceRef = useRef<Animation | null>(null);
   const announceTimerRef = useRef<number | undefined>(undefined);
@@ -563,6 +594,7 @@ export function FinancialChart({
   const [chartPalette, setChartPalette] = useState<ChartPalette | null>(null);
   const [themeVersion, setThemeVersion] = useState(0);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [percentBase, setPercentBase] = useState(0);
   const [view, setView] = useState<ChartView | null>(null);
   const [paneTops, setPaneTops] = useState<number[]>([]);
   const [measure, setMeasure] = useState<MeasureState | null>(null);
@@ -577,6 +609,8 @@ export function FinancialChart({
    * A ref, so a crosshair event right after the click already sees the new pin.
    */
   const pinnedEventRef = useRef<string | null>(null);
+  /** The finger on the plot: the bar read before it came down, and the bar a long press is on. */
+  const touchRef = useRef<{ active: boolean; before: number | null; tracked: number | null }>({ active: false, before: null, tracked: null });
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const coarsePointer = useCoarsePointer();
@@ -586,24 +620,39 @@ export function FinancialChart({
   const compareList = useMemo(() => compare.filter((item) => item.series.bars.length > 0), [compare]);
   const compareActive = compareList.length > 0;
   const percentScale = compareActive || scale === "percent";
+  // Lines compare best with lines: a fill under one of them would tint the others.
+  const drawnType: ChartType = compareActive && (type === "area" || type === "baseline") ? "line" : type;
   const baselinePrice = baseline && !compareActive ? baseline.price : null;
   // Cards name the baseline on the price axis; their legend has no row for it.
   const baselineTitle = legendMode === "overlays" ? (baseline?.label ?? "") : "";
   const levelsKey = JSON.stringify(levels);
   const times = useMemo(() => bars.map((bar) => toChartTime(bar.time)), [bars]);
   const padTimes = useMemo(() => (padToSessionEnd ? sessionPadTimes(series, times) : []), [padToSessionEnd, series, times]);
+  const compareCloses = useMemo(() => {
+    const intraday = series.interval === "intraday";
+    const keys = times.map((time) => alignKey(time, intraday));
+    return compareList.map((item) =>
+      alignCloses(
+        keys,
+        item.series.bars.map((bar) => ({ time: alignKey(toChartTime(bar.time), intraday), close: bar.close })),
+        COMPARE_SLACK[series.interval],
+      ),
+    );
+  }, [compareList, series.interval, times]);
   // Room after the last bar for the target fan (30 % of the window) and the expected events, at
   // most 35 % of the window so the bars keep most of the plot; an event further out stays off the
   // chart (cards still name it). Daily, weekly and monthly charts only.
   const upcomingKey = upcoming.map((event) => `${event.id}@${event.time}`).join("|");
   const upcomingTimes = upcoming.map((event) => event.time).join(",");
-  const hasTargets = targets !== null;
+  const hasTargets = targets !== null && !percentScale;
   const futureTimes = useMemo(() => {
     if (padTimes.length > 0 || series.interval === "intraday" || times.length === 0) return [];
     const windowBars = Math.max(1, times.length - series.windowStart);
     const room = Math.max(12, Math.round(windowBars * 0.35));
     const slots = futureSlots(series.interval, times[times.length - 1], room);
-    let count = hasTargets ? Math.max(12, Math.round(windowBars * 0.3)) : 0;
+    // The targets are 12 months out: weekly bars never stretch them further than that.
+    const horizon = series.interval === "weekly" ? 52 : Infinity;
+    let count = hasTargets ? Math.min(horizon, Math.max(12, Math.round(windowBars * 0.3))) : 0;
     for (const time of upcomingTimes ? upcomingTimes.split(",") : []) {
       const at = toChartTime(Number(time));
       const slot = slots.findIndex((candidate) => candidate >= at);
@@ -636,6 +685,7 @@ export function FinancialChart({
   const mainTone = tone ?? trendTone(lastClose !== null && windowBase !== null ? lastClose - windowBase : null);
   const mainCssColor = mainTone === "up" ? "var(--up)" : mainTone === "down" ? "var(--down)" : "var(--primary)";
   const dataKey = `${series.symbol}|${series.period}|${series.interval}|${compareActive ? "cmp" : ""}|${type}`;
+  const slotCount = bars.length - series.windowStart + padTimes.length + futureTimes.length;
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -668,6 +718,7 @@ export function FinancialChart({
       markersRef.current = null;
       eventsRef.current = null;
       watermarkRef.current = null;
+      titledLinesRef.current = [];
       primitivesRef.current = [];
       registry.clear();
       chart?.remove();
@@ -757,15 +808,42 @@ export function FinancialChart({
     );
   });
 
+  /** Titles of price lines ("Dönem başı", "Maliyetim") cover whatever is under them: hide one while bars are. */
+  const refreshLineTitles = useEffectEvent(() => {
+    const main = seriesRef.current.get("main");
+    const palette = paletteRef.current;
+    if (!engine || !main || !palette || titledLinesRef.current.length === 0) return;
+    const timeScale = engine.chart.timeScale();
+    const width = timeScale.width();
+    const range = timeScale.getVisibleLogicalRange();
+    if (!range) return;
+    const charWidth = monoCharWidth(palette.monoFamily, CHART_FONT_SIZE);
+    const wicks = CANDLE_TYPES.has(type);
+    for (const { line, price, title } of titledLinesRef.current) {
+      const y = main.priceToCoordinate(price);
+      const left = width - title.length * charWidth - 20;
+      let covered = false;
+      for (let i = clamp(Math.ceil(range.to), 0, bars.length - 1); i >= 0 && !covered; i -= 1) {
+        const x = timeScale.logicalToCoordinate(i as Logical);
+        if (x === null || x < left) break;
+        const top = main.priceToCoordinate(wicks ? (bars[i].high ?? bars[i].close) : bars[i].close);
+        const bottom = main.priceToCoordinate(wicks ? (bars[i].low ?? bars[i].close) : bars[i].close);
+        covered = y !== null && top !== null && bottom !== null && top - 12 < y && bottom + 12 > y;
+      }
+      const next = covered ? "" : title;
+      if (line.options().title !== next) line.applyOptions({ title: next });
+    }
+  });
+
   const applyViewChange = useEffectEvent(() => {
     if (!engine || bars.length === 0) return;
-    const range = engine.chart.timeScale().getVisibleLogicalRange();
+    const range = pendingRangeRef.current ?? engine.chart.timeScale().getVisibleLogicalRange();
     if (!range) return;
     const last = bars.length - 1;
     const target = defaultRangeRef.current;
     // A period with too few bars for the plot width (1M on a wide screen) cannot be stretched past
-    // MAX_BAR_SPACING, so the engine widens the default range to the left, into the warmup bars.
-    const fitFrom = target ? Math.min(target.from, target.to - engine.chart.timeScale().width() / MAX_BAR_SPACING) : 0;
+    // the spacing cap, so the engine widens the default range to the left, into the warmup bars.
+    const fitFrom = target ? Math.min(target.from, target.to - engine.chart.timeScale().width() / spacingCapRef.current) : 0;
     const isDefault = target
       ? Math.abs(range.to - target.to) < 0.75 && range.from > fitFrom - 0.75 && range.from < target.from + 0.75
       : true;
@@ -775,6 +853,8 @@ export function FinancialChart({
     const to = clamp(Math.floor(range.to + 0.001), from, last);
     isDefaultRef.current = isDefault;
     const next: ChartView = { from, to, isDefault };
+    // The % axis starts at the first bar on the plot, half-visible ones included.
+    setPercentBase(clamp(Math.floor(range.from), 0, last));
     setView((previous) =>
       previous && previous.from === from && previous.to === to && previous.isDefault === isDefault ? previous : next,
     );
@@ -786,7 +866,9 @@ export function FinancialChart({
       const charWidth = monoCharWidth(paletteRef.current.monoFamily, CHART_FONT_SIZE);
       const place = (index: number, label: string) =>
         edgeSafeLabel(label, timeScale.logicalToCoordinate(index as Logical), width, charWidth);
-      markersRef.current.setMarkers(extremeMarkers(type, bars, times, from, to, rgba(paletteRef.current.muted), valueFormatter, place));
+      const base = bars[clamp(Math.floor(range.from), 0, last)].close;
+      const label = percentScale ? (value: number) => formatChangePercent(((value - base) / base) * 100) : valueFormatter;
+      markersRef.current.setMarkers(extremeMarkers(type, bars, times, from, to, rgba(paletteRef.current.muted), label, place, width / Math.max(1, range.to - range.from + 1)));
     }
     setEventTip((current) => {
       if (!current) return current;
@@ -796,6 +878,99 @@ export function FinancialChart({
     refreshMeasureGeometry();
     refreshPaneTops();
     refreshScaleState();
+    // After the library's own paint, which is when a new range settles the price scale.
+    requestAnimationFrame(() => {
+      refreshLineTitles();
+      // The library keeps the crosshair at its height on screen: on the new scale that is another price.
+      if (heldHoverRef.current === null) restoreHover(placedHoverRef.current);
+    });
+  });
+
+  /** A wider or narrower plot fits the period window again (unless the viewer zoomed). */
+  const applySpacingCap = useEffectEvent(() => {
+    if (!engine || !defaultRangeRef.current) return;
+    const timeScale = engine.chart.timeScale();
+    const cap = barSpacingCap(timeScale.width(), slotCount);
+    if (Math.abs(cap - spacingCapRef.current) < 0.5) return;
+    spacingCapRef.current = cap;
+    timeScale.applyOptions({ maxBarSpacing: cap });
+    if (isDefaultRef.current) timeScale.setVisibleLogicalRange(defaultRangeRef.current);
+  });
+
+  /** Separators the viewer dragged stay where they are when new data redraws the chart. */
+  const paneSharesRef = useRef<number[] | null>(null);
+  const keepDraggedPanes = useEffectEvent(() => {
+    const host = hostRef.current;
+    if (!engine || !host) return;
+    const heights = engine.chart.panes().map((pane) => pane.getHeight());
+    if (paneSharesRef.current?.length !== heights.length) paneSharesRef.current = null;
+    if (heights.length < 2 || paneSharesRef.current) {
+      if (paneSharesRef.current) paneSharesRef.current = heights;
+      return;
+    }
+    const sizes = paneSizes(host.clientHeight, paneHeight, heights.length - 1);
+    if (heights.slice(1).some((paneSize) => Math.abs(paneSize - sizes.pane) > 6)) paneSharesRef.current = heights;
+  });
+
+  /** Pane heights and the price pane's margins for the plot's current height: on a rebuild, and when the plot's height changes (a phone is turned). */
+  const fitPanes = useEffectEvent(() => {
+    const host = hostRef.current;
+    if (!engine || !host) return;
+    const { chart } = engine;
+    const total = host.clientHeight || (typeof height === "number" ? height : 480);
+    const panes = chart.panes();
+    const sizes = paneSizes(total, paneHeight, panes.length - 1);
+    const dragged = paneSharesRef.current;
+    if (dragged?.length === panes.length) {
+      panes.forEach((pane, i) => pane.setStretchFactor(dragged[i]));
+      sizes.main = Math.max(60, total * (dragged[0] / dragged.reduce((sum, share) => sum + share, 0)));
+    } else if (panes.length > 1) {
+      panes[0].setStretchFactor(sizes.main);
+      for (const pane of panes.slice(1)) pane.setStretchFactor(sizes.pane);
+    }
+    // Event badges get a fixed-height strip at the bottom of the price pane, under the volume bars.
+    const lane = events.length > 0 || upcoming.length > 0 ? EVENT_LANE_PX / sizes.main : 0;
+    const showVolume = volume && hasVolume;
+    chart.priceScale("right", 0).applyOptions({ scaleMargins: { top: 0.1, bottom: (showVolume ? VOLUME_SHARE + 0.02 : lane > 0 ? 0.04 : 0.08) + lane } });
+    if (showVolume) chart.priceScale("volume").applyOptions({ scaleMargins: { top: 1 - VOLUME_SHARE - lane, bottom: lane }, visible: false });
+  });
+
+  /**
+   * The prices at the edges of the plot's data area, in the price scale's own units. Read off the
+   * screen: the library's `getVisibleRange()` leaves out the room it keeps for the high/low labels,
+   * and `setVisibleRange()` takes a log scale in its transformed values.
+   */
+  const shownPriceRange = useEffectEvent((): { from: number; to: number } | null => {
+    const main = seriesRef.current.get("main");
+    if (!engine || !main) return null;
+    const paneHeight = engine.chart.panes()[0].getHeight();
+    const margins = engine.chart.priceScale("right").options().scaleMargins;
+    const to = main.coordinateToPrice(paneHeight * margins.top);
+    const from = main.coordinateToPrice(paneHeight * (1 - margins.bottom) - 1);
+    return from === null || to === null ? null : toScaleRange({ from, to }, percentScale ? "percent" : scale);
+  });
+
+  /** What a rebuild of the same chart must not take from the viewer: the crosshair and a dragged price axis. */
+  const readInteraction = useEffectEvent((axisKey: string) => {
+    if (!engine) return null;
+    const manual = axisKeyRef.current === axisKey && engine.chart.priceScale("right").options().autoScale === false;
+    return { hovered: hoverIndex, priceRange: manual ? shownPriceRange() : null };
+  });
+  const restoreHover = useEffectEvent((index: number | null) => {
+    const main = seriesRef.current.get("main");
+    if (!engine || !main || index === null || !bars[index]) return;
+    placedHoverRef.current = index;
+    engine.chart.setCrosshairPosition(bars[index].close, times[index], main);
+  });
+  const dropInteraction = useEffectEvent(() => {
+    heldHoverRef.current = null;
+    placedHoverRef.current = null;
+    engine?.chart.clearCrosshairPosition();
+    setMeasure(null);
+    setHoverIndex(null);
+    onHoverChange?.(null);
+    pinnedEventRef.current = null;
+    setEventTip(null);
   });
 
   // Build every series from scratch whenever data, structure, theme or locale change.
@@ -808,8 +983,13 @@ export function FinancialChart({
     paletteRef.current = palette;
     const registry = seriesRef.current;
     const timeScale = chart.timeScale();
-    const previousRange = timeScale.getVisibleLogicalRange();
-    const keepView = shownKeyRef.current === dataKey && previousRange !== null && !isDefaultRef.current;
+    const previousRange = pendingRangeRef.current ?? timeScale.getVisibleLogicalRange();
+    const sameChart = shownKeyRef.current === dataKey;
+    const keepView = sameChart && previousRange !== null && !isDefaultRef.current;
+    const axisKey = `${dataKey}|${seriesUnit(series)}|${scale}`;
+    const interaction = sameChart ? readInteraction(axisKey) : null;
+    if (!sameChart && shownKeyRef.current !== null) dropInteraction();
+    titledLinesRef.current = [];
 
     markersRef.current?.detach();
     markersRef.current = null;
@@ -822,7 +1002,8 @@ export function FinancialChart({
     registry.clear();
     for (let i = chart.panes().length - 1; i > 0; i -= 1) chart.removePane(i);
 
-    chart.applyOptions(chartOptions(lib, palette, series, valueFormatter, padTimes.length > 0 || futureTimes.length > 0, type, grid));
+    spacingCapRef.current = barSpacingCap(timeScale.width() || host.clientWidth - 64, slotCount);
+    chart.applyOptions(chartOptions(lib, palette, series, valueFormatter, padTimes.length > 0 || futureTimes.length > 0, type, grid, spacingCapRef.current));
     if (bars.length === 0) {
       publishBuild(null, palette);
       return;
@@ -898,7 +1079,7 @@ export function FinancialChart({
         crosshairMarkerBorderColor: ring,
       };
       const values = [...bars.map((bar, i) => ({ time: times[i], value: bar.close })), ...pad];
-      if (type === "baseline") {
+      if (drawnType === "baseline") {
         const base = baselinePrice ?? windowBase ?? bars[0].close;
         const alpha = palette.dark ? 0.26 : 0.2;
         main = chart.addSeries(lib.BaselineSeries, {
@@ -912,7 +1093,7 @@ export function FinancialChart({
           bottomFillColor1: rgba(palette.down, 0.02),
           bottomFillColor2: rgba(palette.down, alpha),
         });
-      } else if (type === "area") {
+      } else if (drawnType === "area") {
         main = chart.addSeries(lib.AreaSeries, {
           ...lineOptions,
           crosshairMarkerBackgroundColor: rgba(mainRgb),
@@ -937,16 +1118,12 @@ export function FinancialChart({
       baseLineWidth: 1,
     });
     const eventsShown = events.length > 0 || upcoming.length > 0;
-    // Event badges get a fixed-height strip at the bottom of the price pane, under the volume bars.
-    const mainPaneHeight = Math.max(120, (host.clientHeight || (typeof height === "number" ? height : 480)) - paneHeight * drawnPanes.length);
-    const lane = eventsShown ? EVENT_LANE_PX / mainPaneHeight : 0;
     chart.priceScale("right", 0).applyOptions({
       mode: percentScale ? lib.PriceScaleMode.Percentage : scale === "log" ? lib.PriceScaleMode.Logarithmic : lib.PriceScaleMode.Normal,
-      scaleMargins: { top: 0.1, bottom: (volume && hasVolume ? VOLUME_SHARE + 0.02 : lane > 0 ? 0.04 : 0.08) + lane },
     });
 
     if (baselinePrice !== null) {
-      main.createPriceLine({
+      const line = main.createPriceLine({
         price: baselinePrice,
         color: rgba(palette.muted, 0.85),
         lineWidth: 1,
@@ -956,6 +1133,7 @@ export function FinancialChart({
         axisLabelTextColor: rgba(palette.card),
         title: baselineTitle,
       });
+      if (baselineTitle) titledLinesRef.current.push({ line, price: baselinePrice, title: baselineTitle });
     }
 
     // Volume: histogram along the bottom of the main pane, above the event strip ----
@@ -976,7 +1154,6 @@ export function FinancialChart({
           bar.volume === null ? { time: times[i] } : { time: times[i], value: bar.volume, color: barIsUp(bars, i) ? upColor : downColor },
         ),
       );
-      chart.priceScale("volume").applyOptions({ scaleMargins: { top: 1 - VOLUME_SHARE - lane, bottom: lane }, visible: false });
       registry.set("volume", volumeSeries);
     }
 
@@ -1047,7 +1224,7 @@ export function FinancialChart({
     }
 
     // Benchmarks -----------------------------------------------------------------
-    for (const item of compareList) {
+    compareList.forEach((item, i) => {
       const benchmark = chart.addSeries(lib.LineSeries, {
         color: rgba(palette.series[item.color % 5]),
         lineWidth: 2,
@@ -1058,9 +1235,9 @@ export function FinancialChart({
         crosshairMarkerBorderColor: ring,
         priceFormat,
       });
-      benchmark.setData(item.series.bars.map((bar) => ({ time: toChartTime(bar.time), value: bar.close })));
+      benchmark.setData(compareCloses[i].map((value, j) => (value === null ? { time: times[j] } : { time: times[j], value })));
       registry.set(`compare:${item.symbol}`, benchmark);
-    }
+    });
 
     // Indicator panes -------------------------------------------------------------
     drawnPanes.forEach((item, i) => {
@@ -1090,13 +1267,14 @@ export function FinancialChart({
       chart.priceScale("right", paneIndex).applyOptions({ mode: lib.PriceScaleMode.Normal, scaleMargins: { top: 0.14, bottom: 0.08 } });
     }
 
-    // The main pane keeps whatever the indicator panes leave.
-    const paneList = chart.panes();
-    if (paneList.length > 1) {
-      const total = host.clientHeight || (typeof height === "number" ? height : 480);
-      paneList[0].setStretchFactor(Math.max(total - paneHeight * (paneList.length - 1), total * 0.45));
-      for (const pane of paneList.slice(1)) pane.setStretchFactor(paneHeight);
+    // The crosshair's magnet snaps to any line of the pane: beside averages or bands it would read
+    // those instead of the price, so there the level follows the pointer.
+    const otherLines = percentScale ? CANDLE_TYPES.has(type) && compareActive : extraLines.length > 0 || indicatorViews.some((item) => item.def.placement === "overlay" && item.status === "ok");
+    if (otherLines) {
+      chart.applyOptions({ crosshair: { mode: lib.CrosshairMode.Normal } });
     }
+
+    fitPanes();
 
     // Decorations -----------------------------------------------------------------
     if (watermark) {
@@ -1152,7 +1330,7 @@ export function FinancialChart({
       const primitive = new EventBadgesPrimitive({
         card: rgba(palette.card),
         font: palette.fontFamily,
-        lane: lane > 0 ? { height: EVENT_LANE_PX, color: rgba(palette.border) } : undefined,
+        lane: { height: EVENT_LANE_PX, color: rgba(palette.border) },
       });
       attach(main, primitive);
       primitive.setBadges(badges);
@@ -1176,11 +1354,12 @@ export function FinancialChart({
         registry.set(`extra:${line.key}`, extra);
       }
     }
-    const extraPrices: number[] = [];
+    const pinnedPrices: number[] = [];
+    let targetRange: { low: number; high: number } | null = null;
     if (!percentScale) {
       for (const level of levels) {
         const color = rgba(level.tone === "up" ? palette.up : level.tone === "down" ? palette.down : level.tone === "muted" ? palette.muted : palette.primary);
-        main.createPriceLine({
+        const line = main.createPriceLine({
           price: level.price,
           color,
           lineWidth: 1,
@@ -1190,7 +1369,8 @@ export function FinancialChart({
           axisLabelTextColor: rgba(palette.card),
           title: level.label,
         });
-        extraPrices.push(level.price);
+        titledLinesRef.current.push({ line, price: level.price, title: level.label });
+        pinnedPrices.push(level.price);
       }
     }
     if (targets && futureTimes.length > 0 && lastClose !== null && !percentScale) {
@@ -1232,34 +1412,44 @@ export function FinancialChart({
         axisLabelTextColor: rgba(palette.card),
         title: "",
       });
-      extraPrices.push(targets.low, targets.high);
+      targetRange = { low: targets.low, high: targets.high };
     }
-    // The scale keeps the levels and the whole target range in view.
-    if (extraPrices.length > 0) {
-      const lo = Math.min(...extraPrices);
-      const hi = Math.max(...extraPrices);
+    // The scale keeps the levels in view, and the targets as far as they leave the price its room.
+    if (pinnedPrices.length > 0 || targetRange) {
+      const shownTargets = targetRange;
       main.applyOptions({
         autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
           const res = original();
           if (!res) return res;
-          return { ...res, priceRange: { minValue: Math.min(res.priceRange.minValue, lo), maxValue: Math.max(res.priceRange.maxValue, hi) } };
+          return { ...res, priceRange: withTargets(res.priceRange, pinnedPrices, shownTargets) };
         },
       });
     }
 
-    if (extremes) markersRef.current = lib.createSeriesMarkers(main, []);
+    // Comparing, a lone high/low could belong to any of the lines.
+    if (extremes && !compareActive) markersRef.current = lib.createSeriesMarkers(main, []);
     // Last: drawings sit above the event badges.
     attach(main, drawingPrimitive);
 
     // Period window by default; keep the user's zoom/pan across refetches of the same data.
     const defaultRange = { from: series.windowStart - 0.5, to: bars.length - 1 + padTimes.length + futureTimes.length + 0.5 };
     defaultRangeRef.current = defaultRange;
-    timeScale.setVisibleLogicalRange(keepView && previousRange ? previousRange : defaultRange);
+    pendingRangeRef.current = keepView && previousRange ? previousRange : defaultRange;
+    timeScale.setVisibleLogicalRange(pendingRangeRef.current);
+    // A price axis the viewer dragged keeps its range over a refetch; any other change goes back to auto scale.
+    if (interaction?.priceRange) chart.priceScale("right").setVisibleRange(interaction.priceRange);
+    else chart.priceScale("right").setAutoScale(true);
+    axisKeyRef.current = axisKey;
     publishBuild(main, palette);
+    if (interaction) restoreHover(interaction.hovered);
 
     if (shownKeyRef.current === null) revealPlot(host);
     shownKeyRef.current = dataKey;
-    const frame = requestAnimationFrame(() => applyViewChange());
+    // The library's own frame was asked for first, so by now the range is on screen.
+    const frame = requestAnimationFrame(() => {
+      pendingRangeRef.current = null;
+      applyViewChange();
+    });
     return () => cancelAnimationFrame(frame);
     // `eventsKey` stands for `events`, `levelsKey` for `levels`, `upcomingKey` for `upcoming` and the
     // watermark texts for `watermark` (parents pass fresh objects); `targets` and `extraLines` are memoized.
@@ -1277,6 +1467,9 @@ export function FinancialChart({
     volume,
     hasVolume,
     compareList,
+    compareCloses,
+    slotCount,
+    drawnType,
     percentScale,
     scale,
     baselinePrice,
@@ -1284,6 +1477,7 @@ export function FinancialChart({
     lastClose,
     mainTone,
     extremes,
+    compareActive,
     grid,
     watermark?.title,
     watermark?.subtitle,
@@ -1305,7 +1499,10 @@ export function FinancialChart({
 
   // Crosshair → legend / header scrub, event badges; double click on the plot resets the view.
   const onCrosshair = useEffectEvent((param: MouseEventParams<Time>) => {
+    if (param.sourceEvent) heldHoverRef.current = placedHoverRef.current = null;
+    else if (heldHoverRef.current !== null) return;
     const index = param.point && param.logical !== undefined ? clamp(Math.round(param.logical), 0, Math.max(bars.length - 1, 0)) : null;
+    if (index !== null && param.sourceEvent && touchRef.current.active) touchRef.current.tracked = index;
     setHoverIndex((previous) => (previous === index ? previous : index));
     onHoverChange?.(index);
     const objectId = param.hoveredInfo?.objectId;
@@ -1324,7 +1521,19 @@ export function FinancialChart({
   });
   const onClick = useEffectEvent((param: MouseEventParams<Time>) => {
     const objectId = param.hoveredInfo?.objectId;
-    const eventId = typeof objectId === "string" && objectId.startsWith("event:") ? objectId.slice(6) : null;
+    const finger = touchRef.current.active;
+    const eventId = finger
+      ? param.point && (param.paneIndex ?? 0) === 0
+        ? (eventsRef.current?.idAt(param.point.x, param.point.y, TOUCH_SLOP) ?? null)
+        : null
+      : typeof objectId === "string" && objectId.startsWith("event:")
+        ? objectId.slice(6)
+        : null;
+    if (finger && !eventId && tool === "cursor" && param.logical !== undefined) {
+      // A tap reads the bar under the finger; a second tap on it (or one that closes a tip) clears the reading.
+      const index = clamp(Math.round(param.logical), 0, Math.max(bars.length - 1, 0));
+      showReading(pinnedEventRef.current || touchRef.current.before === index ? null : index);
+    }
     // A click on a badge pins its tip, anywhere else unpins.
     pinnedEventRef.current = eventId;
     eventsRef.current?.setActive(eventId);
@@ -1337,6 +1546,50 @@ export function FinancialChart({
     eventsRef.current?.setActive(null);
   };
   const onDoubleClick = useEffectEvent(() => resetView());
+
+  // Fingers: the library shows a crosshair only while a long press lasts. Here a tap reads a bar
+  // too, and either reading stays on screen after the finger is gone, until the next tap.
+  const showReading = useEffectEvent((index: number | null) => {
+    if (!engine) return;
+    placedHoverRef.current = null;
+    if (index === null) engine.chart.clearCrosshairPosition();
+    else restoreHover(index);
+    setHoverIndex(index);
+    onHoverChange?.(index);
+  });
+  const startTouch = useEffectEvent(() => {
+    touchRef.current = { active: true, before: hoverIndex, tracked: null };
+  });
+  const endTouch = useEffectEvent(() => {
+    const { tracked } = touchRef.current;
+    if (tracked !== null && tool === "cursor") showReading(tracked);
+    touchRef.current = { active: false, before: null, tracked: null };
+  });
+  const touchElsewhere = useEffectEvent((event: PointerEvent) => {
+    if (event.pointerType !== "touch" || hoverIndex === null || plotRef.current?.contains(event.target as Node)) return;
+    showReading(null);
+  });
+  useEffect(() => {
+    const plot = plotRef.current;
+    if (!plot) return;
+    // The library ends a touch on <html>: on the document, its handlers (tap, end of tracking) have run.
+    const start = () => startTouch();
+    const end = (event: TouchEvent) => {
+      if (touchRef.current.active && event.touches.length === 0) endTouch();
+    };
+    const elsewhere = (event: PointerEvent) => touchElsewhere(event);
+    plot.addEventListener("touchstart", start, { capture: true, passive: true });
+    document.addEventListener("touchend", end, { passive: true });
+    document.addEventListener("touchcancel", end, { passive: true });
+    document.addEventListener("pointerdown", elsewhere, { capture: true, passive: true });
+    return () => {
+      plot.removeEventListener("touchstart", start, { capture: true });
+      document.removeEventListener("touchend", end);
+      document.removeEventListener("touchcancel", end);
+      document.removeEventListener("pointerdown", elsewhere, { capture: true });
+    };
+  }, []);
+
   useEffect(() => {
     if (!engine) return;
     const move = (param: MouseEventParams<Time>) => onCrosshair(param);
@@ -1360,13 +1613,17 @@ export function FinancialChart({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => applyViewChange());
     };
+    const onSize = () => {
+      applySpacingCap();
+      onRange();
+    };
     const timeScale = engine.chart.timeScale();
     timeScale.subscribeVisibleLogicalRangeChange(onRange);
-    timeScale.subscribeSizeChange(onRange);
+    timeScale.subscribeSizeChange(onSize);
     return () => {
       cancelAnimationFrame(frame);
       timeScale.unsubscribeVisibleLogicalRangeChange(onRange);
-      timeScale.unsubscribeSizeChange(onRange);
+      timeScale.unsubscribeSizeChange(onSize);
     };
   }, [engine]);
 
@@ -1374,17 +1631,40 @@ export function FinancialChart({
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !engine) return;
-    const observer = new ResizeObserver(() => refreshPaneTops());
+    let fittedHeight = host.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (host.clientHeight !== fittedHeight) {
+        fittedHeight = host.clientHeight;
+        fitPanes();
+      }
+      refreshPaneTops();
+    });
     observer.observe(host);
-    const onPointerUp = () =>
+    const onPointerUp = () => {
       requestAnimationFrame(() => {
+        keepDraggedPanes();
         refreshPaneTops();
         refreshScaleState();
+        refreshLineTitles();
       });
-    host.addEventListener("pointerup", onPointerUp);
+    };
+    // On the window: a drag along the axis often ends outside the chart.
+    let pressed = false;
+    const press = () => {
+      pressed = true;
+    };
+    const release = () => {
+      if (pressed) onPointerUp();
+      pressed = false;
+    };
+    host.addEventListener("pointerdown", press);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
     return () => {
       observer.disconnect();
-      host.removeEventListener("pointerup", onPointerUp);
+      host.removeEventListener("pointerdown", press);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
     };
   }, [engine]);
 
@@ -1613,13 +1893,22 @@ export function FinancialChart({
   // Commands (toolbar, keyboard, double click)
   // ---------------------------------------------------------------------------
 
+  /** The visible range, or the one a rebuild asked for and the library has yet to paint. */
+  function shownRange(): { from: number; to: number } | null {
+    return pendingRangeRef.current ?? engine?.chart.timeScale().getVisibleLogicalRange() ?? null;
+  }
+
+  function showRange(range: { from: number; to: number }) {
+    if (pendingRangeRef.current) pendingRangeRef.current = range;
+    engine?.chart.timeScale().setVisibleLogicalRange(range);
+  }
+
   function animateTo(target: { from: number; to: number }) {
     if (!engine) return;
-    const timeScale = engine.chart.timeScale();
-    const start = timeScale.getVisibleLogicalRange();
+    const start = shownRange();
     cancelAnimationFrame(zoomFrameRef.current);
     if (!start || !motionAllowed) {
-      timeScale.setVisibleLogicalRange(target);
+      showRange(target);
       return;
     }
     const startedAt = performance.now();
@@ -1627,7 +1916,7 @@ export function FinancialChart({
     const step = (now: number) => {
       const progress = Math.min(1, (now - startedAt) / duration);
       const eased = moveProgress(progress);
-      timeScale.setVisibleLogicalRange({
+      showRange({
         from: start.from + (target.from - start.from) * eased,
         to: start.to + (target.to - start.to) * eased,
       });
@@ -1638,7 +1927,7 @@ export function FinancialChart({
 
   function zoom(factor: number) {
     if (!engine) return;
-    const range = engine.chart.timeScale().getVisibleLogicalRange();
+    const range = shownRange();
     if (!range) return;
     const total = bars.length + padTimes.length + futureTimes.length;
     const width = range.to - range.from;
@@ -1668,7 +1957,7 @@ export function FinancialChart({
 
   function scrollToLatest() {
     if (!engine) return;
-    const range = engine.chart.timeScale().getVisibleLogicalRange();
+    const range = shownRange();
     if (!range) return;
     const to = bars.length - 1 + padTimes.length + futureTimes.length + 0.5;
     animateTo({ from: to - (range.to - range.from), to });
@@ -1687,6 +1976,20 @@ export function FinancialChart({
     return [{ color: rgba(first ? lineRgb(palette, item.config, first) : palette.muted), label: item.label, value: values.join(" ") || "—" }];
   }
 
+  /** Which line is which in a comparison, with the returns up to the last bar. */
+  function snapshotCompare(palette: ChartPalette): SnapshotLabel[] {
+    const base = bars[percentBase]?.close;
+    if (!compareActive || !base || lastClose === null) return [];
+    const mainRgb = mainTone === "up" ? palette.up : mainTone === "down" ? palette.down : palette.primary;
+    return [
+      { color: rgba(mainRgb), label: symbol, value: formatChangePercent(((lastClose - base) / base) * 100) },
+      ...compareList.map((item, i) => {
+        const percent = alignedPercent(compareCloses[i], percentBase, bars.length - 1);
+        return { color: rgba(palette.series[item.color % 5]), label: item.label, value: percent === null ? "—" : formatChangePercent(percent) };
+      }),
+    ];
+  }
+
   function snapshot(): Promise<Blob | null> {
     const palette = paletteRef.current;
     if (!engine || !palette || lastClose === null) return Promise.resolve(null);
@@ -1699,7 +2002,7 @@ export function FinancialChart({
       change: change !== null && windowBase ? `${formatChangePercent((change / windowBase) * 100)} (${formatChartChange(change, lastClose, seriesUnit(series))})` : "",
       tone: trendTone(change),
       footer: t("snapshot.footer"),
-      overlays: legendRow.filter((item) => item.status === "ok").flatMap((item) => snapshotLabels(palette, item, last)),
+      overlays: [...snapshotCompare(palette), ...legendRow.filter((item) => item.status === "ok").flatMap((item) => snapshotLabels(palette, item, last))],
       panes: drawnPanes.flatMap((item, i) => (paneTops[i] === undefined ? [] : [{ top: paneTops[i], items: snapshotLabels(palette, item, last) }])),
     };
     return composeSnapshot(engine.chart, palette, header);
@@ -1723,13 +2026,28 @@ export function FinancialChart({
     if (!main || !bar) return;
     setHoverIndex(index);
     onHoverChange?.(index);
-    const range = engine.chart.timeScale().getVisibleLogicalRange();
-    if (range && (index < range.from + 0.5 || index > range.to - 0.5)) {
+    const range = shownRange();
+    const moves = range !== null && (index < range.from + 0.5 || index > range.to - 0.5);
+    if (moves) {
       const width = range.to - range.from;
       const from = index < range.from + 0.5 ? index - 0.5 : index + 0.5 - width;
-      engine.chart.timeScale().setVisibleLogicalRange({ from, to: from + width });
+      showRange({ from, to: from + width });
     }
-    engine.chart.setCrosshairPosition(bar.close, times[index], main);
+    if (moves || pendingRangeRef.current) {
+      // The library asked for its frame first: by ours, the bar is where it will stay.
+      heldHoverRef.current = index;
+      requestAnimationFrame(() => {
+        const series = seriesRef.current.get("main");
+        if (heldHoverRef.current !== index || !series) return;
+        heldHoverRef.current = null;
+        placedHoverRef.current = index;
+        engine.chart.setCrosshairPosition(bar.close, times[index], series);
+      });
+    } else {
+      heldHoverRef.current = null;
+      placedHoverRef.current = index;
+      engine.chart.setCrosshairPosition(bar.close, times[index], main);
+    }
     const previous = bars[index - 1];
     const change = previous ? formatChangePercent(((bar.close - previous.close) / previous.close) * 100) : "";
     window.clearTimeout(announceTimerRef.current);
@@ -1789,7 +2107,10 @@ export function FinancialChart({
         resetView();
         break;
       case "Escape": {
-        const cleared = hoverIndex !== null || measure !== null || tool !== "cursor" || eventTip !== null;
+        // A crosshair under a resting mouse comes back at once: it doesn't hold the Escape.
+        const crosshair = hoverIndex !== null && !event.currentTarget.matches(":hover");
+        const cleared = crosshair || measure !== null || tool !== "cursor" || eventTip !== null;
+        heldHoverRef.current = placedHoverRef.current = null;
         engine.chart.clearCrosshairPosition();
         setHoverIndex(null);
         onHoverChange?.(null);
@@ -1808,6 +2129,7 @@ export function FinancialChart({
 
   function onBlur() {
     if (!engine) return;
+    heldHoverRef.current = placedHoverRef.current = null;
     engine.chart.clearCrosshairPosition();
     setHoverIndex(null);
     onHoverChange?.(null);
@@ -1823,28 +2145,27 @@ export function FinancialChart({
 
   const lastIndex = bars.length - 1;
   const legendIndex = hoverIndex !== null ? clamp(hoverIndex, 0, Math.max(lastIndex, 0)) : lastIndex;
-  const visibleFrom = view?.from ?? series.windowStart;
 
   let legendCompare: LegendCompare | null = null;
-  const baseBar = bars[visibleFrom];
   const legendBar = bars[legendIndex];
+  // The same base bar as the % axis, so the legend says what the axis labels say.
+  const baseBar = bars[clamp(percentBase, 0, Math.max(lastIndex, 0))];
   if (compareActive && baseBar && legendBar) {
     legendCompare = {
       mainPercent: ((legendBar.close - baseBar.close) / baseBar.close) * 100,
-      items: compareList.map((item) => {
-        const compareBars = item.series.bars;
-        const baseAt = barAtOrBefore(compareBars, baseBar.time);
-        const at = barAtOrBefore(compareBars, legendBar.time);
-        return {
-          symbol: item.symbol,
-          label: item.label,
-          color: SERIES_CSS_VAR[item.color % 5],
-          percent: baseAt >= 0 && at >= 0 ? ((compareBars[at].close - compareBars[baseAt].close) / compareBars[baseAt].close) * 100 : null,
-        };
-      }),
+      items: compareList.map((item, i) => ({
+        symbol: item.symbol,
+        label: item.label,
+        color: SERIES_CSS_VAR[item.color % 5],
+        percent: alignedPercent(compareCloses[i], percentBase, legendIndex),
+      })),
       onRemove: onCompareRemove,
     };
   }
+
+  // Years of inflation squeeze a linear chart against its floor: one click away from readable.
+  const suggestLog =
+    Boolean(onScaleChange) && scale === "normal" && !compareActive && mainSeries !== null && view !== null && growthOf(bars, view.from, view.to) >= LOG_SUGGEST_RATIO;
 
   const paneLegends = drawnPanes.map((item, i) => {
     const top = paneTops[i];
@@ -1852,7 +2173,7 @@ export function FinancialChart({
     return (
       <div
         key={item.config.id}
-        className="pointer-events-none absolute left-2 z-[4] flex max-w-[calc(100%-5rem)] items-baseline rounded-sm bg-card/85 px-1 font-mono text-[10px] leading-4 tabular-nums [&_button]:pointer-events-auto"
+        className="pointer-events-none absolute left-2 z-[4] flex max-w-[calc(100%-5rem)] items-baseline rounded-sm bg-card/85 px-1 font-mono text-2xs leading-4 tabular-nums [&_button]:pointer-events-auto"
         style={{ top: top + 4 }}
       >
         <IndicatorLegendItem
@@ -1904,7 +2225,7 @@ export function FinancialChart({
         onKeyDown={onKeyDown}
         onBlur={onBlur}
         className={cn(
-          "relative isolate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+          "relative isolate rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
           drawingTool ? "cursor-crosshair touch-none" : "touch-pan-y",
           height === "fill" && "min-h-0 flex-1",
         )}
@@ -1928,17 +2249,24 @@ export function FinancialChart({
             onClose={closeEventTip}
           />
         ) : null}
+        {suggestLog ? (
+          <Button variant="outline" size="xs" onClick={() => onScaleChange?.("log")} title={t("scale.suggestLogTitle")} className="absolute left-2 top-2 z-[4] text-muted-foreground hover:text-foreground">
+            <ChartSpline aria-hidden />
+            {t("scale.suggestLog")}
+          </Button>
+        ) : null}
         {axisBox && scrolledBack && bars.length > 0 ? (
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="icon-sm"
             onClick={scrollToLatest}
             title={t("action.latest")}
             aria-label={t("action.latest")}
-            className="absolute z-[4] inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card/90 text-muted-foreground outline-none transition-colors motion-press-subtle hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:h-11 pointer-coarse:w-11"
-            style={{ right: axisBox.priceWidth + 8, bottom: axisBox.timeHeight + 8 + (events.length > 0 ? 24 : 0) }}
+            className="absolute z-[4] text-muted-foreground hover:text-foreground"
+            style={{ right: axisBox.priceWidth + 8, bottom: axisBox.timeHeight + 8 + (events.length > 0 || upcoming.length > 0 ? 24 : 0) }}
           >
-            <ChevronsRight className="h-3.5 w-3.5" />
-          </button>
+            <ChevronsRight aria-hidden />
+          </Button>
         ) : null}
         {axisBox && onScaleChange ? (
           <div
@@ -1967,12 +2295,12 @@ export function FinancialChart({
         {gestureHint || showMeasureHint ? (
           // Over the time axis, not the plot: the top of the plot is where the period high and its label sit.
           <div className="pointer-events-none absolute inset-x-0 bottom-0.5 z-[5] flex justify-center px-2">
-            <span className="rounded-md border border-border bg-popover px-2.5 py-1 text-center text-[11px] font-medium leading-4 text-popover-foreground">
+            <span className="rounded-md border border-border bg-popover px-2.5 py-1 text-center text-2xs font-medium leading-4 text-popover-foreground">
               {showMeasureHint
                 ? t(coarsePointer ? "hint.measureTouch" : "hint.measure")
                 : coarsePointer
                   ? t("hint.touch")
-                  : t("hint.wheel", { key: isApplePlatform() ? "⌘" : "Ctrl" })}
+                  : t(dragMeasure ? "hint.wheelMeasure" : "hint.wheel", { key: isApplePlatform() ? "⌘" : "Ctrl" })}
             </span>
           </div>
         ) : null}
@@ -1997,7 +2325,7 @@ export function FinancialChart({
               <Menu.Item className={MENU_ITEM_CLASS} onClick={resetView}>
                 <RotateCcw aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
                 <span className="flex-1">{t("ctx.reset")}</span>
-                <kbd className="font-mono text-[10px] text-muted-foreground">Alt+R</kbd>
+                <kbd className="font-mono text-2xs text-muted-foreground">Alt+R</kbd>
               </Menu.Item>
               {scrolledBack ? (
                 <Menu.Item className={MENU_ITEM_CLASS} onClick={scrollToLatest}>
@@ -2026,12 +2354,12 @@ export function FinancialChart({
                   <Menu.CheckboxItem className={MENU_ITEM_CLASS} checked={scale === "log" && !compareActive} disabled={compareActive} onCheckedChange={() => toggleScale("log")}>
                     <CheckMark checked={scale === "log" && !compareActive} />
                     <span className="flex-1">{t("scale.log")}</span>
-                    <kbd className="font-mono text-[10px] text-muted-foreground">Alt+L</kbd>
+                    <kbd className="font-mono text-2xs text-muted-foreground">Alt+L</kbd>
                   </Menu.CheckboxItem>
                   <Menu.CheckboxItem className={MENU_ITEM_CLASS} checked={percentScale} disabled={compareActive} onCheckedChange={() => toggleScale("percent")}>
                     <CheckMark checked={percentScale} />
                     <span className="flex-1">{t("scale.percent")}</span>
-                    <kbd className="font-mono text-[10px] text-muted-foreground">Alt+P</kbd>
+                    <kbd className="font-mono text-2xs text-muted-foreground">Alt+P</kbd>
                   </Menu.CheckboxItem>
                 </>
               ) : null}
@@ -2045,7 +2373,7 @@ export function FinancialChart({
                   <Menu.Item className={MENU_ITEM_CLASS} onClick={() => onSnapshot("download")}>
                     <Download aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
                     <span className="flex-1">{t("snapshot.download")}</span>
-                    <kbd className="font-mono text-[10px] text-muted-foreground">Alt+S</kbd>
+                    <kbd className="font-mono text-2xs text-muted-foreground">Alt+S</kbd>
                   </Menu.Item>
                 </>
               ) : null}
@@ -2071,21 +2399,19 @@ function ScaleButton({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon-2xs"
+      touch={null}
       title={title}
       aria-label={title}
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={cn(
-        "relative inline-flex h-5 min-w-5 items-center justify-center rounded-sm px-1 font-mono text-[10px] leading-none outline-none transition-colors motion-press-subtle",
-        "focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-default pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-3",
-        pressed ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50",
-      )}
+      className="relative w-auto min-w-5 px-1 font-mono text-2xs leading-none focus-visible:-outline-offset-2 disabled:pointer-events-auto disabled:cursor-default aria-pressed:bg-foreground aria-pressed:text-background pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-3"
     >
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -2104,30 +2430,37 @@ function EventTooltip({
 }) {
   const { t } = useChartI18n();
   const style = interval === "intraday" ? "dayMonthTime" : "date";
-  const width = 272;
+  const width = Math.min(272, Math.max(160, plotWidth - 8));
+  // Hovering lists a few: the tip can only be scrolled once it is pinned.
+  // KAP often files one notice many times over (a line per security): the tip shows it once, counted.
+  const notices = new Map<string, { event: ChartEvent; count: number }>();
+  for (const event of events) {
+    const key = tip.pinned && event.url ? event.id : `${event.kind}|${event.title}|${formatBarTime(event.time, "date")}`;
+    const known = notices.get(key);
+    if (known) known.count += 1;
+    else notices.set(key, { event, count: 1 });
+  }
+  const listed = [...notices.values()].slice(0, tip.pinned ? undefined : TIP_EVENTS);
+  const hidden = events.length - listed.reduce((total, notice) => total + notice.count, 0);
   const left = clamp(tip.x - width / 2, 4, Math.max(4, plotWidth - width - 4));
   return (
     <div
       role={tip.pinned ? "dialog" : "tooltip"}
       aria-label={tip.pinned ? t("event.count", { n: events.length }) : undefined}
       className={cn(
-        "absolute z-[6] rounded-md border border-border bg-popover p-2.5 text-popover-foreground shadow-[var(--shadow-popover)]",
+        "absolute z-[6] popover-surface p-2.5",
         tip.pinned ? "pointer-events-auto" : "pointer-events-none",
       )}
       style={{ left, top: tip.y - 14, width, transform: "translateY(-100%)" }}
+      data-chart-event-tip={tip.pinned ? "pinned" : "hover"}
     >
       {tip.pinned ? (
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t("event.close")}
-          className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground outline-none motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
-        >
-          <X className="h-3 w-3" />
-        </button>
+        <Button variant="ghost" size="icon-2xs" touch={null} onClick={onClose} aria-label={t("event.close")} className="absolute right-1.5 top-1.5 pointer-coarse:after:absolute pointer-coarse:after:-inset-3">
+          <X aria-hidden />
+        </Button>
       ) : null}
       <ul className="max-h-60 space-y-2 overflow-y-auto pr-4 scrollbar-thin">
-        {events.slice(0, 6).map((event) => {
+        {listed.map(({ event, count }) => {
           const slot = EVENT_SLOT[event.kind];
           const color = slot === null ? "var(--muted-foreground)" : SERIES_CSS_VAR[slot];
           return (
@@ -2136,7 +2469,10 @@ function EventTooltip({
                 <span className="font-medium" style={{ color }}>
                   {t(EVENT_LABEL[event.kind])}
                 </span>
-                <span className="font-mono text-[10px] tabular-nums text-muted-foreground">{formatBarTime(event.time, style)}</span>
+                <span className="font-mono text-2xs tabular-nums text-muted-foreground">
+                  {formatBarTime(event.time, style)}
+                  {count > 1 ? ` · ×${count}` : null}
+                </span>
               </div>
               <p className="mt-0.5 font-medium text-foreground">{event.title}</p>
               {event.detail ? <p className="mt-0.5 text-muted-foreground">{event.detail}</p> : null}
@@ -2145,7 +2481,7 @@ function EventTooltip({
                   href={event.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-1 inline-flex items-center gap-1 rounded-sm text-[11px] font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+                  className="mt-1 inline-flex items-center gap-1 rounded-sm text-2xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                 >
                   {t("event.open")}
                   <ExternalLink className="h-3 w-3" />
@@ -2155,6 +2491,7 @@ function EventTooltip({
           );
         })}
       </ul>
+      {hidden > 0 ? <p className="mt-2 text-2xs text-muted-foreground">{t("event.more", { n: hidden })}</p> : null}
     </div>
   );
 }

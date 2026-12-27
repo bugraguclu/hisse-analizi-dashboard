@@ -27,15 +27,18 @@ from typing import Any
 
 from sqlalchemy import (
     DDL,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Computed,
     Date,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     JSON,
+    LargeBinary,
     Numeric,
     SmallInteger,
     String,
@@ -106,7 +109,8 @@ class Company(Base):
     """One BIST-listed security (stock or closed-end fund).
 
     ``tracking_tier``: ``core`` companies (BIST 100) are polled per company for
-    KAP disclosures, news and daily statement refreshes; the rest of the
+    KAP disclosures, news and daily statement refreshes (a company with an enabled KAP
+    alert is polled for disclosures too); the rest of the
     ``universe`` is served by bulk feeds (quotes, bars, index membership) and
     on-demand fetches.
     """
@@ -456,6 +460,7 @@ class PriceBar(Base):
     __table_args__ = (
         UniqueConstraint("symbol", "interval", "bar_date", name="uq_price_bars_symbol_interval_date"),
         Index("ix_price_bars_company_id", "company_id"),
+        Index("ix_price_bars_interval_date", "interval", "bar_date"),
     )
 
     id: Mapped[uuid.UUID] = _pk()
@@ -509,6 +514,7 @@ class FinancialStatement(Base):
         UniqueConstraint("company_id", "source", "period", "statement_type", name="uq_financial_statements_key"),
         Index("ix_financial_statements_company_period", "company_id", "period"),
         Index("ix_financial_statements_period", "period"),
+        Index("ix_financial_statements_fetched_at", "fetched_at"),
     )
 
     id: Mapped[uuid.UUID] = _pk()
@@ -641,6 +647,11 @@ class FinancialRatio(Base):
     calculated_at: Mapped[datetime] = _fetched_at()
 
     company: Mapped[Company] = relationship(back_populates="financial_ratios")
+
+    @property
+    def ratio_bases(self) -> dict[str, str] | None:
+        """Ratios not built from the row's last twelve months: ``{"ev_ebitda": "annual:2025/12"}``."""
+        return (self.inputs_json or {}).get("ratio_bases")
 
 
 # ---------------------------------------------------------------------------
@@ -843,6 +854,7 @@ class DataQualityCheck(Base):
         CheckConstraint("status IN ('pass', 'warn', 'fail')", name="ck_data_quality_checks_status"),
         Index("ix_data_quality_checks_name_time", "check_name", "checked_at"),
         Index("ix_data_quality_checks_status_time", "status", "checked_at"),
+        Index("ix_data_quality_checks_name_subject_time", "check_name", "subject", "checked_at"),
     )
 
     id: Mapped[uuid.UUID] = _pk()
@@ -1129,28 +1141,91 @@ class SitePageView(Base):
     views: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
+class ClientError(Base):
+    """One distinct error seen in visitors' browsers (migration 033, src/api/routers_client_errors.py).
+
+    ``kind``, ``route`` and ``browser`` describe the latest occurrence. Nothing here
+    identifies a visitor.
+    """
+
+    __tablename__ = "client_errors"
+
+    fingerprint: Mapped[str] = mapped_column(String(32), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    message: Mapped[str] = mapped_column(String(300), nullable=False)
+    frame: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
+    route: Mapped[str] = mapped_column(String(64), nullable=False)
+    browser: Mapped[str] = mapped_column(String(20), nullable=False)
+    app_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 # ---------------------------------------------------------------------------
 # News, AI usage, audit — unchanged
 # ---------------------------------------------------------------------------
 
-class NewsItem(Base):
-    __tablename__ = "news_items"
-    __table_args__ = (
-        Index("ix_news_published", "company_id", "published_at"),
-    )
+class NewsSource(Base):
+    """A news outlet, stored once (``news_articles.source_id``)."""
 
-    id: Mapped[uuid.UUID] = _pk()
-    company_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False
-    )
+    __tablename__ = "news_sources"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+
+
+class NewsArticle(Base):
+    """One news article, stored once however many companies it concerns (``news_mentions``).
+
+    Uniqueness is on ``url_hash`` (the MD5 of ``url`` as a UUID): a 16-byte index key
+    instead of the ~250-character Google News link. No summary is kept: the feed's
+    description only repeats the headline.
+    """
+
+    __tablename__ = "news_articles"
+    __table_args__ = (Index("ix_news_articles_published", "published_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    url_hash: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), unique=True, nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(String(512), nullable=False)
-    url: Mapped[str] = mapped_column(String(1024), unique=True, nullable=False)
-    snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
-    source_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    source_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("news_sources.id"), nullable=True)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    created_at: Mapped[datetime] = _created_at()
+    created_at: Mapped[datetime] = _created_at()  # when the article was first seen
 
-    company: Mapped[Company] = relationship()
+
+class NewsMention(Base):
+    """An article is about a company. ``published_at`` repeats the article's, for the per-company index."""
+
+    __tablename__ = "news_mentions"
+    __table_args__ = (Index("ix_news_mentions_company_published", "company_id", "published_at"),)
+
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True
+    )
+    article_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("news_articles.id", ondelete="CASCADE"), primary_key=True
+    )
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DailyArchive(Base):
+    """Compressed daily copies of data the site otherwise overwrites (``src/services/archive.py``).
+
+    One row per dataset and day: ``payload`` is gzip-compressed column-oriented JSON.
+    A day whose content equals the previous stored day's (``content_hash``) is not stored.
+    """
+
+    __tablename__ = "daily_archive"
+
+    dataset: Mapped[str] = mapped_column(String(40), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    payload: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(32), nullable=False)
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    raw_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _created_at()
 
 
 class AuditLog(Base):

@@ -41,11 +41,11 @@ export function ChartDataTable({
       role="region"
       aria-label={t("table.caption", { symbol })}
       tabIndex={0}
-      className={cn("max-h-80 overflow-auto rounded-md border border-border scrollbar-thin outline-none focus-visible:ring-2 focus-visible:ring-ring/60", className)}
+      className={cn("max-h-80 overflow-auto rounded-md border border-border scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", className)}
     >
-      <table className="w-full border-collapse text-right font-mono text-[11px] tabular-nums">
+      <table className="w-full border-collapse text-right font-mono text-2xs tabular-nums">
         <caption className="sr-only">{t("table.caption", { symbol })}</caption>
-        <thead className="sticky top-0 z-[1] bg-card font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        <thead className="sticky top-0 z-[1] bg-card font-sans text-2xs font-medium text-muted-foreground">
           <tr className="border-b border-border">
             <th scope="col" className="px-3 py-2 text-left font-medium">
               {t("table.date")}
@@ -68,7 +68,7 @@ export function ChartDataTable({
             const previous = i > 0 ? bars[i - 1] : null;
             const change = previous ? ((bar.close - previous.close) / previous.close) * 100 : null;
             return (
-              <tr key={bar.time} className="border-b border-border/60 last:border-0 hover:bg-muted/40">
+              <tr key={bar.time} className="border-b border-border/60 last:border-0 hover:bg-row-hover">
                 <th scope="row" className="px-3 py-1.5 text-left font-sans font-normal text-muted-foreground">
                   {formatBarTime(bar.time, style)}
                 </th>
@@ -88,7 +88,7 @@ export function ChartDataTable({
         </tbody>
       </table>
       {truncated ? (
-        <p className="border-t border-border px-3 py-1.5 text-[10px] text-muted-foreground">{t("table.truncated", { n: MAX_ROWS })}</p>
+        <p className="border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">{t("table.truncated", { n: MAX_ROWS })}</p>
       ) : null}
     </div>
   );

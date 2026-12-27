@@ -19,11 +19,17 @@ import { migrateLocalStorage } from "@/lib/local-store/schema";
 import { createBrowserStorage } from "@/lib/local-store/storage";
 import type { Company, EventOut, IndicesOut, ScreenerOut, SnapshotOut } from "@/types";
 
+const RECENT_ANSWER_MS = 30_000;
+let lastAnswerAt = Number.NEGATIVE_INFINITY;
+
 function isConnectivityError(error: unknown): boolean {
   if (typeof navigator !== "undefined" && !navigator.onLine) return true;
   if (!isApiError(error)) return false;
-  if (error.code === "network" || error.code === "timeout") return true;
-  return error.status !== null && error.status >= 502;
+  if (error.code === "network") return true;
+  // One slow source is not an outage while other answers keep coming in.
+  if (error.code === "timeout") return Date.now() - lastAnswerAt > RECENT_ANSWER_MS;
+  // The API explains its own failures (one data source down); a bare 502 comes from the proxy.
+  return error.status !== null && error.status >= 502 && error.detail.startsWith("API ");
 }
 
 /**
@@ -67,6 +73,7 @@ export function LocalDataBridge() {
       }
 
       if (action.type !== "success" || query.state.status !== "success") return;
+      lastAnswerAt = Date.now();
       reportApiReachability(true);
 
       const key = query.queryKey;

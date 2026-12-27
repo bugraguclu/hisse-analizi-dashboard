@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { flushOutbox, listOutbox, registerBackgroundSync, subscribeOutbox } from "@/lib/offline-outbox/runtime";
+import type { AlertRule } from "@/lib/alerts/model";
+import { applyAlertResults } from "@/lib/alerts/overlay";
 import { applyNoteResults } from "@/lib/notes/notes-store";
 
 /**
@@ -16,6 +18,11 @@ export function OutboxManager() {
   useEffect(() => {
     const unsubscribe = subscribeOutbox((message) => {
       if (message.type !== "applied") return;
+      // Before the queue is read again, so a synced alert never drops out of the list.
+      for (const deviceKey of new Set(message.applied.map((result) => result.entry.deviceKey))) {
+        const own = message.applied.filter((result) => result.entry.deviceKey === deviceKey);
+        queryClient.setQueryData<AlertRule[]>(["me", "alerts", deviceKey], (rules) => rules && applyAlertResults(rules, own));
+      }
       void listOutbox().then((remaining) => {
         applyNoteResults(message.applied, remaining);
         if (message.applied.some((result) => result.entry.entity.startsWith("alert:"))) {

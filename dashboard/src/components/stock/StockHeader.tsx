@@ -1,10 +1,11 @@
 "use client";
 
 import { isFeatureEnabled } from "@/lib/demo";
+import type { ReactNode } from "react";
 import { Info, Minus, TrendingDown, TrendingUp } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useMarketStatus } from "@/hooks/use-market-status";
+import { useSessionStatus } from "@/components/dashboard/queries";
 import { useNow } from "@/hooks/use-now";
 import {
   TREND_TEXT_CLASS,
@@ -20,8 +21,12 @@ import { sessionQuoteTime } from "@/lib/market-hours";
 import { cn } from "@/lib/utils";
 import { useCompanySector, useQuote, useSignals, type IdentityState } from "./hooks";
 import { useStockI18n } from "./i18n";
+import { PriceChangeCue } from "./PriceChangeCue";
 import { SectorLink } from "./sector-ui";
-import { InfoPopover, SignalBadge, VoteBar } from "./ui";
+import { ShareButton } from "./ShareButton";
+import { InfoPopover } from "@/components/ui/info-popover";
+import { SignalBadge, VoteBar } from "./ui";
+import { WatchlistToggle } from "./WatchlistToggle";
 
 const TREND_ICON = { up: TrendingUp, down: TrendingDown, flat: Minus } as const;
 
@@ -48,7 +53,7 @@ function TechnicalSignal({ ticker }: { ticker: string }) {
         </>
       }
     >
-      <p className="mb-1.5 text-[13px] font-semibold text-foreground">{t("header.signalInfoTitle")}</p>
+      <p className="mb-1.5 text-ui font-semibold text-foreground">{t("header.signalInfoTitle")}</p>
       <p className="mb-3 text-muted-foreground">{t("header.signalInfoBody")}</p>
       <VoteBar buy={summary.buy} neutral={summary.neutral} sell={summary.sell} />
     </InfoPopover>
@@ -61,11 +66,11 @@ function TechnicalSignal({ ticker }: { ticker: string }) {
  * Phones stack identity → quote → technical signal; from md the quote sits on
  * the right, spanning both rows.
  */
-export function StockHeader({ ticker, identity }: { ticker: string; identity: IdentityState }) {
+export function StockHeader({ ticker, identity, actions }: { ticker: string; identity: IdentityState; actions?: ReactNode }) {
   const { t } = useStockI18n();
   const { quote, isPending, isError, updatedAt, refetch } = useQuote(ticker);
   const sector = useCompanySector(ticker).data ?? null;
-  const market = useMarketStatus();
+  const market = useSessionStatus();
   const now = useNow();
   const tone = trendTone(quote?.change ?? null);
   const TrendIcon = TREND_ICON[tone];
@@ -90,7 +95,7 @@ export function StockHeader({ ticker, identity }: { ticker: string; identity: Id
             </>
           ) : null}
         </p>
-        <h1 className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-display text-[28px] font-normal leading-tight text-foreground md:text-[32px]">
+        <h1 className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-display text-title font-normal leading-tight text-foreground">
           <span>{ticker}</span>
           {name ? (
             <span className="min-w-0 font-sans text-base font-normal leading-snug text-muted-foreground md:text-lg" title={legalName ?? undefined}>
@@ -106,14 +111,16 @@ export function StockHeader({ ticker, identity }: { ticker: string; identity: Id
         {isPending ? (
           <div role="status" className="flex flex-col gap-2 skeleton-rows md:items-end">
             <span className="sr-only">{t("state.loading")}</span>
-            <Skeleton className="h-8 w-40" />
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-3 w-56" />
+            {/* As tall as the quote, so the page below does not move when it arrives. */}
+            <Skeleton className="h-7 w-40 md:h-8" />
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="mb-1.5 h-3 w-56" />
           </div>
         ) : quote ? (
           <>
             <p className="flex items-baseline gap-1.5 md:justify-end">
-              <span className="font-mono text-[28px] font-semibold leading-none tabular-nums text-foreground md:text-[32px]">
+              <span className="relative isolate font-mono text-title font-semibold leading-none tabular-nums text-foreground">
+                <PriceChangeCue key={ticker} price={quote.last} />
                 {formatPrice(quote.last)}
               </span>
               <span className="text-sm text-muted-foreground">TL</span>
@@ -124,7 +131,7 @@ export function StockHeader({ ticker, identity }: { ticker: string; identity: Id
               <span>
                 ({formatChangePercent(quote.changePct)})
               </span>
-              <span className="font-sans text-xs font-normal text-muted-foreground">{t("header.today")}</span>
+              <span className="font-sans text-xs font-normal text-muted-foreground">{t(quoteIsToday ? "header.today" : "header.lastSession")}</span>
             </p>
             {/* Chunks never break inside; lines break after a "·" (the space before it is non-breaking). */}
             <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
@@ -147,7 +154,7 @@ export function StockHeader({ ticker, identity }: { ticker: string; identity: Id
             </p>
             <ApiDataMeta path={`/market/snapshot?symbols=${ticker}`} />
             <p className="sr-only" aria-live="polite" aria-atomic="true">
-              {t("header.liveQuote", {
+              {t(quoteIsToday ? "header.liveQuote" : "header.liveQuoteLast", {
                 price: formatPrice(quote.last),
                 change: formatSigned(quote.change),
                 percent: formatChangePercent(quote.changePct),
@@ -157,16 +164,19 @@ export function StockHeader({ ticker, identity }: { ticker: string; identity: Id
         ) : isError ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground md:justify-end">
             <span>{t("header.quoteUnavailable")}</span>
-            <button type="button" onClick={refetch} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:min-h-11")}>
+            <Button variant="outline" size="sm" onClick={refetch}>
               {t("state.retry")}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
 
       <div className="flex min-h-7 flex-wrap items-center gap-2 md:col-start-1 md:row-start-2">
         <TechnicalSignal ticker={ticker} />
-        {isFeatureEnabled("pushNotifications") ? <AlertQuickAction ticker={ticker} currentPrice={quote?.last ?? null} /> : null}
+        <WatchlistToggle ticker={ticker} />
+        {isFeatureEnabled("pushNotifications") ? <AlertQuickAction ticker={ticker} currentPrice={quote?.last ?? null} currentChange={quote?.changePct ?? null} /> : null}
+        <ShareButton ticker={ticker} />
+        {actions}
       </div>
     </header>
   );

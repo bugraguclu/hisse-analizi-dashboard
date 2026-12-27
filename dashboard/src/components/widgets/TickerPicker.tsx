@@ -3,9 +3,11 @@
 import { useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { ChevronDown } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { MotionPopoverPopup } from "@/components/ui/motion-surface";
 import { POPUP_CLASS } from "@/components/charts/controls";
-import { useCompanies } from "@/components/dashboard/queries";
 import { TickerSearch } from "@/components/shared/TickerSearch";
+import { normalizeTicker } from "@/components/stock/ticker";
 import { cn } from "@/lib/utils";
 import { useWidgetI18n } from "./i18n";
 
@@ -27,7 +29,6 @@ export function TickerPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { data: companies, isSuccess } = useCompanies();
   const { t } = useWidgetI18n();
 
   return (
@@ -40,10 +41,7 @@ export function TickerPicker({
     >
       <Popover.Trigger
         aria-label={`${label}: ${value}`}
-        className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring data-[popup-open]:bg-muted",
-          className,
-        )}
+        className={buttonVariants({ variant: "outline", className: cn("px-2.5 font-normal", className) })}
       >
         {children}
         <span className="font-mono font-semibold">{value}</span>
@@ -51,18 +49,23 @@ export function TickerPicker({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[95]">
-          <Popover.Popup className={cn(POPUP_CLASS, "w-[min(22rem,calc(100vw-2rem))] p-2")}>
+          <MotionPopoverPopup aria-label={label} className={cn(POPUP_CLASS, "w-[min(22rem,calc(100vw-2rem))] p-2")}>
             <TickerSearch
               variant="overlay"
               autoFocus
               onSelect={(ticker) => {
-                const norm = ticker.trim().toUpperCase();
-                if (isSuccess && companies) {
-                  const exists = companies.some((c) => c.ticker.toUpperCase() === norm);
-                  if (!exists) {
-                    setError(t("ticker.notFound", { ticker: norm }));
-                    return;
-                  }
+                // Only a symbol that can never be a BIST ticker (backend `validate_ticker` rule)
+                // is rejected here. The screener universe (`/market/companies/all`) is not used
+                // as a gate: it is a snapshot that can miss tickers present in the DB, and it
+                // loads lazily, so gating on it either wrongly rejected real stocks or was
+                // silently skipped on a fast pick. Unknown-but-valid symbols are accepted and
+                // the widget shows its own empty/not-found state.
+                const norm = normalizeTicker(ticker);
+                if (!norm) {
+                  setError(t("ticker.notFound", { ticker: ticker.trim().toUpperCase() }));
+                  // TickerSearch invokes onClose before onSelect in overlay mode; keep the popover open so the error is visible.
+                  setOpen(true);
+                  return;
                 }
                 setError(null);
                 onChange(norm);
@@ -73,8 +76,12 @@ export function TickerPicker({
                 setOpen(false);
               }}
             />
-            {error ? <p className="mt-2 text-center text-xs font-medium text-destructive">{error}</p> : null}
-          </Popover.Popup>
+            {error ? (
+              <p role="alert" className="mt-2 text-center text-xs font-medium text-destructive">
+                {error}
+              </p>
+            ) : null}
+          </MotionPopoverPopup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>

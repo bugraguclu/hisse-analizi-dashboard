@@ -3,6 +3,7 @@
 import { Fragment, type Ref } from "react";
 import Link from "next/link";
 import { Pause, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { formatChangePercent, formatMarketDate, formatNumber, TREND_TEXT_CLASS, trendTone } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import type { MarketPhase } from "@/lib/market-hours";
@@ -16,18 +17,18 @@ import { useMarkets } from "@/components/makro/queries";
 import type { MarketQuote } from "@/components/makro/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { indexPageHref } from "@/lib/discovery";
+import { indexByCode, indexPageHref } from "@/lib/discovery";
 import { useMarquee, useMarqueePause } from "./use-marquee";
 
 /**
- * Headline BIST indices, in tape order, with their short names. The home page opens with
+ * Headline BIST indices, in tape order. The home page opens with
  * the BIST 100 chart; the others link to their permanent canonical discovery pages.
  */
 const STRIP_INDICES = [
-  { symbol: "XU100", label: "BIST 100", opens: "home" },
-  { symbol: "XU030", label: "BIST 30", opens: "index" },
-  { symbol: "XBANK", label: "BIST Banka", opens: "index" },
-  { symbol: "XUSIN", label: "BIST Sınai", opens: "index" },
+  { symbol: "XU100", opens: "home" },
+  { symbol: "XU030", opens: "index" },
+  { symbol: "XBANK", opens: "index" },
+  { symbol: "XUSIN", opens: "index" },
 ] as const;
 
 interface TapeInstrument {
@@ -118,7 +119,7 @@ function TapeItem({ entry, clone }: { entry: TapeEntry; clone: boolean }) {
           title={entry.title}
           // The tape stops under the pointer; the item lights up. The negative margin keeps the
           // padded highlight from moving the tape.
-          className="group -mx-1.5 flex items-baseline gap-2 whitespace-nowrap rounded-sm px-1.5 py-0.5 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="group -mx-1.5 flex items-baseline gap-2 whitespace-nowrap rounded-sm px-1.5 py-1 pointer-coarse:py-2 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {content}
         </Link>
@@ -179,7 +180,8 @@ export function MarketStrip() {
 
   const groups: TapeGroup[] = [];
 
-  const indexEntries = STRIP_INDICES.flatMap<TapeEntry>(({ symbol, label, opens }) => {
+  const indexEntries = STRIP_INDICES.flatMap<TapeEntry>(({ symbol, opens }) => {
+    const label = indexByCode(symbol)?.name[locale] ?? symbol;
     if (quotesPending) return [{ id: symbol, label, pending: true }];
     const quote = findQuote(quotes, symbol);
     if (!quote) return [];
@@ -236,8 +238,12 @@ export function MarketStrip() {
   const bondEntries = marketEntries(STRIP_BONDS, true);
   if (bondEntries.length > 0) groups.push({ id: "bonds", label: t("shell.tapeBonds"), entries: bondEntries });
 
+  // Nothing came back and nothing is saved: an empty bar would not say why.
+  const failed = groups.length === 0 && (quotesQ.isError || marketsQ.isError);
+  const retrying = quotesQ.isFetching || marketsQ.isFetching;
+
   return (
-    <div className="border-b border-border bg-card/40 px-4 md:px-6">
+    <section aria-label={t("shell.tape")} className="border-b border-border bg-card/40 px-4 md:px-6 print:hidden">
       <div className="mx-auto flex h-9 max-w-7xl items-center gap-3.5 text-xs">
         <div
           ref={viewportRef}
@@ -257,31 +263,49 @@ export function MarketStrip() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={togglePaused}
-          aria-label={paused ? t("shell.tapePlay") : t("shell.tapePause")}
-          title={paused ? t("shell.tapePlay") : t("shell.tapePause")}
-          className="relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground motion-press-subtle after:absolute after:-inset-1.5 after:content-[''] pointer-coarse:after:-inset-2 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          {paused ? (
-            <Play className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </button>
+        {failed ? (
+          <p role="status" className="flex min-w-0 items-center gap-2 text-muted-foreground">
+            <span className="truncate">{t("shell.tapeFailed")}</span>
+            <Button
+              variant="text"
+              touch="area"
+              className="shrink-0"
+              disabled={retrying}
+              onClick={() => {
+                void quotesQ.refetch();
+                void marketsQ.refetch();
+              }}
+            >
+              {retrying ? t("common.retrying") : t("common.retry")}
+            </Button>
+          </p>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            touch="area"
+            onClick={togglePaused}
+            aria-label={paused ? t("shell.tapePlay") : t("shell.tapePause")}
+            title={paused ? t("shell.tapePlay") : t("shell.tapePause")}
+            className="z-10"
+          >
+            {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+          </Button>
+        )}
 
         {status && (
-          <p className="hidden shrink-0 items-center gap-2 text-muted-foreground sm:flex" title={t("dashboard.sessionHours")}>
+          <p className="flex shrink-0 items-center gap-2 text-muted-foreground" title={t("dashboard.sessionHours")}>
             <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", status.isOpen ? "bg-up" : "bg-muted-foreground/60")} />
+            {/* A phone has room for one word next to the tape. */}
+            <span className={cn("sm:hidden", status.isOpen && "text-foreground")}>{t(status.isOpen ? "shell.openShort" : "shell.closedShort")}</span>
             {status.isOpen ? (
-              <span className="text-foreground">{t("dashboard.marketOpen")}</span>
+              <span className="hidden text-foreground sm:inline">{t("dashboard.marketOpen")}</span>
             ) : (
-              <span>{hintKey ? t(hintKey) : t("dashboard.marketClosed")}</span>
+              <span className="hidden sm:inline">{hintKey ? t(hintKey) : t("dashboard.marketClosed")}</span>
             )}
           </p>
         )}
       </div>
-    </div>
+    </section>
   );
 }

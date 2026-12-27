@@ -1,22 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useMakroI18n } from "@/components/makro/i18n";
+import { MARKET_PARAM } from "@/components/makro/links";
 import { MACRO_QUERY_ROOT } from "@/components/makro/queries";
 import { headingLabel } from "@/components/widgets/basic";
 import type { WidgetCategory } from "@/components/widgets/catalog";
 import { EditLayoutButton } from "@/components/widgets/EditBar";
 import { useWidgetI18n } from "@/components/widgets/i18n";
-import { widgetsInOrder, type Layout } from "@/components/widgets/model";
+import { addWidget, widgetsInOrder, type Layout } from "@/components/widgets/model";
+import type { LayoutEditor } from "@/components/widgets/use-layout-editor";
 import { useSitePageEditor } from "@/components/widgets/use-site-page";
 import { MACRO_WIDGETS } from "@/components/widgets/macro-widgets";
 import { WidgetBoard } from "@/components/widgets/WidgetBoard";
 import { useMotionAllowed } from "@/hooks/use-motion-allowed";
-import { cn } from "@/lib/utils";
 import styles from "./refresh-button.module.css";
 
 const GALLERY_ORDER: readonly WidgetCategory[] = ["macro", "market", "stock", "general"];
@@ -46,24 +49,27 @@ function RefreshButton() {
     if (motionAllowed) setSpinning(true);
     try {
       await queryClient.invalidateQueries({ queryKey: MACRO_QUERY_ROOT });
+      // Invalidating never rejects; the panels keep their old values without a word.
+      const failed = queryClient
+        .getQueryCache()
+        .findAll({ queryKey: MACRO_QUERY_ROOT, type: "active" })
+        .some((query) => query.state.status === "error");
+      if (failed) toast.error(t("page.refreshFailed"));
     } finally {
       setRefreshing(false);
     }
   }
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
       onClick={refresh}
       disabled={busy}
       aria-busy={busy}
-      className={cn(
-        buttonVariants({ variant: "ghost", size: "md" }),
-        "border border-border bg-card text-xs text-foreground disabled:cursor-wait disabled:opacity-70 pointer-coarse:min-h-11",
-      )}
+      className="text-xs disabled:opacity-70"
     >
       <RefreshCw
-        className={cn("h-3.5 w-3.5", styles.refreshIcon)}
+        className={styles.refreshIcon}
         data-refreshing={(busy || (motionAllowed && spinning)) || undefined}
         onAnimationStart={() => {
           if (motionAllowed) setSpinning(true);
@@ -74,8 +80,27 @@ function RefreshButton() {
         aria-hidden
       />
       {busy ? t("page.refreshing") : t("page.refresh")}
-    </button>
+    </Button>
   );
+}
+
+/** `/makro?piyasa=…` (market strip, search) when the visitor has removed the card that charts it. */
+function MissingMarketsNotice({ editor }: { editor: LayoutEditor }) {
+  const { t } = useMakroI18n();
+  const requested = useSearchParams().get(MARKET_PARAM);
+  const missing = !editor.pending && !widgetsInOrder(editor.layout).some((widget) => widget.type === "macro.markets");
+  const show = useEffectEvent(() => {
+    toast(t("page.marketsRemoved"), {
+      id: "macro-markets-removed",
+      duration: 10_000,
+      // The parameter is still in the URL, so the card charts the instrument once it is in.
+      action: { label: t("page.addBack"), onClick: () => editor.commit(addWidget(editor.layout, { type: "macro.markets" }, 12).layout) },
+    });
+  });
+  useEffect(() => {
+    if (requested && missing) show();
+  }, [requested, missing]);
+  return null;
 }
 
 /** In-page links to the layout's headings that carry an anchor (the default layout's sections). */
@@ -128,10 +153,8 @@ function SectionNav({ layout }: { layout: Layout }) {
           <li key={section.id}>
             <a
               href={`#${section.id}`}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "sm" }),
-                "px-2.5 text-xs pointer-coarse:min-h-11",
-              )}
+              // The row scrolls sideways and would clip a ring outside the link.
+              className={buttonVariants({ variant: "ghost", size: "sm", className: "focus-visible:-outline-offset-2" })}
             >
               {section.title}
             </a>
@@ -168,6 +191,10 @@ export default function MakroPage() {
         />
         <SectionNav layout={editor.layout} />
       </div>
+
+      <Suspense fallback={null}>
+        <MissingMarketsNotice editor={editor} />
+      </Suspense>
 
       {/* Nothing waits to mount here: /makro?piyasa=… scrolls to the markets chart on arrival. */}
       <WidgetBoard

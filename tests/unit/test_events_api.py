@@ -139,6 +139,14 @@ def test_too_many_tickers_is_400(client):
     assert "50" in response.json()["detail"]
 
 
+@pytest.mark.parametrize("path", ["/events", "/events/facets"])
+@pytest.mark.parametrize("query", ["since=0001-01-01T00:00:00", "until=9999-12-31T23:59:59-05:00"])
+def test_dates_at_the_edge_of_the_calendar_are_400(client, path, query):
+    response = client.get(f"{path}?{query}")
+    assert response.status_code == 400
+    assert "tarihi geçersiz" in response.json()["detail"]
+
+
 @pytest.mark.parametrize("path", ["/events?sort=random", "/events/facets?search=x"])
 def test_invalid_params_are_422(client, path):
     assert client.get(path).status_code == 422
@@ -213,6 +221,26 @@ def test_content_is_fetched_parsed_and_cached_for_the_disclosure(client, monkeyp
     assert saved["url"] == KAP_URL and saved["summary"] == "Özet başlık"
     assert saved["body_text"] == "Karar Tarihi: 02.09.2026\n\nAçıklama"
     assert saved["content"]["v"] == kap.CONTENT_FORMAT_VERSION
+
+
+def test_no_database_transaction_is_open_while_kap_answers(client, monkeypatch):
+    session = FakeSession()
+
+    async def one_session():
+        yield session
+
+    commits_before_fetch: list[int] = []
+
+    async def fake_fetch(index):
+        commits_before_fetch.append(session.commits)
+        return kap.DisclosureContent(index=index, blocks=[{"type": "text", "text": "Açıklama"}], attachments=[])
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, one_session)
+    monkeypatch.setattr(routers, "fetch_disclosure_content", fake_fetch)
+
+    assert client.get(f"/events/{EVENT_ID}/content").status_code == 200
+    assert commits_before_fetch == [1]
+    assert session.commits == 2
 
 
 def test_attachment_text_is_returned_and_searchable_in_body_text(client, monkeypatch):

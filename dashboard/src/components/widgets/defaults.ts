@@ -23,16 +23,16 @@ export const DEFAULT_LAYOUTS: Readonly<Record<BuiltInPage, Layout>> = {
   home: buildLayout("home", [railRow([8, "market.index", "market.events"], [4, "market.watchlist", "market.breadth"])]),
 
   /**
-   * /hisse — key figures and the chart, the verdicts (scorecard, analysts),
-   * what is new (KAP, news), ratios and signals, the stock against its sector
+   * /hisse — key figures and the chart, the scorecard beside the shorter
+   * verdicts (analysts, signals), what is new (KAP, news), every ratio, the stock against its sector
    * and its closest peers, dividends and the report calendar, then the statements.
    */
   "stock.overview": buildLayout("overview", [
     row([12, "stock.quote"]),
     row([12, "stock.chart"]),
-    row([6, "stock.scorecard"], [6, "stock.analysts"]),
+    row([6, "stock.scorecard"], [6, "stock.analysts", "stock.signals"]),
     row([6, "stock.kap"], [6, "stock.news"]),
-    row([6, "stock.ratios"], [6, "stock.signals"]),
+    row([12, "stock.ratios"]),
     row([12, "stock.sector"]),
     row([12, "stock.similar"]),
     row([6, "stock.dividends"], [6, "stock.earnings"]),
@@ -40,15 +40,15 @@ export const DEFAULT_LAYOUTS: Readonly<Record<BuiltInPage, Layout>> = {
   ]),
 
   /**
-   * /temel — the scorecard over the ratios behind it beside the analysts over
-   * the company profile, the sector, dividends beside ownership and the report
-   * calendar, then the statements.
+   * /temel — the scorecard over the ratios behind it beside the analysts, the
+   * company profile and the report calendar, the sector, dividends beside
+   * ownership, then the statements.
    */
   "stock.fundamental": buildLayout("fundamental", [
-    row([6, "stock.scorecard", "stock.ratios"], [6, "stock.analysts", "stock.profile"]),
+    row([6, "stock.scorecard", "stock.ratios"], [6, "stock.analysts", "stock.profile", "stock.earnings"]),
     row([12, "stock.sector"]),
     row([12, "stock.similar"]),
-    row([6, "stock.dividends"], [6, "stock.holders", "stock.earnings"]),
+    row([6, "stock.dividends"], [6, "stock.holders"]),
     row([12, "stock.statements"]),
   ]),
 
@@ -61,29 +61,33 @@ export const DEFAULT_LAYOUTS: Readonly<Record<BuiltInPage, Layout>> = {
     row([12, "stock.pivots"]),
   ]),
 
-  /** /analiz — fundamental and technical summaries side by side, each column opening with its verdicts. */
+  /**
+   * /analiz — fundamental and technical summaries side by side, each column opening with its verdicts;
+   * the price chart keeps the technical column about as long as the other. Below them, who the company is
+   * and who owns it.
+   * The ratios card is left out: the scorecard already shows most of it, the rest is one tab away.
+   */
   "stock.combined": buildLayout("combined", [
     row(
       [
         6,
         heading("fundamental", undefined, "caps"),
-        "stock.scorecard",
+        { type: "stock.scorecard", options: { compact: true } },
         "stock.analysts",
-        "stock.ratios",
         { type: "stock.sector", options: { compact: true } },
         { type: "stock.similar", options: { compact: true } },
-        "stock.profile",
-        "stock.holders",
       ],
       [
         6,
         heading("technical", undefined, "caps"),
         "stock.technicalSummary",
+        "stock.chart",
         "stock.signals",
         { type: "stock.indicators", options: { compact: true } },
         { type: "stock.pivots", options: { lazy: true } },
       ],
     ),
+    row([6, "stock.profile"], [6, "stock.holders", "stock.dividends"]),
   ]),
 
   /**

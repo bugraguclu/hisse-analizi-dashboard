@@ -3,18 +3,18 @@
 import { forwardRef, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
-import { ErrorState } from "@/components/shared/ErrorState";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ErrorState, StaleNotice } from "@/components/shared/ErrorState";
 import { isApiError } from "@/lib/api";
 import { formatNumber, getIntlLocale } from "@/lib/format";
+import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Company, EventOut } from "@/types";
 import { EventRow } from "./EventRow";
 import { useEventsI18n } from "./i18n";
 import type { EventsKey } from "./i18n-dict";
 import { eventDate, formatDayKey, groupByDay, MAX_OFFSET, pageWindow, shiftDay, type PageSize } from "./model";
-import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FOCUS_RING } from "./ui";
 
 /** Items published within this window get the "Yeni" marker. */
 const NEW_WINDOW_MS = 15 * 60_000;
@@ -66,13 +66,13 @@ function PageLink({
   current?: boolean;
 }) {
   const className = cn(
-    "inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 font-mono text-xs transition-colors motion-press-subtle pointer-coarse:min-h-11 pointer-coarse:min-w-11",
-    current ? "border-foreground bg-muted font-semibold text-foreground" : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
-    FOCUS_RING,
+    buttonVariants({ variant: "ghost" }),
+    "min-w-8 border px-2 font-mono text-xs",
+    current ? "border-foreground bg-muted font-semibold text-foreground" : "border-transparent font-normal",
   );
   if (disabled) {
     return (
-      <span aria-disabled="true" aria-label={label} className={cn(className, "pointer-events-none opacity-35")}>
+      <span role="link" aria-disabled="true" aria-label={label} className={cn(className, "pointer-events-none opacity-35")}>
         {children}
       </span>
     );
@@ -88,7 +88,7 @@ function Pagination({ page, pages, pageHref }: { page: number; pages: number; pa
   const { t } = useEventsI18n();
   const slots = pageWindow(page, pages);
   return (
-    <nav aria-label={t("pagination.label")} className="flex items-center gap-0.5 pointer-coarse:gap-1">
+    <nav aria-label={t("pagination.label")} className="flex max-w-full shrink-0 flex-wrap items-center gap-0.5 pointer-coarse:gap-1">
       <PageLink href={pageHref(1)} disabled={page <= 1} label={t("pagination.first")}>
         <ChevronsLeft aria-hidden="true" className="h-4 w-4" />
       </PageLink>
@@ -123,13 +123,13 @@ function Pagination({ page, pages, pageHref }: { page: number; pages: number; pa
   );
 }
 
-function errorMessage(error: unknown, fallback: string, t: (key: EventsKey) => string): string {
+function errorMessage(error: unknown, fallback: string, t: (key: EventsKey) => string, locale: Locale): string {
   if (!isApiError(error)) return fallback;
   if (error.code === "network") return t("error.network");
   if (error.code === "timeout") return t("error.timeout");
   if (error.status === 429) return t("error.rateLimited");
-  // Validation errors carry a useful backend message; server errors do not.
-  if (error.status !== null && error.status >= 400 && error.status < 500 && error.detail) return error.detail;
+  // Validation errors carry a useful backend message (Turkish only); server errors do not.
+  if (locale === "tr" && error.status !== null && error.status >= 400 && error.status < 500 && error.detail) return error.detail;
   return fallback;
 }
 
@@ -183,7 +183,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
   },
   ref,
 ) {
-  const { t, tp } = useEventsI18n();
+  const { t, tp, locale } = useEventsI18n();
   const groups = useMemo(() => (items && grouped ? groupByDay(items) : null), [items, grouped]);
   const currentYear = today ? today.slice(0, 4) : null;
   const yesterday = today ? shiftDay(today, -1) : null;
@@ -216,7 +216,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
 
   let body: ReactNode;
   if (showError) {
-    body = <ErrorState message={errorMessage(error, t("feed.error"), t)} onRetry={onRetry} />;
+    body = <ErrorState message={errorMessage(error, t("feed.error"), t, locale)} onRetry={onRetry} />;
   } else if (isPending || !items) {
     body = <FeedSkeleton rows={Math.min(size, 10)} />;
   } else if (items.length === 0) {
@@ -225,7 +225,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
         <FeedMessage
           title={t("feed.emptyPage")}
           action={
-            <Link href={pageHref(1)} scroll={false} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:min-h-11")}>
+            <Link href={pageHref(1)} scroll={false} className={buttonVariants({ variant: "outline", size: "sm" })}>
               {t("feed.firstPage")}
             </Link>
           }
@@ -235,16 +235,18 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
           title={t("feed.emptyFiltered")}
           hint={t("feed.emptyFilteredHint")}
           action={
-            <button type="button" onClick={onClearFilters} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:min-h-11")}>
+            <Button variant="outline" size="sm" onClick={onClearFilters}>
               {t("active.clearAll")}
-            </button>
+            </Button>
           }
         />
       ) : (
         <FeedMessage title={t("feed.empty")} />
       );
   } else if (groups) {
-    body = groups.map((group) => {
+    body = groups.map((group, groupIndex) => {
+      // A day cut by the page edge would show this page's share as if it were the whole day.
+      const whole = (groupIndex > 0 || page === 1) && (groupIndex < groups.length - 1 || page >= pages);
       const headingId = `events-day-${group.key}`;
       const label =
         group.key === "unknown"
@@ -261,10 +263,12 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
             <h2 id={headingId} className="text-xs font-semibold text-foreground first-letter:uppercase">
               {label}
             </h2>
-            <span className="font-mono text-[11px] text-muted-foreground">
-              <span aria-hidden="true">{formatNumber(group.events.length, 0)}</span>
-              <span className="sr-only">{tp("feed.count", group.events.length, { count: group.events.length })}</span>
-            </span>
+            {whole ? (
+              <span className="font-mono text-2xs text-muted-foreground">
+                <span aria-hidden="true">{formatNumber(group.events.length, 0)}</span>
+                <span className="sr-only">{tp("feed.count", group.events.length, { count: group.events.length })}</span>
+              </span>
+            ) : null}
           </div>
           <ul className="divide-y divide-border">{group.events.map(renderRow)}</ul>
         </section>
@@ -280,7 +284,7 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
   return (
     <section ref={ref} aria-label={t("feed.label")} className="card-surface scroll-mt-20">
       <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-2.5 sm:px-5">
-        <p aria-live="polite" aria-atomic="true" className="text-[13px] font-medium text-foreground">
+        <p aria-live="polite" aria-atomic="true" className="text-ui font-medium text-foreground">
           {countParts && total !== null ? (
             <>
               {countParts[0]}
@@ -291,6 +295,11 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
             <Skeleton as="span" className="inline-block h-3.5 w-24 origin-left translate-y-0.5" />
           ) : null}
         </p>
+        {filtersActive && items && items.length > 0 ? (
+          <Button variant="link" touch="area" className="h-auto px-0 text-xs" onClick={onClearFilters}>
+            {t("active.clearAll")}
+          </Button>
+        ) : null}
         {/* Refetch with data on screen: a hairline progress cue instead of a skeleton flash. */}
         {isFetching && !isPending ? (
           <span aria-hidden="true" className="absolute inset-x-0 -bottom-px h-0.5 overflow-hidden">
@@ -298,6 +307,10 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
           </span>
         ) : null}
       </div>
+
+      {error !== null && items ? (
+        <StaleNotice error={error} onRetry={onRetry} className="border-b border-border px-4 py-2 sm:px-5" />
+      ) : null}
 
       <div aria-busy={isFetching} className={cn("motion-fade", isPlaceholder && "opacity-60")}>
         {body}
@@ -309,6 +322,9 @@ export const EventsFeed = forwardRef<HTMLElement, EventsFeedProps>(function Even
             {t("pagination.range", { from: formatNumber(from, 0), to: formatNumber(to, 0), total: formatNumber(total, 0) })}
           </p>
           {pages > 1 ? <Pagination page={page} pages={pages} pageHref={pageHref} /> : null}
+          {page === pages && total > pages * size ? (
+            <p className="w-full text-xs text-muted-foreground">{t("pagination.older")}</p>
+          ) : null}
         </div>
       ) : null}
     </section>

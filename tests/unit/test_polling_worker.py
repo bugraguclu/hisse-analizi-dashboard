@@ -9,8 +9,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from sqlalchemy import select
+
 from src.adapters.base import RawEventData
+from src.adapters.kap import KapUnavailableError, event_from_item
+from src.db.models import AlertRule, Device, EventOutbox, NormalizedEvent
 from src.workers import polling_worker as pw
+from tests.unit.kap_event_fixtures import add_company, kap_source, kap_url
 
 NOW = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
 
@@ -152,6 +157,29 @@ async def test_all_companies_failing_counts_as_source_failure(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_failing_shared_list_is_not_asked_for_again_by_every_company(monkeypatch):
+    poll = pw._poll_company
+    _setup_cycle(monkeypatch, {f"T{i:03d}": (True, None) for i in range(60)})
+    monkeypatch.setattr(pw, "_poll_company", poll)
+    asked: list[str] = []
+
+    class Adapter:
+        def __init__(self, ticker):
+            self.ticker = ticker
+
+        async def fetch(self, state):
+            asked.append(self.ticker)
+            await asyncio.sleep(0)
+            raise KapUnavailableError("HTTPStatusError: 500")
+
+    monkeypatch.setattr(pw, "KAPAdapter", Adapter)
+    summary = await pw.run_source_cycle("kap")
+    assert len(asked) <= pw.settings.worker_max_concurrency  # the first ones share one request
+    assert (summary["failed"], summary["succeeded"]) == (60, 0)
+    assert _FakeStateRepo.calls[0][0] == "failure" and "HTTPStatusError: 500" in _FakeStateRepo.calls[0][1]
+
+
+@pytest.mark.asyncio
 async def test_locked_source_is_skipped(monkeypatch):
     _setup_cycle(monkeypatch, {"THYAO": (True, None)}, lock=False)
     summary = await pw.run_source_cycle("kap")
@@ -193,3 +221,89 @@ async def test_sleep_or_stop_wakes_up_on_stop():
     loop.call_later(0.05, stop.set)
     await pw.sleep_or_stop(stop, 5)
     assert loop.time() - started < 1
+
+
+def test_polling_worker_source_lock_delegates_to_ingestion():
+    from src.services import ingestion
+
+    assert pw.source_lock is ingestion.source_lock
+    assert pw.source_lock_key is ingestion.source_lock_key
+
+
+async def _add_rule(session, company, *, saved_at, kind="kap", enabled=True):
+    device = Device(key_hash=uuid.uuid4().hex)
+    session.add(device)
+    await session.flush()
+    session.add(AlertRule(device_id=device.id, company_id=company.id, kind=kind, enabled=enabled, updated_at=saved_at))
+
+
+async def test_kap_also_covers_other_companies_with_an_enabled_kap_alert(pg_factory, monkeypatch):
+    monkeypatch.setattr(pw, "async_session_factory", pg_factory)
+    async with pg_factory() as session:
+        await kap_source(session)
+        companies = {}
+        for ticker in ("CORE", "WATCHED", "PRICED", "PAUSED", "PLAIN", "GONE"):
+            companies[ticker] = await add_company(session, ticker)
+            companies[ticker].tracking_tier = "core" if ticker == "CORE" else "universe"
+        companies["GONE"].is_active = False
+        for ticker in ("CORE", "WATCHED", "WATCHED", "GONE"):
+            await _add_rule(session, companies[ticker], saved_at=NOW)
+        await _add_rule(session, companies["PRICED"], saved_at=NOW, kind="price_above")
+        await _add_rule(session, companies["PAUSED"], saved_at=NOW, enabled=False)
+        await session.commit()
+
+    _, _, polled = await pw._load_cycle_context("kap")
+    assert [c.ticker for c in polled] == ["CORE", "WATCHED"]
+
+
+@pytest.mark.parametrize(("tier", "alerting"), [("universe", ["2"]), ("core", ["1", "2"])])
+async def test_a_new_alert_is_not_flooded_with_earlier_disclosures(pg_factory, monkeypatch, tier, alerting):
+    monkeypatch.setattr(pw, "async_session_factory", pg_factory)
+    events = [
+        RawEventData(external_id=str(i), canonical_url=kap_url(i), title="Özel Durum Açıklaması (Genel)",
+                     published_at=published, content_hash=f"h{i}")
+        for i, published in ((1, NOW - timedelta(hours=3)), (2, NOW + timedelta(minutes=1)))
+    ]
+
+    class Adapter:
+        def __init__(self, ticker):
+            pass
+
+        async def fetch(self, state):
+            return events
+
+    monkeypatch.setattr(pw, "KAPAdapter", Adapter)
+    async with pg_factory() as session:
+        source = await kap_source(session)
+        company = await add_company(session, "WATCHED")
+        company.tracking_tier = tier
+        await _add_rule(session, company, saved_at=NOW)
+        await session.commit()
+
+    result = await pw._poll_company(source, company, None, None, NOW)
+    assert result["ok"] and result["new_normalized"] == 2
+    async with pg_factory() as session:
+        query = select(NormalizedEvent.event_url).join(EventOutbox, EventOutbox.normalized_event_id == NormalizedEvent.id)
+        urls = set((await session.execute(query)).scalars())
+    assert urls == {kap_url(int(i)) for i in alerting}
+
+
+async def test_a_renamed_or_redated_disclosure_is_not_a_second_one(pg_factory):
+    item = {"disclosureIndex": 1708751, "stockCodes": "THYAO", "publishDate": "08.12.2026 17:08:17",
+            "summary": "Kasım 2026 Trafik Sonuçları"}
+    async with pg_factory() as session:
+        source = await kap_source(session)
+        company = await add_company(session, "THYAO")
+        other = await add_company(session, "PGSUS")
+        await session.commit()
+        service = pw.EventService(session)
+
+        async def store(company, **changes):
+            event = event_from_item({**item, "subject": "Özel Durum Açıklaması (Genel)", **changes})
+            return (await service.process_raw_events([event], source, company))["outbox_created"]
+
+        assert await store(company) == 1
+        assert await store(company, subject="Özel Durum Açıklaması") == 0  # KAP renamed the form
+        assert await store(company, publishDate="08.12.2026 17:08:20") == 0
+        assert await store(other) == 1  # one row per concerned company stays
+        assert await store(company, disclosureIndex=1708752) == 1  # same title, another disclosure

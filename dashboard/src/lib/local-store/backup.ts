@@ -721,6 +721,11 @@ export async function readRestorePoint(id: string, archive: BackupArchiveStore =
   return archive.read(id);
 }
 
+/** Puts back a copy the visitor just deleted (undo). */
+export async function writeRestorePoint(record: RestorePointRecord, archive: BackupArchiveStore = createIndexedDbArchiveStore()): Promise<void> {
+  await serializeLocalStoreWork(() => archive.write(record));
+}
+
 export async function deleteRestorePoint(id: string, archive: BackupArchiveStore = createIndexedDbArchiveStore()): Promise<void> {
   await serializeLocalStoreWork(() => archive.remove(id));
 }

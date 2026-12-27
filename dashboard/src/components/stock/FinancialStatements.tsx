@@ -2,15 +2,18 @@
 
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { seg } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { isNotFoundError, useStatement, type StatementKind } from "./hooks";
 import { useStockI18n, type StockKey } from "./i18n";
 import { CASHFLOW_SUMMARY, isEmphasisLine, statementLabel } from "./statementLabels";
 import type { StatementPeriod } from "./types";
-import { SectionCard, SectionEmpty, SectionError, SectionSkeleton } from "./ui";
+import { statementNoteText } from "./statementNotes";
+import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, TABLE_SCROLLER } from "./ui";
 
 const KINDS: Array<{ value: StatementKind; label: StockKey }> = [
   { value: "balance", label: "fin.balance" },
@@ -93,9 +96,9 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
         {showDiscrete ? ` ${t("fin.discreteNote")}` : ""}
       </p>
       {table?.notes.map((note) => (
-        <p key={note}>{note}</p>
+        <p key={note.text}>{statementNoteText(note, locale)}</p>
       ))}
-      <ApiDataMeta path={`/fundamentals/${ticker}/${STATEMENT_PATHS[kind]}`} />
+      <ApiDataMeta path={`/fundamentals/${seg(ticker)}/${STATEMENT_PATHS[kind]}?quarterly=${quarterly}`} />
       {table?.source ? (
         <p className="flex flex-wrap items-center gap-1">
           {t("fin.source", { source: table.source })}
@@ -172,7 +175,7 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
             role="region"
             aria-label={`${t(KINDS.find((k) => k.value === kind)?.label ?? "fin.income")} · ${t("fin.unitShort")}`}
             tabIndex={0}
-            className="-mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className={cn(TABLE_SCROLLER, "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}
           >
             {/* Separate borders drawn on the cells: in the collapsed model the sticky label cell
                 paints over the row rules, which then stop short of the label column. */}
@@ -182,15 +185,15 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
               </caption>
               <thead>
                 <tr>
-                  <th scope="col" className="sticky left-0 top-0 z-20 border-b border-border/50 bg-card py-2 pl-4 pr-3 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <th scope="col" className="sticky left-0 top-0 z-20 border-b border-border/50 bg-card py-2 pl-4 pr-3 text-left text-2xs font-semibold text-muted-foreground">
                     {t("fin.unitShort")}
                   </th>
                   {periods.map((period) => {
                     const header = periodHeader(period);
                     return (
-                      <th key={period.key} scope="col" className="sticky top-0 z-10 whitespace-nowrap border-b border-border/50 bg-card px-3 py-2 text-right font-mono text-[11px] font-semibold text-foreground last:pr-4">
+                      <th key={period.key} scope="col" className="sticky top-0 z-10 whitespace-nowrap border-b border-border/50 bg-card px-3 py-2 text-right font-mono text-2xs font-semibold text-foreground last:pr-4">
                         {header.main}
-                        {header.sub ? <span className="block font-sans text-[10px] font-medium text-muted-foreground">{header.sub}</span> : null}
+                        {header.sub ? <span className="block font-sans text-2xs font-medium text-muted-foreground">{header.sub}</span> : null}
                       </th>
                     );
                   })}
@@ -204,13 +207,13 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
                   // Rule above every row but the first (the header draws that one); stronger above totals.
                   const rule = cn("border-t group-first:border-t-0", emphasis ? "border-border/60" : "border-border/20");
                   return (
-                    <tr key={`${row.label}-${index}`} className="group transition-colors hover:bg-muted/20">
+                    <tr key={`${row.label}-${index}`} className="group transition-colors hover:bg-row-hover">
                       <th
                         scope="row"
                         title={row.label}
                         className={cn(
                           // Opaque hover tint: the sticky label cell must hide figures scrolling under it.
-                          "sticky left-0 z-10 max-w-[18rem] bg-card py-2 pr-3 text-left font-normal group-hover:bg-[color-mix(in_oklab,var(--color-muted)_20%,var(--color-card))]",
+                          "sticky left-0 z-10 max-w-[18rem] bg-card py-2 pr-3 text-left font-normal group-hover:bg-row-hover",
                           rule,
                           tier.indent,
                           emphasis ? "font-semibold text-foreground" : "text-muted-foreground",
@@ -237,14 +240,9 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
             </table>
           </div>
           {kind === "cashflow" && summaryRows.length > 0 && summaryRows.length < allRows.length ? (
-            <button
-              type="button"
-              onClick={() => setShowAll((v) => !v)}
-              aria-pressed={showAll}
-              className="mt-3 inline-flex items-center rounded-sm text-[11px] font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-            >
+            <Button variant="link" onClick={() => setShowAll((v) => !v)} aria-pressed={showAll} className="mt-3 text-xs">
               {showAll ? t("fin.showSummary") : t("fin.showAll")}
-            </button>
+            </Button>
           ) : null}
         </>
       )}

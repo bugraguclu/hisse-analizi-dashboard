@@ -16,10 +16,12 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import ReadableWidth from "../components/ReadableWidth";
 import StartupIssueScreen from "../components/StartupIssueScreen";
 import { AppProvider, useAppContext } from "../contexts/AppContext";
-import { describeLinkRejection } from "../lib/externalLinking";
+import { describeLinkRejection, routeHref } from "../lib/externalLinking";
 import { attachIncomingUrlHandler, incomingUrlNavigation, startIncomingUrls } from "../lib/incomingUrl";
+import { startNotesSync } from "../lib/notes";
 import {
   BorderRadius,
   DarkColors,
@@ -234,6 +236,22 @@ const formSheetOptions =
       }
     : { presentation: "modal" as const };
 
+/** Screens pushed over the tabs; each draws its own header. */
+const CARD_SCREENS = [
+  "stock/[ticker]",
+  "makro",
+  "atlas/index",
+  "atlas/[slug]",
+  "endeks/index",
+  "endeks/[slug]",
+  "sektor/index",
+  "sektor/[slug]",
+  "alarmlar",
+  "haberler",
+] as const;
+
+const SHEET_SCREENS = ["search", "asistan"] as const;
+
 function AppStack() {
   const router = useRouter();
   const pathname = usePathname();
@@ -241,6 +259,8 @@ function AppStack() {
   const isDark = useIsDarkTheme();
   const { isLoading, startupIssue } = useAppContext();
   const startupSucceeded = !isLoading && !startupIssue;
+
+  useEffect(() => (startupSucceeded ? startNotesSync() : undefined), [startupSucceeded]);
 
   useEffect(() => {
     if (Platform.OS === "web" || !startupSucceeded) return undefined;
@@ -252,7 +272,7 @@ function AppStack() {
         Alert.alert(title, message);
         return;
       }
-      const href = { pathname: nav.route.pathname, params: nav.route.params } as never;
+      const href = routeHref(nav.route) as never;
       if (nav.route.ensureHomeUnderneath && !nav.route.isTabRoot) {
         try {
           router.dismissTo("/(tabs)/markets" as never);
@@ -277,32 +297,26 @@ function AppStack() {
           contentStyle: { backgroundColor: colors.bgPrimary },
           freezeOnBlur: true,
         }}
+        // The tab bar keeps the full width; the tabs centre their own screens.
+        screenLayout={({ route, children }) =>
+          route.name === "(tabs)" ? children : <ReadableWidth>{children}</ReadableWidth>
+        }
       >
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen
-          name="stock/[ticker]"
-          options={{
-            presentation: "card",
-            gestureEnabled: true,
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen
-          name="makro"
-          options={{
-            presentation: "card",
-            gestureEnabled: true,
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen
-          name="search"
-          options={{
-            ...formSheetOptions,
-            gestureEnabled: true,
-            headerShown: false,
-          }}
-        />
+        {CARD_SCREENS.map((name) => (
+          <Stack.Screen
+            key={name}
+            name={name}
+            options={{ presentation: "card", gestureEnabled: true, headerShown: false }}
+          />
+        ))}
+        {SHEET_SCREENS.map((name) => (
+          <Stack.Screen
+            key={name}
+            name={name}
+            options={{ ...formSheetOptions, gestureEnabled: true, headerShown: false }}
+          />
+        ))}
       </Stack>
     </>
   );
@@ -364,7 +378,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   primaryButtonText: {
-    color: "#ffffff",
+    color: DarkColors.onAccent,
     fontSize: FontSize.md,
     fontWeight: "600",
   },

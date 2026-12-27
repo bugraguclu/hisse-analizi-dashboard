@@ -250,6 +250,7 @@ def _no_live(monkeypatch):
 
 async def test_current_stored_series_is_a_store_hit(monkeypatch, quotes):
     bars = _series(date(2026, 9, 22), 600, last_final=False, last_fetched=datetime.now(UTC))
+    quotes["quote"] = _quote(prev=bars[-2].close, fetched_at=datetime.now(UTC))
     _reader(monkeypatch, bars)
     _no_live(monkeypatch)
     result = await ms.daily_bars("THYAO", now=TUE_1455)
@@ -257,6 +258,43 @@ async def test_current_stored_series_is_a_store_hit(monkeypatch, quotes):
     assert len(result.frame) == 600 and result.meta.served_from == "store"
     assert result.frame.index[-1] == pd.Timestamp("2026-09-22 09:00", tz=ISTANBUL_TZ)
     assert result.meta.as_of == "2026-09-22"
+
+
+@pytest.mark.parametrize("last_final", [False, True])
+async def test_split_day_series_with_todays_bar_on_the_new_basis_goes_live(monkeypatch, quotes, last_final):
+    """The quote loop stores today's bar at the split price while the history still holds the old one."""
+    bars = _series(date(2026, 9, 22), 600, last_fetched=datetime.now(UTC))
+    old_close = bars[-2].close
+    bars[-1] = _bar(date(2026, 9, 22), old_close / 2, final=last_final, fetched_at=datetime.now(UTC))
+    quotes["quote"] = _quote(last=old_close / 2, prev=old_close / 2, fetched_at=datetime.now(UTC))
+    _reader(monkeypatch, bars)
+    live_frame = ms.bars_to_frame([
+        _bar(bar.bar_date, bar.close / 2, final=bar.is_final) for bar in bars[:-1]
+    ] + [bars[-1]])
+    refreshed: list[str] = []
+
+    async def live(symbol):
+        return live_frame
+
+    async def fake_refresh(symbol, reason):
+        refreshed.append(symbol)
+
+    monkeypatch.setattr(price, "get_daily_bars", live)
+    monkeypatch.setattr(ms, "_request_refresh", fake_refresh)
+    result = await ms.daily_bars("THYAO", now=TUE_1455)
+
+    assert result.meta.served_from == "live"
+    assert result.frame["Close"].iloc[-2] == old_close / 2  # no 50 % drop on the split day
+    assert refreshed == ["THYAO"]
+
+
+async def test_official_base_price_of_the_fallback_quote_does_not_reject_the_stored_series(monkeypatch, quotes):
+    # İş Yatırım's previous close is lowered by the dividend on the ex-date; TradingView's bars are not.
+    bars = _series(date(2026, 9, 22), 600, last_final=False, last_fetched=datetime.now(UTC))
+    quotes["quote"] = _quote(prev=bars[-2].close * 0.95, source="isyatirim", fetched_at=datetime.now(UTC))
+    _reader(monkeypatch, bars)
+    _no_live(monkeypatch)
+    assert (await ms.daily_bars("THYAO", now=TUE_1455)).meta.served_from == "store"
 
 
 async def test_missing_session_bar_is_rebuilt_from_the_quote_when_the_series_is_continuous(
@@ -351,6 +389,7 @@ def test_a_week_starting_with_a_holiday_is_stamped_with_its_first_session():
 
 async def test_weekly_chart_uses_stored_history_when_it_reaches_back(monkeypatch, quotes):
     bars = _series(date(2026, 9, 22), 1330, last_final=False, last_fetched=datetime.now(UTC))
+    quotes["quote"] = _quote(prev=bars[-2].close, fetched_at=datetime.now(UTC))
     _reader(monkeypatch, bars)
     _no_live(monkeypatch)
 

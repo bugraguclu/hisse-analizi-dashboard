@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { WORKSPACE_STORAGE_EVENT } from "@/lib/local-store/storage";
+import { reportUnsaved } from "@/lib/local-store/unsaved";
 import { MAX_DRAWINGS, sanitizeDrawings } from "./model";
 import type { Drawing } from "./types";
 
@@ -46,6 +47,7 @@ function writeRaw(key: string, raw: string | null) {
     memory.delete(key);
   } catch {
     memory.set(key, raw);
+    reportUnsaved();
   }
 }
 

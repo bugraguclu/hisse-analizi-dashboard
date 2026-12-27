@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.adapters import screener_universe
+from src.adapters import screener_universe, search_adapter
 from src.adapters.screener_universe import _labels, _sma_cross, build_row
 from src.adapters.utils import MarketDataError, adapter_cache
 from src.api import routers_market
@@ -310,6 +310,15 @@ async def test_company_list_outage_is_reported(sources):
     result = await screener_universe.get_screener_universe()
 
     assert result["error"] == "Şirket listesi alınamadı" and result["error_status"] == 503
+
+
+async def test_empty_company_list_is_not_cached(monkeypatch):
+    # borsapy answers an İş Yatırım error page with an empty table instead of an exception.
+    answers = [pd.DataFrame(), pd.DataFrame([{"symbol": "THYAO", "name": "THY"}])]
+    monkeypatch.setattr(search_adapter, "screen_all_stocks_sync", lambda: answers.pop(0))
+
+    assert (await search_adapter.list_companies())["count"] == 0
+    assert (await search_adapter.list_companies())["count"] == 1
 
 
 def test_universe_route_maps_adapter_errors(monkeypatch):

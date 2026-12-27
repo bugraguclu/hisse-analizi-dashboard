@@ -3,8 +3,10 @@ import { useRouter } from "expo-router";
 import { ActionSheetIOS, Platform, Share } from "react-native";
 import { haptic } from "../components/ui";
 import { useAppContext } from "../contexts/AppContext";
+import { routeForAction, routeHref } from "./externalLinking";
 import { formatPrice, formatSignedPercent } from "./format";
 import { useIsDarkTheme } from "./theme";
+import { announceWatchlistAdd } from "./watchlistFeedback";
 
 export interface StockActionInfo {
   name?: string | null;
@@ -55,11 +57,13 @@ export function useStockActions() {
               removeTickerFromWatchlist(ticker, list?.id);
               haptic.warning();
             } else {
-              addTickerToWatchlist(ticker, list?.id);
-              haptic.success();
+              announceWatchlistAdd(addTickerToWatchlist(ticker, list?.id));
             }
           }
-          if (index === 2) router.push({ pathname: "/(tabs)/events", params: { ticker } } as never);
+          if (index === 2) {
+            const route = routeForAction({ kind: "events", ticker });
+            router.push(routeHref(route) as never);
+          }
           if (index === 3) {
             const parts = [ticker, info.name, priceLine].filter(Boolean).join(" · ");
             void Share.share({ message: parts }).catch(() => undefined);

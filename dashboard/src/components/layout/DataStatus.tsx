@@ -2,81 +2,123 @@
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, isApiError } from "@/lib/api";
 import { STALE_TIME } from "@/lib/queryClient";
-import { isPollerStale } from "@/lib/market-hours";
-import { formatMarketDate, formatRelativeTime, parseDate } from "@/lib/format";
+import { formatMarketDate } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import type { TranslationKey } from "@/lib/i18n";
 import { useIsDisconnected, useOfflineSummary } from "@/hooks/use-network-status";
 import { useNow } from "@/hooks/use-now";
 import { cn } from "@/lib/utils";
+import {
+  buildLegacyStatusModel,
+  buildPlatformStatusModel,
+  formatFeedLine,
+  formatQualityLine,
+  formatStatusTooltip,
+  type DataHealth,
+  type DataStatusModel,
+  type FeedStatus,
+  type QualitySummary,
+} from "./data-status-model";
 
-const SOURCE_LABELS: Record<string, TranslationKey> = {
-  kap: "status.source.kap",
-  price: "status.source.price",
-  financials: "status.source.financials",
-};
+export type { DataHealth, DataStatusModel, FeedStatus, QualitySummary };
 
-/** KAP drives "latest developments", so it decides the overall status. */
-const PRIMARY_SOURCE = "kap";
+const STATUS_POLL_MS = 5 * 60_000;
+const MAX_VISIBLE_QUALITY_ISSUES = 3;
 
-export type DataHealth = "loading" | "fresh" | "stale" | "unknown";
-
-export interface FeedStatus {
-  code: string;
-  label: string;
-  lastSuccess: Date | null;
-  stale: boolean;
-  failures: number;
-}
-
-/** Ingestion health from /polling-state (+ /sources for names). */
-export function useDataStatus(): { health: DataHealth; feeds: FeedStatus[]; primary: FeedStatus | null } {
+/**
+ * Platform ingestion & quality health from `GET /data/status` + `GET /data/quality`.
+ * Falls back gracefully to `/polling-state` + `/sources` only when `/data/status`
+ * returns 404 (e.g. static demo captures or older backends).
+ */
+export function useDataStatus(): DataStatusModel {
   const { t } = useLocale();
   const now = useNow();
+
+  const statusQ = useQuery({
+    queryKey: ["data-status"],
+    queryFn: ({ signal }) => api.dataStatus(signal),
+    staleTime: STATUS_POLL_MS,
+    refetchInterval: STATUS_POLL_MS,
+  });
+
+  // React Query 5 keeps the last successful `data` when a background refetch fails
+  // (status flips to "error"), so "has data" is the signal, not `isSuccess`. Legacy mode is
+  // only chosen when `/data/status` never answered: a later 404 mid-session must not flip
+  // an already-working platform footer over to `/polling-state`.
+  const hasStatusData = statusQ.data !== undefined;
+  const useLegacyFallback =
+    !hasStatusData && statusQ.isError && isApiError(statusQ.error) && statusQ.error.status === 404;
+
+  const qualityQ = useQuery({
+    queryKey: ["data-quality"],
+    // Backend default is the newest 200 rows; ask for its max (500, `le=500` in
+    // routers_data.py) so pass/warn/fail counts are not silently truncated.
+    queryFn: ({ signal }) => api.dataQuality({ limit: 500 }, signal),
+    staleTime: STATUS_POLL_MS,
+    refetchInterval: STATUS_POLL_MS,
+    enabled: !useLegacyFallback,
+    // Quality is an additive overlay; never block or hammer if absent on legacy backends.
+    retry: (failureCount, error) => !(isApiError(error) && error.isClientError) && failureCount < 1,
+  });
+
   const pollingQ = useQuery({
     queryKey: ["polling-state"],
     queryFn: ({ signal }) => api.pollingState(signal),
-    staleTime: 5 * 60_000,
-    refetchInterval: 5 * 60_000,
+    staleTime: STATUS_POLL_MS,
+    refetchInterval: STATUS_POLL_MS,
+    enabled: useLegacyFallback,
   });
+
   const sourcesQ = useQuery({
     queryKey: ["sources"],
     queryFn: () => api.sources(),
     staleTime: STALE_TIME.reference,
+    enabled: useLegacyFallback,
   });
 
-  return useMemo(() => {
-    if (pollingQ.isPending || sourcesQ.isPending || now === null) return { health: "loading", feeds: [], primary: null };
-    if (pollingQ.isError || sourcesQ.isError) return { health: "unknown", feeds: [], primary: null };
-    const sourcesById = new Map(sourcesQ.data.map((s) => [s.id, s]));
-    const feeds: FeedStatus[] = pollingQ.data
-      .map((state) => {
-        const source = sourcesById.get(state.source_id);
-        if (!source || !source.enabled) return null;
-        const lastSuccess = parseDate(state.last_success_at);
-        const labelKey = SOURCE_LABELS[source.code];
-        return {
-          code: source.code,
-          label: labelKey ? t(labelKey) : source.name,
-          lastSuccess,
-          stale: isPollerStale(lastSuccess, source.poll_interval_seconds, now),
-          failures: state.consecutive_failures,
-        };
-      })
-      .filter((feed): feed is FeedStatus => feed !== null)
-      .sort((a, b) => (a.code === PRIMARY_SOURCE ? -1 : b.code === PRIMARY_SOURCE ? 1 : a.label.localeCompare(b.label)));
-    const primary = feeds.find((f) => f.code === PRIMARY_SOURCE) ?? null;
-    const health: DataHealth = primary ? (primary.stale ? "stale" : "fresh") : feeds.some((f) => !f.stale) ? "fresh" : "unknown";
-    return { health, feeds, primary };
-  }, [pollingQ.isPending, pollingQ.isError, pollingQ.data, sourcesQ.isPending, sourcesQ.isError, sourcesQ.data, now, t]);
+  return useMemo<DataStatusModel>(() => {
+    if (statusQ.isPending || now === null) {
+      return { source: "none", health: "loading", feeds: [], primary: null, quality: null, generatedAt: null };
+    }
+    if (hasStatusData) {
+      // Same for quality: keep showing the last known checks if a refetch failed.
+      const checks = qualityQ.data ?? null;
+      return buildPlatformStatusModel(statusQ.data, checks, t);
+    }
+    if (useLegacyFallback) {
+      if (pollingQ.isPending || sourcesQ.isPending) {
+        return { source: "none", health: "loading", feeds: [], primary: null, quality: null, generatedAt: null };
+      }
+      if (pollingQ.isError || sourcesQ.isError) {
+        return { source: "none", health: "unknown", feeds: [], primary: null, quality: null, generatedAt: null };
+      }
+      return buildLegacyStatusModel(pollingQ.data, sourcesQ.data, now, t);
+    }
+    return { source: "none", health: "unknown", feeds: [], primary: null, quality: null, generatedAt: null };
+  }, [
+    statusQ.isPending,
+    hasStatusData,
+    statusQ.data,
+    qualityQ.data,
+    useLegacyFallback,
+    pollingQ.isPending,
+    pollingQ.isError,
+    pollingQ.data,
+    sourcesQ.isPending,
+    sourcesQ.isError,
+    sourcesQ.data,
+    now,
+    t,
+  ]);
 }
 
 const DOT_CLASS: Record<DataHealth, string> = {
   loading: "bg-muted-foreground/60 skeleton-pulse",
   fresh: "bg-up",
   stale: "bg-warn",
+  down: "bg-destructive",
   unknown: "bg-muted-foreground/60",
 };
 
@@ -84,45 +126,54 @@ const LABEL_KEY: Record<DataHealth, TranslationKey> = {
   loading: "common.loading",
   fresh: "status.fresh",
   stale: "status.stale",
+  down: "status.down",
   unknown: "status.unknown",
 };
 
-function feedLine(feed: FeedStatus, t: (key: TranslationKey, vars?: Record<string, string | number>) => string, now: number): string {
-  const when = feed.lastSuccess ? formatRelativeTime(feed.lastSuccess, now) : t("status.never");
-  const failures = feed.failures > 0 ? ` · ${t("status.failures", { count: feed.failures })}` : "";
-  return `${feed.label}: ${when}${failures}`;
+function healthTextClass(health: DataHealth, offlineFallback: boolean): string | undefined {
+  if (offlineFallback || health === "stale") return "text-warn";
+  if (health === "down") return "text-destructive";
+  return undefined;
 }
 
 /**
- * Low-prominence ingestion indicator.
- * - `inline`: dot + label + primary feed age, for the site footer (per-feed detail in the tooltip)
- * - `panel`: full per-feed breakdown for the mobile drawer
+ * Low-prominence data-platform & quality indicator.
+ * - `inline`: dot + label + primary domain/feed age (plus quality alert count if any), for the site footer
+ * - `panel`: full per-domain breakdown and quality check summary for the mobile drawer
  */
 export function DataStatus({ variant, className }: { variant: "inline" | "panel"; className?: string }) {
   const { t } = useLocale();
   const now = useNow();
   const disconnected = useIsDisconnected();
   const offlineSummary = useOfflineSummary();
-  const { health, feeds, primary } = useDataStatus();
+  const model = useDataStatus();
+  const { health, feeds, primary, quality, source } = model;
+
   const offlineFallback = disconnected && (health === "unknown" || health === "loading");
   const label = offlineFallback ? t("status.offline") : t(LABEL_KEY[health]);
-  const detail = offlineFallback
-    ? offlineSummary?.updatedAt
-      ? t("offline.lastSaved", { time: formatMarketDate(offlineSummary.updatedAt, "dayMonthTime") })
-      : null
-    : now !== null && primary
-      ? feedLine(primary, t, now)
-      : null;
-  const tooltip = now !== null ? feeds.map((feed) => feedLine(feed, t, now)).join("\n") : undefined;
-  const dotClass = offlineFallback ? "bg-warn" : DOT_CLASS[health];
+  const qualityLine = !offlineFallback ? formatQualityLine(quality, t) : null;
+  const hasQualityIssues = quality !== null && (quality.fail > 0 || quality.warn > 0);
 
-  // Only the health label is a live region: the relative times ("3 dk önce") change
-  // every minute and would otherwise be re-announced by screen readers each time.
+  const inlineParts: string[] = [];
+  if (offlineFallback) {
+    if (offlineSummary?.updatedAt) {
+      inlineParts.push(t("offline.lastSaved", { time: formatMarketDate(offlineSummary.updatedAt, "dayMonthTime") }));
+    }
+  } else {
+    if (now !== null && primary) inlineParts.push(formatFeedLine(primary, source, t, now));
+    if (hasQualityIssues && qualityLine) inlineParts.push(qualityLine);
+  }
+  const detail = inlineParts.length > 0 ? inlineParts.join(" · ") : null;
+  const tooltip = offlineFallback ? undefined : formatStatusTooltip(model, t, now);
+  const dotClass = offlineFallback ? "bg-warn" : DOT_CLASS[health];
+  // Avoid noisy live-region announcements during interstitial loading states.
+  const liveRole = !offlineFallback && health === "loading" ? undefined : "status";
+
   if (variant === "inline") {
     return (
       <p className={cn("flex min-w-0 items-center gap-2", className)} title={tooltip}>
         <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClass)} />
-        <span role="status" className={cn((health === "stale" || offlineFallback) && "text-warn")}>
+        <span role={liveRole} className={healthTextClass(health, offlineFallback)}>
           {label}
         </span>
         {detail && <span className="truncate">· {detail}</span>}
@@ -130,24 +181,45 @@ export function DataStatus({ variant, className }: { variant: "inline" | "panel"
     );
   }
 
+  const visibleIssues = quality?.issues.slice(0, MAX_VISIBLE_QUALITY_ISSUES) ?? [];
+
   return (
     <section aria-label={t("status.title")} className={cn("text-xs", className)}>
-      <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t("status.title")}</p>
-      <p className="flex items-center gap-2 text-foreground" role="status">
+      <p className="mb-1.5 text-2xs font-medium text-muted-foreground">{t("status.title")}</p>
+      <p className={cn("flex items-center gap-2 text-foreground", healthTextClass(health, offlineFallback))} role={liveRole}>
         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClass)} aria-hidden="true" />
         {label}
       </p>
       {offlineFallback && detail && (
-        <p className="mt-1.5 text-[11px] text-muted-foreground">{detail}</p>
+        <p className="mt-1.5 text-2xs text-muted-foreground">{detail}</p>
       )}
       {!offlineFallback && now !== null && feeds.length > 0 && (
-        <ul className="mt-2 space-y-1 text-[11px] text-muted-foreground">
+        <ul className="mt-2 space-y-1 text-2xs text-muted-foreground">
           {feeds.map((feed) => (
-            <li key={feed.code} className={cn(feed.stale && "text-warn")}>
-              <span title={feed.lastSuccess ? formatMarketDate(feed.lastSuccess, "dateTime") : undefined}>{feedLine(feed, t, now)}</span>
+            <li key={feed.code} className={cn(feed.down ? "text-destructive" : feed.stale && "text-warn")}>
+              <span title={feed.lastSuccess ? formatMarketDate(feed.lastSuccess, "dateTime") : undefined}>
+                {formatFeedLine(feed, source, t, now)}
+              </span>
             </li>
           ))}
         </ul>
+      )}
+      {!offlineFallback && qualityLine && (
+        <div className="mt-2 border-t border-border/50 pt-1.5 text-2xs text-muted-foreground">
+          <p className={cn(quality?.fail ? "text-destructive" : quality?.warn ? "text-warn" : undefined)}>{qualityLine}</p>
+          {visibleIssues.length > 0 && (
+            <ul className="mt-1 space-y-0.5 text-2xs">
+              {visibleIssues.map((issue) => (
+                <li
+                  key={`${issue.checkName}:${issue.subject ?? ""}`}
+                  className={cn("truncate", issue.status === "fail" ? "text-destructive" : "text-warn")}
+                >
+                  {issue.subject ? `${issue.checkName} (${issue.subject})` : issue.checkName}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </section>
   );

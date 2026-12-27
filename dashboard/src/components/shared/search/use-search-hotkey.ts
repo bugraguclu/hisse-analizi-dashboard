@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
+/** Native and Base UI dialogs do not set aria-modal; popovers (data-side) do not own the keyboard. */
+const OPEN_DIALOG = '[aria-modal="true"], dialog:modal, [role="dialog"][data-open]:not([data-side])';
+
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
@@ -27,7 +30,7 @@ export function useSearchHotkey(onTrigger: () => void) {
       const commandK = modifier && !event.shiftKey && event.key.toLowerCase() === "k";
       const slash = event.key === "/" && !modifier && !isTypingTarget(event.target);
       if (!commandK && !slash) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
+      if (document.querySelector(OPEN_DIALOG)) return;
       event.preventDefault();
       triggerRef.current();
     }

@@ -26,13 +26,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, TypeVar
 
 import structlog
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,6 +54,7 @@ from src.adapters.fundamentals_reference import (
     SOURCE_HEDEFFIYAT,
     SOURCE_ISYATIRIM,
     SOURCE_KAP,
+    DividendRecord,
     HolderRecord,
     PriceTargetRecord,
     RecommendationRecord,
@@ -71,8 +73,9 @@ from src.adapters.fundamentals_reference import (
 from src.adapters.utils import ISTANBUL_TZ, MarketDataError, finite_float, tradingview_scan
 from src.core.config import settings
 from src.core.meta import DataMeta, ServedFrom
-from src.core.time import utcnow
-from src.db.models import AnalystTarget, Company, DataQualityCheck
+from src.core.time import to_utc, utcnow
+from src.db.models import AnalystTarget, Company, DataQualityCheck, DataSnapshot, Dividend
+from src.db.repositories.platform import SnapshotRepository
 from src.db.repositories.reference import REFERENCE_COMPANY_JOB, ReferenceRepository, quality_check
 from src.db.session import async_session_factory
 from src.services.ingestion import run_job
@@ -96,6 +99,101 @@ NOTE_STALE = "Sağlayıcıya ulaşılamadı; son kayıtlı veri"
 NOTE_EMPTY_PROVIDER = "Sağlayıcı veri döndürmedi; son kayıtlı veri"
 NOTE_UNAVAILABLE = "Sağlayıcıya ulaşılamadı; veri yok"
 _MSG_COMPANY_UNKNOWN = "Şirket bulunamadı"
+
+REFERENCE_MARKER_KIND = "reference.company"
+
+
+def reference_marker_key(ticker: str) -> str:
+    return f"{REFERENCE_MARKER_KIND}:{ticker.strip().upper()}"
+
+
+def _parse_iso_dt(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return to_utc(datetime.fromisoformat(value))
+    except ValueError:
+        return None
+
+
+async def save_reference_marker(
+    session: AsyncSession,
+    ticker: str,
+    *,
+    ok_datasets: Mapping[str, datetime] | None = None,
+    retry_after: datetime | None = None,
+    clear_retry: bool = False,
+    error: str | None = None,
+) -> DataSnapshot:
+    """Persist per-company reference dataset markers and retry backoff in ``data_snapshots``.
+
+    Stored with ``expires_at=None`` so empty-but-fresh markers and failure backoff
+    survive both ``ingestion_runs`` retention purges and worker restarts.
+    """
+    symbol = ticker.strip().upper()
+    key = reference_marker_key(symbol)
+    repo = SnapshotRepository(session)
+    existing = await repo.get(key)
+    payload: dict[str, Any] = dict(existing.payload) if existing is not None and isinstance(existing.payload, dict) else {}
+    datasets: dict[str, str] = (
+        {str(k): str(v) for k, v in payload.get("datasets", {}).items() if isinstance(v, str)}
+        if isinstance(payload.get("datasets"), dict)
+        else {}
+    )
+    if ok_datasets:
+        for name, moment in ok_datasets.items():
+            datasets[name] = to_utc(moment).isoformat()
+
+    now = utcnow()
+    consecutive_failures = int(payload.get("consecutive_failures") or 0)
+    next_retry: str | None = payload.get("retry_after") if isinstance(payload.get("retry_after"), str) else None
+    last_error: str | None = payload.get("last_error") if isinstance(payload.get("last_error"), str) else None
+
+    if clear_retry:
+        next_retry = None
+        consecutive_failures = 0
+        last_error = None
+    elif retry_after is not None:
+        next_retry = to_utc(retry_after).isoformat()
+        consecutive_failures += 1
+        if error is not None:
+            last_error = error[:300]
+
+    new_payload: dict[str, Any] = {
+        "ticker": symbol,
+        "datasets": datasets,
+        "retry_after": next_retry,
+        "consecutive_failures": consecutive_failures,
+        "last_error": last_error,
+        "updated_at": now.isoformat(),
+    }
+    return await repo.upsert(
+        key,
+        kind=REFERENCE_MARKER_KIND,
+        payload=new_payload,
+        source="reference",
+        fetched_at=now,
+        expires_at=None,
+    )
+
+
+async def load_reference_retry_after(session: AsyncSession, tickers: Sequence[str]) -> dict[str, datetime]:
+    """Persisted per-ticker ``retry_after`` deadlines (UTC) in one query."""
+    symbols = list(dict.fromkeys(t.strip().upper() for t in tickers if t and t.strip()))
+    if not symbols:
+        return {}
+    keys = [reference_marker_key(t) for t in symbols]
+    rows = (await session.execute(select(DataSnapshot.key, DataSnapshot.payload).where(DataSnapshot.key.in_(keys)))).all()
+    deadlines: dict[str, datetime] = {}
+    prefix = f"{REFERENCE_MARKER_KIND}:"
+    for key, payload in rows:
+        if not isinstance(payload, dict):
+            continue
+        dt = _parse_iso_dt(payload.get("retry_after"))
+        if dt is not None:
+            ticker = str(key).removeprefix(prefix)
+            deadlines[ticker] = dt
+    return deadlines
 
 
 def _max_age() -> timedelta:
@@ -135,7 +233,7 @@ def _meta(
 
 
 def _latest(*stamps: datetime | None) -> datetime | None:
-    values = [s for s in stamps if s is not None]
+    values = [to_utc(s) for s in stamps if s is not None]
     return max(values) if values else None
 
 
@@ -170,6 +268,18 @@ class _Store:
             await self._rollback()
             return False
 
+    async def release(self) -> None:
+        """End the read transaction before a provider call: no pooled connection is held meanwhile
+        (a slow provider would otherwise exhaust the pool for every other endpoint)."""
+        if not self.available:
+            return
+        try:
+            await self.session.commit()
+        except (SQLAlchemyError, OSError) as e:
+            logger.warning("reference_store_release_failed", error=f"{type(e).__name__}: {e}")
+            self.available = False
+            await self._rollback()
+
     async def _rollback(self) -> None:
         try:
             await self.session.rollback()
@@ -180,12 +290,33 @@ class _Store:
         return await self.read(lambda r: r.company(ticker))
 
     async def marker(self, ticker: str, dataset: str) -> datetime | None:
-        """Finish time of the latest refresh run in which ``dataset`` succeeded."""
+        """Finish time of the latest refresh in which ``dataset`` succeeded.
+
+        Checks the persistent ``reference.company:<TICKER>`` snapshot marker first
+        (survives ``ingestion_runs`` retention purges) and falls back to the latest
+        ``IngestionRun`` record.
+        """
+        snap_ts: datetime | None = None
+        if self.available:
+            try:
+                snap = await SnapshotRepository(self.session).get(reference_marker_key(ticker))
+                if snap is not None and isinstance(snap.payload, dict):
+                    datasets = snap.payload.get("datasets")
+                    if isinstance(datasets, dict):
+                        snap_ts = _parse_iso_dt(datasets.get(dataset))
+            except (SQLAlchemyError, OSError) as e:
+                logger.warning("reference_store_read_failed", error=f"{type(e).__name__}: {e}")
+                self.available = False
+                await self._rollback()
+                return None
+
         run = await self.read(lambda r: r.last_company_refresh(ticker))
-        if run is None or not isinstance(run.details_json, dict):
-            return None
-        info = (run.details_json.get("datasets") or {}).get(dataset)
-        return run.finished_at if isinstance(info, dict) and info.get("ok") else None
+        run_ts: datetime | None = None
+        if run is not None and isinstance(run.details_json, dict):
+            info = (run.details_json.get("datasets") or {}).get(dataset)
+            if isinstance(info, dict) and info.get("ok") and run.finished_at is not None:
+                run_ts = to_utc(run.finished_at)
+        return _latest(snap_ts, run_ts)
 
 
 async def _ensure_listed(company: Company | None, ticker: str) -> None:
@@ -268,6 +399,7 @@ async def get_dividends(
 
     if stored is not None and utcnow() - stored[1] <= (max_age or _max_age()):
         return body(stored[0]), _meta(SOURCE_ISYATIRIM, stored[1], "store", source_url=url)
+    await store.release()
     try:
         await _ensure_listed(company, ticker)
         bundle = await fetch_sermaye(ticker)
@@ -278,8 +410,31 @@ async def get_dividends(
         raise
     fetched_at = utcnow()
     if company is not None:
-        await store.write(lambda r: _save_sermaye(r, company.id, bundle, fetched_at))
+        async def _persist_sermaye(r: ReferenceRepository) -> None:
+            await _save_sermaye(r, company.id, bundle, fetched_at)
+            await save_reference_marker(session, ticker, ok_datasets={DATASET_SERMAYE: fetched_at})
+
+        await store.write(_persist_sermaye)
+    if not bundle.dividends and stored is not None and stored[0]:
+        # Payments are never taken back: an empty list is a provider glitch (the stored rows are kept too).
+        return body(stored[0]), _meta(SOURCE_ISYATIRIM, stored[1], "stale", source_url=url,
+                                      notes=[NOTE_EMPTY_PROVIDER])
     return body(bundle.dividends), _meta(SOURCE_ISYATIRIM, fetched_at, "live", source_url=url)
+
+
+async def fresh_dividends(session: AsyncSession) -> dict[str, list[DividendRecord]]:
+    """Stored dividends by ticker, only of companies refreshed lately (two refresh rounds): an old
+    copy would turn a payment made since then into "no dividend"."""
+    since = utcnow() - 2 * timedelta(days=settings.reference_company_refresh_days)
+    rows = await session.execute(
+        select(Company.ticker, Dividend.ex_date, Dividend.gross_rate_pct, Dividend.net_rate_pct, Dividend.total_amount)
+        .join(Company, Company.id == Dividend.company_id)
+        .where(Dividend.source == SOURCE_ISYATIRIM, Dividend.fetched_at >= since)
+    )
+    by_ticker: dict[str, list[DividendRecord]] = {}
+    for ticker, *values in rows:
+        by_ticker.setdefault(ticker, []).append(DividendRecord(*values))
+    return by_ticker
 
 
 async def get_recommendations(
@@ -307,6 +462,7 @@ async def get_recommendations(
 
     if stored is not None and utcnow() - stored[1] <= (max_age or _max_age()):
         return respond(stored[0], stored[1], "store")
+    await store.release()
     try:
         await _ensure_listed(company, ticker)
         bundle = await fetch_sermaye(ticker)
@@ -317,7 +473,11 @@ async def get_recommendations(
         raise
     fetched_at = utcnow()
     if company is not None:
-        await store.write(lambda r: _save_sermaye(r, company.id, bundle, fetched_at))
+        async def _persist_sermaye_rec(r: ReferenceRepository) -> None:
+            await _save_sermaye(r, company.id, bundle, fetched_at)
+            await save_reference_marker(session, ticker, ok_datasets={DATASET_SERMAYE: fetched_at})
+
+        await store.write(_persist_sermaye_rec)
     return respond(bundle.recommendation, fetched_at, "live")
 
 
@@ -342,6 +502,7 @@ async def get_holders(
 
     if stored is not None and utcnow() - stored[1] <= (max_age or _holders_max_age()):
         return body(stored[0]), _meta(SOURCE_ISYATIRIM, stored[1], "store", source_url=url)
+    await store.release()
     try:
         await _ensure_listed(company, ticker)
         records = await fetch_holders(ticker)
@@ -390,7 +551,9 @@ async def get_price_targets(
         return body, _meta(SOURCE_HEDEFFIYAT, fetched, served, source_url=HEDEFFIYAT_URL, notes=notes)
 
     if stored is not None and utcnow() - stored[1] <= (max_age or _max_age()):
+        await store.release()
         return await respond(stored[0], stored[1], "store", await _price_or_none(ticker))
+    await store.release()
     try:
         await _ensure_listed(company, ticker)
         record = await fetch_price_targets(ticker)
@@ -432,6 +595,7 @@ async def get_earnings_dates(
 
     if stored is not None and utcnow() - stored[1] <= (max_age or _max_age()):
         return body(stored[0]), _meta(SOURCE_KAP, stored[1], "store", source_url=url)
+    await store.release()
     try:
         await _ensure_listed(company, ticker)  # unknown symbol → 404 (legacy contract)
     except MarketDataError:
@@ -450,7 +614,11 @@ async def get_earnings_dates(
     fetched_at = utcnow()
     if company is not None and oid:
         today = _today()
-        await store.write(lambda r: r.replace_expected_disclosures(company.id, records, fetched_at, today))
+        async def _persist_expected(r: ReferenceRepository) -> None:
+            await r.replace_expected_disclosures(company.id, records, fetched_at, today)
+            await save_reference_marker(session, ticker, ok_datasets={DATASET_EXPECTED: fetched_at})
+
+        await store.write(_persist_expected)
     return body(records), _meta(SOURCE_KAP, fetched_at, "live", source_url=url)
 
 
@@ -705,15 +873,48 @@ async def refresh_company(ticker: str) -> dict[str, Any]:
             company = await repo.company(ticker)
             if company is None:
                 raise MarketDataError(_MSG_COMPANY_UNKNOWN, status_code=404)
-            await _refresh_datasets(session, company, result)
+            try:
+                await _refresh_datasets(session, company, result)
+            except Exception as exc:
+                try:
+                    await session.rollback()
+                    await save_reference_marker(
+                        session,
+                        ticker,
+                        retry_after=utcnow() + timedelta(hours=settings.reference_retry_failed_hours),
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
+                    await session.commit()
+                except SQLAlchemyError:
+                    await session.rollback()
+                raise
+            now = utcnow()
             values = dict(result.company_values)
             if result.complete:
-                values["reference_updated_at"] = utcnow()
+                values["reference_updated_at"] = now
+            ok_datasets = {name: now for name, info in result.datasets.items() if info.get("ok")}
+            failed_errors = [
+                f"{name}: {info.get('error', 'failed')}"
+                for name, info in result.datasets.items()
+                if not info.get("ok")
+            ]
             try:
                 if values:
                     await repo.update_company(company.id, values)
                 if result.checks:
                     session.add_all(result.checks)
+                await save_reference_marker(
+                    session,
+                    ticker,
+                    ok_datasets=ok_datasets,
+                    retry_after=(
+                        None
+                        if result.complete
+                        else now + timedelta(hours=settings.reference_retry_failed_hours)
+                    ),
+                    clear_retry=result.complete,
+                    error="; ".join(failed_errors)[:300] if failed_errors else None,
+                )
                 await session.commit()
             except SQLAlchemyError as e:
                 await session.rollback()

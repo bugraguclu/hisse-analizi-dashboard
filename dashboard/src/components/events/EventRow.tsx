@@ -2,8 +2,9 @@
 
 import { memo, type ReactNode } from "react";
 import { Paperclip } from "lucide-react";
-import { categoryKeys, SEVERITY_RULE_CLASS, SEVERITY_TEXT_CLASS, severityKeys } from "@/components/shared/SeverityBadge";
+import { categoryKeys, SEVERITY_TEXT_CLASS, severityKeys } from "@/components/shared/SeverityBadge";
 import { Badge } from "@/components/ui/badge";
+import { Button, FOCUS_RING } from "@/components/ui/button";
 import { formatMarketDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Company, EventOut } from "@/types";
@@ -62,25 +63,24 @@ function RowTickers({
   return (
     <span className={cn("relative shrink-0 items-center gap-1 pointer-coarse:gap-1.5", className)}>
       {shown.map((ticker) => (
-        <button
+        <Button
           key={ticker}
-          type="button"
+          variant="ghost"
+          size="inline"
           onClick={() => onAddTicker(ticker)}
           aria-label={t("row.addTicker", { ticker })}
           title={t("row.addTicker", { ticker })}
           className={cn(
-            "rounded-md px-1 py-px font-mono text-xs font-semibold leading-tight text-foreground transition-colors motion-press-subtle hover:bg-muted",
-            "outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-            "pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center pointer-coarse:px-2",
+            "px-1 py-px font-mono text-xs font-semibold leading-tight text-foreground pointer-coarse:px-2",
             // Already in the filter: neutral selected tint (primary is for links only).
             activeTickers.has(ticker) && "bg-muted",
           )}
         >
           {ticker}
-        </button>
+        </Button>
       ))}
       {rest.length > 0 ? (
-        <span className="px-0.5 font-mono text-[11px] text-muted-foreground" title={rest.join(", ")}>
+        <span className="px-0.5 font-mono text-2xs text-muted-foreground" title={rest.join(", ")}>
           <span aria-hidden="true">+{rest.length}</span>
           <span className="sr-only">{t("row.moreTickers", { count: rest.length, list: rest.join(", ") })}</span>
         </span>
@@ -128,7 +128,6 @@ export const EventRow = memo(function EventRow({
   const companyName = eventCompanyName(event, companies);
   const publisher = eventForeignPublisher(event, companies);
   const attachments = typeof event.attachment_count === "number" && event.attachment_count > 0 ? event.attachment_count : 0;
-  const rule = SEVERITY_RULE_CLASS[severity];
   // "Diğer" on most rows is noise; the drawer still names it.
   const categoryLabel = category && category !== "OTHER" ? tShared(categoryKeys[category]) : null;
   const severityWord = severity === "INFO" ? null : tShared(severityKeys[severity]);
@@ -160,11 +159,10 @@ export const EventRow = memo(function EventRow({
         // overflow-hidden: the sr-only notes in the truncated meta line are positioned
         // against this row (not the truncating <p>), so without it they widen the page.
         "group relative overflow-hidden transition-colors",
-        selected ? "bg-muted/70" : "hover:bg-muted/40",
+        selected ? "bg-muted/70" : "hover:bg-row-hover",
         "has-[button:active]:bg-muted/70",
       )}
     >
-      {rule ? <span aria-hidden="true" className={cn("pointer-events-none absolute inset-y-0 left-0 w-0.5", rule)} /> : null}
       <div
         className={cn(
           "grid grid-cols-[minmax(0,1fr)] gap-y-1 pointer-coarse:gap-y-1.5 px-4 py-2.5 sm:gap-x-3 sm:px-5",
@@ -219,13 +217,14 @@ export const EventRow = memo(function EventRow({
             aria-describedby={`${timeId} ${metaId}`}
             title={headline}
             className={cn(
-              "min-w-0 flex-1 rounded-sm text-left text-sm leading-snug text-foreground outline-none motion-press-subtle",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              "min-w-0 flex-1 rounded-sm text-left text-sm leading-snug text-foreground motion-press-subtle",
+              FOCUS_RING,
               "pointer-coarse:min-h-11 pointer-coarse:py-1.5",
               severity === "HIGH" && "font-medium",
             )}
           >
-            <span className="line-clamp-2 break-words sm:line-clamp-1">{headline}</span>
+            {/* Disclosures are Turkish in every site language: screen readers need to know. */}
+            <span lang="tr" className="line-clamp-2 break-words sm:line-clamp-1">{headline}</span>
           </button>
         </div>
 

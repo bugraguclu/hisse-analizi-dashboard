@@ -8,12 +8,13 @@ network. A handful of ``pg_session`` tests exercise the async wrappers end to en
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from src.core.config import settings
-from src.db.models import Company, PriceBar
+from src.db.models import Company, FxBulletin, PriceBar, Quote
 from src.services import quality_service as qs
 
 IST = ZoneInfo("Europe/Istanbul")
@@ -434,7 +435,7 @@ async def test_check_cross_source_macro_handles_exception_from_the_peer_check(mo
 
     monkeypatch.setattr(real_macro_service, "run_accuracy_checks", boom)
 
-    results = await qs._check_cross_source_macro(None)  # type: ignore[arg-type]
+    results = await qs._check_cross_source_macro(AsyncMock())
 
     assert results[0]["status"] == "warn"
 
@@ -542,3 +543,294 @@ async def test_run_quality_checks_empty_db_never_crashes_and_flags_freshness_pro
     # Integrity checks are vacuously true on empty tables (nothing to violate) — that is correct.
     assert all(r["status"] == "pass" for r in by_name["integrity.price_bars"])
     assert all(r["status"] == "pass" for r in by_name["integrity.quotes"])
+
+
+async def test_a_database_error_in_one_check_keeps_the_other_results(pg_session, monkeypatch):
+    from sqlalchemy import select, text
+
+    from src.db.models import DataQualityCheck
+    from src.services import macro_service
+
+    async def broken_check(session):
+        await session.execute(text("SELECT 1/0"))
+
+    monkeypatch.setitem(qs._CHECKS, "integrity.price_bars", broken_check)
+    monkeypatch.setattr(macro_service, "run_accuracy_checks", broken_check)
+    results = await qs.run_quality_checks(
+        pg_session, names=["freshness.quotes", "integrity.price_bars", "cross_source.macro", "integrity.quotes"]
+    )
+    assert [r["status"] for r in results] == ["fail", "fail", "warn", "pass"]
+    assert len((await pg_session.execute(select(DataQualityCheck))).scalars().all()) == 4
+
+
+async def test_no_transaction_is_open_while_the_reference_prices_are_fetched(pg_session, monkeypatch):
+    company = Company(ticker="GARAN", legal_name="Garanti", display_name="Garanti", tracking_tier="core")
+    pg_session.add(company)
+    await pg_session.flush()
+    pg_session.add(PriceBar(symbol="GARAN", company_id=company.id, bar_date=date(2026, 9, 1), close=100, source="tv"))
+    await pg_session.commit()
+    open_transactions = []
+
+    async def fake_fetch(symbol, start, end):
+        open_transactions.append(pg_session.in_transaction())
+        return {}
+
+    monkeypatch.setattr(settings, "quality_price_crosscheck_bars", 1)
+    monkeypatch.setattr(qs, "_fetch_isy_close_by_date", fake_fetch)
+    await qs._check_price_vs_isyatirim(pg_session)
+    assert open_transactions == [False]
+
+
+async def test_freshness_is_not_judged_by_the_few_rows_a_page_view_writes(pg_session, monkeypatch):
+    now = _ist(2026, 9, 23, 19, 30)
+    monkeypatch.setattr(qs, "now_istanbul", lambda: now)
+    today, old = date(2026, 9, 23), date(2026, 9, 10)
+    for symbol in ("AKBNK", "GARAN", "THYAO"):
+        viewed = symbol == "THYAO"
+        pg_session.add(Quote(symbol=symbol, source="tv", fetched_at=now if viewed else now - timedelta(days=13)))
+        pg_session.add(PriceBar(symbol=symbol, bar_date=old, close=100, source="tv"))
+        # Only the viewed stock has today's finished bar; the others stopped during the session.
+        pg_session.add(PriceBar(symbol=symbol, bar_date=today, close=100, source="tv", is_final=viewed))
+    for currency in ("USD", "EUR", "GBP", "CHF", "JPY"):
+        pg_session.add(FxBulletin(bulletin_date=old, currency=currency, forex_selling=1))
+    pg_session.add(FxBulletin(bulletin_date=today, currency="USD", forex_selling=1))
+    await pg_session.commit()
+
+    [quotes] = await qs._check_quotes_freshness(pg_session)
+    [bars] = await qs._check_price_bars_freshness(pg_session)
+    [fx] = await qs._check_fx_freshness(pg_session)
+    assert [quotes["status"], bars["status"], fx["status"]] == ["fail", "fail", "fail"]
+    assert bars["details"]["latest_bar_date"] == fx["details"]["latest_bulletin_date"] == "2026-09-10"
+
+
+# ---------------------------------------------------------------------------
+# Feature 4 & 5 additions: check registry alias, single-query CTE, isyatirim_prices,
+# configurable market hours, and tz-naive datetime safety
+# ---------------------------------------------------------------------------
+
+
+def test_check_names_uses_canonical_price_tv_vs_isyatirim():
+    assert "cross_source.price_tv_vs_isyatirim" in qs.CHECK_NAMES
+    assert "cross_source.price_isyatirim" not in qs.CHECK_NAMES
+    assert "news" in qs.KNOWN_JOBS
+
+
+def test_is_market_hours_uses_configured_open_close_and_falls_back(monkeypatch):
+    monkeypatch.setattr(qs.settings, "market_session_open", "10:30")
+    monkeypatch.setattr(qs.settings, "market_session_close", "17:00")
+    assert qs._is_market_hours(_ist(2026, 9, 23, 10, 15)) is False
+    assert qs._is_market_hours(_ist(2026, 9, 23, 10, 30)) is True
+    assert qs._is_market_hours(_ist(2026, 9, 23, 17, 0)) is True
+    assert qs._is_market_hours(_ist(2026, 9, 23, 17, 1)) is False
+
+    monkeypatch.setattr(qs.settings, "market_session_open", "invalid")
+    monkeypatch.setattr(qs.settings, "market_session_close", "99:99")
+    assert qs._is_market_hours(_ist(2026, 9, 23, 12, 0)) is True
+
+
+def test_naive_datetime_helpers_never_raise_type_error():
+    naive_ref = datetime(2026, 9, 23, 10, 0)
+    aware_now = _ist(2026, 9, 23, 15, 0)
+
+    assert qs._istanbul(naive_ref).tzinfo == IST
+    age = qs._age(naive_ref, aware_now)
+    assert age == timedelta(hours=2)
+
+    dec = qs._decision_series_status("tcmb.policy_rate", date(2026, 9, 1), aware_now, naive_ref)
+    assert dec["status"] == "pass"
+
+    ing = qs._ingestion_health_status(False, naive_ref, aware_now, expected_interval_hours=24.0)
+    assert ing["status"] == "pass"
+
+    converted = qs._to_datetime(naive_ref)
+    assert converted is not None and converted.tzinfo is not None
+    assert qs._max_moment(naive_ref, aware_now) == aware_now
+
+
+async def test_fetch_isy_close_by_date_reuses_isyatirim_prices(monkeypatch):
+    from src.adapters.isyatirim_prices import IsyDailyRow
+
+    async def fake_history(symbol, start, end):
+        assert symbol == "GARAN"
+        return [
+            IsyDailyRow(
+                symbol="GARAN",
+                bar_date=date(2026, 9, 22),
+                close=133.5,
+                low=None,
+                high=None,
+                vwap=None,
+                turnover=None,
+                close_adjusted=None,
+                vwap_adjusted=None,
+                capital=None,
+                market_cap=None,
+                free_float_market_cap=None,
+                usd_close=None,
+                xu100_close=None,
+            ),
+            IsyDailyRow(
+                symbol="GARAN",
+                bar_date=date(2026, 9, 23),
+                close=None,
+                low=None,
+                high=None,
+                vwap=None,
+                turnover=None,
+                close_adjusted=None,
+                vwap_adjusted=None,
+                capital=None,
+                market_cap=None,
+                free_float_market_cap=None,
+                usd_close=None,
+                xu100_close=None,
+            ),
+        ]
+
+    monkeypatch.setattr(qs, "fetch_daily_history", fake_history)
+    closes = await qs._fetch_isy_close_by_date("GARAN", date(2026, 9, 22), date(2026, 9, 23))
+    assert closes == {date(2026, 9, 22): 133.5}
+
+
+async def test_run_quality_checks_resolves_legacy_alias_and_deduplicates(pg_session, monkeypatch):
+    from sqlalchemy import select
+
+    from src.db.models import DataQualityCheck
+
+    calls = 0
+
+    async def fake_price_check(_session):
+        nonlocal calls
+        calls += 1
+        return [
+            {
+                "check_name": "cross_source.price_tv_vs_isyatirim",
+                "subject": "GARAN",
+                "status": "pass",
+                "expected": 2.0,
+                "actual": 0.1,
+                "details": {},
+            }
+        ]
+
+    monkeypatch.setitem(qs._CHECKS, "cross_source.price_tv_vs_isyatirim", fake_price_check)
+
+    results = await qs.run_quality_checks(
+        pg_session,
+        names=["cross_source.price_isyatirim", "cross_source.price_tv_vs_isyatirim"],
+    )
+    assert calls == 1
+    assert len(results) == 1
+    assert results[0]["check_name"] == "cross_source.price_tv_vs_isyatirim"
+
+    rows = (await pg_session.execute(select(DataQualityCheck))).scalars().all()
+    assert len(rows) == 1
+    assert rows[0].check_name == "cross_source.price_tv_vs_isyatirim"
+
+
+async def test_random_core_symbols_with_bars_runs_in_single_query(pg_session):
+    from sqlalchemy import event
+
+    for ticker in ("GARAN", "THYAO", "AKBNK"):
+        company = Company(ticker=ticker, legal_name=ticker, display_name=ticker, tracking_tier="core")
+        pg_session.add(company)
+        await pg_session.flush()
+        for day_offset in range(6):
+            pg_session.add(
+                PriceBar(
+                    symbol=ticker,
+                    company_id=company.id,
+                    bar_date=date(2026, 9, 1) + timedelta(days=day_offset),
+                    close=100.0 + day_offset,
+                    source="tradingview",
+                )
+            )
+    await pg_session.commit()
+
+    query_count = 0
+    sync_engine = pg_session.bind.sync_engine
+
+    def _count_queries(*_args, **_kwargs):
+        nonlocal query_count
+        query_count += 1
+
+    event.listen(sync_engine, "before_cursor_execute", _count_queries)
+    try:
+        picked = await qs._random_core_symbols_with_bars(pg_session, 2, 4)
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", _count_queries)
+
+    assert query_count == 1
+    assert len(picked) == 2
+    for _symbol, series in picked.items():
+        assert len(series) == 4
+        assert max(series) == date(2026, 9, 6)
+
+
+async def test_random_core_symbols_with_bars_excludes_null_closes_and_avoids_empty_min(pg_session, monkeypatch):
+    null_company = Company(ticker="NULLP", legal_name="NULLP", display_name="NULLP", tracking_tier="core")
+    mixed_company = Company(ticker="MIXP", legal_name="MIXP", display_name="MIXP", tracking_tier="core")
+    pg_session.add_all([null_company, mixed_company])
+    await pg_session.flush()
+
+    bar_count = settings.quality_price_crosscheck_bars
+    for day_offset in range(bar_count):
+        pg_session.add(
+            PriceBar(
+                symbol="NULLP",
+                company_id=null_company.id,
+                bar_date=date(2026, 9, 1) + timedelta(days=day_offset),
+                close=None,
+                source="tradingview",
+            )
+        )
+    # MIXP has `bar_count` non-null older bars plus 2 newer null-close bars
+    for day_offset in range(bar_count):
+        pg_session.add(
+            PriceBar(
+                symbol="MIXP",
+                company_id=mixed_company.id,
+                bar_date=date(2026, 8, 1) + timedelta(days=day_offset),
+                close=50.0 + day_offset,
+                source="tradingview",
+            )
+        )
+    for day_offset in range(2):
+        pg_session.add(
+            PriceBar(
+                symbol="MIXP",
+                company_id=mixed_company.id,
+                bar_date=date(2026, 9, 1) + timedelta(days=day_offset),
+                close=None,
+                source="tradingview",
+            )
+        )
+    await pg_session.commit()
+
+    picked = await qs._random_core_symbols_with_bars(pg_session, 5, bar_count)
+    assert "NULLP" not in picked
+    assert "MIXP" in picked
+    assert len(picked["MIXP"]) == bar_count
+    assert all(v is not None for v in picked["MIXP"].values())
+
+    async def fake_isy(symbol: str, start: date, end: date) -> dict[date, float]:
+        assert symbol == "MIXP"
+        assert start <= end
+        return dict(picked[symbol])
+
+    monkeypatch.setattr(qs, "_fetch_isy_close_by_date", fake_isy)
+    results = await qs._check_price_vs_isyatirim(pg_session)
+    assert len(results) == 1
+    assert results[0]["subject"] == "MIXP"
+    assert results[0]["status"] == "pass"
+
+    # Also verify empty-dict guard directly if _random_core_symbols_with_bars returns empty bars
+    async def fake_empty_picker(_session, _n, _bars):
+        return {"NULLP": {}}
+
+    monkeypatch.setattr(qs, "_random_core_symbols_with_bars", fake_empty_picker)
+    empty_results = await qs._check_price_vs_isyatirim(pg_session)
+    assert len(empty_results) == 1
+    assert empty_results[0]["subject"] is None
+    assert empty_results[0]["status"] == "warn"
+    assert "error" not in empty_results[0]["details"]

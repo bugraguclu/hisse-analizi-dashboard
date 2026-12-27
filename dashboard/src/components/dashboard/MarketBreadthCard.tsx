@@ -100,7 +100,7 @@ export function computeBreadth(rows: readonly ScreenerRow[], companies: readonly
 }
 
 /** `href` opens the whole list on /tarama; an empty list has nothing more to show there. */
-function MoverList({ title, movers, href }: { title: string; movers: Mover[]; href: string }) {
+function MoverList({ title, empty, movers, href }: { title: string; empty: string; movers: Mover[]; href: string }) {
   const { t } = useLocale();
   return (
     <div className="border-t border-border pb-2">
@@ -108,7 +108,7 @@ function MoverList({ title, movers, href }: { title: string; movers: Mover[]; hr
         {title}
       </GroupLabel>
       {movers.length === 0 ? (
-        <p className="px-4 py-2 text-xs text-muted-foreground">{t("common.noData")}</p>
+        <p className="px-4 py-2 text-xs text-muted-foreground">{empty}</p>
       ) : (
         <ul>
           {movers.map((mover) => (
@@ -116,10 +116,10 @@ function MoverList({ title, movers, href }: { title: string; movers: Mover[]; hr
               <Link
                 href={`/hisse/${mover.ticker}`}
                 title={mover.name || undefined}
-                className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto_4.25rem] items-center gap-x-3 px-4 py-[5px] transition-colors motion-press-subtle hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring pointer-coarse:min-h-11"
+                className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto_4.25rem] items-center gap-x-3 px-4 py-[5px] motion-press-subtle hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
               >
                 <span className="font-mono text-xs font-semibold text-foreground">{mover.ticker}</span>
-                <span className="truncate text-[11px] text-muted-foreground">{mover.name}</span>
+                <span className="truncate text-2xs text-muted-foreground">{mover.name}</span>
                 <span className="font-mono text-xs tabular-nums text-foreground">{formatNumber(mover.price)}</span>
                 <ChangePill value={mover.change} className="min-w-0 justify-self-end" />
               </Link>
@@ -170,7 +170,7 @@ export function MarketBreadthCard({ className }: { className?: string }) {
     body = (
       <>
         {usingOfflineCache && cachedBreadth && (
-          <p role="status" className="mx-5 mb-3 rounded-md bg-warn/10 px-2.5 py-1 text-[11px] text-warn">
+          <p role="status" className="mx-5 mb-3 rounded-md bg-warn/10 px-2.5 py-1 text-2xs text-warn">
             {t("offline.cachedBadge", { time: formatMarketDate(cachedBreadth.savedAt, "dayMonthTime") })}
           </p>
         )}
@@ -181,7 +181,7 @@ export function MarketBreadthCard({ className }: { className?: string }) {
               aria-label={`${breadth.up} ${t("dashboard.advancers")}`}
               tabIndex={0}
               className={cn(
-                "rounded-sm outline-none motion-fade focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+                "rounded-sm motion-fade focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 "text-up",
                 highlight != null && highlight !== "up" && "opacity-50",
               )}
@@ -197,7 +197,7 @@ export function MarketBreadthCard({ className }: { className?: string }) {
               aria-label={`${breadth.flat} ${t("dashboard.unchanged")}`}
               tabIndex={0}
               className={cn(
-                "rounded-sm outline-none motion-fade focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+                "rounded-sm motion-fade focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 "text-muted-foreground",
                 highlight != null && highlight !== "flat" && "opacity-50",
               )}
@@ -213,7 +213,7 @@ export function MarketBreadthCard({ className }: { className?: string }) {
               aria-label={`${breadth.down} ${t("dashboard.decliners")}`}
               tabIndex={0}
               className={cn(
-                "rounded-sm outline-none motion-fade focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+                "rounded-sm motion-fade focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 "text-down",
                 highlight != null && highlight !== "down" && "opacity-50",
               )}
@@ -238,8 +238,8 @@ export function MarketBreadthCard({ className }: { className?: string }) {
           />
         </div>
         <div className={cn(wide && "grid grid-cols-2 divide-x divide-border")}>
-          <MoverList title={t("dashboard.topGainers")} movers={breadth.gainers.slice(0, moverCount)} href={presetHref("top_gainers", screenerIndex)} />
-          <MoverList title={t("dashboard.topLosers")} movers={breadth.losers.slice(0, moverCount)} href={presetHref("top_losers", screenerIndex)} />
+          <MoverList title={t("dashboard.topGainers")} empty={t("dashboard.noGainers")} movers={breadth.gainers.slice(0, moverCount)} href={presetHref("top_gainers", screenerIndex)} />
+          <MoverList title={t("dashboard.topLosers")} empty={t("dashboard.noLosers")} movers={breadth.losers.slice(0, moverCount)} href={presetHref("top_losers", screenerIndex)} />
         </div>
       </>
     );

@@ -18,6 +18,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
+import { clusterEvents, clusterLabel } from "./event-clusters";
 import type { IndicatorSeries } from "./indicators";
 import type { ChartEventKind } from "./types";
 
@@ -180,27 +181,28 @@ export interface EventBadgeStyle {
   card: string;
   font: string;
   /** Badges sit in their own strip at the bottom of the pane (under the volume), with a hairline on top. */
-  lane?: { height: number; color: string };
+  lane: { height: number; color: string };
 }
 
-const BADGE_RADIUS = 7;
-const BADGE_GAP = 2;
-/** Badges on one bar beyond this collapse into a "+n" badge. */
-const BADGE_STACK = 3;
-const HIT_SLOP = 3;
+const BADGE_RADIUS = 8;
+/** Extra width per character of a "K+6" label, px. */
+const BADGE_CHAR = 3.2;
+const HIT_SLOP = 4;
 
 interface PlacedBadge {
   badge: EventBadge;
   x: number;
   y: number;
+  half: number;
   label: string;
-  extra: number;
+  /** Ids of every event the badge stands for, the one that names it first. */
+  members: string[];
 }
 
 /**
- * Small lettered discs along the bottom of the price pane (dividend, report,
- * capital, disclosure), stacked per bar. Hit-testable: the chart reports the
- * hovered badge as `hoveredInfo.objectId` = "event:<id>".
+ * Small lettered discs along the bottom of the price pane (dividend, report, capital,
+ * disclosure). Events too close to stand apart share one ("K+6", see event-clusters.ts).
+ * Hit-testable: the chart reports the hovered badge as `hoveredInfo.objectId` = "event:<id>".
  */
 export class EventBadgesPrimitive extends BasePrimitive {
   private badges: readonly EventBadge[] = [];
@@ -222,27 +224,35 @@ export class EventBadgesPrimitive extends BasePrimitive {
     this.update();
   }
 
-  /** Centre of a badge in media coordinates of the pane (tooltip anchor). */
+  private find(id: string): PlacedBadge | undefined {
+    return this.placed.find((placed) => placed.members.includes(id));
+  }
+
+  /** Centre of the badge an event is on, in media coordinates of the pane (tooltip anchor). */
   positionOf(id: string): { x: number; y: number } | null {
-    const hit = this.placed.find((placed) => placed.badge.id === id);
+    const hit = this.find(id);
     return hit ? { x: hit.x, y: hit.y } : null;
   }
 
-  /** Ids of the events stacked on the badge (a "+n" badge stands for the rest of its bar). */
+  /** Ids of the events that share the badge of this one. */
   groupOf(id: string): string[] {
-    const hit = this.placed.find((placed) => placed.badge.id === id);
-    if (!hit) return [];
-    if (hit.extra === 0) return [id];
-    return this.badges.filter((badge) => badge.index === hit.badge.index).slice(BADGE_STACK - 1).map((badge) => badge.id);
+    return this.find(id)?.members ?? [];
+  }
+
+  /** The event whose badge is at a point of the pane, null off the badges. `slop`: extra reach, px (fingers). */
+  idAt(x: number, y: number, slop = HIT_SLOP): string | null {
+    let best: { id: string; distance: number } | null = null;
+    for (const placed of this.placed) {
+      const distance = Math.abs(placed.x - x);
+      if (distance > placed.half + slop || Math.abs(placed.y - y) > BADGE_RADIUS + slop) continue;
+      if (!best || distance < best.distance) best = { id: placed.badge.id, distance };
+    }
+    return best?.id ?? null;
   }
 
   hitTest(x: number, y: number): PrimitiveHoveredItem | null {
-    for (const placed of this.placed) {
-      if (Math.hypot(placed.x - x, placed.y - y) <= BADGE_RADIUS + HIT_SLOP) {
-        return { externalId: `event:${placed.badge.id}`, zOrder: "top", cursorStyle: "pointer", itemType: "marker", hitTestPriority: 2 };
-      }
-    }
-    return null;
+    const id = this.idAt(x, y);
+    return id === null ? null : { externalId: `event:${id}`, zOrder: "top", cursorStyle: "pointer", itemType: "marker", hitTestPriority: 2 };
   }
 
   protected render(target: Target): void {
@@ -251,42 +261,28 @@ export class EventBadgesPrimitive extends BasePrimitive {
     if (!host || this.badges.length === 0) return;
     const timeScale = host.chart.timeScale();
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
-      const byIndex = new Map<number, EventBadge[]>();
+      const { lane } = this.style;
+      context.fillStyle = lane.color;
+      context.fillRect(0, Math.round(mediaSize.height - lane.height) - 0.5, mediaSize.width, 1);
+      const points: Array<{ x: number; rank: number; item: EventBadge }> = [];
       for (const badge of this.badges) {
-        const list = byIndex.get(badge.index);
-        if (list) list.push(badge);
-        else byIndex.set(badge.index, [badge]);
+        const x = timeScale.logicalToCoordinate(badge.index as Logical);
+        if (x !== null && x > -BADGE_RADIUS && x < mediaSize.width + BADGE_RADIUS) points.push({ x, rank: badge.kind === "disclosure" ? 1 : 0, item: badge });
       }
-      const lane = this.style.lane;
-      const baseY = lane ? mediaSize.height - lane.height / 2 : mediaSize.height - BADGE_RADIUS - 4;
-      if (lane) {
-        context.fillStyle = lane.color;
-        context.fillRect(0, Math.round(mediaSize.height - lane.height) - 0.5, mediaSize.width, 1);
-      }
-      for (const [index, list] of byIndex) {
-        const x = timeScale.logicalToCoordinate(index as Logical);
-        if (x === null || x < -BADGE_RADIUS || x > mediaSize.width + BADGE_RADIUS) continue;
-        const shown = list.length > BADGE_STACK ? list.slice(0, BADGE_STACK - 1) : list;
-        // In the lane the stack runs sideways (the strip is one badge tall).
-        const step = 2 * BADGE_RADIUS + BADGE_GAP;
-        const at = (i: number) => (lane ? { x: x + i * step, y: baseY } : { x, y: baseY - i * step });
-        shown.forEach((badge, i) => this.placed.push({ badge, ...at(i), label: badge.letter, extra: 0 }));
-        if (list.length > BADGE_STACK) {
-          const first = list[BADGE_STACK - 1];
-          this.placed.push({
-            badge: first,
-            ...at(BADGE_STACK - 1),
-            label: `+${list.length - (BADGE_STACK - 1)}`,
-            extra: list.length - (BADGE_STACK - 1),
-          });
-        }
-      }
+      const y = mediaSize.height - lane.height / 2;
+      this.placed = clusterEvents(points).map(({ x, lead, members }) => {
+        const label = clusterLabel(lead.letter, members.length);
+        const half = BADGE_RADIUS + BADGE_CHAR * (label.length - 1);
+        // A badge on the first or last bar stays whole.
+        const inside = Math.min(Math.max(x, half + 1), mediaSize.width - half - 1);
+        return { badge: lead, x: inside, y, half, label, members: members.map((badge) => badge.id) };
+      });
       context.textAlign = "center";
       context.textBaseline = "middle";
       for (const placed of this.placed) {
-        const active = placed.badge.id === this.active;
+        const active = this.active !== null && placed.members.includes(this.active);
         context.beginPath();
-        context.arc(placed.x, placed.y, BADGE_RADIUS, 0, Math.PI * 2);
+        context.roundRect(placed.x - placed.half, placed.y - BADGE_RADIUS, 2 * placed.half, 2 * BADGE_RADIUS, BADGE_RADIUS);
         context.fillStyle = active ? placed.badge.color : this.style.card;
         context.fill();
         context.lineWidth = active ? 1.5 : 1.25;
@@ -295,7 +291,7 @@ export class EventBadgesPrimitive extends BasePrimitive {
         context.stroke();
         context.setLineDash([]);
         context.fillStyle = active ? this.style.card : placed.badge.color;
-        context.font = `600 ${placed.label.length > 1 ? 8 : 9}px ${this.style.font}`;
+        context.font = `600 11px ${this.style.font}`;
         context.fillText(placed.label, placed.x, placed.y + 0.5);
       }
     });
@@ -320,7 +316,7 @@ export interface TargetFan {
 }
 
 /** Room kept free at the right edge of the plot for price-line titles, px. */
-const FAN_TITLE_ROOM = 88;
+const FAN_TITLE_ROOM = 100;
 /** Narrower than this the fan is not worth drawing (a short future space on a crowded chart), px. */
 const FAN_MIN_WIDTH = 24;
 
@@ -369,12 +365,14 @@ export class TargetFanPrimitive extends BasePrimitive {
       ray(yLow, fan.colors.line, 1);
       ray(yMean, fan.colors.mean, 1.5);
       context.setLineDash([]);
-      // End dots
+      // End dots; a target off the plot (the scale keeps the price's room) is named at the edge it leaves by.
+      const inPlot = (y: number) => y >= 0 && y <= mediaSize.height;
       for (const [y, color] of [
         [yHigh, fan.colors.line],
         [yMean, fan.colors.mean],
         [yLow, fan.colors.line],
       ] as const) {
+        if (!inPlot(y)) continue;
         context.beginPath();
         context.arc(x1, y, 3, 0, Math.PI * 2);
         context.fillStyle = color;
@@ -387,11 +385,14 @@ export class TargetFanPrimitive extends BasePrimitive {
       context.textAlign = "right";
       context.textBaseline = "middle";
       const placed: number[] = [];
-      const label = (y: number, text: string, color: string, weight: string) => {
-        let ly = y;
-        for (const other of placed) if (Math.abs(other - ly) < 14) ly = other + (ly >= other ? 14 : -14);
+      const label = (y: number, name: string, color: string, weight: string) => {
+        const text = inPlot(y) ? name : `${name} ${y < 0 ? "↑" : "↓"}`;
+        // The title keeps the line above the highest label.
+        let ly = Math.min(Math.max(y, 26), mediaSize.height - 10);
+        const down = y < mediaSize.height / 2;
+        for (let guard = 0; guard < 3 && placed.some((other) => Math.abs(other - ly) < 14); guard += 1) ly += down ? 14 : -14;
         placed.push(ly);
-        context.font = `${weight} 10.5px ${fan.font}`;
+        context.font = `${weight} 11px ${fan.font}`;
         const width = context.measureText(text).width;
         const right = x1 - 8;
         context.fillStyle = fan.colors.card;
@@ -401,14 +402,24 @@ export class TargetFanPrimitive extends BasePrimitive {
         context.fillStyle = color;
         context.fillText(text, right, ly + 0.5);
       };
-      label(yMean, fan.labels.mean, fan.colors.mean, "600");
-      label(yHigh, fan.labels.high, fan.colors.text, "500");
-      label(yLow, fan.labels.low, fan.colors.text, "500");
+      // From the side the fan leans to, so labels pushed apart stay in price order.
+      const labels = [
+        [yHigh, fan.labels.high, fan.colors.text, "500"],
+        [yMean, fan.labels.mean, fan.colors.mean, "600"],
+        [yLow, fan.labels.low, fan.colors.text, "500"],
+      ] as const;
+      for (const [y, name, color, weight] of yMean <= y0 ? labels : [...labels].reverse()) label(y, name, color, weight);
       // Title above the cone
-      context.font = `500 10px ${fan.font}`;
-      context.fillStyle = fan.colors.muted;
+      const titleY = Math.max(10, Math.min(...placed) - 15);
+      context.font = `500 11px ${fan.font}`;
       context.textAlign = "right";
-      context.fillText(fan.labels.title, x1 - 8, Math.min(yHigh, yMean, yLow, y0) - 16);
+      const titleWidth = context.measureText(fan.labels.title).width;
+      context.fillStyle = fan.colors.card;
+      context.globalAlpha = 0.85;
+      context.fillRect(x1 - 8 - titleWidth - 4, titleY - 7, titleWidth + 8, 14);
+      context.globalAlpha = 1;
+      context.fillStyle = fan.colors.muted;
+      context.fillText(fan.labels.title, x1 - 8, titleY);
       context.restore();
     });
   }

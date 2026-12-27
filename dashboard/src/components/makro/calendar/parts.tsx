@@ -26,7 +26,7 @@ export function ImportanceMarker({ level, className }: { level: Importance; clas
 
 export function ImportanceText({ level, locale, className }: { level: Importance; locale: Locale; className?: string }) {
   return (
-    <span className={cn("whitespace-nowrap text-[11px] font-medium", IMPORTANCE_TEXT[level], className)}>
+    <span className={cn("whitespace-nowrap text-2xs font-medium", IMPORTANCE_TEXT[level], className)}>
       {IMPORTANCE_LABELS[level][locale]}
     </span>
   );
@@ -54,7 +54,7 @@ export function CountryCodeBadge({ code, className }: { code: string; className?
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex h-4 min-w-[1.5rem] shrink-0 items-center justify-center rounded-sm border border-border bg-muted/60 px-1 font-mono text-[10px] font-medium uppercase leading-none tracking-wider text-foreground",
+        "inline-flex h-4 min-w-[1.5rem] shrink-0 items-center justify-center rounded-sm border border-border bg-muted/60 px-1 font-mono text-2xs font-medium leading-none text-foreground",
         className,
       )}
     >

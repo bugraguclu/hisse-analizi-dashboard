@@ -16,7 +16,8 @@
     "isolatedModules": true,
     "paths": {
       "@/*": ["./*"],
-      "@/types": ["../dashboard/src/types/index.ts"]
+      "@/types": ["../dashboard/src/types/index.ts"],
+      "@/lib/i18n": ["../dashboard/src/lib/i18n.ts"]
     }
   },
   "include": ["app/**/*.ts", "app/**/*.tsx", "components/**/*.ts", "components/**/*.tsx", "contexts/**/*.ts", "contexts/**/*.tsx", "lib/**/*.ts", "lib/**/*.tsx"],

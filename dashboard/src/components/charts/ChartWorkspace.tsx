@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Hourglass, RotateCcw, X } from "lucide-react";
+import { onlineManager } from "@tanstack/react-query";
+import { Hourglass, RotateCcw, WifiOff, X } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState } from "@/components/shared/ErrorState";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
-import { useMarketStatus } from "@/hooks/use-market-status";
+import { useSessionStatus } from "@/components/dashboard/queries";
 import { useNow } from "@/hooks/use-now";
 import { cn } from "@/lib/utils";
 import type { ChartPeriod } from "@/types";
@@ -51,6 +53,8 @@ export interface SummaryState {
   hoverIndex: number | null;
   /** Cards have no date/OHLC legend row: their summary line carries the hovered bar's figures. */
   mode: "card" | "fullscreen";
+  /** Full screen on a phone: only what belongs to the chart itself, every line costs height. */
+  tight: boolean;
 }
 
 export interface ChartWorkspaceProps {
@@ -112,6 +116,28 @@ export interface ChartWorkspaceProps {
   belowToolbar?: ReactNode;
   /** One-click comparisons above the compare search (BIST 100, the sector index, peers). */
   compareSuggestions?: ReadonlyArray<CompareSuggestion>;
+}
+
+/** Keyboard Lock API (Chromium): lets a full-screen page receive Escape. */
+function escapeKey(): { lock?: (keys: string[]) => Promise<void>; unlock?: () => void } | undefined {
+  return (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void } }).keyboard;
+}
+
+/** Tab goes round inside the full-screen chart instead of into the page it covers. */
+function keepTabInside(event: KeyboardEvent, dialog: HTMLElement | null) {
+  const active = document.activeElement;
+  // Focus in an open menu or popover (outside the dialog in the document) follows that popup's own rules.
+  if (!dialog || event.defaultPrevented || (active && active !== document.body && !dialog.contains(active))) return;
+  const stops = Array.from(dialog.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex]")).filter(
+    (element) => element.tabIndex >= 0 && !element.matches(":disabled") && element.getClientRects().length > 0,
+  );
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  if (!first || !last) return;
+  if (active === (event.shiftKey ? first : last) || !dialog.contains(active)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -176,6 +202,14 @@ export function ChartWorkspace({
   const [indicatorsOpen, setIndicatorsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [view, setView] = useState<ChartView | null>(null);
+  // A view is bar positions in one series: with the next period's bars it would name other days until
+  // the plot reports again (a frame or two of wrong figures). Until then the whole period counts.
+  const viewKey = series ? `${series.symbol}|${series.period}|${series.interval}` : null;
+  const [viewOf, setViewOf] = useState(viewKey);
+  if (viewOf !== viewKey) {
+    setViewOf(viewKey);
+    setView(null);
+  }
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [compareItems, setCompareItems] = useState<CompareItem[]>([]);
   const [canUndo, setCanUndo] = useState(false);
@@ -185,9 +219,14 @@ export function ChartWorkspace({
   const unitLabel = unit === "TRY" ? null : t(`unit.long.${unit}`);
   // Prices of a drawing only mean something in one unit: every unit but lira keeps its own set.
   const [drawings, setDrawings] = useDrawings(unit === "TRY" ? symbol : `${symbol}@${unit}`);
+  const [liraDrawings] = useDrawings(symbol);
+  // Offline, a request waits for the connection: "updating" would never come true.
+  const online = useSyncExternalStore((onChange) => onlineManager.subscribe(onChange), () => onlineManager.isOnline(), () => true);
   const narrow = useMediaQuery("(max-width: 639px)");
   // Landscape phones: every row above the plot costs chart height.
   const short = useMediaQuery("(max-height: 520px)");
+  // A phone in full screen, held either way: the card's short toolbar, no drawing rail.
+  const phoneScreen = narrow || short;
 
   const activeFeatures = fullscreen ? fullscreenFeatures : features;
   const compareQ = useCompareSeries(activeFeatures.compare ? compareItems : [], period, requestCurrency(effectiveUnit(prefs.unit, period)));
@@ -199,6 +238,7 @@ export function ChartWorkspace({
       }),
     [compareItems, compareQ.series, convertSeries],
   );
+  const failedCompare = activeFeatures.compare ? compareItems.filter((_, i) => compareQ.failed[i]) : [];
   const eventsQ = useChartEvents(symbol, locale, kind === "ticker" && activeFeatures.events && prefs.events);
   const chartEvents = kind === "ticker" && activeFeatures.events && prefs.events ? (eventsQ.data ?? []) : [];
 
@@ -213,6 +253,17 @@ export function ChartWorkspace({
     return true;
   };
 
+  /** A tool from the toolbar, a shortcut or the chart. Placing on a chart that hides its drawings would do nothing visible: show them. */
+  const chooseTool = (next: DrawingTool) => {
+    setTool(next);
+    if (prefs.drawingsHidden && next !== "cursor" && next !== "measure") onPrefsChange({ ...prefs, drawingsHidden: false });
+  };
+
+  const hideDrawings = (hidden: boolean) => {
+    if (hidden) setTool("cursor");
+    onPrefsChange({ ...prefs, drawingsHidden: hidden });
+  };
+
   const openFullscreen = () => {
     setFullscreen(true);
     setView(null);
@@ -225,6 +276,9 @@ export function ChartWorkspace({
         .requestFullscreen({ navigationUI: "hide" })
         .then(() => {
           nativeFullscreenRef.current = true;
+          // The browser takes the first Escape for itself and would close everything; here it first
+          // puts down the tool or the open menu. Chromium hands the key over (holding it still exits).
+          return escapeKey()?.lock?.(["Escape"]);
         })
         .catch(() => {});
     }
@@ -232,17 +286,29 @@ export function ChartWorkspace({
 
   const closeFullscreen = () => {
     setFullscreen(false);
+    // The card shows no sign of a tool picked on the full-screen rail: the next drag would draw.
+    setTool("cursor");
     setView(null);
     handleHover(null);
+    escapeKey()?.unlock?.();
     if (nativeFullscreenRef.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     nativeFullscreenRef.current = false;
   };
+
+  /** The browser left its full screen by itself: true when that Escape was meant for a tool or a menu. */
+  const escapeWasForTool = useEffectEvent(() => {
+    if (tool === "cursor" && !document.querySelector("[data-popup-open]")) return false;
+    setTool("cursor");
+    return true;
+  });
 
   // Leaving the browser's full screen (Esc, system gesture) also leaves the chart's.
   useEffect(() => {
     const onChange = () => {
       if (!document.fullscreenElement && nativeFullscreenRef.current) {
         nativeFullscreenRef.current = false;
+        // Browsers that keep Escape to themselves: the chart stays over the page, the tool goes.
+        if (escapeWasForTool()) return;
         setFullscreen(false);
         setView(null);
         setHoverIndex(null);
@@ -255,6 +321,7 @@ export function ChartWorkspace({
       // Navigating away mid full screen must not leave the next page in it.
       if (native.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
       native.current = false;
+      escapeKey()?.unlock?.();
     };
   }, []);
 
@@ -267,6 +334,7 @@ export function ChartWorkspace({
     const previousOverflow = root.style.overflow;
     root.style.overflow = "hidden";
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") keepTabInside(event, dialogRef.current);
       if (event.key !== "Escape" || event.defaultPrevented) return;
       // An open menu or popover takes the Escape first.
       if (document.querySelector("[data-popup-open]")) return;
@@ -283,6 +351,17 @@ export function ChartWorkspace({
       requestAnimationFrame(() => card?.querySelector<HTMLElement>('[data-chart-action="fullscreen"]')?.focus());
     };
   }, [fullscreen]);
+
+  // Closing the row under the toolbar (the cost editor) removes the focused field: hand focus back to the
+  // menu that opened it instead of dropping it on the page.
+  const hasRow = Boolean(belowToolbar);
+  const hadRow = useRef(hasRow);
+  useEffect(() => {
+    const closed = hadRow.current && !hasRow;
+    hadRow.current = hasRow;
+    if (!closed || (document.activeElement && document.activeElement !== document.body)) return;
+    (dialogRef.current ?? rootRef.current)?.querySelector<HTMLElement>('[data-chart-action="options"]')?.focus({ preventScroll: true });
+  }, [hasRow]);
 
   // Leaving the card's drawing strip drops a half-chosen tool.
   const setDrawStrip = (open: boolean) => {
@@ -327,8 +406,8 @@ export function ChartWorkspace({
         const next = DRAWING_SHORTCUTS[event.code];
         if (!next) return;
         if (next !== "measure" && !activeFeatures.drawings) return;
-        setTool((current) => (current === next ? "cursor" : next));
-        if (!fullscreen || narrow) setDrawOpen(true);
+        chooseTool(tool === next ? "cursor" : next);
+        if (!fullscreen || narrow || short) setDrawOpen(true);
       }
       event.preventDefault();
       return;
@@ -348,17 +427,27 @@ export function ChartWorkspace({
   };
 
   const now = useNow();
-  const market = useMarketStatus();
+  const market = useSessionStatus();
   const clock = now !== null ? formatWallTime(toChartTime(now), "time") : null;
   const intraday = series?.interval === "intraday";
   const hasVolume = series ? series.bars.some((bar) => bar.volume !== null && bar.volume > 0) : false;
   // Panes the chart will actually stack (FinancialChart skips hidden and unavailable ones).
-  const paneCount = activeFeatures.indicators
-    ? prefs.indicators.filter((config) => {
+  const stackedPanes = useMemo(
+    () =>
+      prefs.indicators.filter((config) => {
         const def = INDICATORS[config.kind];
         return def.placement === "pane" && !config.hidden && !(def.requires?.intraday && !intraday) && !(def.requires?.volume && !hasVolume);
-      }).length
-    : 0;
+      }),
+    [prefs.indicators, intraday, hasVolume],
+  );
+  const paneCount = activeFeatures.indicators ? stackedPanes.length : 0;
+  // A landscape phone has room for the price and one indicator pane; the toolbar row says what waits.
+  const lowScreen = fullscreen && short;
+  const crowdedOut = useMemo(() => (lowScreen && activeFeatures.indicators ? stackedPanes.slice(1) : []), [lowScreen, activeFeatures.indicators, stackedPanes]);
+  const shownIndicators = useMemo(
+    () => (!activeFeatures.indicators ? [] : crowdedOut.length > 0 ? prefs.indicators.filter((item) => !crowdedOut.includes(item)) : prefs.indicators),
+    [activeFeatures.indicators, crowdedOut, prefs.indicators],
+  );
   const totalHeight = height + paneCount * paneHeight;
   const periodText = periodOptions.find((option) => option.value === (series?.period ?? period))?.title ?? "";
 
@@ -375,8 +464,14 @@ export function ChartWorkspace({
         />
       );
     }
-    if (status.error && !series) return <ErrorState compact message={errorMessage} onRetry={status.onRetry} />;
-    if (!series || series.bars.length === 0) return <EmptyState compact message={emptyMessage} />;
+    if (!series || series.bars.length === 0) {
+      // As tall as the chart it stands in for: the page below must not jump up and back again.
+      return (
+        <div className={cn("flex flex-col justify-center", fill && "min-h-0 flex-1")} style={fill ? undefined : { minHeight: height }}>
+          {status.error && !series ? <ErrorState compact message={errorMessage} onRetry={status.onRetry} /> : <EmptyState compact message={emptyMessage} />}
+        </div>
+      );
+    }
     return (
       <div className={cn("relative flex min-h-0 flex-col", fill && "flex-1")}>
         <div
@@ -387,8 +482,8 @@ export function ChartWorkspace({
             handleRef={chartRef}
             series={series}
             type={prefs.type}
-            indicators={activeFeatures.indicators ? prefs.indicators : []}
-            onIndicatorsChange={activeFeatures.indicators ? (indicators) => onPrefsChange({ ...prefs, indicators }) : undefined}
+            indicators={shownIndicators}
+            onIndicatorsChange={activeFeatures.indicators ? (indicators) => onPrefsChange({ ...prefs, indicators: [...indicators, ...crowdedOut] }) : undefined}
             volume={prefs.volume}
             compare={compareSeries}
             onCompareRemove={removeCompare}
@@ -396,19 +491,19 @@ export function ChartWorkspace({
             padToSessionEnd={padToSessionEnd}
             height={fill ? "fill" : totalHeight}
             paneHeight={paneHeight}
-            extremes={prefs.extremes}
+            extremes={prefs.extremes && !lowScreen}
             scale={prefs.scale}
             onScaleChange={(scale) => onPrefsChange({ ...prefs, scale })}
             // Cards stay clean; full screen keeps the viewer's watermark setting.
             watermark={
-              prefs.watermark && mode === "fullscreen"
+              prefs.watermark && mode === "fullscreen" && !short
                 ? { title: symbol, subtitle: [name, periodText, unit === "TRY" ? null : t(`unit.short.${unit}`)].filter(Boolean).join(" · ") }
                 : null
             }
             grid={prefs.grid}
             events={chartEvents}
             tool={tool}
-            onToolChange={setTool}
+            onToolChange={chooseTool}
             drawings={activeFeatures.drawings ? drawings : undefined}
             onDrawingsChange={activeFeatures.drawings ? setDrawings : undefined}
             drawingsVisible={!prefs.drawingsHidden}
@@ -428,30 +523,30 @@ export function ChartWorkspace({
             }}
             valueFormatter={formatter}
             onSnapshot={snapshotAction}
-            legendMode={mode === "card" ? "overlays" : "full"}
+            // Hosts without a summary line of their own keep the chart's legend row.
+            legendMode={mode === "card" || (phoneScreen && (summary || short)) ? "overlays" : "full"}
             dragMeasure={mode === "card"}
             {...layers}
+            // Too low for a price fan: a landscape phone gives the height to the bars.
+            targets={lowScreen ? null : layers?.targets}
+            // The "events" switch covers the expected ones after the last bar too.
+            upcoming={prefs.events ? layers?.upcoming : undefined}
           />
         </div>
         {/* The card's toolbar has no zoom buttons: a zoomed or panned card offers the way back here. */}
         {mode === "card" && view !== null && !view.isDefault && !busy ? (
-          <button
-            type="button"
-            onClick={() => chartRef.current?.reset()}
-            title={t("action.reset")}
-            className="absolute right-0 top-0 z-[5] inline-flex items-center gap-1 rounded-md border border-border bg-card/95 px-2 py-0.5 text-[11px] font-medium text-muted-foreground outline-none motion-press-subtle hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-3"
-          >
-            <RotateCcw aria-hidden className="h-3 w-3" />
+          <Button variant="outline" size="xs" onClick={() => chartRef.current?.reset()} title={t("action.reset")} className="absolute right-0 top-0 z-[5] text-muted-foreground hover:text-foreground">
+            <RotateCcw aria-hidden />
             {t("action.resetShort")}
-          </button>
+          </Button>
         ) : null}
         {busy ? (
           <span
             role="status"
-            className="pointer-events-none absolute right-0 top-0 inline-flex items-center gap-1 rounded-sm bg-card/90 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+            className="pointer-events-none absolute right-0 top-0 inline-flex items-center gap-1 rounded-sm bg-card/90 px-1.5 py-0.5 text-2xs text-muted-foreground"
           >
-            <Hourglass aria-hidden className="h-3 w-3 skeleton-pulse" />
-            {t("chart.updating")}
+            {online ? <Hourglass aria-hidden className="h-3 w-3 skeleton-pulse" /> : <WifiOff aria-hidden className="h-3 w-3" />}
+            {t(online ? "chart.updating" : "chart.offline")}
           </span>
         ) : null}
       </div>
@@ -459,14 +554,17 @@ export function ChartWorkspace({
   };
 
   const renderBody = (mode: "card" | "fullscreen") => {
-    const rail = mode === "fullscreen" && activeFeatures.drawings && !narrow;
+    const rail = mode === "fullscreen" && activeFeatures.drawings && !phoneScreen;
     const strip = activeFeatures.drawings && drawOpen && !rail;
+    // A phone in full screen keeps the card's short rows: every other line costs chart height.
+    const simple = mode === "card" || phoneScreen;
     return (
       <>
-        {series && series.bars.length > 0 && summary && !(mode === "fullscreen" && short) ? summary({ series, view, hoverIndex, mode }) : null}
+        {series && series.bars.length > 0 && summary && !lowScreen ? summary({ series, view, hoverIndex, mode: simple ? "card" : mode, tight: simple && mode === "fullscreen" }) : null}
+        <div className={cn("flex items-center gap-x-3", mode === "card" && fillCardHeight && "shrink-0")}>
         <ChartToolbar
           mode={mode}
-          className={mode === "card" && fillCardHeight ? "shrink-0" : undefined}
+          className="min-w-0 flex-1"
           prefs={prefs}
           onPrefsChange={onPrefsChange}
           defaults={defaults}
@@ -502,22 +600,37 @@ export function ChartWorkspace({
           onReset={() => chartRef.current?.reset()}
           onSnapshot={snapshotAction}
           onShortcuts={() => setShortcutsOpen(true)}
-          compact={narrow}
-          simple={mode === "card"}
+          compact={narrow || (short && mode === "fullscreen")}
+          simple={simple}
           period={period}
           dragMeasure={mode === "card"}
-          targets={targetsToggle}
+          targets={lowScreen ? null : targetsToggle}
           onCostEdit={onCostEdit}
         />
+        {lowScreen ? (
+          <span className="flex shrink-0 flex-col items-end text-2xs text-muted-foreground">
+            {crowdedOut.length > 0 ? <span>{t("panes.noRoom", { n: crowdedOut.length })}</span> : null}
+            <ChartAttribution />
+          </span>
+        ) : null}
+        </div>
         {belowToolbar}
+        {failedCompare.length > 0 && !compareQ.pending ? (
+          <p role="status" className="-mt-1 flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
+            {failedCompare.map((item) => t("compare.failed", { symbol: item.label })).join(" · ")}
+            <Button variant="text" size="inline" onClick={compareQ.retry} className="font-medium text-foreground">
+              {t("compare.retry")}
+            </Button>
+          </p>
+        ) : null}
         {strip ? (
           <DrawingToolbar
             tool={tool}
-            onToolChange={setTool}
+            onToolChange={chooseTool}
             orientation="horizontal"
             count={drawings.length}
             hidden={prefs.drawingsHidden}
-            onHiddenChange={(hidden) => onPrefsChange({ ...prefs, drawingsHidden: hidden })}
+            onHiddenChange={hideDrawings}
             magnet={prefs.magnet}
             onMagnetChange={(magnet) => onPrefsChange({ ...prefs, magnet })}
             onClearAll={() => chartRef.current?.clearDrawings()}
@@ -526,16 +639,19 @@ export function ChartWorkspace({
             className="-mt-1"
           />
         ) : null}
+        {strip && unit !== "TRY" && drawings.length === 0 && liraDrawings.length > 0 ? (
+          <p className="-mt-1 text-2xs text-muted-foreground">{t("draw.liraOnly", { n: liraDrawings.length })}</p>
+        ) : null}
         {mode === "fullscreen" ? (
           <div className="flex min-h-0 flex-1 gap-3">
             {rail ? (
               <DrawingToolbar
                 tool={tool}
-                onToolChange={setTool}
+                onToolChange={chooseTool}
                 orientation="vertical"
                 count={drawings.length}
                 hidden={prefs.drawingsHidden}
-                onHiddenChange={(hidden) => onPrefsChange({ ...prefs, drawingsHidden: hidden })}
+                onHiddenChange={hideDrawings}
                 magnet={prefs.magnet}
                 onMagnetChange={(magnet) => onPrefsChange({ ...prefs, magnet })}
                 onClearAll={() => chartRef.current?.clearDrawings()}
@@ -547,7 +663,7 @@ export function ChartWorkspace({
             <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
               {renderChart(mode)}
               {tableOn && series && series.bars.length > 0 ? (
-                <ChartDataTable series={series} view={view} symbol={symbol} format={formatter} className="max-h-56 shrink-0" />
+                <ChartDataTable series={series} view={view} symbol={symbol} format={formatter} className={cn("shrink-0", short ? "max-h-[45%]" : "max-h-56")} />
               ) : null}
             </div>
           </div>
@@ -599,8 +715,8 @@ export function ChartWorkspace({
             >
               <header className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 sm:px-4", short ? "py-1" : "py-2")}>
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                  <h2 className="font-mono text-[15px] font-semibold tracking-tight text-foreground">{symbol}</h2>
-                  {name ? <span className="hidden max-w-[16rem] truncate text-xs text-muted-foreground md:inline">{name}</span> : null}
+                  <h2 className="font-mono text-base font-semibold tracking-tight text-foreground">{symbol}</h2>
+                  {name && !short ? <span className="hidden max-w-[16rem] truncate text-xs text-muted-foreground md:inline">{name}</span> : null}
                   {headline}
                 </div>
                 <SegmentedControl
@@ -616,30 +732,33 @@ export function ChartWorkspace({
                 </ToolButton>
               </header>
               <div className={cn("flex min-h-0 flex-1 flex-col px-3 sm:px-4", short ? "gap-2 pb-1 pt-2" : "gap-3 pb-2 pt-3")}>{renderBody("fullscreen")}</div>
-              <footer className="flex items-center justify-between gap-3 whitespace-nowrap border-t border-border px-3 py-1.5 text-[10px] text-muted-foreground sm:px-4">
-                <a
-                  href="https://www.tradingview.com/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-w-0 truncate rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
-                >
-                  {t("attribution")}
-                </a>
-                <span className="flex shrink-0 items-center gap-3 font-mono tabular-nums">
-                  {market ? (
-                    <span className="inline-flex items-center gap-1.5" title={t(market.isOpen ? "chart.marketOpen" : "chart.marketClosed")}>
-                      <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", market.isOpen ? "bg-up" : "bg-muted-foreground/60")} />
-                      <span className="hidden sm:inline">{t(market.isOpen ? "chart.marketOpen" : "chart.marketClosed")}</span>
-                    </span>
-                  ) : null}
-                  {clock ? (
-                    <span>
-                      {t("chart.istanbulTime", { time: clock })}
-                      <span className="hidden sm:inline"> (UTC+3)</span>
-                    </span>
-                  ) : null}
-                </span>
-              </footer>
+              {/* On a landscape phone the footer's line goes to the chart; the licence's link moves to the toolbar row. */}
+              {short ? null : (
+                <footer className="flex items-center justify-between gap-3 whitespace-nowrap border-t border-border px-3 py-1.5 text-2xs text-muted-foreground sm:px-4">
+                  <a
+                    href="https://www.tradingview.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  >
+                    {t("attribution")}
+                  </a>
+                  <span className="flex shrink-0 items-center gap-3 font-mono tabular-nums">
+                    {market ? (
+                      <span className="inline-flex items-center gap-1.5" title={t(market.isOpen ? "chart.marketOpen" : "chart.marketClosed")}>
+                        <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", market.isOpen ? "bg-up" : "bg-muted-foreground/60")} />
+                        <span className="hidden sm:inline">{t(market.isOpen ? "chart.marketOpen" : "chart.marketClosed")}</span>
+                      </span>
+                    ) : null}
+                    {clock ? (
+                      <span>
+                        {t("chart.istanbulTime", { time: clock })}
+                        <span className="hidden sm:inline"> (UTC+3)</span>
+                      </span>
+                    ) : null}
+                  </span>
+                </footer>
+              )}
             </div>,
             document.body,
           )}
@@ -660,7 +779,7 @@ export function ChartAttribution({ className }: { className?: string }) {
       href="https://www.tradingview.com/"
       target="_blank"
       rel="noopener noreferrer"
-      className={cn("rounded-sm underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/60", className)}
+      className={cn("rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", className)}
     >
       {t("attribution")}
     </a>

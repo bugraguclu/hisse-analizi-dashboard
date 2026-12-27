@@ -14,8 +14,8 @@ export interface SegmentedOption<T extends string | number> {
 }
 
 const SIZE_CLASS = {
-  xs: "h-6 px-2 text-[10px] pointer-coarse:min-h-11",
-  sm: "h-7 px-2 sm:px-2.5 text-[11px] pointer-coarse:min-h-11",
+  xs: "h-6 px-2 text-2xs pointer-coarse:min-h-11",
+  sm: "h-7 px-2 sm:px-2.5 text-2xs pointer-coarse:min-h-11",
   md: "h-8 px-2.5 sm:px-3 text-xs pointer-coarse:min-h-11",
 } as const;
 
@@ -247,7 +247,7 @@ export function SegmentedControl<T extends string | number>({
         } as CSSProperties}
         className={cn(
           "pointer-events-none absolute left-0 top-0 z-0 will-change-transform",
-          pill ? "rounded-[calc(var(--radius)-1px)] bg-muted" : "bg-foreground",
+          pill ? "rounded-sm bg-muted" : "bg-foreground",
         )}
       />
       {options.map((option, index) => {
@@ -267,10 +267,10 @@ export function SegmentedControl<T extends string | number>({
             onClick={() => select(index)}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
-              "relative z-[1] inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-medium outline-none motion-press-subtle",
+              "relative z-[1] inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-medium motion-press-subtle",
               "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40",
               SIZE_CLASS[size],
-              pill ? "rounded-[3px]" : "rounded-t-sm",
+              pill ? "rounded-sm" : "rounded-t-sm",
               active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >

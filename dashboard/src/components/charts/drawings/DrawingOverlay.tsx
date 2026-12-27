@@ -56,7 +56,7 @@ export function DrawingOverlay({ edit, hint, coarse, onColor, onDashedToggle, on
         <div className="pointer-events-none absolute inset-x-0 bottom-0.5 z-[3] flex justify-center px-2">
           <span
             role="status"
-            className="rounded-md border border-border bg-popover px-2.5 py-1 text-center text-[11px] font-medium leading-4 text-popover-foreground"
+            className="rounded-md border border-border bg-popover px-2.5 py-1 text-center text-2xs font-medium leading-4 text-popover-foreground"
           >
             {hint}
           </span>
@@ -82,7 +82,9 @@ function EditBar({
   onDelete: () => void;
 }) {
   const { t } = useDrawingI18n();
-  const barHeight = coarse ? 50 : 34;
+  // Colours and buttons side by side need this much; a phone's plot has less and gets two rows.
+  const twoRows = coarse && anchor.paneWidth < 390;
+  const barHeight = twoRows ? 94 : coarse ? 50 : 34;
   // Above the drawing's top-most point; below it when that would leave the pane, else pinned to the top.
   let top: number;
   let above = false;
@@ -103,10 +105,13 @@ function EditBar({
       data-drawing-overlay=""
       role="toolbar"
       aria-label={t("edit.label")}
-      className="absolute left-0 z-[4] flex items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 text-[11px] text-popover-foreground pointer-coarse:gap-1"
+      className={cn(
+        "absolute left-0 z-[4] flex items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 text-2xs text-popover-foreground",
+        twoRows ? "w-56 flex-wrap justify-end" : "pointer-coarse:gap-1",
+      )}
       style={{ top, transform: `translate(${translateX}, ${above ? "-100%" : "0"})` }}
     >
-      <div role="group" aria-label={t("edit.color")} className="flex items-center pointer-coarse:gap-1">
+      <div role="group" aria-label={t("edit.color")} className={cn("flex items-center", !twoRows && "pointer-coarse:gap-1", twoRows && "w-full")}>
         {DRAWING_COLORS.map((color) => {
           const name = t(COLOR_NAMES[String(color)] ?? "color.-1");
           const current = color === drawing.color;
@@ -119,20 +124,20 @@ function EditBar({
               aria-pressed={current}
               onClick={() => onColor(color)}
               className={cn(
-                "inline-flex items-center justify-center rounded-md outline-none motion-press-subtle hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/60",
-                coarse ? "h-11 w-11" : "h-7 w-6",
+                "inline-flex items-center justify-center rounded-md motion-press-subtle hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                twoRows ? "h-11 w-9" : coarse ? "h-11 w-11" : "h-7 w-6",
               )}
             >
               <span
                 aria-hidden
-                className={cn("h-3.5 w-3.5 rounded-[3px]", current && "ring-1 ring-foreground/70 ring-offset-1 ring-offset-popover")}
+                className={cn("h-3.5 w-3.5 rounded-sm", current && "ring-1 ring-foreground/70 ring-offset-1 ring-offset-popover")}
                 style={{ background: swatchColor(color) }}
               />
             </button>
           );
         })}
       </div>
-      <ToolbarDivider />
+      {twoRows ? null : <ToolbarDivider />}
       <ToolButton size={size} label={t("edit.dashed")} pressed={drawing.dashed === true} onClick={onDashedToggle}>
         <DashedLineIcon />
       </ToolButton>

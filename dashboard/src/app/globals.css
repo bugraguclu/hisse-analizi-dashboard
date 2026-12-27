@@ -1,7 +1,18 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+/* These two name off-scale sizes only to find them; no classes from there. */
+@source not "../../scripts/type-scale.mjs";
+@source not "../lib/type-scale.test.ts";
+
+/* Paper is always light: browsers leave out backgrounds, so dark-theme text would print pale on white. */
+@custom-variant dark {
+  @media not print {
+    &:is(.dark *) {
+      @slot;
+    }
+  }
+}
 @custom-variant focus-visible (
   &:where(
     html[data-keyboard] *,
@@ -60,6 +71,8 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
   --color-skeleton: color-mix(in oklab, var(--foreground) 16%, var(--card));
+  /* A row, option or card under the pointer. Opaque, so a sticky cell can use it too. */
+  --color-row-hover: color-mix(in oklab, var(--muted) 60%, var(--card));
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -86,6 +99,33 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * The type scale: every font size on the site is one of these steps, and nothing is
+ * smaller than 11px. scripts/type-scale.mjs keeps other sizes out of the code and
+ * lib/utils.ts tells tailwind-merge the names. A step without a line height leaves
+ * the inherited one alone.
+ */
+@theme {
+  --text-*: initial;
+  --text-2xs: 0.6875rem; /* 11px: labels, meta lines, table heads, chart axes */
+  --text-xs: 0.75rem; /* 12px: table cells, secondary text */
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-ui: 0.8125rem; /* 13px: buttons, fields, list rows */
+  --text-sm: 0.875rem; /* 14px: running text */
+  --text-sm--line-height: calc(1.25 / 0.875);
+  --text-base: 1rem; /* 16px: section headings, fields on touch screens */
+  --text-base--line-height: calc(1.5 / 1);
+  --text-lg: 1.125rem; /* 18px: small headline figures */
+  --text-lg--line-height: calc(1.75 / 1.125);
+  --text-xl: 1.375rem; /* 22px: headline figures, dialog titles */
+  --text-xl--line-height: calc(1.75 / 1.375);
+  --text-title: clamp(1.75rem, 1.35rem + 0.9vw, 2rem); /* 28px on phones, 32px on desktop: page titles, index level */
+  --text-title--line-height: 1.15;
+  /* Every transition-* class runs on the press token (lib/motion.ts) unless it names its own. */
+  --default-transition-duration: var(--motion-press);
+  --default-transition-timing-function: var(--motion-ease-out);
+}
+
 :root {
   /* Neutral "paper" palette: warm porcelain page (#f5f4f1), white panels, ink text.
      Hue 85 at chroma <= 0.006 reads as neutral warm paper, never blue. */
@@ -104,7 +144,7 @@
   --muted-foreground: oklch(0.48 0.008 75);
   --accent: oklch(0.944 0.004 85);
   --accent-foreground: oklch(0.205 0.006 75);
-  --destructive: oklch(0.545 0.2 26);
+  --destructive: oklch(0.51 0.19 26);
   --destructive-foreground: oklch(0.985 0.002 85);
   --border: oklch(0.902 0.005 85);
   --input: oklch(0.875 0.005 85);
@@ -121,15 +161,16 @@
   --chart-5: oklch(0.56 0.01 75);
   /* Small radii: panels (rounded-2xl) ~7px, controls (rounded-md/lg) 3-4px. */
   --radius: 0.25rem;
-  /* Price direction: UP = green, DOWN = red (both >= 4.5:1 on the light panels). */
-  --up: oklch(0.54 0.13 155);
-  --down: oklch(0.545 0.2 26);
-  /* Darkened for AA: ≥4.5:1 as text on its own bg-warn/10 chip and on cards. */
-  --warn: oklch(0.52 0.11 68);
+  /* Price direction: UP = green, DOWN = red. All three keep >= 4.5:1 as text on every
+     surface, also on their own 10 % tint over a muted row (e2e/a11y.spec.ts checks it). */
+  --up: oklch(0.48 0.115 155);
+  --down: oklch(0.51 0.19 26);
+  --warn: oklch(0.5 0.105 68);
   --surface: oklch(0.96 0.003 85);
   --grid: oklch(0.922 0.004 85);
 }
 
+@media not print {
 .dark {
   /* Neutral near-black: #0e0e0e page, #161616 panels, #2b2b2b hairlines. */
   --background: oklch(0.165 0.002 75);
@@ -165,6 +206,7 @@
   --surface: oklch(0.225 0.002 75);
   --grid: oklch(0.255 0.003 75);
 }
+}
 
 @layer base {
   * {
@@ -199,6 +241,7 @@
     overscroll-behavior: contain;
   }
   dialog::backdrop {
+    background-color: rgb(0 0 0 / 0.4);
     overflow: hidden;
     overscroll-behavior: contain;
   }
@@ -269,6 +312,22 @@ html[data-keyboard] .close-icon-btn:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+/* iOS zooms the page when a focused field is under 16px, in landscape and on iPad widths too. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea {
+    font-size: var(--text-base);
+  }
+}
+/* .sr-only text is absolutely positioned: without this it escapes a scroll container's
+   clipping and widens the page. Base layer, so any positioning utility still wins. */
+@layer base {
+  :where(.overflow-auto, .overflow-x-auto) {
+    position: relative;
+  }
+}
+
 @media (pointer: coarse) {
   .close-icon-btn {
     min-inline-size: 2.75rem;
@@ -280,6 +339,71 @@ html[data-keyboard] .close-icon-btn:focus-visible {
   html[data-keyboard] :where(a:any-link, button, summary, input, select, textarea):focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
+  }
+}
+/* Printing and "save as PDF": the page's content only, whole tables, rows never cut in half. */
+@media print {
+  @page {
+    margin: 14mm 12mm;
+  }
+  html {
+    color-scheme: light !important;
+  }
+  body {
+    --background: #fff;
+    background: #fff;
+    /* Score bars, meters and tints carry meaning. */
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  main {
+    padding: 0 !important;
+  }
+  main :is(.sticky, thead, th) {
+    position: static !important;
+  }
+  main :is([class*="overflow-auto"], [class*="overflow-x-auto"], [class*="overflow-y-auto"], .discovery-table-wrap) {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  /* A card moves to the next page whole; one longer than a page still splits. */
+  main :is(tr, li, canvas, svg, .card-surface) {
+    break-inside: avoid;
+  }
+  main :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+  /* As a flex column a card may be squeezed to what is left of the page and lose its lower half. */
+  main .card-surface {
+    overflow: visible !important;
+  }
+  /* Only what is laid out as flex or grid: a closed dialog is a card too, and stays off the paper. */
+  main .card-surface:is(.flex, .grid) {
+    display: block !important;
+  }
+  /* Cards stack in one plain column: grid and flex boxes are sized before the page breaks are known,
+     so a card pushed to the next page would be drawn over the one after it. */
+  main :is(.grid, .flex-col):has(.card-surface) {
+    display: block !important;
+  }
+  main :is(.grid, .flex-col):has(.card-surface) > * + * {
+    margin-top: 1rem !important;
+  }
+  /* Charts were measured for the screen; on paper they shrink to the column, keeping their shape. */
+  main :is(.recharts-responsive-container, .recharts-wrapper),
+  main :has(> :is(.recharts-responsive-container, .recharts-wrapper)) {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  main .recharts-surface {
+    width: auto !important;
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  /* The chart is a picture painted for the active theme. */
+  .dark main .tv-lightweight-charts {
+    background-color: #161616 !important;
   }
 }
 .motion-fade {
@@ -330,6 +454,25 @@ html[data-keyboard] .close-icon-btn:focus-visible {
 :is(.motion-dialog, .motion-panel)[data-ending-style] {
   transition-duration: var(--motion-surface-exit);
   pointer-events: none;
+}
+/* The same fade for a native <dialog>: it leaves the top layer only once it has faded out. */
+dialog.motion-dialog,
+dialog.motion-dialog::backdrop {
+  opacity: 0;
+  transition: opacity var(--motion-fade-exit) var(--motion-ease-out),
+    overlay var(--motion-fade-exit) allow-discrete,
+    display var(--motion-fade-exit) allow-discrete;
+}
+dialog.motion-dialog[open],
+dialog.motion-dialog[open]::backdrop {
+  opacity: 1;
+  transition-duration: var(--motion-fade);
+}
+@starting-style {
+  dialog.motion-dialog[open],
+  dialog.motion-dialog[open]::backdrop {
+    opacity: 0;
+  }
 }
 .motion-panel-slide {
   transition-property: opacity, translate;
@@ -444,6 +587,53 @@ html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast][data
   border-radius: var(--radius-2xl);
   border: 1px solid var(--border);
   background-color: var(--card);
+}
+
+/* Menus, popovers and suggestion lists: the one floating surface. */
+@utility popover-surface {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-popover);
+  outline: none;
+}
+
+/* Centred dialogs: a card lifted off the page. */
+@utility dialog-surface {
+  border-radius: var(--radius-2xl);
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-dialog);
+  outline: none;
+}
+
+/* What lies behind a dialog or drawer (a native <dialog> gets the same from ::backdrop). */
+@utility dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background-color: rgb(0 0 0 / 0.4);
+}
+
+/* A panel that drops out of its own trigger (filter bar, suggestion list): fades in as it shows. */
+@utility motion-drop {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: opacity var(--motion-popover) var(--motion-ease-out);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+/* A disclosure arrow or a nudged arrow: turns with the press token, jumps under reduced motion. */
+@utility motion-turn {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: rotate var(--motion-press) var(--motion-ease-out),
+      translate var(--motion-press) var(--motion-ease-out),
+      color var(--motion-press) var(--motion-ease-out);
+  }
 }
 
 /* Horizontal scrollers (tab bars, segmented controls, wide tables) without a visible bar. */
@@ -843,8 +1033,19 @@ html[data-soft-keyboard] [data-fb-actions] {
   .discovery-table tbody td::before {
     content: attr(data-label);
     font-family: var(--font-sans);
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--muted-foreground);
     text-align: left;
   }
+}
+
+/* The layout edit bar sticks to the top of the window: what is scrolled into view stops below it. */
+html:has([data-editing]) {
+  scroll-padding-top: 5rem;
+}
+
+/* The site header would come back over that bar on every scroll up: while a layout is
+   edited it keeps its place at the top of the page (a search in use still pins it). */
+html:has([data-editing]) .motion-header:not([data-search], :has(input:focus)) {
+  position: static;
 }

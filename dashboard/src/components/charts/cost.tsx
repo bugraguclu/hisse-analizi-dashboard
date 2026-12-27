@@ -2,28 +2,41 @@
 
 import { useCallback, useId, useState, useSyncExternalStore } from "react";
 import { Wallet, X } from "lucide-react";
-import { parseDecimal } from "@/components/tarama/model";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { parseTypedDecimal } from "@/components/tarama/model";
 import { formatNumber } from "@/lib/format";
 import { WORKSPACE_STORAGE_EVENT } from "@/lib/local-store/storage";
+import { reportUnsaved } from "@/lib/local-store/unsaved";
 import { useChartI18n } from "./i18n";
 
 /** The viewer's average cost per symbol, in lira, kept in this browser only. */
+const KEY_PREFIX = "hisse.chart.cost.";
 const listeners = new Set<() => void>();
+/** Costs the browser refused to store; they still draw their line until the tab closes. `null` = removed. */
+const memory = new Map<string, number | null>();
 
 function subscribe(onChange: () => void) {
   listeners.add(onChange);
-  window.addEventListener("storage", onChange);
-  window.addEventListener(WORKSPACE_STORAGE_EVENT, onChange);
+  // Another tab or a restored backup wrote the stored value: it is the newer one.
+  const onStored = (event: Event) => {
+    if (event instanceof StorageEvent && event.key !== null && !event.key.startsWith(KEY_PREFIX)) return;
+    memory.clear();
+    onChange();
+  };
+  window.addEventListener("storage", onStored);
+  window.addEventListener(WORKSPACE_STORAGE_EVENT, onStored);
   return () => {
     listeners.delete(onChange);
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener(WORKSPACE_STORAGE_EVENT, onChange);
+    window.removeEventListener("storage", onStored);
+    window.removeEventListener(WORKSPACE_STORAGE_EVENT, onStored);
   };
 }
 
 export function useCostPref(symbol: string): [number | null, (cost: number | null) => void] {
-  const key = `hisse.chart.cost.${symbol}`;
+  const key = `${KEY_PREFIX}${symbol}`;
   const read = useCallback(() => {
+    if (memory.has(key)) return memory.get(key) ?? null;
     try {
       const raw = window.localStorage.getItem(key);
       const value = raw === null ? NaN : Number(raw);
@@ -38,8 +51,10 @@ export function useCostPref(symbol: string): [number | null, (cost: number | nul
       try {
         if (next === null) window.localStorage.removeItem(key);
         else window.localStorage.setItem(key, String(next));
+        memory.delete(key);
       } catch {
-        // Storage blocked (private mode): the line simply isn't remembered.
+        memory.set(key, next);
+        reportUnsaved();
       }
       listeners.forEach((listener) => listener());
     },
@@ -48,15 +63,31 @@ export function useCostPref(symbol: string): [number | null, (cost: number | nul
   return [cost, write];
 }
 
+/** Two decimals like every price, up to four when the viewer typed them (an average is rarely round). */
+function costDecimals(cost: number): number {
+  return [2, 3].find((digits) => Math.abs(cost - Number(cost.toFixed(digits))) < 1e-9) ?? 4;
+}
+
 /** Row under the toolbar: "Ortalama maliyetiniz (TL) [____] Kaydet · Kaldır". */
-export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onSave: (cost: number | null) => void; onClose: () => void }) {
-  const { t } = useChartI18n();
+export function CostEditor({
+  cost,
+  lira,
+  onSave,
+  onClose,
+}: {
+  cost: number | null;
+  /** The chart shows lira: only there is the cost line drawn. */
+  lira: boolean;
+  onSave: (cost: number | null) => void;
+  onClose: () => void;
+}) {
+  const { t, locale } = useChartI18n();
   const inputId = useId();
-  const [text, setText] = useState(cost !== null ? formatNumber(cost) : "");
+  const [text, setText] = useState(cost !== null ? formatNumber(cost, costDecimals(cost)) : "");
   const [invalid, setInvalid] = useState(false);
   return (
     <form
-      className="-mt-1 flex flex-wrap items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-[11px]"
+      className="-mt-1 flex flex-wrap items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-2xs"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -65,7 +96,7 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        const value = parseDecimal(text);
+        const value = parseTypedDecimal(text, locale !== "en");
         if (value === null || !(value > 0)) {
           setInvalid(true);
           return;
@@ -78,7 +109,7 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
       <label htmlFor={inputId} className="text-muted-foreground">
         {t("cost.prompt")}
       </label>
-      <input
+      <Input
         id={inputId}
         autoFocus
         inputMode="decimal"
@@ -90,41 +121,33 @@ export function CostEditor({ cost, onSave, onClose }: { cost: number | null; onS
           setText(event.target.value);
           setInvalid(false);
         }}
-        className="h-6 w-24 rounded-sm border border-border bg-transparent px-1.5 font-mono text-[12px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 aria-[invalid=true]:border-down"
+        className="h-6 w-24 px-1.5 font-mono md:text-xs"
       />
-      <button
-        type="submit"
-        className="h-6 rounded-md border border-border px-2 font-medium text-foreground outline-none motion-press hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-3"
-      >
+      <Button type="submit" variant="outline" size="xs">
         {t("cost.save")}
-      </button>
+      </Button>
       {cost !== null ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={() => {
             onSave(null);
             onClose();
           }}
-          className="h-6 rounded-md px-2 text-muted-foreground outline-none motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-3"
         >
           {t("cost.clear")}
-        </button>
+        </Button>
       ) : null}
       {invalid ? (
-        <span id={`${inputId}-error`} role="alert" className="text-[10px] text-down">
+        <span id={`${inputId}-error`} role="alert" className="text-2xs text-destructive">
           {t("cost.invalid")}
         </span>
       ) : (
-        <span className="text-[10px] text-muted-foreground">{t("cost.note")}</span>
+        <span className="text-2xs text-muted-foreground">{t(lira ? "cost.note" : "cost.liraNote")}</span>
       )}
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={t("cost.close")}
-        className="relative ml-auto inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground outline-none motion-press-subtle hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
+      <Button variant="ghost" size="icon-xs" touch="area" onClick={onClose} aria-label={t("cost.close")} className="ml-auto">
+        <X aria-hidden />
+      </Button>
     </form>
   );
 }

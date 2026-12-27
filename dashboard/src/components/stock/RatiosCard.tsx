@@ -3,10 +3,10 @@
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { MeterBar, RATIO_FORMULA_KEY, TooltipNote, TooltipValueRow, useChartTooltip, useMiniChartI18n } from "@/components/charts/mini";
 import { Skeleton } from "@/components/ui/skeleton";
+import { seg } from "@/lib/api";
 import { formatMultiple, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useCompanySector, useRatios } from "./hooks";
-import { useSlotted } from "@/components/workspace/panel";
 import { useStockI18n, type StockKey } from "./i18n";
 import type { SectorMetricKey } from "./sector";
 import { useSectorName } from "./sector-ui";
@@ -73,9 +73,9 @@ const samePeriod = (a: RatioPeriod | null | undefined, b: RatioPeriod | null | u
 const GRID_PLAIN = "grid-cols-[minmax(0,9rem)_1fr_auto]";
 const GRID_SECTOR = "grid-cols-[minmax(0,1fr)_auto_auto] @sm:grid-cols-[minmax(0,9rem)_minmax(2.5rem,1fr)_auto_auto]";
 /**
- * In a layout slot a wide card sets the groups two abreast instead of
- * stretching the bars across it: the same tracks twice with a gutter between,
- * each group spanning one half.
+ * A wide card sets the groups two abreast instead of stretching the bars
+ * across it: the same tracks twice with a gutter between, the profitability
+ * group on the left half and the others on the right.
  */
 const WIDE_PLAIN = {
   grid: "@3xl:grid-cols-[minmax(0,9rem)_1fr_auto_2rem_minmax(0,9rem)_1fr_auto]",
@@ -99,7 +99,6 @@ const WIDE_SECTOR = {
 export function RatiosCard({ ticker }: { ticker: string }) {
   const { t } = useStockI18n();
   const { t: tMini } = useMiniChartI18n();
-  const slotted = useSlotted();
   const periodLabel = usePeriodLabel();
   const ratiosQ = useRatios(ticker);
   const sectorQ = useCompanySector(ticker);
@@ -116,14 +115,14 @@ export function RatiosCard({ ticker }: { ticker: string }) {
   // The column shows while the sector loads (no jump when it lands) and once any row has a median.
   const sectorPending = sectorQ.isPending;
   const withSector = sectorPending || rowOrder.some((key) => sector?.metrics[key]?.median != null);
-  const wide = slotted && groups.length > 1 ? (withSector ? WIDE_SECTOR : WIDE_PLAIN) : null;
+  const wide = groups.length > 1 ? (withSector ? WIDE_SECTOR : WIDE_PLAIN) : null;
 
   return (
     <SectionCard
       title={t("ratios.title")}
       actions={
         mainPeriod ? (
-          <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">{periodLabel(mainPeriod)}</span>
+          <span className="rounded-sm bg-muted px-1.5 py-0.5 text-2xs font-semibold text-muted-foreground">{periodLabel(mainPeriod)}</span>
         ) : null
       }
       footer={
@@ -131,7 +130,11 @@ export function RatiosCard({ ticker }: { ticker: string }) {
           <>
             {t(mainPeriod?.ttm ? "ratios.footerTtmAverages" : "ratios.footer")}
             {withSector && sectorName ? <span className="mt-1 block">{t("ratios.sectorFooter", { sector: sectorName })}</span> : null}
-            <ApiDataMeta path={`/fundamentals/${ticker}/live-ratios`} className="mt-1" />
+            <ApiDataMeta
+              path={`/fundamentals/${seg(ticker)}/live-ratios`}
+              fallbackPath={`/financials/ratios?ticker=${seg(ticker)}`}
+              className="mt-1"
+            />
           </>
         ) : undefined
       }
@@ -147,7 +150,7 @@ export function RatiosCard({ ticker }: { ticker: string }) {
           {withSector ? (
             <div
               aria-hidden
-              className="col-span-full -mx-1.5 grid grid-cols-subgrid px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+              className="col-span-full -mx-1.5 grid grid-cols-subgrid px-1.5 pb-1 text-2xs font-semibold text-muted-foreground"
             >
               <span className="col-start-2 row-start-1 text-right @sm:col-start-3">{ticker}</span>
               <span className="col-start-3 row-start-1 text-right @sm:col-start-4" title={sectorName ?? undefined}>
@@ -167,11 +170,13 @@ export function RatiosCard({ ticker }: { ticker: string }) {
               className={cn(
                 "col-span-full grid grid-cols-subgrid content-start",
                 groupIndex > 0 && "mt-4",
-                wide && (groupIndex % 2 === 0 ? wide.left : wide.right),
+                wide && (groupIndex === 0 ? wide.left : wide.right),
                 wide && groupIndex === 1 && "@3xl:mt-0",
+                // Profitability is as long as the other two together: they stack beside it.
+                wide && groupIndex === 0 && groups.length > 2 && "@3xl:row-span-2",
               )}
             >
-              <h3 className="col-span-full mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t(group.title)}</h3>
+              <h3 className="col-span-full mb-2 text-2xs font-semibold text-muted-foreground">{t(group.title)}</h3>
               <ul className="col-span-full grid grid-cols-subgrid gap-y-0.5 skeleton-rows">
                 {group.rows.map((row) => {
                   const value = ratios?.values[row.key] ?? null;
@@ -204,11 +209,11 @@ export function RatiosCard({ ticker }: { ticker: string }) {
                       key={row.key}
                       {...trigger}
                       className={cn(
-                        "col-span-full -mx-1.5 grid min-h-7 grid-cols-subgrid items-center rounded-sm px-1.5 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/60",
+                        "col-span-full -mx-1.5 grid min-h-7 grid-cols-subgrid items-center rounded-sm px-1.5 transition-colors hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                         withSector && "gap-y-1.5 py-1.5 @sm:gap-y-0 @sm:py-0",
                       )}
                     >
-                      <span className="col-start-1 row-start-1 truncate text-[11px] font-medium text-muted-foreground">{t(row.label)}</span>
+                      <span className="col-start-1 row-start-1 truncate text-2xs font-medium text-muted-foreground">{t(row.label)}</span>
                       <MeterBar
                         value={value}
                         scale={row.scale}
@@ -218,17 +223,17 @@ export function RatiosCard({ ticker }: { ticker: string }) {
                       />
                       <span
                         className={cn(
-                          "text-right font-mono text-[11px] font-bold tabular-nums text-foreground",
+                          "text-right font-mono text-2xs font-bold tabular-nums text-foreground",
                           withSector && "col-start-2 row-start-1 @sm:col-start-3",
                         )}
                       >
                         {formatted}
                         {rowPeriod && !samePeriod(rowPeriod, mainPeriod) ? (
-                          <span className="ml-1 font-sans text-[9px] font-medium text-muted-foreground">({periodLabel(rowPeriod)})</span>
+                          <span className="ml-1 font-sans text-2xs font-medium text-muted-foreground">({periodLabel(rowPeriod)})</span>
                         ) : null}
                       </span>
                       {withSector ? (
-                        <span className="col-start-3 row-start-1 text-right font-mono text-[11px] tabular-nums text-muted-foreground @sm:col-start-4">
+                        <span className="col-start-3 row-start-1 text-right font-mono text-2xs tabular-nums text-muted-foreground @sm:col-start-4">
                           {sectorPending ? (
                             <Skeleton as="span" className="ml-auto h-3 w-10" />
                           ) : (

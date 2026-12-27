@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { formatChangePercent, formatCompact, formatNumber, trendTone, TREND_TEXT_CLASS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { formatChartChange } from "./format";
@@ -34,15 +35,17 @@ function Item({ label, value, className }: { label: ReactNode; value: ReactNode;
 
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon-2xs"
+      touch={null}
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="relative inline-flex h-4 w-4 items-center justify-center self-center rounded-sm text-muted-foreground opacity-0 outline-none transition-opacity motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60 group-hover:opacity-100 pointer-coarse:ml-1 pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-3.5"
+      className="relative size-4 self-center opacity-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:ml-1 pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-3.5"
     >
-      <X className="h-3 w-3" />
-    </button>
+      <X aria-hidden />
+    </Button>
   );
 }
 
@@ -117,7 +120,7 @@ export function IndicatorLegendItem({
       ) : (
         <span className="inline-flex items-baseline gap-1">{label}</span>
       )}
-      {note ? <span className="text-[10px] text-muted-foreground" title={note}>{view.status === "hidden" ? note : "—"}</span> : values}
+      {note ? <span className="text-2xs text-muted-foreground" title={note}>{view.status === "hidden" ? note : "—"}</span> : values}
       {onRemove ? <RemoveButton label={t("ind.removeNamed", { name: view.label })} onClick={onRemove} /> : null}
     </span>
   );
@@ -190,7 +193,7 @@ export function ChartLegend({
   ];
 
   return (
-    <div className={cn("space-y-0.5 font-mono text-[11px] leading-4 tabular-nums", !hideMain && "min-h-9")}>
+    <div className={cn("space-y-0.5 font-mono text-2xs leading-4 tabular-nums", !hideMain && "min-h-9")}>
       {hideMain ? null : (
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5" aria-hidden>
           <span className={cn("whitespace-nowrap font-sans font-semibold", hovering ? "text-foreground" : "text-muted-foreground")}>
@@ -198,7 +201,7 @@ export function ChartLegend({
           </span>
           {unit !== "TRY" ? (
             <span
-              className="self-center rounded-sm border border-border px-1 font-sans text-[10px] font-medium leading-4 text-muted-foreground"
+              className="self-center rounded-sm border border-border px-1 font-sans text-2xs font-medium leading-4 text-muted-foreground"
               title={unit === "USD" && series.fxRate ? t("unit.fxLegend", { rate: formatNumber(series.fxRate, 4) }) : `${t(`unit.long.${unit}`)} · ${t(`unit.hint.${unit}`)}`}
             >
               {t(`unit.short.${unit}`)}

@@ -220,25 +220,53 @@ export function formatMarketDate(value?: string | number | Date | null, style: M
 }
 
 const relativeFormatCache = new Map<string, Intl.RelativeTimeFormat>();
+function relativeFormat(numeric: Intl.RelativeTimeFormatNumeric): Intl.RelativeTimeFormat {
+  const key = `${activeLocale}|${numeric}`;
+  let formatter = relativeFormatCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.RelativeTimeFormat(getIntlLocale(), { numeric });
+    relativeFormatCache.set(key, formatter);
+  }
+  return formatter;
+}
 
-/** "3 saat önce" / "3 hours ago" / "il y a 3 heures" (moment.js-style thresholds). */
+const DAY_MS = 86_400_000;
+
+/** Istanbul calendar day as a day count (UTC+3 all year since 2016). */
+function istanbulDayNumber(ms: number): number {
+  return Math.floor((ms + 3 * 3_600_000) / DAY_MS);
+}
+
+/**
+ * "3 saat önce" / "3 hours ago" / "il y a 3 heures" (moment.js-style thresholds).
+ * "dün"/"yarın" follow Istanbul calendar days; months and years are always counted
+ * ("11 ay önce"), since "geçen yıl" would name a calendar year.
+ */
 export function formatRelativeTime(value?: string | number | Date | null, now: number = Date.now()): string {
   const date = parseDate(value);
   if (!date) return EMPTY_VALUE;
-  const intlLocale = getIntlLocale();
-  let formatter = relativeFormatCache.get(intlLocale);
-  if (!formatter) {
-    formatter = new Intl.RelativeTimeFormat(intlLocale, { numeric: "auto" });
-    relativeFormatCache.set(intlLocale, formatter);
-  }
+  const formatter = relativeFormat("auto");
   const seconds = (date.getTime() - now) / 1000;
   const abs = Math.abs(seconds);
   if (abs < 45) return formatter.format(0, "second");
   if (abs < 45 * 60) return formatter.format(Math.round(seconds / 60), "minute");
-  if (abs < 22 * 3600) return formatter.format(Math.round(seconds / 3600), "hour");
-  if (abs < 26 * 86400) return formatter.format(Math.round(seconds / 86400), "day");
-  if (abs < 320 * 86400) return formatter.format(Math.round(seconds / (30.44 * 86400)), "month");
-  return formatter.format(Math.round(seconds / (365.25 * 86400)), "year");
+  const days = istanbulDayNumber(date.getTime()) - istanbulDayNumber(now);
+  if (abs < 22 * 3600 || days === 0) return formatter.format(Math.round(seconds / 3600), "hour");
+  if (abs < 26 * 86400) return formatter.format(days, "day");
+  const counted = relativeFormat("always");
+  if (abs < 365 * 86400) {
+    const months = Math.min(11, Math.round(abs / (30.44 * 86400)));
+    return counted.format(Math.sign(seconds) * months, "month");
+  }
+  return counted.format(Math.round(seconds / (365.25 * 86400)), "year");
+}
+
+/** For dates without a clock time (Istanbul midnight): "bugün", "yarın", "5 gün sonra", then months and years. */
+export function formatRelativeDay(value?: string | number | Date | null, now: number = Date.now()): string {
+  const date = parseDate(value);
+  if (!date) return EMPTY_VALUE;
+  const days = istanbulDayNumber(date.getTime()) - istanbulDayNumber(now);
+  return Math.abs(days) < 26 ? relativeFormat("auto").format(days, "day") : formatRelativeTime(date, now);
 }
 
 /** Coerce an API value (number or numeric string such as Decimal "330.2500") to a finite number, else null. */

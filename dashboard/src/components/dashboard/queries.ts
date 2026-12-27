@@ -3,7 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { STALE_TIME } from "@/lib/queryClient";
-import { useLiveRefetchInterval } from "@/hooks/use-market-status";
+import { useLiveRefetchInterval, useMarketStatus } from "@/hooks/use-market-status";
+import type { MarketStatus } from "@/lib/market-hours";
 import type { IndexQuote } from "@/types";
 
 /** Live quotes for all BIST indices (shared cache key with the screening page). */
@@ -27,6 +28,15 @@ export function quoteTimeMs(quote: Pick<IndexQuote, "timestamp"> | null | undefi
   return typeof ts === "number" && Number.isFinite(ts) && ts > 0 ? ts * 1000 : null;
 }
 
+/**
+ * Session status for pages without an index quote of their own (stock pages, charts): the
+ * BIST 100 quote tells a weekday holiday or an early close from an open session, so the page
+ * agrees with the market strip. A single stock's quote cannot: it also goes quiet when halted.
+ */
+export function useSessionStatus(): MarketStatus | null {
+  return useMarketStatus(quoteTimeMs(findQuote(useIndexQuotes().data?.quotes, "XU100")));
+}
+
 /** Default screener rows (all BIST stocks with close / change_pct / volume / market_cap). */
 export function useScreenerRows() {
   const refetchInterval = useLiveRefetchInterval(120_000);
@@ -44,5 +54,18 @@ export function useCompanies() {
     queryKey: ["companies"],
     queryFn: () => api.companies(),
     staleTime: STALE_TIME.reference,
+  });
+}
+
+/**
+ * Full BIST equity universe from store-first `/market/companies/all`
+ * (shared query key with TickerSearch and ComparePicker).
+ */
+export function useAllCompanies(enabled = true) {
+  return useQuery({
+    queryKey: ["market-companies-all"],
+    queryFn: ({ signal }) => api.allCompanies(signal),
+    staleTime: STALE_TIME.reference,
+    enabled,
   });
 }

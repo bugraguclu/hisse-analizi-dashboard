@@ -2,13 +2,15 @@
 
 import { Suspense, useCallback, useMemo, useState, type JSX, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { AlertTriangle, CalendarPlus, Crosshair, Download, Hourglass, Info, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatMarketDate } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import { istanbulClock } from "@/lib/market-hours";
 import { useNow } from "@/hooks/use-now";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, FOCUS_RING } from "@/components/ui/button";
+import { StaleNotice } from "@/components/shared/ErrorState";
 import { cn } from "@/lib/utils";
 import { MACRO_QUERY_ROOT } from "@/components/makro/queries";
 import { PanelEmpty, PanelError, Shimmer } from "@/components/makro/ui";
@@ -19,7 +21,7 @@ import { isNarrowed, toggleIn, useCalendarFilters } from "./calendar/hooks";
 import { countryLabel, useCalendarText } from "./calendar/i18n";
 import { CountryCodeBadge } from "./calendar/parts";
 import { QueryBar } from "./calendar/QueryBar";
-import type { CalendarRow, CalendarTag, SortKey } from "./calendar/types";
+import { IMPORTANCE_LEVELS, type CalendarRow, type CalendarTag, type SortKey } from "./calendar/types";
 import {
   DEFAULT_SORT_DIR,
   downloadFile,
@@ -186,7 +188,11 @@ function CalendarBody() {
     const index = sorted.findIndex((item) => item.id === row.id);
     if (index === -1) {
       // Hidden by the current filters: show that day with everything else cleared.
+      const before = filters;
       update({ q: "", event: null, tags: [], status: "all", importance: [], range: "custom", from: row.date, to: row.date, sort: "time", dir: "asc" });
+      toast(tt("filtersReplaced", { date: formatDay(row.date, locale, { day: "numeric", month: "long" }) }), {
+        action: { label: tt("undoFilters"), onClick: () => update(before) },
+      });
     } else if (index >= limit) {
       setLimitState({ key: listKey, limit: index + PAGE_SIZE });
     }
@@ -209,7 +215,8 @@ function CalendarBody() {
     );
 
   const toggleTag = (tag: CalendarTag) => update((current) => ({ tags: toggleIn(current.tags, tag) }));
-  const pickEvent = (key: string) => update({ event: key, q: "", range: "all" });
+  // Everything else goes: a release the importance filter hides would answer the pick with nothing.
+  const pickEvent = (key: string) => update({ event: key, q: "", importance: [], tags: [], status: "all", range: "all" });
 
   const upcomingVisible = useMemo(
     () => (now ? sorted.filter((row) => isUpcoming(row, now, today)).slice(0, ICS_LIMIT) : []),
@@ -218,7 +225,21 @@ function CalendarBody() {
   const fileStem = `ekonomik-takvim_${range ? `${range.from}_${range.to}` : "tum"}`;
 
   if (query.isPending) return <CalendarSkeleton />;
-  if (query.isError && !data) return <PanelError error={query.error} onRetry={() => void query.refetch()} />;
+  if (query.isError && !data) {
+    return (
+      <>
+        <PanelError error={query.error} onRetry={() => void query.refetch()} className="pb-3" />
+        {/* The filter bar needs the data: without this a failed month has no way back. */}
+        {requested && (
+          <p className="pb-8 text-center">
+            <Button variant="link" onClick={() => update({ range: "thisWeek" })}>
+              {tt("backToThisWeek")}
+            </Button>
+          </p>
+        )}
+      </>
+    );
+  }
   if (!data) return null;
 
   const failed = data.failedCountries.filter((code) => selectedSet.has(code));
@@ -236,7 +257,7 @@ function CalendarBody() {
   // A window the user asked for keeps the filter bar even when empty, or there would be no way back.
   if (!data.available && loadingCountries.length === 0 && !requested) {
     return failed.length > 0 ? (
-      <PanelError error={new Error(tt("sourceDown"))} onRetry={() => void query.refetch()} />
+      <PanelError error={null} message={tt("sourceDown")} onRetry={() => void query.refetch()} />
     ) : (
       <PanelEmpty message={tt("noCalendar")} />
     );
@@ -251,21 +272,21 @@ function CalendarBody() {
             <NextRelease label={tt("nextDecision")} row={next.decision} now={now} onSelect={() => focusRow(next.decision!)} />
           )}
           {!next.key && !next.decision && (
-            <p className="text-[13px] font-semibold text-foreground">{tt("resultCount", { n: rows.length })}</p>
+            <p className="text-ui font-semibold text-foreground">{tt("resultCount", { n: rows.length })}</p>
           )}
         </div>
         <div className="flex items-center gap-1.5">
           <ToolbarButton
             onClick={() => void query.refetch()}
             label={query.isFetching ? tt("updating") : tt("refresh")}
-            icon={query.isFetching ? <Hourglass className="h-3.5 w-3.5 skeleton-pulse" aria-hidden /> : <RefreshCw className="h-3.5 w-3.5" aria-hidden />}
+            icon={query.isFetching ? <Hourglass className="skeleton-pulse" aria-hidden /> : <RefreshCw aria-hidden />}
             iconOnly
           />
           <ToolbarButton
             onClick={() => downloadFile(`${fileStem}.csv`, toCsv(sorted, locale), "text/csv;charset=utf-8")}
             disabled={sorted.length === 0}
             label={tt("exportCsv")}
-            icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+            icon={<Download aria-hidden="true" />}
           >
             CSV
           </ToolbarButton>
@@ -273,7 +294,7 @@ function CalendarBody() {
             onClick={() => downloadFile(`${fileStem}.ics`, toIcs(upcomingVisible, locale, now), "text/calendar;charset=utf-8")}
             disabled={upcomingVisible.length === 0}
             label={tt("exportIcs")}
-            icon={<CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+            icon={<CalendarPlus aria-hidden="true" />}
           >
             .ics
           </ToolbarButton>
@@ -320,8 +341,11 @@ function CalendarBody() {
         onChange={update}
       />
 
+      {query.isError && (
+        <StaleNotice error={query.error} onRetry={() => void query.refetch()} className="border-b border-border px-4 py-2" />
+      )}
       {(failed.length > 0 || data.unavailableMonths.length > 0) && (
-        <p role="status" className="flex flex-wrap items-center gap-2 border-b border-border bg-warn/10 px-4 py-2 text-[11px] text-warn">
+        <p role="status" className="flex flex-wrap items-center gap-2 border-b border-border bg-warn/10 px-4 py-2 text-2xs text-warn">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           {[
             data.unavailableMonths.length > 0 ? tt("monthsUnavailable", { months: data.unavailableMonths.map(monthName).join(", ") }) : "",
@@ -329,26 +353,19 @@ function CalendarBody() {
           ]
             .filter(Boolean)
             .join(" ")}
-          <button
-            type="button"
-            onClick={() => void query.refetch()}
-            className={cn(
-              buttonVariants({ variant: "link", size: "sm" }),
-              "ml-auto text-[11px] text-warn underline hover:text-foreground pointer-coarse:min-h-11",
-            )}
-          >
+          <Button variant="text" onClick={() => void query.refetch()} className="ml-auto shrink-0">
             {t("common.retry")}
-          </button>
+          </Button>
         </p>
       )}
       {data.providers.includes("doviz") && (
-        <p role="status" className="flex items-center gap-2 border-b border-border px-4 py-2 text-[11px] text-muted-foreground">
+        <p role="status" className="flex items-center gap-2 border-b border-border px-4 py-2 text-2xs text-muted-foreground">
           <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           {tt("fallbackNote")}
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-[11px]">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-2xs">
         <span className="font-medium text-foreground" aria-live="polite">
           {sorted.length === rows.length ? tt("resultCount", { n: sorted.length }) : tt("resultOf", { n: sorted.length, total: rows.length })}
         </span>
@@ -370,60 +387,47 @@ function CalendarBody() {
         {eventTitle && (
           <span className="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
             <span className="min-w-0 truncate text-foreground">{tt("eventFilter", { name: eventTitle })}</span>
-            <button
-              type="button"
+            <Button
+              variant="link"
               onClick={() => update({ event: null })}
               aria-label={tt("removeFilter", { name: eventTitle })}
-              className={cn(
-                buttonVariants({ variant: "link", size: "sm" }),
-                "shrink-0 text-[11px] hover:text-foreground pointer-coarse:min-h-11",
-              )}
+              className="shrink-0"
             >
               {tt("remove")}
-            </button>
+            </Button>
           </span>
         )}
-        <button
-          type="button"
-          onClick={goToday}
-          disabled={!today}
-          className={cn(
-            buttonVariants({ variant: "ghost", size: "sm" }),
-            "ml-auto border border-border bg-card px-2 text-[11px] text-foreground pointer-coarse:min-h-11",
-          )}
-        >
-          <Crosshair className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+        <Button variant="outline" size="sm" onClick={goToday} disabled={!today} className="ml-auto">
+          <Crosshair className="text-muted-foreground" aria-hidden="true" />
           {tt("goToday")}
-        </button>
+        </Button>
       </div>
 
-      {sorted.length === 0 ? (
+      {sorted.length === 0 && query.isPlaceholderData ? (
+        // Another window is on its way: "no match" would be about the old one.
+        <div className="space-y-3 p-4 skeleton-rows" aria-busy="true">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Shimmer key={i} className="h-10 w-full" />
+          ))}
+        </div>
+      ) : sorted.length === 0 ? (
         <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-          <p className="text-[13px] text-muted-foreground">{tt("noMatch")}</p>
+          <p className="text-ui text-muted-foreground">{tt("noMatch")}</p>
           <div className="flex flex-wrap justify-center gap-2">
             {narrowed && (
-              <button
-                type="button"
-                onClick={reset}
-                className={cn(
-                  buttonVariants({ variant: "ghost", size: "sm" }),
-                  "border border-border bg-card px-2.5 text-xs text-foreground pointer-coarse:min-h-11",
-                )}
-              >
+              <Button variant="outline" size="sm" onClick={reset}>
                 {tt("clearFilters")}
-              </button>
+              </Button>
+            )}
+            {filters.importance.length > 0 && filters.importance.length < IMPORTANCE_LEVELS.length && (
+              <Button variant="outline" size="sm" onClick={() => update({ importance: [] })}>
+                {tt("anyImportance")}
+              </Button>
             )}
             {filters.range !== "all" && (
-              <button
-                type="button"
-                onClick={() => update({ range: "all" })}
-                className={cn(
-                  buttonVariants({ variant: "ghost", size: "sm" }),
-                  "border border-border bg-card px-2.5 text-xs text-foreground pointer-coarse:min-h-11",
-                )}
-              >
+              <Button variant="outline" size="sm" onClick={() => update({ range: "all" })}>
                 {tt("searchAllDates")}
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -450,7 +454,7 @@ function CalendarBody() {
         />
       )}
 
-      <footer className="border-t border-border px-4 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+      <footer className="border-t border-border px-4 py-2.5 text-2xs leading-relaxed text-muted-foreground">
         {[
           sourceLabel,
           dataWindow ? tt("windowNote", { range: formatRangeLabel(dataWindow.from, dataWindow.to, locale) }) : null,
@@ -471,16 +475,16 @@ function NextRelease({ label, row, now, onSelect }: { label: string; row: Calend
     <button
       type="button"
       onClick={onSelect}
-      className="group min-w-0 rounded-md text-left motion-press-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+      className={cn("group min-w-0 rounded-md text-left motion-press-subtle pointer-coarse:min-h-11", FOCUS_RING)}
     >
-      <span className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="block text-2xs font-medium text-muted-foreground">{label}</span>
       <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <span className="truncate text-[13px] font-semibold text-foreground group-hover:underline group-hover:underline-offset-2">
+        <span className="truncate text-ui font-semibold text-foreground group-hover:underline group-hover:underline-offset-2">
           <CountryCodeBadge code={row.countryCode} className="mr-1.5 align-middle" />
           <span className="sr-only">{countryLabel(row.countryCode, locale, row.countryName)} </span>
           {row.title}
         </span>
-        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="font-mono text-2xs tabular-nums text-muted-foreground">
           {formatMarketDate(row.ts, "dayMonthTime")} · {tt("inTime", { x: formatDuration(row.ts - now, locale) })}
         </span>
       </span>
@@ -504,21 +508,17 @@ function ToolbarButton({
   children?: ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size={iconOnly ? "icon-sm" : "sm"}
       onClick={onClick}
       disabled={disabled}
       title={label}
       aria-label={iconOnly ? label : undefined}
-      className={cn(
-        buttonVariants({ variant: "ghost", size: "sm" }),
-        "border border-border bg-card px-2 text-[11px] text-foreground pointer-coarse:min-h-11",
-        iconOnly && "w-7 px-0 pointer-coarse:min-w-11",
-      )}
     >
       {icon}
       {!iconOnly && children}
       {!iconOnly && <span className="sr-only">{label}</span>}
-    </button>
+    </Button>
   );
 }

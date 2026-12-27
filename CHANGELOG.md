@@ -2,6 +2,367 @@
 
 ## Yayımlanmamış
 
+### Ortak tasarım: tek buton, tek alan, tek pencere, tek hareket
+
+- **Butonlar:** grafik, haber, hisse ve kart düzenleme ekranlarında elle yazılmış son butonlar da ortak `Button` bileşenine geçti; geçiş bekleyen dosya kalmadı.
+- **Alanlar:** arama kutuları, seçim listeleri ve metin alanları tek bileşenden gelir (`ui/input.tsx`). Odak her yerde kenarlıkla gösterilir. Kart ayarları ve sayfa adı alanları iPhone'da sayfayı yakınlaştırmıyor.
+- **Kartlar:** hisse, makro, ana sayfa, tarama ve not kartlarının başlık satırı aynı ölçüde (`ui/card.tsx`). Hata ve boş durum görünümü de tek.
+- **Hareket:** makro açıklamaları, hisse seçici, sayfa menüsü ve çizim silme onayı diğer menüler gibi açılır. Yasal uyarı, yedekleme ve alarm pencereleri birden belirmek yerine yumuşak açılıp kapanır. Renk geçişleri tek süreyi kullanır; "hareketi azalt" ayarında kayma ve dönme olmaz.
+- **Satır vurgusu ve odak halkası:** sekiz ayrı ton ve dört ayrı halka yerine birer tane.
+- **Koruma:** `design-usage.test.ts` bu parçaların ikinci bir kopyası yazılırsa hata verir; `e2e/motion.spec.ts` açılış ve kapanış hareketini tarayıcıda ölçer. Görsel karşılaştırma masaüstünü sessizce atlıyordu, düzeltildi.
+
+### Zor koşullar: eksik veri, baskı, tablet
+
+- Sunucudan adı ya da kodu eksik bir satır gelirse yalnızca o satır atlanır; sayfa hata vermez.
+- Sayfalar yazdırılabilir ve PDF olarak kaydedilebilir: menüler çıkmaz, kartlar ve satırlar ortadan bölünmez, koyu tema açık basılır.
+- Tarayıcı veri saklamaya izin vermiyorsa favori, çizim ve maliyet değişiklikleri sayfa açık kaldıkça geçerlidir ve bu bir kez söylenir.
+- Hafta içine denk gelen tatilde hisse sayfası ve grafik "Seans kapalı" yazar.
+- Uzun makro grafikleri telefonu dondurmaz.
+- Alarm formunda "Vazgeç"e basınca klavye odağı listeye döner.
+- **iPhone ve iPad:** geniş ekranda içerik okunur genişlikte ortalanır; piyasa saatinde indirme anı değil fiyatın kendi saati yazar.
+
+### Site metinleri kısaltıldı
+
+- Atlas'taki 18 kavramda aynı bilgiyi ikinci kez veren maddeler ve cümleler çıkarıldı (tr/en/fr). Başlıklar, sayfa açıklamaları, sorular, adresler, formüller ve kaynaklar değişmedi.
+- Kavram Rehberi, Atlas'taki uzun metni tekrarlamıyor: kısa tanımı ve formülü gösterip ayrıntı için Atlas sayfasına bağlanıyor. Seans kartı artık seans saatlerini de yazıyor.
+- Hata, çevrimdışı, alarm, widget, tarama ve hisse kartı dipnotlarındaki tekrarlar kısaltıldı.
+- **Yanlış bilgi düzeltildi:** Atlas, analiz karnesini beş başlıklı ve teknik trendi puanlayan bir özet gibi anlatıyordu. Karne dört başlıklıdır, teknik sinyaller girmez, büyüme enflasyon düşüldükten sonra puanlanır.
+
+### Sunucu tarafı bölüm bölüm incelendi
+
+**Rakamlar**
+
+- Sektör tablosu, tarama ve benzer şirketlerdeki temettü verimi artık hisse sayfasıyla aynı hesabı kullanıyor: son 365 günde ödenen brüt temettü ÷ fiyat. Bir yıldan eski ödemeler sayılmıyor (ör. THYAO, DOHOL).
+- Hisse sayfasındaki temettü verimi ve "Temettü dahil" çizgisi, son ödemeden sonra yapılan bedelsizi de hesaba katıyor.
+- Mali yılı takvim yılından farklı 13 şirkette (Beşiktaş, Fenerbahçe, Galatasaray, Trabzonspor, Mavi…) enflasyon düzeltmesi raporun gerçek aylarına göre yapılıyor; son 12 ay tutarları düzeldi.
+- Bölünme veya bedelsiz günü grafikler ve göstergeler gün içinde sahte bir düşüş göstermiyor.
+- İş Yatırım temettü listesini boş gönderdiğinde "temettü yok" yazmak yerine kayıtlı ödemeler gösteriliyor.
+- Dolar kurunun günlük değişimi, önceki günün bülteni okunamadıysa daha eski bir bültene göre hesaplanmıyor; boş kalıyor.
+
+**Asistan**
+
+- BIST 100 dışındaki bir şirketin KAP bildirimleri sorulunca "bildirim yok" denmiyor, şirketin KAP listesi canlı okunuyor. Tanınmayan hisse kodu ayrıca belirtiliyor.
+- Alınamayan takvim, KAP listesi ya da eski veri artık "olay yok" gibi sunulmuyor.
+- "THYAO alınabilir mi?", "500 TL olur mu?" gibi gündelik tavsiye soruları üç dilde de reddediliyor; "10 lot kaç TL eder?" yanıtlanıyor.
+- Uzunluk sınırına takılan yanıt yarım bir rakamla bitmiyor.
+
+**KAP, haber ve alarmlar**
+
+- KAP bir bildirimin form adını ya da saatini değiştirirse bildirim ikinci kez kaydedilip yeniden bildirilmiyor.
+- Okunamayan tek bir bildirim, eki ya da modelin yanıtlamadığı bir belge sıradakileri bekletmiyor. Aşırı büyük PDF sayfaları atlanıyor.
+- Çalan bir KAP alarmı, sonraki bildirimlerin kaçmasına yol açmıyor.
+- Kapanış fiyatları alınamazsa o akşam yeniden deneniyor; kapanışa bağlı alarmlar kaçmıyor.
+
+**Güvenlik ve dayanıklılık**
+
+- Bildirim aboneliği adresiyle sunucunun başka bir adrese istek göndermesi engellendi.
+- Aynı alarm ya da not iki yerden aynı anda düzenlenirse biri sessizce kaybolmuyor; ikincisi uyarı alıyor. 0 TL'ye yuvarlanan alarm eşiği kabul edilmiyor.
+- Süresi dolan kayıtlar bellekte birikmiyor. Veri kalitesi kontrolleri, tek bir sayfa ziyareti yüzünden "her şey güncel" demiyor.
+- Kurulum betiği, veri kaynakları kapalıyken yeniden çalıştırılırsa kayıtlı şirketleri bozmuyor.
+
+### Fiyat grafiği baştan sona denetlendi
+
+- **Rakamlar:** karşılaştırılan hisse ya da endeks, işlem günleri farklı olsa da doğru güne oturur; önceden çubukları kaydırabiliyordu. İmleç etiketi ortalama çizgilerine değil fiyata yapışır. "Endeksin önünde / gerisinde" uzun dönemde puan yerine kat ya da oran gösterir.
+- **Görünüm korunur:** yeni veri ya da tema değişimi imleci, yakınlaştırmayı, elle ayarlanan fiyat ölçeğini ve sürüklenen bölme yüksekliğini sıfırlamaz. Grafik açılır açılmaz bir tuşa basılırsa seçili dönem kaymaz.
+- **Telefon:** dokununca o günün değeri okunur ve ekranda kalır. Tam ekranda kısa araç çubuğu kullanılır. Yatay tutulduğunda fiyat alanı sıkışıp ters dönüyordu; düzeltildi, sığmayan göstergeler belirtilir.
+- **Okunurluk:** analist hedefi uzun dönemlerde ekseni 2036'ya kadar uzatmaz; olay işaretleri birbirine değmez, aynı gün yinelenen KAP bildirimi tek satırda "×4" diye sayılır. Çok büyüyen hisselerde "Logaritmik göster" önerilir. İndirilen görselde uzun adlar taşmaz.
+- **İşlevler tek tek denendi:**
+  - Ok tuşlarıyla görünen aralığın dışına yürürken günler atlanmaz; açılışta basılan tuş imleci doğru güne koyar.
+  - "Maliyetim" alanına yazılan "1.250" artık 1,25 değil 1.250 TL'dir; dört ondalığa kadar olduğu gibi kalır. TL dışındaki görünümde çizginin nerede çizildiği yazar.
+  - Çizimler gizliyken bir araç seçilirse çizimler geri gelir; önceden yapılan çizim ekrana düşmüyordu. Tam ekranda seçilen araç karta taşınıp ilk sürüklemede istenmeden çizmez.
+  - Tam ekranda Esc önce elindeki aracı ya da açık menüyü bırakır, sonra çıkar. Tab tuşu grafiğin arkasındaki sayfaya kaçmaz.
+  - Telefonda çizim araçlarının ve seçili çizimin düğmeleri (geri al, sil) ekranın dışında kalmaz.
+  - Karşılaştırılan hissenin verisi gelmezse adı ve "Yeniden dene" görünür. Dönem yüklenemezse kart küçülüp sayfayı zıplatmaz. Bağlantı yoksa "Güncelleniyor" yerine "Çevrimdışı" yazar.
+  - "Olaylar" kapatılınca beklenen temettü ve bilanço işaretleri de kalkar. Yarınki temettü "0 gün" değil "yarın" diye yazılır.
+  - Bir menüde seçim yapıp Esc ile kapatınca klavye odağı menünün düğmesine döner; önceden sayfanın başına düşüyordu.
+  - Aynı göstergeden ikincisi aynı uzunlukla eklenmez. Kısayol listesine ışın (Alt+J) eklendi.
+  - Dönem değişince üstteki satırda bir an eski dönemin konumundan okunan yanlış fiyat görünmez.
+  - Klavyeyle seçilen günün fiyat etiketi, ölçek sonradan değişse de o günün fiyatında kalır.
+- **Testler:** 17 göstergenin hepsi bağımsız hesapla karşılaştırılır; grafik için masaüstü ve dokunmatik tarayıcı testleri eklendi (`e2e/chart.spec.ts`, `e2e/chart-tools.spec.ts`, `e2e/chart-touch.spec.ts`).
+
+### Alarmlar: kaçan ve yanlış çalan alarmlar, sitede görünen sonuç
+
+- **Kaçan alarmlar:** akşam kurulan alarm, ertesi gün piyasa eşiğin ötesinde açılırsa da çalar. Kapanış fiyatı da denetlenir. İki fiyat arasında eşiğe değip dönen hisse de yakalanır; bildirimde gün içinde görülen fiyat yazar.
+- **Bölünme ve sermaye artırımı:** alarmın eşiği yeni fiyata göre güncellenir ve bildirilir; yanlış alarm çalmaz.
+- **Alarm kurarken:** fiyat eşiği zaten geçmişse form uyarır, yönü tek dokunuşla değiştirir. "+%3", "+%5" gibi hazır eşikler ve eşiğe kalan uzaklık görünür. Bildirimler kapalıysa kayıttan sonra açma adımı gelir.
+- **Çalan alarm sitede de görünür:** üstteki zil yeni alarmları sayar, listede "Yeni" işareti çıkar. Bildirim gönderilemediyse açık sayfada ileti belirir. `VAPID_*` anahtarları olmayan kurulumda da alarmlar denetlenir ve sitede listelenir.
+- **Alarm listesi:** durum, son fiyat ve eşiğe uzaklık yazar. Bir kez çalıp biten alarm "Yeniden kur" ile tekrar kurulur.
+- **Bildirim aboneliği** tarayıcı ya da anahtar değişince kendiliğinden yenilenir. Aynı KAP bildirimi için iki bildirim gelmez.
+
+### Sitenin geri kalanı: kaybolan işler, sessiz hatalar ve telefonda kullanım
+
+Yeni sayfa eklenmedi; düzenleme ekranındaki özen bütün sayfalara taşındı.
+
+- **Silinen geri gelir:** alarm, taramadaki yıldız, yerel yedek, gönderilemeyen değişiklik ve asistandaki "Yeni sohbet" artık geri alınabilir. Alarm silerken çıkan tarayıcı onayı kalktı.
+- **Alarmlar:** her alarm tek dokunuşla durdurulup açılır; "Düzenle" formu ekrana getirir; aynı alarm ikinci kez kurulmaz; kaydedilen alarm, sunucuya gönderilirken listeden bir an kaybolmaz; bilinmeyen hisse kodu reddedilir; formda şirket adı ve son fiyat görünür. "1.250" yazınca 1,25 TL değil 1.250 TL anlaşılır.
+- **Favori listeleri** yeniden adlandırılır; hisse eklenemediğinde nedeni yazar.
+- **Hisse Tarama, KAP, endeks ve sektör:** bütün filtreler tek düğmeyle temizlenir; bir hisseye girip dönünce arama ve sıralama yerinde durur; Türkçe yazılan "1.000" bin olarak okunur; sektör listesi telefonda da sıralanır.
+- **Makro Ekonomi:** Merkez Bankası'nın son toplantısı için, karar tabloya girmeden "faiz sabit" yazılmaz. Telefonda bir kura dokununca grafiği ekrana gelir. Ekonomik takvimde seçilen olay artık filtreye takılıp kaybolmaz; başka tarih yüklenirken "olay yok" denmez; "Bugüne git" bugün olay yoksa en yakın güne gider. Sitedeki aramadan "Gram altın" doğru grafiği açar.
+- **Hatalar kendini söyler:** bağlantı yoksa, sunucu yavaşsa ya da yenileme başarısızsa nedeni sayfanın dilinde yazar; eski veri gösteriliyorsa belirtilir. Tek bir veri kaynağının arızası bütün siteyi "Çevrimdışı" göstermez.
+- **Yedek penceresi:** iletiler pencerenin içinde çıkar; önceden arkasında kaldığı için "geri al" düğmesine basılamıyordu.
+- **Asistan:** yanıt kaynaklarıyla kopyalanır, yazılmakta olan metin silinmez, pencere yeniden açılınca sohbetin sonu görünür.
+- Piyasanın açık ya da kapalı olduğu telefonda da görünür.
+
+### Paylaşım, gizlilik sayfası ve hata kaydı
+
+- **Paylaş düğmesi:** hisse sayfasında; telefonda sistemin paylaşım penceresini açar, bilgisayarda bağlantıyı kopyalar.
+- Hisse sayfasındaki ana fiyat yenilenince arkasında kısa süreli, soluk bir yükseliş ya da düşüş rengi belirir; hareket azaltma açıksa gösterilmez.
+- **Gizlilik sayfası** (`/gizlilik`, TR/EN/FR): tarayıcıda, sunucuda ve iOS uygulamasında nelerin tutulduğu, asistana yazılanların nereye gittiği, IP kayıtları, yedekler ve verilerin nasıl silineceği. Bağlantısı alt bilgide.
+- **Arama motorları ve bağlantı önizlemeleri:** `robots.txt` eklendi; site haritası her hisse için bir sayfa içeriyor. Sayfaların kendi başlığı, açıklaması, asıl adresi ve paylaşım görseli var; hisse görselinde kod ve şirket adı yazar, fiyat yazmaz. "Sayfalarım" arama sonuçlarına kapatıldı.
+- **Sekme başlığı:** sayfa açıldıktan sonra kısalmıyor; şirket adı kalıyor ve dil değişince başlık da çevriliyor. Gizlilik sayfasının başlığı "Sayfa bulunamadı" görünmüyor.
+- **Tarayıcı hata kaydı:** ziyaretçinin tarayıcısında oluşan hatalar sunucuya bildirilir, aynı hata tek satırda sayılır. Kayda IP adresi, cihaz anahtarı ve tam sayfa adresi yazılmaz; mesajdaki adres, e-posta ve uzun sayılar çıkarılır. Günde en çok 200 yeni hata kaydedilir, 30 gün görülmeyen hata silinir (göç `033`). Liste: `scripts/client_error_report.py`.
+- **Birden çok API kopyası** (isteğe bağlı, `REDIS_URL`): hız sınırları, asistan kotası, KAP istek sırası ve hazır yanıtlar kopyalar ve worker arasında ortak olur. Redis durursa site kendi belleğiyle çalışmayı sürdürür. Adımlar: [docs/olcekleme.md](docs/olcekleme.md).
+- **Worker** başlarken veritabanında kilit alır; yanlışlıkla açılan ikinci worker aynı işi tekrarlamaz, ilki kapanınca devralır.
+- **iOS uygulaması:** simge ve açılış ekranı eklendi; Ayarlar'a "Gizlilik" satırı kondu. Gizlilik bildirimi notları, alarmları, cihaz anahtarını, arama metnini ve sunucu kayıtlarını beyan ediyor. Kullanılmayan `expo-notifications` paketi kaldırıldı. `mobile/eas.json` derleme profillerini, [docs/ios-yayin.md](docs/ios-yayin.md) App Store adımlarını ve kalan eksikleri içerir; yayın kontrolü bu dosyaları da denetler.
+
+### Tek yazı ölçeği, ortak düğmeler ve görsel testler
+
+- **Yazı boyutları:** 22 farklı boyut yerine 8 basamaklı tek ölçek; en küçük yazı 11 piksel. Ölçek dışı boyut eklenirse `check:content` hata verir (`dashboard/scripts/type-scale.mjs`, `--write` düzeltir).
+- **Düğmeler** ortak bileşene geçti (`components/ui/button.tsx`): aynı boyut, aynı odak çerçevesi, dokunmatik ekranda en az 44 piksellik alan. Silme düğmeleri kırmızı. Bilerek ayrı bırakılanlar ve başka dallarda düzenlendiği için bekleyen 20 dosya `button-usage.test.ts` içinde listelenir.
+- Tema ve dönem seçiminde klavye odağı görünmüyordu; düzeltildi. Atlas, endeks ve sektör aramalarındaki çift temizleme işareti teke indi.
+- **Fiyat grafiği:** birbirine çok yakın günlerin KAP, temettü ve bilanço işaretleri üst üste binmiyor; sığmayanlar "+3" gibi tek işarette toplanıyor.
+- **Görsel karşılaştırma testi:** 19 sayfa, masaüstü ve telefon, açık ve koyu temada iki sürüm arasında karşılaştırılır (`npm run test:visual:base`, `npm run test:visual`). Pull request'lerde fark uyarı ve rapor olarak görünür, birleştirmeyi engellemez.
+- Arama metni ve takip listesindeki kodlar, bir istek başarısız olduğunda da sunucu kaydına yazılmaz.
+### Bütün ürün baştan sona incelendi
+
+**Oranlar**
+
+- Finansal tablolarını euro veya dolar cinsinden yayımlayan şirketlerde kur farkı yüzünden yanlış çıkan F/K, PD/DD, F/S ve FD/FAVÖK artık gösterilmiyor.
+- Küçük bir sermaye artırımından sonra oranlar kartı güncel sermayeyi kullanıyor; F/K ve PD/DD sayfanın üstündeki değerlerle aynı çıkıyor.
+- Son 12 ayın FAVÖK'ü hesaplanamayan şirketlerde asistanın karnesi de web'deki gibi son mali yılın FAVÖK'ünü kullanıyor.
+- KAP'a kısa süre ulaşılamadığında şirket kartındaki sektör, pazar ve internet sitesi bilgileri artık kaybolmuyor.
+- Son 12 ay yerine son mali yıldan hesaplanan oranlar (FD/FAVÖK gibi) web'de ve iPhone'da artık o yılın etiketini taşıyor.
+
+**Fiyat geçmişi ve arşiv**
+
+- Bölünme veya bedelsiz sonrası fiyat geçmişi indirilemezse ertesi gün yeniden denenir; grafikte sahte düşüş kalmaz.
+- Bölünme sonrası yenilemede eski yılların fiyatları da yeni fiyata göre düzeltilir; uzun dönem grafikte sahte düşüş görünmez.
+- Günlük arşivde alınamayan veri aynı akşam birkaç kez yeniden denenir; yine alınamazsa o gün eksik olarak işaretlenir ve dışa aktarımda önceki günün değerleri yazılmaz.
+- Veri kalitesi listesinde duruma göre süzünce artık yalnızca güncel sonuçlar gelir; düzelmiş eski hatalar görünmez.
+- Ekonomik takvimde yapılan serbest aramalar artık veritabanında saklanmaz; diğer özel sorguların kayıtlı kopya sayısı da sınırlıdır.
+- Günlük arşiv işi artık veri kalitesi listesinde ve sunucu bekçisinde de izleniyor.
+
+**Alarmlar ve bildirimler**
+
+- Fiyat alarmı bildirimlerinde günlük değişim artık doğru yazılıyor: -%1,90 veya +%2,50.
+- Bedelsiz, bölünme gibi nedenlerle hisse fiyatı yeniden belirlendiğinde fiyat alarmının eşiği aynı oranda güncelleniyor ve size bildiriliyor.
+- Piyasa kapalıyken kurulan fiyat alarmı, hisse eşiğin ötesinde açılırsa artık bildirim gönderiyor.
+- Fiyat ve günlük değişim alarmları artık kapanış fiyatına göre de kontrol ediliyor.
+- Bir hissenin borsa kodu değiştiğinde alarmlarınız ve notlarınız yeni kodla çalışmaya devam ediyor.
+- Borsadan çıkan bir hissedeki notunuzu düzenleyebilir veya silebilir, alarmınızı kapatabilirsiniz.
+- Bildirim e-postaları düzgün Türkçe yazılıyor ve yayın zamanını Türkiye saatiyle gösteriyor.
+- Önemi sonradan Yüksek'e çıkarılan KAP bildirimleri artık e-posta kurallarına da ulaşıyor.
+
+**KAP ve haberler**
+
+- BIST 100 dışındaki bir hisse için kurulan KAP alarmı artık çalışıyor; alarmdan önce yayımlanmış bildirimler için toplu bildirim gelmiyor.
+- Haber akışında farklı şirketlerin benzer başlıklı haberleri ve farklı hedef fiyat haberleri artık tek haber gibi birleştirilmiyor.
+- Asistanın KAP metin araması “ortaklık” ile “ortaklığımız”, “değişikliği” ile “değişiklik” gibi biçimleri de buluyor.
+- Yeni KAP bildirimlerinde “45 milyon USD bedelli sözleşme” sermaye artırımı, “%52 artış” pay alım satımı, ana sözleşme değişikliği de yeni iş sayılmıyor.
+- Teknoloji, hisse ya da para transferi haberleri ile Beşiktaş ilçesindeki şirket haberleri artık spor haberi sanılıp elenmiyor.
+- Alarko Carrier ve Alarko GYO haberleri Alarko Holding'in, Garanti BBVA Yatırım ve Yapı Kredi Yatırım raporları da bankaların haberi olarak kaydedilmiyor.
+- Yeni alınan KAP metinlerinde soru işareti içeren bağlantılar bozulmuyor.
+- KAP sayfasındaki arama kutusu en fazla 100 karakter alıyor; uzun bir başlık yapıştırınca arama artık hata vermiyor.
+- Google haber isteklerini sınırladığında atlanan şirketler bir sonraki turda önce taranıyor.
+- Yoğun saatlerde yeni gelen KAP bildiriminin metni sıradaki eski bildirimlerden önce alınıyor.
+- Son haberler listesi yoğun haftalarda da seçilen sürenin çok daha fazlasını kapsıyor.
+
+**Asistan**
+
+- Asistan, aranan konuda KAP bildirimi ya da temettü kaydı bulamadığında artık bunu açıkça söylüyor ve baktığı sayfayı kaynak gösteriyor.
+- Küçük şirketlerin kâr, zarar ve borç tutarları asistanda artık 0,00 milyar TL yerine milyon TL olarak yazılıyor.
+- Asistan, seçilen tarih aralığındaki toplam KAP bildirimi sayısını doğru veriyor ve ekonomik takvim listesi eksikse bunu belirtiyor.
+- TCMB, TÜFE ya da BIST geçen genel sorular artık yatırım tavsiyesi sayılıp reddedilmiyor.
+- "Hangi hisse yükselir?", "THYAO almak mantıklı mı?" gibi al-sat ve fiyat tahmini soruları artık her üç dilde de doğrudan reddediliyor.
+- Asistan bankaların net faiz gelirini ve holdinglerin toplam hasılatını da gösterebiliyor.
+- Asistan bir hissenin sektörünü, oranlarının sektör medyanına göre yerini, 1 yıllık getirisini ve temettü verimini yanıtlayabiliyor.
+- Asistan, KAP önem düzeyinin bildirimin tamamı ve okunabilen PDF ekleri okunarak belirlendiğini doğru anlatıyor.
+- Günlük soru sınırına ulaşıldığında asistan bekleme süresini saniye yerine saat olarak gösteriyor.
+
+**Grafik, takvim ve tarihler**
+
+- Kavram Atlası'ndaki şirket analiz karnesi, büyüme oranları ve teknik özet sayfaları artık karnenin gerçek kurallarını anlatıyor: dört başlık, enflasyon düşüldükten sonra puanlanan büyüme, teknik sinyal yok.
+- "Dün" ve "yarın" gibi ifadeler artık İstanbul takvim gününe göre yazılıyor; aylar ve yıllar da "geçen yıl" yerine "11 ay önce" gibi sayıyla gösteriliyor.
+- Ekonomik takvimde 124 güne kadar olan özel tarih aralıklarının son günleri artık eksik kalmıyor.
+- 5 yıllık ve Tümü grafiklerindeki "Temettü dahil" çizgisi, temettüyü bir sonraki hafta veya ayda değil, hak kullanım tarihinin bulunduğu hafta veya ayda ekliyor.
+- Ekonomik takvimin CSV dosyasında eksi yüzdelerin başına artık fazladan kesme işareti konmuyor.
+- Grafik altın gramı, dolar veya euro ile gösterilirken çok küçük ATR değerlerinin ekseni artık değerlere uygun aralıklarla bölünüyor.
+- Bedelsiz sermaye artırımından sonra temettü verimi ve "Temettü dahil" çizgisi güncel pay sayısına göre hesaplanıyor.
+
+**Not, alarm, arama ve düzen**
+
+- Bağlantı takıldığında kaydedilen not ya da alarm artık hemen sıraya alınıyor ve sekme kapansa da kaybolmuyor.
+- Bir notu arka arkaya iki kez kaydetmek artık kendi değişikliğinizle çakışma uyarısı vermiyor.
+- Sunucunun kabul etmediği bir alarmı düzenlemek ya da silmek artık işe yarıyor; değişiklik sırada takılı kalmıyor.
+- Alarm fiyatına 1.250 veya 1,234.50 gibi binlik ayırıcıyla yazılan sayılar artık doğru okunuyor.
+- Alarmda Düzenle'ye basınca form ekrana geliyor, kaydedince ya da vazgeçince listeye dönülüyor.
+- Takip listesi dolduğunda veya liste sayısı sınırına gelindiğinde artık bunu söyleyen bir mesaj çıkıyor.
+- Düzeni hiç değiştirilmemiş sayfalarda kaldırılan ilk kart da artık mesajdaki Geri al ile geri geliyor.
+- Aramada hisse listesi yüklenmeden Enter'a basınca artık başka bir sayfa değil, yazdığınız hisse açılıyor.
+- Tarayıcının depolama alanı dolu olsa da grafik türü ve gösterge seçimleri sayfa açık kaldıkça çalışıyor.
+- Bildirime tıklamak artık açık sekmedeki sayfayı değiştirmiyor; yazmakta olduğunuz not silinmiyor.
+- Geçersiz karakter ya da tarih içeren istekler artık sunucu hatası yerine açık bir hata yanıtı alıyor.
+- Aynı anda çok sayıda KAP bildirimi açıldığında sitenin geri kalanı artık beklemiyor.
+
+**Metinler ve diller**
+
+- Widget galerisindeki fiyat özeti, analist görüşleri, finansal oranlar ve şirket profili açıklamaları artık kartlarda gerçekten bulunan bilgileri anlatıyor.
+- KAP rehberi önem seviyesinin bildirimin içeriğine göre verildiğini, süren bir programın günlük geri alımlarının Orta sayıldığını açıklıyor.
+- Aramadaki hazır AL taraması artık önerinin İş Yatırım'a ait olduğunu adında belirtiyor.
+- Sayfa düzeni yardımı doğru düğme adını, «Düzenle»yi gösteriyor.
+- İngilizce ve Fransızca kullanımda finansal tabloların satırları ve altındaki notlar, hata mesajları, alt sektörler ile endeks adları artık Türkçe kalmıyor; hata mesajlarında sunucu adresi görünmüyor.
+- Fransızca sayfalarda TCMB için her yerde BCRT kısaltması kullanılıyor.
+- Kavram Atlası F/K ve F/S için doğru kartı, şirket profilini gösteriyor.
+
+**iPhone**
+
+- Analist kartında her hedef fiyatın potansiyeli o hedefe ve son fiyata göre hesaplanır; İş Yatırım hedefi ayrı gösterilir.
+- Finansal oranlar, karne ve teknik veriler yüklenirken ya da alınamadığında artık "veri yok" yazmaz; hata ve yeniden deneme düğmesi görünür.
+- Eksik gelen bir yanıt, telefonda kayıtlı eksiksiz hisse verisinin yerine geçmez.
+- Takvim sekmesinde "Daha fazla göster" ile 50'den eski KAP bildirimlerine de ulaşılır.
+- Takip listesi 40 hisseye ulaştığında yeni hisse eklenemediği açıkça bildirilir.
+- Sıfır veya negatif F/K ve PD/DD değerleri artık çarpan gibi gösterilmez, yerine "—" yazar.
+- Analiz sekmesinde RSI ve MACD grafikleri çizilir; RSI grafiği kapatılsa da özetteki RSI değeri görünür.
+- Arama endeksleri de bulur; klavyedeki ara tuşu listede olmayan bir kelime için hisse sayfası açmaz.
+- Ana sayfa bölümleri VoiceOver ile gösterilip gizlenebilir ve sıralanabilir.
+- Koyu temada mavi düğmelerin üzerindeki yazılar daha okunaklıdır.
+- Büyük harfli başlıklarda "İ" harfi doğru yazılır.
+- Bedelsiz sermaye artırımından sonra temettü verimi güncel pay sayısına göre hesaplanır.
+- Haber listesi seçilen aralığın tamamını göstermediğinde bu, listenin altında belirtilir.
+
+**Güvenlik ve kurulum**
+
+- Arama sağlayıcısı yanıt vermediğinde hisse araması artık kayıtlı şirket listesinden sonuç gösteriyor; boş sonuç bir saat boyunca saklanmıyor.
+- Filtreli tarama isteklerine ayrı bir sınır kondu; tek bir ziyaretçi çok sayıda istekle sunucunun belleğini dolduramıyor.
+- Tarama isteğinde tanınmayan alanlar artık reddediliyor; bir ziyaretçinin yazdığı metin herkese giden varsayılan listeye karışmıyor.
+- Kurulum betiği tek işlemcili sunucularda da çalışacak şekilde düzeltildi.
+- Sunucu güncellemesi artık Caddy ayarlarındaki değişiklikleri de uyguluyor ve betiğin yeni sürümüyle devam ediyor.
+- Başka bir alan adına kurulan sitelerde site haritası ve arama motoru bağlantıları artık o alan adını gösteriyor.
+- Örnek ayar dosyasına eksik 28 ayar eklendi; KAP metinlerini arka planda indiren işi yavaşlatma ve kapatma ayarları da bunların arasında.
+- README ve veri platformu belgesindeki haber kapsamı, haber saklama süresi, iPhone grafiği ve veritabanı parolası bilgileri düzeltildi.
+
+### Fiyat alarmı yeniden kurulunca bildirim gitmiyordu
+
+- Günlük değişim alarmının koşulu değiştirilince alarm aynı gün yeni koşul için yeniden çalabilir.
+- Bir kez çalan fiyat alarmı düzenlenip yeniden kaydedildiğinde ya da kapatılıp açıldığında ikinci çalışında bildirim oluşmuyordu. Düzeltildi; web'i ve iPhone uygulamasını birlikte etkiler.
+
+### Sağlamlık
+
+- Alarm kaydedilir kaydedilmez düzenlenince çıkan yersiz "Alarm değişmiş" uyarısı giderildi.
+- PostgreSQL yeniden başlarken ya da bağlantı kotası dolduğunda, veri sağlayıcısı çalıştığı sürece sayfalar hata vermez.
+- KAP'ın yanıt vermediği tek bir bildirim, daha eski bildirimlerin metninin alınmasını durdurmaz; açılamayan tek bir ek dosya bütün KAP isteklerini 7 dakika bekletmez.
+
+### Yedek ve sunucu uyarıları
+
+- **Gece yedeği `.env` yüzünden durabiliyordu.** Yedek ve geri yükleme betikleri `.env` dosyasını kabuk komutu gibi çalıştırıyordu; örnek dosyadaki `ASSISTANT_RATE_LIMIT=6/minute;60/day` satırı yedeği alınmadan durduruyordu. Dosya artık yalnızca metin olarak okunur. Eksik ya da bozuk çıkan yedek saklanmaz. Yeni yedek geri yüklenemiyorsa ya da öncekilerin yarısından küçükse eski yedekler silinmez.
+- **Sunucu dışına şifreli kopya** (isteğe bağlı): yedek ve `.env`, age ile şifrelenip rclone ile gönderilir. Gizli anahtar sunucuda durmaz; şifreleme anahtarı yoksa hiçbir şey gönderilmez.
+- **Geri yükleme denemesi** (isteğe bağlı, haftalık ya da her gece): yedek geçici bir veritabanına yüklenip denetlenir. `restore.sh` artık yedeği yeni bir veritabanına yükleyebilir ve dolu bir veritabanının üzerine yazmaz.
+- **Bekçi:** `scripts/watchdog.py` 5 dakikada bir Docker'ı, veritabanını, API'yi, siteyi, arka plan servisini, zamanlanmış işleri, yedeği ve diski denetler; sorunu ntfy, Telegram, e-posta ya da webhook ile bildirir. Kurulum betiği cron satırını ekler; kanal tanımlanana kadar mesaj gönderilmez. Worker konteynerinin sağlık denetimi de açıldı.
+- CI, gerçek PostgreSQL üzerinde yedek alıp geri yükler ve iki veritabanını karşılaştırır. Kılavuz: [docs/yedek-ve-uyarilar.md](docs/yedek-ve-uyarilar.md).
+
+### iPhone uygulaması web'e yaklaştı
+
+- **Yeni ekranlar:** veri asistanı (yanıt kaynaklarıyla gelir), Kavram Atlası, endeks ve sektör sayfaları, alarmlar, haberler. Hisse sayfasına mum grafiği ve işlem hacmi, hisse notu ve benzer şirketler eklendi.
+- Notlar önce telefona yazılır, bağlantı gelince gönderilir. Alarmlar ve notlar telefona özeldir; internet sitesindekilerden ayrıdır. **Uygulama kapalıyken bildirim gelmez.**
+- "Yükümlülük / Özkaynak" etiketi, F/K kaynağı ve medyan adları web ile aynı. Genel ve Analiz sekmeleri aynı F/K ve PD/DD değerini gösterir.
+
+### Rakam tutarlılığı: tarama, sektör ve hisse sayfası aynı hesabı kullanıyor
+
+- **Hisse Tarama'daki F/K, PD/DD ve piyasa değeri** TradingView'in kendi hesabıydı ve hisse sayfasından farklıydı (kayıtlı örnekte SISE 8,00 ve 10,75; KCHOL'de hiç yoktu). Artık ikisi de fiyat × ödenmiş sermayeyi son 12 ayın ana ortaklık kârına ve son bilançonun özkaynağına bölüyor. ROE, net marj ve FD/FAVÖK de oranlar kartının kaynağından gelir (FD/FAVÖK günde bir hesaplanır; gün içinde oranlar kartındakinden biraz farklı olabilir). Endeks ve sektör sayfaları, sektör medyanı, benzer şirketler ve asistanın sıralamaları aynı satırları kullanır.
+- Kayıtlı finansal tablosu olmayan şirkette sağlayıcının değeri gösterilmeye devam eder. Bankalarda net marj ve FD/FAVÖK taramada da gösterilmez. 15 aydan eski kârla F/K hesaplanmaz.
+- **"Borç / Özkaynak" etiketi "Yükümlülük / Özkaynak" oldu**, çünkü oran yalnızca finansal borcu değil bütün yükümlülükleri sayar. Eski adla arama ve asistana soru çalışır; adresler ve API alanları değişmedi.
+- Asistanın ve Atlas'ın "F/K TradingView'den gelir" açıklaması düzeltildi. Kullanılmayan eski oran hesabı silindi.
+
+### Tarayıcı testleri ve erişilebilirlik
+
+- **Uçtan uca testler (Playwright):** üretim derlemesi kayıtlı veriyle açılır; 18 sayfanın masaüstü ve telefon görünümü, menü, arama, favori, not, alarm, tarama, KAP çekmecesi, asistan, sunucu hatası ve çevrimdışı akışları denenir. Sayfada yakalanmamış hata olursa test kalır. Komut: `npm run build && npm run test:e2e`; CI'da ayrı iş.
+- **Erişilebilirlik denetimi (axe, WCAG 2.1 AA)** her sayfayı açık ve koyu temada tarar. Bulunan kusurlar giderildi: açık temada yeşil, kırmızı ve sarı yazılar koyulaştırıldı; ekonomik takvimde hafta sonu günleri okunur hale geldi; yatay kayan tablolar klavyeyle kaydırılabiliyor; pasif sayfa düğmeleri ekran okuyucuya bağlantı olarak tanıtılıyor.
+
+### Veri platformu canlı hatta taşındı
+
+- Kurlar, göstergeler, endeksler, fiyat geçmişi ve finansal tablolar önce depodan sunulur; kaynak yanıt vermezse son kayıt, tarihiyle birlikte gösterilir. `/data/status` ve `/data/quality` uçları ile alt bilgideki veri durumu eklendi. Ayrıntılar: [docs/data-platform.md](docs/data-platform.md).
+- **Göç `032`** (yalnızca indeksler) tabloları kilitlemeden kurulur (`CREATE INDEX CONCURRENTLY`).
+- KAP bildirimleri ve haberler varsayılan olarak silinmez.
+
+### Hisse sayfası: dört sekmenin baştan sona denetimi
+
+Genel Bakış, Temel, Teknik ve Kombine sekmeleri sanayi şirketi, banka, GYO, holding ve zarar eden şirketle; masaüstü ve telefonda gezildi. Bulunanlar düzeltildi:
+
+- **Aynı şirket, tek rakam.** Sektör ve Benzer Şirketler tablolarında hissenin kendi satırı, sayfanın üstündekinden farklı piyasa değeri, F/K, PD/DD ve temettü verimi gösteriyordu (THYAO: 465,4 / 469,5 Mr). Satır artık sayfanın rakamlarını kullanır. Diğer şirketlerin satırları tarama verisinden gelmeye devam eder.
+- **Zarar eden şirketin F/K'sı.** Üstte "—", tabloda "Zarar", karnede eski yıllık kârdan hesaplanmış bir F/K yazabiliyordu (EKGYO). Üçü de "Zarar" yazar.
+- **"bugün" yalnızca bugünse.** Hafta sonu ve tatilde günlük değişimin yanında ve 1 günlük grafikte "son seans" yazar.
+- **Grafik:** uzak analist hedefleri fiyatı grafiğin dörtte birine sıkıştırıyordu. Fiyat artık yüksekliğin en az yüzde 55'ini tutar; sığmayan hedef kenarda okla ve değeriyle yazılır. Telefonda ve yarım genişlikteki kartta hedefler grafikte çizilmez (Analist görüşleri kartında durur). Tam ekranda fare grafiğin üstündeyken Esc ilk basışta çıkar.
+- **Kombine:** fiyat grafiği ve temettü geçmişi eklendi; sütunlar birbirine yakın yerde biter.
+- **Finansal rapor takvimi** hangi raporun beklendiğini yazar ("2026 yıllık rapor"). `GET /fundamentals/{ticker}/earnings-dates` satırlarına `Period` ve `Fiscal Year` eklendi.
+- **Haberler:** son 7 gün boşsa kart kendiliğinden 30 güne açılır.
+- **Benzer şirketler:** seçilme nedeni tablonun altında kendi satırında; ortak verisi yetersiz şirkete 0 yerine "—" yazılır.
+- **Finansal oranlar** geniş kartta iki sütun.
+- **Telefon:** tablolar daralıp ekrana sığar, sığmayanın sağ kenarı soluklaşır; kart başlığındaki seçimler başlığın hizasından başlar.
+- **Okunurluk:** kartlardaki 9–10 px yazılar 11 px. Oy çubukları aynı hizada biter. Ortaklık yapısında "Merrıll Lynch Internatıonal" gibi bozuk ve yarım kesilmiş adlar düzeltildi, uzun adlar telefonda kesilmeden alt satıra geçer.
+
+### Arayüz sadeleştirme: tekrarlar, süs öğeleri ve teknik dil
+
+Yeni özellik eklenmedi; var olan ekranlar gezilip düzeltildi.
+
+- **BIST Endeksleri ve KAP Sektörleri** kart ızgarası yerine tablo. Endekslerde 14 endeksin tamamının son değeri ve günlük değişimi (önceden yalnızca 4'ünde vardı), yükselen/düşen sayısı ve medyan F/K yan yana. Sektörler sütun başlığına tıklanarak sıralanır; verisi olmayan sektör her iki yönde de sonda kalır.
+- **Kavram Atlası** numaralı kartlar yerine tek listede; "3 uygulama bağlantısı" gibi satırlar kaldırıldı.
+- **Hisse sayfası:** başlıkta zaten yazan son fiyat ve önceki kapanış ile 52 hafta çubuğunda yazan en yüksek/en düşük değerler istatistik kartından çıkarıldı. "Not ekle" diğer düğmelerin yanına alındı. Analiz karnesinin puanı "3,6/5" olarak yazılır.
+- **Yanlış etiket:** medyan olarak hesaplanan değerler "Sektör ortalaması" diye yazılıyordu; hisse sayfasında ve taramada "Sektör medyanı" oldu.
+- **Menü:** "Kombine" üst menüden kalktı; hisse sayfasının sekmesi olarak duruyor (`/analiz/…` bağlantıları çalışır).
+- **Görünüm:** 9–10 px aralıklı BÜYÜK HARF etiketler 11 px normal yazıya çevrildi (filtre çubuğu hariç). Satır kenarındaki renkli çizgiler kaldırıldı; önem düzeyi yazıyla gösterilmeye devam eder.
+- **Dil:** "kalıcı keşif sayfaları", "cihaz anahtarı", "service worker etkinken" gibi ifadeler sade Türkçeyle değiştirildi (EN/FR dahil).
+
+### Hisse sayfası ve arama: favori, 52 haftalık aralık, son bakılanlar
+
+Uygulama bir kullanıcı gibi gezildi, benzer siteler (stockanalysis, Finviz, Yahoo Finance, TradingView, Investing TR, Simply Wall St) incelendi. Üç eksik giderildi:
+
+- **Favorilere ekle (hisse sayfası):** Bir hisseyi takip listesine eklemek önceden yalnızca Hisse Tarama'daki yıldızla ya da ana sayfadaki karttan yapılabiliyordu. Hisse başlığına "Favorilere ekle / Favorilerde" düğmesi eklendi. Aynı favori listesini kullanır; çıkarınca bildirimde "Geri al" çıkar ve hisse eski sırasına döner.
+- **52 haftalık aralık çubuğu:** İstatistik kartının altında en düşük–en yüksek arasında son fiyatın yeri ve "Zirveden −%5,0 · Dipten +%39,5" uzaklıkları gösterilir (ekran okuyucuda `meter`).
+- **Son bakılanlar:** Arama kutusu boşken açılınca son bakılan (en fazla 3–4) hisse en üstte listelenir; açık olan hisse listede yer almaz. Kayıt yalnızca bu tarayıcıda tutulur (`recent-stocks`).
+
+### Haberler: kaçan haberler, yanlış eşleşmeler, kompakt depo ve günlük arşiv
+
+- **Kaçan haberler.** Google News araması tarih sınırı olmadan alaka sırasıyla yıllar öncesinin sonuçlarını döndürüyordu ve yalnızca bülten adıyla ("Ereğli Demir Çelik") arıyordu; basın ise "Erdemir", "THY", "Kontrolmatik" yazıyor. Arama artık `when:Nd` tarih sınırı, basın adları (`PRESS_NAMES`), `companies.aliases` ve hisse koduyla yapılıyor. Aynı gün ölçüm (30 günlük haber): EREGL 2 → 15, KONTR 1 → 19, SASA 3 → 13, BIMAS 1 → 60, THYAO 20 → 89. Eski sonuçlardaki KONTR ve BIMAS kayıtları haber değil, fiyat/grafik sayfasıydı.
+- **Haber olmayanlar ve yanlış eşleşmeler.** Fiyat/grafik sayfaları, ansiklopedi maddeleri ve market katalogları elenir. VakıfBank ve Halkbank voleybol takımı haberleri banka haberi sayılmaz. Kısaltmalar büyük harfle aranır ("Dan Thy" adlı kişi THY değildir). Tek kelimelik genel adlar ("Erdemir" soyadı) finans bağlamı ister.
+- **BIST 100 dışındaki hisseler.** Haber kartı ~500 şirket için hep boştu, çünkü yalnızca çekirdek şirketler taranıyordu. Her turda evrenin geri kalanından sırayla `NEWS_UNIVERSE_BATCH_SIZE` (varsayılan 20) şirket de taranır; her şirket yaklaşık 6 saatte bir.
+- **İki şirketi ilgilendiren haber** artık ikisinde de görünür (eski tabloda URL tek başına tekildi, haber ilk şirkete yazılıyordu).
+- **Aynı olayın kopyaları** tek satırda toplanır; ilk yayımlanan haber gösterilir, diğerleri "+N kaynak" altında açılır. `GET /news/{ticker}` yanıtına `tickers` ve `also` alanları eklendi, pencere başına sınır 50'den 300'e çıktı. Yeni uç: `GET /news/latest` (tüm şirketler).
+- **Arayüz.** Haber kartı gün başlıklarıyla ("Bugün", "Dün", tarih) gruplanır, saat gösterir, ilgili diğer hisseleri bağlantılı etiket olarak verir. Yeni "Şirket haberleri" kartı widget galerisinden ana sayfaya eklenebilir (varsayılan düzende yok).
+- **Depo (göç `031`).** `news_items` → `news_sources` + `news_articles` + `news_mentions`; başlığı tekrar eden `snippet` kaldırıldı. Satır başına 1.118 → 702 bayt (20.000 satırla ölçüldü). API'deki `snippet` alanı duruyor ve `null` dönüyor.
+- **Günlük arşiv.** Sitenin üzerine yazdığı veriler (tarama satırları, makro piyasalar ve göstergeler, endeks üyelikleri, analist hedefleri, ortaklık yapısı, halka açıklık/yabancı oranı) her gün sıkıştırılmış olarak `daily_archive` tablosuna yazılır; değişmeyen gün yazılmaz. Yılda yaklaşık 11 MB. Okuma: `scripts/export_archive.py`. Ayrıntılar: [docs/data-platform.md §7.6](./docs/data-platform.md).
+
+### Kavram Atlası genişledi ve asistan açık kavramı tanıyor
+
+- **Altı yeni kavram (toplam 18):** F/S oranı, kâr marjları (brüt, faaliyet, FAVÖK, net), Borç / Özkaynak, hasılat ve net kâr büyümesi, şirket analiz karnesi ve günlük teknik özet. Hepsi TR/EN/FR; formül, örnek hesap, dikkat edilecekler, Hisse Analizi'ndeki hesaplama kuralı ve ilgili ekran bağlantılarıyla. Asistanın bu konulardaki kaynak bağlantıları artık yeni sayfalara gidiyor.
+- **Örnek hesap ve düzen:** kavramlara yuvarlak rakamlı "Örnek hesap" eklendi (sayısal hesabı olmayan iki sayfa hariç: banka–sanayi karşılaştırması ve teknik özet). Kavram sayfası formül → örnek → dikkat edilecekler → yöntem → uygulama bağlantıları sırasına alındı; ana sayfadaki liste kategori başlıklarıyla gruplanıyor.
+- **Asistan:** kavram sayfasındayken asistan panelinde önerilen sorular o kavrama göre gelir. Sunucu açık kavramı bilir; "bu oran nasıl hesaplanıyor?" gibi kavramın adını anmayan sorular o sayfanın yöntem kaydıyla, kaynak gösterilerek yanıtlanır. "Bu hafta…" gibi veri soruları bundan etkilenmez.
+- Atlas aramasında kavram bulunamazsa yazılan metin tek tıkla asistana sorulabilir (asistan yapılandırılmamışsa düğme görünmez).
+
+### Şirket analiz karnesi yeniden kuruldu
+
+Karne önceden her alan için tek bir puan ve küçük bir rakam satırı gösteriyordu. Puanın neye göre verildiği ancak ayrı bir tabloda görünüyordu.
+
+- **Her satır kendini açıklar:** dokuz göstergenin her birinde şirketin değeri, geçen yılın aynı dönemi, sektör medyanı ve 1-5 puan yan yana durur. Altındaki cümle rakamın anlamını şirketin kendi sayısıyla söyler ("1 TL kısa vadeli borca karşılık 0,97 TL dönen varlık").
+- **Büyüme enflasyondan arındırılarak puanlanır:** nominal oran, dönem sonu ayının yıllık TÜFE'siyle düzeltilir. Örnek: THYAO'nun 2026/09 net kârı %11,3 arttı ama enflasyon düşülünce %14,2 geriledi; puanı 2'den 1'e indi. Reel ölçek: ≥%20 5, ≥%10 4, ≥%0 3, ≥-%10 2. TÜFE alınamazsa büyüme gösterilir ama puanlanmaz.
+- **Teknik al/sat sinyali karneden çıktı:** günlük sinyal şirketin finansal durumunu anlatmaz ama genel puanın beşte birini belirliyordu. Sinyaller kendi kartlarında duruyor.
+- **Eksik veri artık zayıflığı gizlemiyor:** negatif özkaynak ve net borçla birlikte negatif FAVÖK 1 puan alır (önceden atlanıyordu). Geçen yıl zarar varsa büyüme oranının neden hesaplanmadığı yazılır.
+- **Genel puan** için en az üç alanın puanlanması gerekir. Banka ve finans şirketlerinde hesaplanmayan göstergeler tek bir notla açıklanır.
+- **"Nasıl puanlandı?"** her göstergenin formülünü ve ölçeğini gösterir; hissenin düştüğü aralık işaretlidir.
+- Yükleme hatası artık "yeterli veri yok" yerine hata ve "Tekrar dene" olarak görünür.
+- **Varsayılan düzen:** Genel Bakış'ta sinyaller analist görüşlerinin altına, oranlar tam genişliğe geçti. Temel Analiz'de rapor takvimi sağ sütuna taşındı. Kombine'de karneyle büyük ölçüde aynı rakamları gösteren oranlar kartı kaldırıldı; kart galerisinden eklenebilir. Kişiselleştirilmiş sayfalar değişmez.
+- Aynı kurallar iOS uygulamasında ve veri asistanında da geçerli. Kurallar `dashboard/src/components/stock/scorecard.ts` dosyasında; iki kopyanın ölçekleri testlerle karşılaştırılır.
+
+### Ölçekleme: yük altında ayakta kalma
+
+120.000 bildirimlik sentetik veriyle ölçüldü; ayrıntılar ve büyüme adımları: [docs/olcekleme.md](./docs/olcekleme.md).
+
+- **KAP akışı** 50 eşzamanlı kullanıcıda saniyede 2 isteğe düşüyor, filtre sayaçları 500 veriyordu. Sorgular yeniden yazıldı (ilk sayfa 1.700 ms → 5 ms).
+- **Ortak yanıt önbelleği:** herkese açık okuma uçlarının yanıtı 10–60 sn paylaşılır; `ETag` ile değişmeyen veri yeniden indirilmez. Kişisel ve yönetici uçları önbelleğe girmez.
+- **Veritabanı:** dış sağlayıcı beklenirken bağlantı tutulmaz; aşırı yükte `503` + `Retry-After` döner.
+- **Hız sınırı:** önbellekten gelen yanıtların ayrı ve geniş bir sınırı var (`RATE_LIMIT_CACHED`). Caddy'nin önünde `X-Forwarded-For` gönderen bir vekil varsa ziyaretçi adresi `FRONT_PROXY_CIDRS` ile çözülür.
+- **Push** bildirimleri paralel gönderilir (`PUSH_CONCURRENCY`).
+- `dashboard` servisi, depodaki `deploy/Caddyfile` kullanılıyorsa `--scale` ile çoğaltılabilir. `scripts/load_test.mjs` ölçümü tekrarlar. Veritabanı göçü yok.
+
 ### KAP bildirimlerinin önemini yapay zekâ belirliyor (PDF ekleri ve taranmış belgeler dahil)
 
 Önem düzeyi (Yüksek / İzle / Bilgi) önceden yalnızca başlıktaki anahtar kelimelere bakılarak veriliyordu. Bu yüzden 90 günde 836 bildirim "Yüksek" sayılmıştı ve bunların 449'u rutin geri alım bildirimleriydi. PDF eklerinin içeriği önem kararına hiç girmiyordu.
@@ -57,12 +418,13 @@ Piyasa Özeti, Makro ve hisse sayfaları widget düzenleyicisini kullanır. Önc
 **Düzenle** (Piyasa, Hisse sayfalarının dördü, Makro):
 - Kartı sürükleyip bırakın: bir sütunun içine (üstüne/altına), bir sütunun yanına (yeni sütun) ya da iki satırın arasına (yeni satır). Nereye düşeceğini mavi bir çizgi gösterir; ekranın kenarına gelince sayfa kayar; Esc vazgeçer.
 - Sütunun sağ kenarını sürükleyerek genişlik (12 sütunluk ızgarada; dolu satırda iki sütunun arasındaki ayraç gibi), kartın alt kenarını sürükleyerek yükseklik. Çift tıklama yüksekliği otomatiğe döndürür. Grafik kartlarında grafik yeni yüksekliğe sığacak şekilde büyür ya da küçülür.
-- Kart menüsü: genişlik (çeyrek, üçte bir, yarım, üçte iki, dörtte üç, tam genişlik — tam genişlik yalnızca o kartı kendi satırına alır), yükseklik, taşı, ayarlar (görünüm, kompakt, kartın izlediği hisse) ve kaldır. Tutamak seçiliyken ok tuşları da kartı taşır.
-- Taşı (yukarı/aşağı/sola/sağa): kart sütunundaki sırasını değiştirir; sütunun ucuna gelince üst ya da alt satırdaki en yakın sütuna katılır, satırda yalnızsa yanında yer varsa o satıra geçer. Sola/sağa komşu sütunla yer değiştirir ya da komşu sütuna katılır. Ayrılan bir kart aynı tuşlarla eski yerine dönebilir. Telefonda kartlar bu menüyle yerleştirilir.
-- Satırdaki boş alanda ve sayfanın sonunda "+": widget galerisi (36 widget; sayfalardaki kart başlıklarıyla da aranır, ör. "bilanço", "destek"). Geri al / yinele (⌘Z, ⇧⌘Z), varsayılana dön; bir kartı kaldırınca çıkan bildirimdeki "Geri al" yalnızca o kartı geri getirir.
+- Düzenleme çubuğu (widget ekle, geri al, yinele, varsayılana dön, bitti) sayfa kaydırılırken ekranın üstünde kalır. Değişikliklerin kendiliğinden kaydedildiğini, hisse sayfalarında bütün hisselerde geçerli olduğunu yazar. Tarayıcı depolaması dolu ya da kapalıysa bunun yerine düzenin sekme kapanınca kaybolacağını söyler.
+- Kart menüsü: çoğalt (yükseklik, hisse ve ayarlarıyla birlikte; yanında yer varsa yanına, yoksa altına), genişlik (çeyrek, üçte bir, yarım, üçte iki, dörtte üç, tam genişlik — tam genişlik yalnızca o kartı kendi satırına alır), yükseklik, taşı, ayarlar (görünüm, kompakt, kartın izlediği hisse) ve kaldır. Tutamak seçiliyken ok tuşları da kartı taşır.
+- Taşı (yukarı/aşağı/sola/sağa): kart sütunundaki sırasını değiştirir; sütunun ucuna gelince üst ya da alt satırdaki en yakın sütuna katılır, satırda yalnızsa yanında yer varsa o satıra geçer. Sola/sağa komşu sütunla yer değiştirir ya da komşu sütuna katılır. Ayrılan bir kart aynı tuşlarla eski yerine dönebilir. Telefonda kartın üstündeki yukarı ve aşağı okları kartı ekranda tam bir adım taşır; geniş ekrandaki satır ve sütunlar bozulmaz.
+- Satırdaki boş alanda ve sayfanın sonunda "+": widget galerisi (36 widget; sayfalardaki kart başlıklarıyla da aranır, ör. "bilanço", "destek"). Geri al / yinele (⌘Z, ⇧⌘Z), varsayılana dön; bir kartı kaldırınca ya da varsayılana dönünce çıkan bildirimdeki "Geri al" yalnızca o işlemi geri alır. Galeri art arda widget eklemek için açık kalır ve kaç widget eklendiğini gösterir; eklenen başlık ya da notun metin penceresi hemen açılır.
 - Düzenler bu tarayıcıda saklanır; hisse sayfasının düzeni her hisse için geçerli. Bütün kartlarını kaldırdığınız sayfa boş kalır, varsayılan düzen geri gelmez. Kişiselleştirdiğiniz bir sayfa açılırken önce varsayılan düzen görünüp sonra sizinkine dönüşmez: düzeniniz yüklenene kadar kart iskeletleri görünür. Telefonda kartlar tek sütunda, Piyasa sayfasında masaüstündeki sırayla (BIST 100, Takip Listesi, Piyasa genişliği, Son Gelişmeler).
 
-**Sayfalarım** (`/sayfalarim`): kendi sayfalarınız (en fazla 12). Boş sayfa ya da şablon (hisse özeti, temel, teknik, temettü ve bilanço, piyasa özeti, makro). Her sayfanın bir hissesi var; tek tek kartlar başka bir hisseyi izleyebilir ("GARAN için"); yalnızca Borsa İstanbul'da işlem gören kodlar seçilebilir. Yeniden adlandırma, çoğaltma, silme (geri alınabilir). Başlık ve not widget'ları; Makro sayfasının bölüm bağlantıları başlıklardan gelir.
+**Sayfalarım** (`/sayfalarim`): kendi sayfalarınız (en fazla 12). Boş sayfa ya da şablon (hisse özeti, temel, teknik, temettü ve bilanço, piyasa özeti, makro). Her sayfanın bir hissesi var; tek tek kartlar başka bir hisseyi izleyebilir ("GARAN için"); yalnızca Borsa İstanbul'da işlem gören kodlar seçilebilir. Yeniden adlandırma, çoğaltma, sekme sırasını değiştirme (ilk sekme açılış sayfasıdır), silme (geri alınabilir). Başlık ve not widget'ları; Makro sayfasının bölüm bağlantıları başlıklardan gelir.
 
 **Yedek:** "Çalışma alanı ve yedek" penceresindeki JSON yedeği ve geri yükleme noktaları kişisel sayfaları ve widget düzenlerini de içerir; geri yüklenen sayfalar yenilemeden görünür. Bu özellikten önce alınmış yedekler geçerliliğini korur. Düzenler cihazlar arasında kendiliğinden eşitlenmez; başka bir tarayıcıya yedek dosyasıyla taşınır.
 

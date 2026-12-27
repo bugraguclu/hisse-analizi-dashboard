@@ -8,6 +8,7 @@ import {
   hasSectorMedian,
   median,
   parseState,
+  parseTypedDecimal,
   sectorStats,
   serializeState,
   sortRows,
@@ -181,5 +182,18 @@ describe("table helpers", () => {
     const rows = universe().filter((row) => ["AAA", "GY1", "TL1", "NOK"].includes(row.symbol));
     const sorted = sortRows(rows, "sector", "asc", (key) => names[key] ?? key);
     assert.deepEqual(symbols(sorted), ["AAA", "NOK", "GY1", "TL1"]);
+  });
+});
+
+describe("numbers typed into a filter", () => {
+  test("a lone separator before three digits groups thousands in the reader's language", () => {
+    assert.equal(parseTypedDecimal("1.000", true), 1000);
+    assert.equal(parseTypedDecimal("1.250.000", true), 1_250_000);
+    assert.equal(parseTypedDecimal("1,000", false), 1000);
+    assert.equal(parseTypedDecimal("1,5", true), 1.5);
+    assert.equal(parseTypedDecimal("12.5", true), 12.5);
+    assert.equal(parseTypedDecimal("0.125", true), 0.125);
+    assert.equal(parseTypedDecimal("-2.500", true), -2500);
+    assert.equal(parseTypedDecimal("abc", true), null);
   });
 });

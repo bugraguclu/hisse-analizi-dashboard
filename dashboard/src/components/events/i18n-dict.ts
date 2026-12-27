@@ -98,6 +98,11 @@ const dict = {
   "active.clearAll": { tr: "Filtreleri temizle", en: "Clear filters", fr: "Effacer les filtres" },
 
   // Feed
+  "pagination.older": {
+    tr: "Liste burada bitiyor. Daha eski bildirimler için tarih aralığı seçin.",
+    en: "The list ends here. Pick a date range to see older disclosures.",
+    fr: "La liste s'arrête ici. Choisissez une période pour voir les publications plus anciennes.",
+  },
   "feed.label": { tr: "Bildirim akışı", en: "Disclosure feed", fr: "Flux des publications" },
   "feed.count.one": { tr: "{count} bildirim", en: "{count} disclosure", fr: "{count} publication" },
   "feed.count.other": { tr: "{count} bildirim", en: "{count} disclosures", fr: "{count} publications" },
@@ -257,7 +262,9 @@ function interpolate(template: string, vars?: EventsVars): string {
 }
 
 export function eventsText(key: EventsKey, locale: Locale, vars?: EventsVars): string {
-  const entry: Entry = dict[key];
+  const entry: Entry | undefined = dict[key];
+  // Keys built from a server value ("rec.…") can be new to this build: no label, never a broken page.
+  if (!entry) return "";
   return interpolate(entry[locale] ?? entry.tr, vars);
 }
 

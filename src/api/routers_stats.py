@@ -38,6 +38,7 @@ KNOWN_SECTIONS = frozenset(
         "atlas",
         "endeks",
         "events",
+        "gizlilik",
         "hisse",
         "makro",
         "offline",

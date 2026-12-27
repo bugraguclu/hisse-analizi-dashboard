@@ -40,8 +40,17 @@ const BACKUPS_STORE = "backups";
 const OFFLINE_STORE = "offlineSnapshots";
 export const OUTBOX_STORE = "outbox";
 
+/** False without IndexedDB. Some restricted contexts throw on the mere access, even through `typeof`. */
+export function hasIndexedDb(): boolean {
+  try {
+    return typeof indexedDB !== "undefined";
+  } catch {
+    return false;
+  }
+}
+
 export function openLocalDb(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  if (!hasIndexedDb()) return Promise.resolve(null);
   return new Promise((resolve) => {
     try {
       const request = indexedDB.open(DB_NAME, DB_VERSION);

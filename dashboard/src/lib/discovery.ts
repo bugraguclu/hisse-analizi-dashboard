@@ -317,9 +317,9 @@ export const DISCOVERY_INDICES: readonly DiscoveryIndex[] = [
       fr: "BIST Participation 30 (XK030) sélectionne les 30 actions les plus liquides parmi les valeurs conformes à la finance participative.",
     },
     methodology: {
-      tr: "Yüksek likidite ve katılım uygunluğunu birlikte arayan yatırımcılar için ana referans endeksidir.",
-      en: "Core benchmark combining participation-finance compliance with large-cap liquidity.",
-      fr: "Indice de référence alliant conformité participative et forte liquidité.",
+      tr: "Üyelik listesi Borsa İstanbul katılım endeksi dönem güncellemelerine göre belirlenir.",
+      en: "Membership follows official periodic Borsa Istanbul participation index reviews.",
+      fr: "La composition suit les révisions officielles de Borsa Istanbul.",
     },
     relatedAtlasSlugs: ["net-borc-favok", "fk-orani", "roe-ozkaynak-karliligi"],
     presetIds: ["low_pe", "high_roe", "high_dividend", "uptrend"],

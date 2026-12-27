@@ -17,7 +17,19 @@ export function ReleaseMenu({ trigger, children, onOpenChange, onOpenChangeCompl
   const triggerId = useId();
 
   return (
-    <Menu.Root handle={handle} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete}>
+    <Menu.Root
+      handle={handle}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={(open) => {
+        onOpenChangeComplete?.(open);
+        if (open) return;
+        // After a click on an item Base UI leaves the focus on the removed row, i.e. on the page.
+        requestAnimationFrame(() => {
+          if (document.activeElement && document.activeElement !== document.body) return;
+          document.getElementById(triggerId)?.focus({ preventScroll: true });
+        });
+      }}
+    >
       <Menu.Trigger
         id={triggerId}
         handle={handle}

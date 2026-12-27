@@ -34,9 +34,9 @@ import httpx
 import structlog
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
+from src.adapters import fundamentals_common
 from src.adapters.base import BaseAdapter, RawEventData
-from src.adapters.utils import cached
-from src.core.config import settings
+from src.adapters.utils import MarketDataError, cached
 from src.core.time import utcnow
 from src.db.models import PollingState
 from src.parsers.helpers import clean_whitespace, compute_content_hash, parse_date
@@ -54,21 +54,14 @@ _LIST_REFERER = KAP_BASE_URL + "/tr/bildirim-sorgu"
 # The list endpoint returns at most this many rows and, when it truncates, silently keeps
 # the NEWEST ones (no error, no cursor). Wider ranges are bisected by date.
 LIST_RESULT_CAP = 2000
-_TIMEOUT = httpx.Timeout(12.0, connect=5.0)
 # One download serves a whole polling cycle (all companies) and every API process request.
 _FEED_TTL_SECONDS = 45
-# After a failed request (WAF disconnect, timeout, 5xx) fail fast instead of re-poking KAP.
-_FAILURE_COOLDOWN_SECONDS = 90
-# Spacing between consecutive KAP requests of this process (backfills, content views).
-_MIN_REQUEST_INTERVAL_SECONDS = 1.0
+# None defers to the shared KAP gate spacing (settings.fundamentals_kap_min_interval_seconds);
+# tests may monkeypatch this to 0.0 for fast execution.
+_MIN_REQUEST_INTERVAL_SECONDS: float | None = None
 # A poller that was down for a while catches up at most this far back (older gaps: backfill).
 CATCH_UP_MAX_DAYS = 7
 _ISTANBUL = ZoneInfo("Europe/Istanbul")
-
-_failed_until = 0.0
-_request_lock: asyncio.Lock | None = None
-_last_request_at = 0.0
-_client: httpx.AsyncClient | None = None
 
 
 class KapUnavailableError(RuntimeError):
@@ -87,114 +80,90 @@ class AttachmentError(RuntimeError):
 
 
 # ---------------------------------------------------------------------------
-# HTTP
+# HTTP (shared client + process-wide KAP WAF gate)
 # ---------------------------------------------------------------------------
 
 
 def _get_client() -> httpx.AsyncClient:
-    global _client
-    if _client is None or _client.is_closed:
-        _client = httpx.AsyncClient(
-            timeout=_TIMEOUT,
-            headers={
-                "User-Agent": f"{settings.user_agent} (+https://github.com/bugraguclu/hisse-analizi-dashboard)",
-                "Accept": "application/json, text/plain, */*",
-                "Accept-Language": "tr-TR,tr;q=0.9",
-            },
-            follow_redirects=True,
-            # Docker VM has no IPv6 egress (same reason as adapters.utils.get_http_client).
-            transport=httpx.AsyncHTTPTransport(local_address="0.0.0.0"),
-        )
-    return _client
-
-
-def _lock() -> asyncio.Lock:
-    global _request_lock
-    if _request_lock is None:
-        _request_lock = asyncio.Lock()
-    return _request_lock
+    """Shared async HTTP client closed on shutdown (delegates to ``get_http_client``)."""
+    return fundamentals_common.get_http_client()
 
 
 async def _request(method: Literal["GET", "POST"], url: str, *, referer: str, json_body: Any = None) -> Any:
-    """One polite KAP request (serialised + spaced per process) returning parsed JSON.
+    """One polite KAP request through the shared process-wide KAP WAF gate.
 
-    Raises :class:`KapUnavailableError` on any network/HTTP/format failure and starts a
-    cooldown during which further calls fail immediately: a WAF disconnect does not lift
-    in seconds and retrying only extends it.
+    Raises :class:`KapUnavailableError` on any network/HTTP/format failure or active
+    WAF cooldown: transport errors and 403/429 responses put the shared ``kap_gate``
+    into cooldown for all KAP callers in this process.
     """
-    global _failed_until, _last_request_at
-    # The cooldown mirrors KAP's block, which lasts in wall-clock time (a monotonic clock
-    # stops while a laptop sleeps and would stretch it); request spacing stays monotonic.
-    if time.time() < _failed_until:
-        raise KapUnavailableError("KAP recently failed; retrying after cooldown")
-    async with _lock():
-        if time.time() < _failed_until:
-            raise KapUnavailableError("KAP recently failed; retrying after cooldown")
-        wait = _last_request_at + _MIN_REQUEST_INTERVAL_SECONDS - time.monotonic()
-        if wait > 0:
-            await asyncio.sleep(wait)
-        try:
-            resp = await _get_client().request(method, url, json=json_body, headers={"Referer": referer})
-            resp.raise_for_status()
-            return resp.json()
-        except Exception as e:
-            _failed_until = time.time() + _FAILURE_COOLDOWN_SECONDS
-            raise KapUnavailableError(f"{type(e).__name__}: {e}"[:300]) from e
-        finally:
-            _last_request_at = time.monotonic()
+    headers = {
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "tr-TR,tr;q=0.9",
+        "Referer": referer,
+    }
+    try:
+        resp = await fundamentals_common.kap_gate.request(
+            method,
+            url,
+            json=json_body,
+            headers=headers,
+            min_interval=_MIN_REQUEST_INTERVAL_SECONDS,
+            client=_get_client(),
+        )
+        resp.raise_for_status()
+        return resp.json()
+    except MarketDataError as e:
+        raise KapUnavailableError(e.message) from e
+    except Exception as e:
+        raise KapUnavailableError(f"{type(e).__name__}: {e}"[:300]) from e
 
 
 async def _request_file(url: str, *, referer: str, max_bytes: int) -> bytes:
     """Download one KAP file under the same spacing/cooldown as :func:`_request`.
 
-    Only failures that look like a block or an outage (network errors, 403/429, 5xx) start
-    the cooldown; a missing or oversized file raises :class:`AttachmentError` instead.
+    Only failures that look like a block (network errors, 403/429) start the cooldown: a 5xx
+    may be this one file's, and the cooldown stops every KAP request of the process. A missing
+    or oversized file raises :class:`AttachmentError` instead.
     """
-    global _failed_until, _last_request_at
-    if time.time() < _failed_until:
-        raise KapUnavailableError("KAP recently failed; retrying after cooldown")
-    async with _lock():
-        if time.time() < _failed_until:
-            raise KapUnavailableError("KAP recently failed; retrying after cooldown")
-        wait = _last_request_at + _MIN_REQUEST_INTERVAL_SECONDS - time.monotonic()
-        if wait > 0:
-            await asyncio.sleep(wait)
-        try:
-            async with _get_client().stream("GET", url, headers={"Referer": referer, "Accept": "*/*"}) as resp:
-                if resp.status_code in (403, 429) or resp.status_code >= 500:
-                    resp.raise_for_status()
-                if resp.status_code >= 400:
-                    raise AttachmentError("unreadable", f"KAP file answered {resp.status_code}")
-                declared = resp.headers.get("content-length", "")
-                if declared.isdigit() and int(declared) > max_bytes:
-                    raise AttachmentError("too_large", f"{declared} bytes")
-                chunks: list[bytes] = []
-                size = 0
-                async for chunk in resp.aiter_bytes():
-                    size += len(chunk)
-                    if size > max_bytes:
-                        raise AttachmentError("too_large", f"over {max_bytes} bytes")
-                    chunks.append(chunk)
-                return b"".join(chunks)
-        except AttachmentError:
-            raise
-        except Exception as e:
-            _failed_until = time.time() + _FAILURE_COOLDOWN_SECONDS
-            raise KapUnavailableError(f"{type(e).__name__}: {e}"[:300]) from e
-        finally:
-            _last_request_at = time.monotonic()
+    gate = fundamentals_common.kap_gate
+    try:
+        async with gate.slot(min_interval=_MIN_REQUEST_INTERVAL_SECONDS):
+            try:
+                async with _get_client().stream("GET", url, headers={"Referer": referer, "Accept": "*/*"}) as resp:
+                    if resp.status_code >= 500:
+                        raise KapUnavailableError(f"KAP file answered {resp.status_code}")
+                    if resp.status_code in (403, 429):
+                        resp.raise_for_status()
+                    if resp.status_code >= 400:
+                        raise AttachmentError("unreadable", f"KAP file answered {resp.status_code}")
+                    declared = resp.headers.get("content-length", "")
+                    if declared.isdigit() and int(declared) > max_bytes:
+                        raise AttachmentError("too_large", f"{declared} bytes")
+                    chunks: list[bytes] = []
+                    size = 0
+                    async for chunk in resp.aiter_bytes():
+                        size += len(chunk)
+                        if size > max_bytes:
+                            raise AttachmentError("too_large", f"over {max_bytes} bytes")
+                        chunks.append(chunk)
+                    return b"".join(chunks)
+            except (AttachmentError, KapUnavailableError):
+                raise
+            except Exception as e:
+                gate.block(f"{type(e).__name__}: {e}")
+                raise KapUnavailableError(f"{type(e).__name__}: {e}"[:300]) from e
+    except MarketDataError as e:
+        raise KapUnavailableError(e.message) from e
 
 
 def cooling_down() -> bool:
     """True while a recent failure keeps this process away from KAP (calls fail fast)."""
-    return time.time() < _failed_until
+    return fundamentals_common.kap_gate.blocked_for() > 0
 
 
 def reset_state() -> None:
-    """Forget cooldown/spacing state (tests)."""
-    global _failed_until, _last_request_at
-    _failed_until = 0.0
-    _last_request_at = 0.0
+    """Forget shared KAP gate cooldown/spacing state (tests)."""
+    fundamentals_common.kap_gate.reset()
 
 
 # ---------------------------------------------------------------------------
@@ -268,8 +237,11 @@ def polling_window(state: PollingState | None, now: datetime | None = None) -> t
 
 _DISCLOSURE_ID_RE = re.compile(r"/Bildirim/(\d+)", re.IGNORECASE)
 _STOCK_CODE_SPLIT_RE = re.compile(r"[\s,;/]+")
-# KAP replaces typographic apostrophes with "?" ("Endeksi?ne", "A.Ş.?DEN").
-_BROKEN_APOSTROPHE_RE = re.compile(r"(?<=[^\W\d_])\?(?=[^\W\d_])")
+# KAP replaces typographic apostrophes with "?" ("Endeksi?ne", "A.Ş.?DEN"). A link's query
+# ("/toplanti?id=5") is matched whole so that its "?" is kept; "www.kap.org.tr?de" is a suffix.
+_BROKEN_APOSTROPHE_RE = re.compile(
+    r"(?:https?://|www\.)[^\s?]*\?[^\s?=]+=\S*|(?<=[^\W\d_])\?(?=[^\W\d_])", re.IGNORECASE
+)
 _CORRECTION_STATUSES = {"DUZENLENEN", "DÜZENLENEN", "DUZELTILEN", "DÜZELTİLEN"}
 
 
@@ -287,9 +259,13 @@ def disclosure_id(url: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _repair_apostrophes(text: str) -> str:
+    return _BROKEN_APOSTROPHE_RE.sub(lambda m: "'" if m.group() == "?" else m.group(), text)
+
+
 def clean_kap_text(text: Any) -> str:
     """Whitespace-normalised KAP text with KAP's broken apostrophes repaired."""
-    return clean_whitespace(_BROKEN_APOSTROPHE_RE.sub("'", str(text or "")))
+    return clean_whitespace(_repair_apostrophes(str(text or "")))
 
 
 def item_tickers(item: Mapping[str, Any]) -> set[str]:
@@ -533,7 +509,7 @@ def _text_of(node: Tag) -> str:
     for line in lines:
         if line or (out and out[-1] != ""):
             out.append(line)
-    return _BROKEN_APOSTROPHE_RE.sub("'", "\n".join(out).strip())
+    return _repair_apostrophes("\n".join(out).strip())
 
 
 def _expand_colspan(cells: Sequence[Tag], texts: Sequence[str]) -> list[str]:

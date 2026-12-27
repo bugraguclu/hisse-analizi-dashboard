@@ -110,33 +110,33 @@ const dict = {
   // so a threshold is never written twice), `.note` for the tooltip.
   "preset.low_pe": { tr: "Düşük F/K", en: "Low P/E", fr: "PER faible" },
   "preset.low_pe.note": {
-    tr: "Zarar eden şirketlerin F/K'sı yoktur; bu tarama onları dışarıda bırakır.",
-    en: "Loss makers have no P/E, so this screen leaves them out.",
-    fr: "Les sociétés déficitaires n'ont pas de PER : ce filtre les exclut.",
+    tr: "Zarar eden şirketlerin F/K'sı yoktur, bu listeye girmez.",
+    en: "Loss makers have no P/E and are left out.",
+    fr: "Les sociétés déficitaires n'ont pas de PER et sont exclues.",
   },
-  "preset.pe_below_sector": { tr: "F/K sektör ortalamasının altında", en: "P/E below sector average", fr: "PER sous la moyenne du secteur" },
+  "preset.pe_below_sector": { tr: "F/K sektör medyanının altında", en: "P/E below sector median", fr: "PER sous la médiane du secteur" },
   "preset.pe_below_sector.rule": {
     tr: "F/K, kendi KAP sektörünün medyanından düşük",
     en: "P/E below the median of its KAP sector",
     fr: "PER inférieur à la médiane de son secteur KAP",
   },
   "preset.pe_below_sector.note": {
-    tr: "Sektör ortalaması: aynı KAP sektöründeki hisselerin medyan F/K'sı (en az 3 hisse; zarar edenler sayılmaz).",
-    en: "Sector average: the median P/E of the stocks in the same KAP sector (at least 3; loss makers don't count).",
-    fr: "Moyenne du secteur : PER médian des actions du même secteur KAP (au moins 3 ; les déficitaires ne comptent pas).",
+    tr: "Medyan en az 3 hisseyle hesaplanır; zarar edenler sayılmaz.",
+    en: "The median needs at least 3 stocks; loss makers don't count.",
+    fr: "Médiane sur au moins 3 actions, hors sociétés déficitaires.",
   },
   "preset.low_pb": { tr: "Düşük PD/DD", en: "Low P/B", fr: "C/VC faible" },
   "preset.low_pb.note": { tr: "Defter değerinin altında işlem gören hisseler", en: "Trading at or below book value", fr: "Cotées sous leur valeur comptable" },
-  "preset.pb_below_sector": { tr: "PD/DD sektör ortalamasının altında", en: "P/B below sector average", fr: "C/VC sous la moyenne du secteur" },
+  "preset.pb_below_sector": { tr: "PD/DD sektör medyanının altında", en: "P/B below sector median", fr: "C/VC sous la médiane du secteur" },
   "preset.pb_below_sector.rule": {
     tr: "PD/DD, kendi KAP sektörünün medyanından düşük",
     en: "P/B below the median of its KAP sector",
     fr: "C/VC inférieur à la médiane de son secteur KAP",
   },
   "preset.pb_below_sector.note": {
-    tr: "Sektör ortalaması: aynı KAP sektöründeki hisselerin medyan PD/DD'si (en az 3 hisse; negatif özkaynak sayılmaz).",
-    en: "Sector average: the median P/B of the stocks in the same KAP sector (at least 3; negative equity doesn't count).",
-    fr: "Moyenne du secteur : C/VC médian des actions du même secteur KAP (au moins 3 ; hors capitaux propres négatifs).",
+    tr: "Medyan en az 3 hisseyle hesaplanır; negatif özkaynak sayılmaz.",
+    en: "The median needs at least 3 stocks; negative equity doesn't count.",
+    fr: "Médiane sur au moins 3 actions, hors capitaux propres négatifs.",
   },
   "preset.low_ev_ebitda": { tr: "Düşük FD/FAVÖK", en: "Low EV/EBITDA", fr: "VE/EBITDA faible" },
   "preset.low_ev_ebitda.note": {
@@ -154,16 +154,16 @@ const dict = {
   },
   "preset.high_roe": { tr: "Yüksek ROE", en: "High ROE", fr: "ROE élevé" },
   "preset.high_roe.note": { tr: "Net kâr / özkaynak (son 12 ay)", en: "Net income / equity (trailing 12 months)", fr: "Résultat net / capitaux propres (12 mois)" },
-  "preset.roe_above_sector": { tr: "ROE sektör ortalamasının üstünde", en: "ROE above sector average", fr: "ROE au-dessus de la moyenne du secteur" },
+  "preset.roe_above_sector": { tr: "ROE sektör medyanının üstünde", en: "ROE above sector median", fr: "ROE au-dessus de la médiane du secteur" },
   "preset.roe_above_sector.rule": {
     tr: "ROE, kendi KAP sektörünün medyanından yüksek",
     en: "ROE above the median of its KAP sector",
     fr: "ROE supérieur à la médiane de son secteur KAP",
   },
   "preset.roe_above_sector.note": {
-    tr: "Sektör ortalaması: aynı KAP sektöründeki hisselerin medyan ROE'si (en az 3 hisse).",
-    en: "Sector average: the median ROE of the stocks in the same KAP sector (at least 3).",
-    fr: "Moyenne du secteur : ROE médian des actions du même secteur KAP (au moins 3).",
+    tr: "Medyan en az 3 hisseyle hesaplanır.",
+    en: "The median needs at least 3 stocks.",
+    fr: "Médiane sur au moins 3 actions.",
   },
   "preset.high_net_margin": { tr: "Yüksek net marj", en: "High net margin", fr: "Marge nette élevée" },
   "preset.high_net_margin.note": { tr: "Net kâr / hasılat (son 12 ay)", en: "Net income / revenue (trailing 12 months)", fr: "Résultat net / chiffre d'affaires (12 mois)" },
@@ -272,11 +272,11 @@ const dict = {
   "col.net_margin.title": { tr: "Net kâr / hasılat (son 12 ay)", en: "Net income / revenue (trailing 12 months)", fr: "Résultat net / chiffre d'affaires (12 mois)" },
   "col.rsi": { tr: "RSI", en: "RSI", fr: "RSI" },
   "col.rsi.title": { tr: "14 günlük göreli güç endeksi (30 altı aşırı satım, 70 üstü aşırı alım)", en: "14-day relative strength index (below 30 oversold, above 70 overbought)", fr: "RSI sur 14 jours (< 30 survente, > 70 surachat)" },
-  "col.sma50_dist": { tr: "SMA 50", en: "SMA 50", fr: "MM 50" },
+  "col.sma50_dist": { tr: "SMA 50 farkı", en: "vs SMA 50", fr: "Écart MM 50" },
   "col.sma50_dist.title": { tr: "Fiyatın 50 günlük ortalamaya uzaklığı (%)", en: "Price vs. 50-day moving average (%)", fr: "Écart du cours à la moyenne mobile 50 jours (%)" },
-  "col.sma200_dist": { tr: "SMA 200", en: "SMA 200", fr: "MM 200" },
+  "col.sma200_dist": { tr: "SMA 200 farkı", en: "vs SMA 200", fr: "Écart MM 200" },
   "col.sma200_dist.title": { tr: "Fiyatın 200 günlük ortalamaya uzaklığı (%)", en: "Price vs. 200-day moving average (%)", fr: "Écart du cours à la moyenne mobile 200 jours (%)" },
-  "col.high_52w_dist": { tr: "52H zirve", en: "52w high", fr: "+ haut 52 s." },
+  "col.high_52w_dist": { tr: "52H zirveye fark", en: "vs 52w high", fr: "Écart + haut 52 s." },
   "col.high_52w_dist.title": { tr: "52 haftalık zirveye uzaklık (%)", en: "Distance to the 52-week high (%)", fr: "Écart au plus haut sur 52 semaines (%)" },
   "col.low_52w_dist": { tr: "52H dip", en: "52w low", fr: "+ bas 52 s." },
   "col.low_52w_dist.title": { tr: "52 haftalık dibe uzaklık (%)", en: "Distance to the 52-week low (%)", fr: "Écart au plus bas sur 52 semaines (%)" },
@@ -349,8 +349,8 @@ const dict = {
   "results.caption": { tr: "Hisse tarama sonuçları", en: "Stock screener results", fr: "Résultats du filtrage d'actions" },
   "results.refreshing": { tr: "Güncelleniyor…", en: "Updating…", fr: "Mise à jour…" },
 
-  // Sector average row (pinned on top while a sector is picked)
-  "median.label": { tr: "Sektör ortalaması", en: "Sector average", fr: "Moyenne du secteur" },
+  // Sector median row (pinned on top while a sector is picked)
+  "median.label": { tr: "Sektör medyanı", en: "Sector median", fr: "Médiane du secteur" },
   "median.detail": { tr: "Medyan · {count} hisse", en: "Median · {count} stocks", fr: "Médiane · {count} actions" },
   "median.title": {
     tr: "{sector}: sektördeki {count} hissenin medyanı, her sütunda değeri olan en az 3 hisseyle. F/K, PD/DD ve FD/FAVÖK'te yalnızca pozitif değerler, temettüde yalnızca ödeyenler sayılır. Fiyat, hedef fiyat ve teknik görünümün ortalaması verilmez.",
@@ -363,20 +363,21 @@ const dict = {
   "watch.remove": { tr: "{ticker} hissesini favorilerden çıkar", en: "Remove {ticker} from favorites", fr: "Retirer {ticker} des favoris" },
   "watch.added": { tr: "{ticker} favorilere eklendi", en: "{ticker} added to favorites", fr: "{ticker} ajouté aux favoris" },
   "watch.removed": { tr: "{ticker} favorilerden çıkarıldı", en: "{ticker} removed from favorites", fr: "{ticker} retiré des favoris" },
+  "watch.undo": { tr: "Geri al", en: "Undo", fr: "Annuler" },
   "watch.full": { tr: "Favori listesi dolu (en fazla 40 hisse)", en: "The favorites list is full (40 stocks max)", fr: "La liste des favoris est pleine (40 actions max.)" },
 
   // Status, warnings, errors
   "status.updated": { tr: "Güncelleme {time}", en: "Updated {time}", fr: "Mis à jour {time}" },
-  "status.sources": { tr: "Kaynak: TradingView, İş Yatırım, Borsa İstanbul", en: "Sources: TradingView, İş Yatırım, Borsa Istanbul", fr: "Sources : TradingView, İş Yatırım, Borsa Istanbul" },
+  "status.sources": { tr: "Kaynak: KAP, TradingView, İş Yatırım, Borsa İstanbul", en: "Sources: KAP, TradingView, İş Yatırım, Borsa Istanbul", fr: "Sources : KAP, TradingView, İş Yatırım, Borsa Istanbul" },
   "warn.sectors": {
     tr: "KAP sektörleri şu an alınamıyor; sektör filtresi ve sektöre göre taramalar geçici olarak çalışmıyor.",
     en: "KAP sectors are unavailable right now; the sector filter and the sector screens are temporarily off.",
     fr: "Les secteurs KAP sont indisponibles ; le filtre par secteur et les filtres sectoriels sont temporairement inactifs.",
   },
   "filters.sectorNote": {
-    tr: "KAP sektörleri. Bir sektör seçince tablonun en üstünde sektör ortalaması (medyan) görünür.",
-    en: "KAP sectors. Pick one and the table shows the sector average (median) on top.",
-    fr: "Secteurs KAP. Choisissez-en un : le tableau affiche la moyenne (médiane) du secteur en tête.",
+    tr: "KAP sektörleri. Bir sektör seçince tablonun en üstünde sektör medyanı görünür.",
+    en: "KAP sectors. Pick one and the table shows the sector median on top.",
+    fr: "Secteurs KAP. Choisissez-en un : le tableau affiche la médiane du secteur en tête.",
   },
   "warn.analyst": {
     tr: "İş Yatırım analist verileri şu an alınamıyor; öneri, hedef fiyat ve yabancı oranı eksik olabilir.",
@@ -400,7 +401,9 @@ function interpolate(template: string, vars?: TaramaVars): string {
 }
 
 export function taramaText(key: TaramaKey, locale: Locale, vars?: TaramaVars): string {
-  const entry: Entry = dict[key];
+  const entry: Entry | undefined = dict[key];
+  // Keys built from a server value ("rec.…") can be new to this build: no label, never a broken page.
+  if (!entry) return "";
   return interpolate(entry[locale] ?? entry.tr, vars);
 }
 

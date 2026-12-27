@@ -22,12 +22,13 @@ Every payload carries an additive ``meta`` block (source, served_from, delay).
 """
 
 import asyncio
-from collections.abc import Callable
-from datetime import UTC, datetime
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pandas as pd
 import structlog
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapters.price import is_session_final
 from src.adapters.utils import (
@@ -40,7 +41,7 @@ from src.adapters.utils import (
     tradingview_scan,
 )
 from src.core.meta import DataMeta
-from src.services import market_service
+from src.services import market_service, snapshots
 
 logger = structlog.get_logger(__name__)
 
@@ -719,6 +720,58 @@ async def get_ta_signals_all_timeframes(ticker: str) -> dict:
     except Exception as e:
         logger.error("technical_ta_all_tf_error", ticker=ticker, error=str(e))
         return {"ticker": ticker, "timeframes": {}, **error_payload(e, "Zaman dilimi sinyalleri alınamadı")}
+
+
+async def get_ta_signals_store_first(
+    ticker: str,
+    *,
+    session: AsyncSession | None = None,
+    session_factory: snapshots.SessionFactory | None = None,
+    fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    """Snapshot-backed daily TradingView technical rating (store-first + stale fallback)."""
+    return await snapshots.read_through(
+        f"technical.signals:{ticker}",
+        fetch or (lambda: get_ta_signals(ticker)),
+        kind="technical.signals",
+        source=market_service.TV_SOURCE,
+        max_age=timedelta(seconds=TTL_TECHNICAL),
+        ttl=timedelta(days=7),
+        session=session,
+        session_factory=session_factory,
+        source_url=market_service._source_url(market_service.TV_SOURCE, ticker),
+        delay_seconds=market_service.TV_DELAY_SECONDS,
+        is_valid=lambda p: bool(p.get("signals")),
+    )
+
+
+async def get_ta_signals_all_timeframes_store_first(
+    ticker: str,
+    *,
+    session: AsyncSession | None = None,
+    session_factory: snapshots.SessionFactory | None = None,
+    fetch: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    """Snapshot-backed 9-timeframe TradingView technical ratings (store-first + stale fallback)."""
+    def _has_valid_timeframe(payload: dict[str, Any]) -> bool:
+        tfs = payload.get("timeframes")
+        if not isinstance(tfs, dict) or not tfs:
+            return False
+        return any(isinstance(v, dict) and "error" not in v for v in tfs.values())
+
+    return await snapshots.read_through(
+        f"technical.signals_all:{ticker}",
+        fetch or (lambda: get_ta_signals_all_timeframes(ticker)),
+        kind="technical.signals",
+        source=market_service.TV_SOURCE,
+        max_age=timedelta(seconds=TTL_TECHNICAL),
+        ttl=timedelta(days=7),
+        session=session,
+        session_factory=session_factory,
+        source_url=market_service._source_url(market_service.TV_SOURCE, ticker),
+        delay_seconds=market_service.TV_DELAY_SECONDS,
+        is_valid=_has_valid_timeframe,
+    )
 
 
 @cached(TTL_TECHNICAL, "tech")

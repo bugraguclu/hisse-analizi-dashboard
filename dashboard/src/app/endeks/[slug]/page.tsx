@@ -5,6 +5,7 @@ import { JsonLd } from "@/components/shared/JsonLd";
 import { getAtlasConcept } from "@/lib/atlas";
 import { DISCOVERY_INDICES, indexPageHref, resolveIndexSlug } from "@/lib/discovery";
 import { t } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/page-metadata";
 import { requestLocale } from "@/lib/request-locale";
 import { breadcrumbList, collectionPage, siteOrigin } from "@/lib/schema";
 
@@ -24,12 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const canonical = indexPageHref(entry.slug);
   const title = `${entry.name[locale]} (${entry.code})`;
   const description = entry.shortDesc[locale];
-  return {
-    title,
-    description,
-    alternates: { canonical },
-    openGraph: { title, description, url: canonical },
-  };
+  return pageMetadata({ locale, title, description, path: canonical });
 }
 
 export default async function EndeksDetailPage({ params }: Props) {

@@ -60,7 +60,7 @@ export function HoldersCard({ ticker }: { ticker: string }) {
                   key={holder.name}
                   tabIndex={0}
                   className={cn(
-                    "-mx-1.5 grid min-h-7 grid-cols-[minmax(0,1fr)_5rem_3.5rem] items-center gap-3 rounded-sm px-1.5 outline-none transition-opacity hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/60",
+                    "-mx-1.5 grid min-h-7 grid-cols-[minmax(0,1fr)_5rem_3.5rem] items-center gap-3 rounded-sm px-1.5 transition hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                     dimmed && "opacity-60",
                   )}
                   // Pointer events like the bar's tooltip, so moving between a row and a segment
@@ -72,7 +72,7 @@ export function HoldersCard({ ticker }: { ticker: string }) {
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", TONE_BG[tone])} />
-                    <span className={cn("truncate text-sm", holder.isOther ? "text-muted-foreground" : "text-foreground")} title={holder.name}>
+                    <span className={cn("min-w-0 text-sm leading-5", holder.isOther ? "text-muted-foreground" : "text-foreground")} title={holder.name}>
                       {holder.isOther ? t("holders.other") : holder.name}
                     </span>
                   </span>

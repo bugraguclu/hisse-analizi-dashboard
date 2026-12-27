@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Eye, EyeOff, Minus, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { formatNumber } from "@/lib/format";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SERIES_CSS_VAR } from "./colors";
 import { POPUP_CLASS, ToolButton } from "./controls";
@@ -60,7 +61,7 @@ function ParamField({ spec, value, onChange, label }: { spec: IndicatorParamSpec
             }
           }}
           aria-label={label}
-          className="h-7 w-14 bg-transparent text-center font-mono text-xs tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:h-11"
+          className="h-7 w-14 bg-transparent text-center font-mono text-xs tabular-nums text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:h-11"
         />
         <button
           type="button"
@@ -97,8 +98,8 @@ export function IndicatorSettingsPanel({
   return (
     <div className="w-64 space-y-3 p-3">
       <div>
-        <p className="text-[13px] font-semibold text-foreground">{localize(def.name, locale)}</p>
-        <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">{localize(def.description, locale)}</p>
+        <p className="text-ui font-semibold text-foreground">{localize(def.name, locale)}</p>
+        <p className="mt-0.5 text-2xs leading-4 text-muted-foreground">{localize(def.description, locale)}</p>
       </div>
       {def.params.length > 0 ? (
         <div className="space-y-2">
@@ -125,7 +126,7 @@ export function IndicatorSettingsPanel({
               aria-label={`${t("ind.color")} ${slot + 1}`}
               onClick={() => onChange({ ...config, color: slot })}
               className={cn(
-                "relative h-4 w-4 rounded-[3px] outline-none motion-press-subtle focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:h-9 pointer-coarse:w-9 pointer-coarse:after:absolute pointer-coarse:after:-inset-1",
+                "relative h-4 w-4 rounded-sm motion-press-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:h-9 pointer-coarse:w-9 pointer-coarse:after:absolute pointer-coarse:after:-inset-1",
                 config.color === slot ? "ring-2 ring-foreground/70 ring-offset-1 ring-offset-popover" : "hover:ring-1 hover:ring-border",
               )}
               style={{ background: color }}
@@ -143,14 +144,10 @@ export function IndicatorSettingsPanel({
         >
           <RotateCcw />
         </ToolButton>
-        <button
-          type="button"
-          onClick={onRemove}
-          className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-down outline-none motion-press-subtle hover:bg-down/10 focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
+        <Button variant="danger" size="sm" onClick={onRemove} className="ml-auto">
+          <Trash2 />
           {t("ind.remove")}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -178,7 +175,7 @@ export function IndicatorSettingsPopover({
         aria-label={t("ind.settings", { name: view.label })}
         title={t("ind.settings", { name: view.label })}
         className={cn(
-          "motion-press-subtle inline-flex items-baseline gap-1 rounded-sm px-0.5 outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring/60 data-[popup-open]:bg-muted pointer-coarse:min-h-11 pointer-coarse:items-center",
+          "motion-press-subtle inline-flex items-baseline gap-1 rounded-sm px-0.5 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[popup-open]:bg-muted pointer-coarse:min-h-11 pointer-coarse:items-center",
           triggerClassName,
         )}
       >
@@ -186,7 +183,10 @@ export function IndicatorSettingsPopover({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[90]">
-          <MotionPopoverPopup className={POPUP_CLASS}>
+          <MotionPopoverPopup
+            aria-label={t("ind.settings", { name: view.label })}
+            className={cn(POPUP_CLASS, "max-h-(--available-height) overflow-y-auto overscroll-contain")}
+          >
             <IndicatorSettingsPanel
               view={view}
               onChange={onChange}

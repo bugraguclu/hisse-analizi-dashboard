@@ -4,7 +4,9 @@ import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ChartPeriod } from "../../../dashboard/src/types/index.ts";
 import BottomSheetModal from "../../components/BottomSheetModal";
+import { CandleChart } from "../../components/CandleChart";
 import { MacdSubChart, MultiLineChart, type ChartSeriesInput } from "../../components/NativeChart";
+import { PeersPanel } from "../../components/PeersPanel";
 import {
   AnalystPanel,
   DividendsPanel,
@@ -18,6 +20,7 @@ import {
   SectorComparisonPanel,
   TechnicalSummaryPanel,
 } from "../../components/StockAnalysisPanels";
+import { StockNoteCard } from "../../components/StockNoteCard";
 import {
   EmptyCard,
   ErrorCard,
@@ -39,6 +42,7 @@ import {
 } from "../../components/ui";
 import { useAppContext } from "../../contexts/AppContext";
 import { mobileApi, STOCK_EXTRAS_PART_LABELS, type StatementKind, type StockExtrasPart } from "../../lib/api";
+import { getAssistantStatus } from "../../lib/assistantClient";
 import { normalizeTicker, type StockSection } from "../../lib/externalLinking";
 import {
   EMPTY_VALUE,
@@ -52,13 +56,14 @@ import {
 } from "../../lib/format";
 import {
   computeWindowIndicators,
-  latestFinite,
+  latestRsi14,
   MOBILE_INDICATORS,
   type MobileIndicatorId,
 } from "../../lib/indicators";
-import { signalLabelTr } from "../../lib/stockParsers";
+import { analystUpside, positiveMultiple, signalLabelTr } from "../../lib/stockParsers";
 import { BorderRadius, FontSize, Spacing, useThemeColors } from "../../lib/theme";
 import { useResource } from "../../lib/useResource";
+import { announceWatchlistAdd } from "../../lib/watchlistFeedback";
 
 const SECTIONS: readonly { id: StockSection; label: string }[] = [
   { id: "hisse", label: "Genel" },
@@ -77,6 +82,13 @@ const PERIODS: readonly { id: ChartPeriod; label: string }[] = [
   { id: "1y", label: "1Y" },
   { id: "5y", label: "5Y" },
   { id: "max", label: "Tümü" },
+];
+
+type ChartMode = "line" | "candle";
+
+const CHART_MODES: readonly { id: ChartMode; label: string }[] = [
+  { id: "line", label: "Çizgi" },
+  { id: "candle", label: "Mum" },
 ];
 
 const OVERLAY_COLORS = {
@@ -103,6 +115,7 @@ export default function StockDetailScreen() {
 
   const [section, setSection] = useState<StockSection>(initialSection);
   const [period, setPeriod] = useState<ChartPeriod>("1y");
+  const [chartMode, setChartMode] = useState<ChartMode>("line");
   const [indicatorSheetOpen, setIndicatorSheetOpen] = useState(false);
   const [activeIndicators, setActiveIndicators] = useState<MobileIndicatorId[]>(["SMA 20", "RSI 14"]);
   const [statementKind, setStatementKind] = useState<StatementKind>("income");
@@ -154,7 +167,8 @@ export default function StockDetailScreen() {
 
   const extras = useResource({
     key: `stock:extras:${ticker}`,
-    cacheKey: `stock_extras_${ticker}`,
+    // v2: news items carry their tickers and the other outlets' copies.
+    cacheKey: `stock_extras_v2_${ticker}`,
     enabled: section === "hisse" || section === "temel" || section === "analiz",
     fetcher: (signal) => mobileApi.stockOverviewExtras(ticker, signal),
   });
@@ -173,6 +187,15 @@ export default function StockDetailScreen() {
     isEmpty: (data) => !data || (!data.unavailable && data.rows.length === 0),
   });
 
+  // Hidden while the status is loading or unavailable, as on the home screen.
+  const assistant = useResource({
+    key: "assistant:status",
+    foregroundStaleMs: 10 * 60_000,
+    fetcher: (signal) => getAssistantStatus(signal),
+  });
+
+  const ratiosFailed = overview.data?.failed?.includes("ratios") ?? false;
+  const technicalFailed = new Set<StockExtrasPart>(technical.data?.failed ?? []);
   const extrasFailed = new Set<StockExtrasPart>(extras.data?.failed ?? []);
   const fundFailed = new Set<StockExtrasPart>(fundamentalsExtras.data?.failed ?? []);
 
@@ -202,6 +225,29 @@ export default function StockDetailScreen() {
         onRetry={onRetry}
       />
     ) : null;
+
+  /** A failed first load of the overview already has its error card at the top of the page. */
+  const ratiosGate = (content: () => React.ReactNode) => {
+    if (overview.data) return ratiosFailed ? partialFailure(["ratios"], overview.reload) : content();
+    return overview.status === "loading" ? <LoadingBlock message="Finansal oranlar yükleniyor…" /> : null;
+  };
+
+  const technicalPanels = (movingAverageRows?: number) => (
+    <>
+      {partialFailure([...technicalFailed], technical.reload)}
+      <TechnicalSummaryPanel
+        signals={technical.data?.signals ?? null}
+        timeframes={technical.data?.timeframes ?? []}
+        failed={technicalFailed}
+      />
+      <MovingAveragesAndPivotsPanel
+        rows={(technical.data?.movingAverages ?? []).slice(0, movingAverageRows)}
+        lastCross={technical.data?.lastCross ?? null}
+        pivots={technical.data?.pivots ?? null}
+        failed={technicalFailed}
+      />
+    </>
+  );
 
   const toggleIndicator = (id: MobileIndicatorId) => {
     setActiveIndicators((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
@@ -234,6 +280,7 @@ export default function StockDetailScreen() {
           : formatIstanbulDate(b.time),
     );
     const indicators = computeWindowIndicators(warmupCloses, closes, activeIndicators);
+    const latestRsi = latestRsi14(warmupCloses, closes);
     const firstClose = chart.data?.referenceClose ?? (closes.length > 0 ? closes[0] : null);
     const lastClose = closes.length > 0 ? closes[closes.length - 1] : null;
     const periodReturnPct =
@@ -246,12 +293,16 @@ export default function StockDetailScreen() {
       closes,
       labels,
       indicators,
+      latestRsi,
       referenceClose: chart.data?.referenceClose ?? null,
       periodReturnPct,
     };
   }, [activeIndicators, chart.data, period]);
 
   const quote = overview.data?.quote ?? null;
+  // The rating on Analiz is İş Yatırım's, so it goes with İş Yatırım's own target.
+  const analyst = extras.data?.analyst ?? null;
+  const ratingUpside = analyst ? analystUpside(analyst, analyst.target, quote?.last ?? null) : null;
   const changePct = quote?.changePct ?? null;
   const changeAmount = quote?.change ?? null;
   const priceTone =
@@ -309,7 +360,11 @@ export default function StockDetailScreen() {
                 Göstergeler ({activeIndicators.length})
               </Text>
             </TouchableOpacity>
-          ) : null
+          ) : (
+            <View style={styles.chartMode}>
+              <SegmentedControl options={CHART_MODES} value={chartMode} onChange={setChartMode} size="sm" />
+            </View>
+          )
         }
       >
         {/* Period pills */}
@@ -354,27 +409,32 @@ export default function StockDetailScreen() {
                 onRetry={chart.reload}
               />
             ) : null}
-            <MultiLineChart
-              labels={chartView.labels}
-              series={buildPriceSeries(withOverlays)}
-              band={
-                withOverlays && chartView.indicators.bollinger
-                  ? {
-                      upper: chartView.indicators.bollinger.upper,
-                      lower: chartView.indicators.bollinger.lower,
-                      color: OVERLAY_COLORS.bbBand,
-                    }
-                  : null
-              }
-              referenceLines={
-                chartView.referenceClose !== null
-                  ? [{ value: chartView.referenceClose, label: "Ref" }]
-                  : undefined
-              }
-              height={190}
-              formatValue={(v) => formatPrice(v)}
-              formatAxis={(v) => formatNumber(v, v >= 1000 ? 0 : 2)}
-            />
+            {/* Indicator overlays are drawn on the line chart only. */}
+            {!withOverlays && chartMode === "candle" ? (
+              <CandleChart bars={chartView.bars} height={230} />
+            ) : (
+              <MultiLineChart
+                labels={chartView.labels}
+                series={buildPriceSeries(withOverlays)}
+                band={
+                  withOverlays && chartView.indicators.bollinger
+                    ? {
+                        upper: chartView.indicators.bollinger.upper,
+                        lower: chartView.indicators.bollinger.lower,
+                        color: OVERLAY_COLORS.bbBand,
+                      }
+                    : null
+                }
+                referenceLines={
+                  chartView.referenceClose !== null
+                    ? [{ value: chartView.referenceClose, label: "Ref" }]
+                    : undefined
+                }
+                height={190}
+                formatValue={(v) => formatPrice(v)}
+                formatAxis={(v) => formatNumber(v, v >= 1000 ? 0 : 2)}
+              />
+            )}
             {withOverlays && activeOverlays.length === 0 ? (
               <Text style={{ color: colors.textMuted, fontSize: 11 }}>
                 Fiyat grafiği üzerinde SMA 20, EMA 50 veya Bollinger bantlarını açmak için yukarıdan seçin.
@@ -391,7 +451,7 @@ export default function StockDetailScreen() {
     const showMacd = activeIndicators.includes("MACD 12 26 9");
     if (!showRsi && !showMacd) return null;
 
-    const latestRsi = latestFinite(chartView.indicators.rsi14);
+    const { latestRsi } = chartView;
     const rsiZone =
       latestRsi === null
         ? null
@@ -482,6 +542,18 @@ export default function StockDetailScreen() {
               label="Başka hisse ara"
               onPress={() => router.push("/search" as never)}
             />
+            {assistant.data?.enabled ? (
+              <IconButton
+                icon="bubble.left.and.text.bubble.right"
+                label={`${ticker} hakkında asistana sor`}
+                onPress={() => router.push({ pathname: "/asistan", params: { ticker, section } } as never)}
+              />
+            ) : null}
+            <IconButton
+              icon="bell"
+              label={`${ticker} için alarm kur`}
+              onPress={() => router.push({ pathname: "/alarmlar", params: { ticker } } as never)}
+            />
             <IconButton
               icon={isWatched ? "star.fill" : "star"}
               label={isWatched ? `${ticker} takipten çıkar` : `${ticker} takip listesine ekle`}
@@ -492,8 +564,7 @@ export default function StockDetailScreen() {
                   haptic.light();
                   removeTickerFromWatchlist(ticker, activeWatchlist?.id);
                 } else {
-                  haptic.success();
-                  addTickerToWatchlist(ticker, activeWatchlist?.id);
+                  announceWatchlistAdd(addTickerToWatchlist(ticker, activeWatchlist?.id));
                 }
               }}
             />
@@ -577,6 +648,7 @@ export default function StockDetailScreen() {
               fastInfo={overview.data?.fastInfo ?? null}
               ratios={overview.data?.ratios ?? null}
             />
+            <StockNoteCard ticker={ticker} />
             {gate(extras, "KAP, haber, temettü ve analist verileri yükleniyor…", "Ek veriler alınamadı", () => (
               <>
                 {partialFailure(
@@ -587,13 +659,22 @@ export default function StockDetailScreen() {
                   <AnalystPanel analyst={extras.data?.analyst ?? null} currentPrice={quote?.last ?? null} />
                 ) : null}
                 {!extrasFailed.has("dividends") ? (
-                  <DividendsPanel dividends={extras.data?.dividends ?? []} currentPrice={quote?.last ?? null} />
+                  <DividendsPanel
+                    dividends={extras.data?.dividends ?? []}
+                    currentPrice={quote?.last ?? null}
+                    currentShares={overview.data?.fastInfo?.shares ?? null}
+                  />
                 ) : null}
                 {!(extrasFailed.has("kap") && extrasFailed.has("news")) ? (
-                  <KapAndNewsPanel kap={extras.data?.kap ?? []} news={extras.data?.news ?? []} />
+                  <KapAndNewsPanel
+                    ticker={ticker}
+                    kap={extrasFailed.has("kap") ? null : (extras.data?.kap ?? [])}
+                    news={extrasFailed.has("news") ? null : (extras.data?.news ?? [])}
+                  />
                 ) : null}
               </>
             ))}
+            <PeersPanel ticker={ticker} />
           </>
         ) : null}
 
@@ -621,15 +702,7 @@ export default function StockDetailScreen() {
                     onRetry={technical.reload}
                   />
                 ) : null}
-                <TechnicalSummaryPanel
-                  signals={technical.data?.signals ?? null}
-                  timeframes={technical.data?.timeframes ?? []}
-                />
-                <MovingAveragesAndPivotsPanel
-                  rows={technical.data?.movingAverages ?? []}
-                  lastCross={technical.data?.lastCross ?? null}
-                  pivots={technical.data?.pivots ?? null}
-                />
+                {technicalPanels()}
               </>
             )}
           </>
@@ -638,7 +711,7 @@ export default function StockDetailScreen() {
         {/* TEMEL */}
         {section === "temel" ? (
           <>
-            <RatiosPanel ratios={overview.data?.ratios ?? null} />
+            {ratiosGate(() => <RatiosPanel ratios={overview.data?.ratios ?? null} />)}
             <FinancialStatementsPanel
               kind={statementKind}
               onKindChange={(k) => {
@@ -685,7 +758,11 @@ export default function StockDetailScreen() {
                   extras.reload,
                 )}
                 {!extrasFailed.has("dividends") ? (
-                  <DividendsPanel dividends={extras.data?.dividends ?? []} currentPrice={quote?.last ?? null} />
+                  <DividendsPanel
+                    dividends={extras.data?.dividends ?? []}
+                    currentPrice={quote?.last ?? null}
+                    currentShares={overview.data?.fastInfo?.shares ?? null}
+                  />
                 ) : null}
               </>
             ))}
@@ -706,7 +783,9 @@ export default function StockDetailScreen() {
                   subValue={
                     technical.data?.signals?.summary
                       ? `Al ${technical.data.signals.summary.buy ?? EMPTY_VALUE} · Sat ${technical.data.signals.summary.sell ?? EMPTY_VALUE}`
-                      : tileState(technical)
+                      : technicalFailed.has("signals")
+                        ? "Alınamadı"
+                        : tileState(technical)
                   }
                   tone={
                     technical.data?.signals?.summary?.level === "buy" ||
@@ -726,8 +805,8 @@ export default function StockDetailScreen() {
                       : extras.data?.analyst?.raw ?? EMPTY_VALUE
                   }
                   subValue={
-                    extras.data?.analyst?.upside != null
-                      ? `Potansiyel ${formatSignedPercent(extras.data.analyst.upside, 1)}`
+                    ratingUpside !== null
+                      ? `Potansiyel ${formatSignedPercent(ratingUpside, 1)}`
                       : extrasFailed.has("analyst")
                         ? "Alınamadı"
                         : tileState(extras)
@@ -735,28 +814,34 @@ export default function StockDetailScreen() {
                 />
                 <MetricTile
                   label="RSI (14)"
-                  value={formatNumber(latestFinite(chartView.indicators.rsi14), 1)}
+                  value={formatNumber(chartView.latestRsi, 1)}
                   subValue={`Dönem: ${PERIODS.find((p) => p.id === period)?.label ?? period}`}
                 />
                 <MetricTile
                   label="F/K · PD/DD"
-                  // Market-data multiples first (same source as the quote and the scorecard, as on the web).
-                  value={`${formatNumber(overview.data?.fastInfo?.pe ?? overview.data?.ratios?.values.pe_ratio, 1)} · ${formatNumber(overview.data?.fastInfo?.pb ?? overview.data?.ratios?.values.pb_ratio, 2)}`}
+                  // The multiples at the latest price first, the ones the scorecard uses.
+                  value={`${formatNumber(positiveMultiple(overview.data?.fastInfo?.pe ?? overview.data?.ratios?.values.pe_ratio), 1)} · ${formatNumber(positiveMultiple(overview.data?.fastInfo?.pb ?? overview.data?.ratios?.values.pb_ratio), 2)}`}
                   subValue={
-                    overview.data?.fastInfo?.pe != null ? "Piyasa verisi · son 12 ay" : overview.data?.ratios?.mainPeriod?.label ?? null
+                    overview.data?.fastInfo?.pe != null
+                      ? overview.data.fastInfo.peSource === "provider"
+                        ? "F/K veri sağlayıcısından"
+                        : "Fiyat piyasadan, kâr KAP tablolarından"
+                      : overview.data?.ratios?.mainPeriod?.label ?? null
                   }
                 />
               </View>
             </SectionCard>
 
-            <ScorecardPanel
-              ratios={overview.data?.ratios ?? null}
-              fastInfo={overview.data?.fastInfo ?? null}
-              technicalLevel={technical.data?.signals?.summary?.level ?? null}
-              loading={overview.status === "loading" || technical.status === "loading"}
-            />
+            {ratiosGate(() => (
+              <ScorecardPanel
+                ratios={overview.data?.ratios ?? null}
+                fastInfo={overview.data?.fastInfo ?? null}
+                inflation={overview.data?.inflation ?? null}
+              />
+            ))}
             {renderPriceChartCard(true)}
-            <RatiosPanel ratios={overview.data?.ratios ?? null} compact />
+            {renderIndicatorSubPanels()}
+            {overview.data && !ratiosFailed ? <RatiosPanel ratios={overview.data.ratios} compact /> : null}
             {gate(fundamentalsExtras, "Sektör karşılaştırması yükleniyor…", "Sektör verisi alınamadı", () =>
               fundFailed.has("sector") ? (
                 partialFailure(["sector"], fundamentalsExtras.reload)
@@ -768,19 +853,9 @@ export default function StockDetailScreen() {
                 />
               ),
             )}
-            {gate(technical, "Teknik sinyaller ve pivot seviyeleri yükleniyor…", "Teknik analiz alınamadı", () => (
-              <>
-                <TechnicalSummaryPanel
-                  signals={technical.data?.signals ?? null}
-                  timeframes={technical.data?.timeframes ?? []}
-                />
-                <MovingAveragesAndPivotsPanel
-                  rows={(technical.data?.movingAverages ?? []).slice(0, 6)}
-                  lastCross={technical.data?.lastCross ?? null}
-                  pivots={technical.data?.pivots ?? null}
-                />
-              </>
-            ))}
+            {gate(technical, "Teknik sinyaller ve pivot seviyeleri yükleniyor…", "Teknik analiz alınamadı", () =>
+              technicalPanels(6),
+            )}
           </>
         ) : null}
       </ScrollView>
@@ -858,6 +933,7 @@ const styles = StyleSheet.create({
   heroPriceRow: { gap: 2, marginTop: 4 },
   heroPrice: { fontSize: 36, fontWeight: "700", letterSpacing: -0.5, fontVariant: ["tabular-nums"] },
   heroChange: { fontSize: FontSize.md, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  chartMode: { width: 120 },
   periodRow: { gap: Spacing.sm, paddingVertical: 2 },
   combinedTiles: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
   sheetList: { paddingHorizontal: Spacing.lg, gap: Spacing.sm },

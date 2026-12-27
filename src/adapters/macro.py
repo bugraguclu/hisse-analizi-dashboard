@@ -492,7 +492,10 @@ async def _get_tcmb_fx_bulletins(days: int = _FX_HISTORY_DAYS) -> dict:
     archive = await asyncio.gather(*(one(current_date - timedelta(days=offset)) for offset in range(1, days + 1)))
     bulletins = [b for b in archive if b and b.get("rates") and b.get("date") != current["date"]]
     bulletins.sort(key=lambda b: b["date"])
-    return {"current": current, "history": [*bulletins, current]}
+    # Newest day first: a day that could not be read before the first bulletin found may
+    # itself be the previous bulletin, so no change is stated against an older one.
+    nearest = next((b for b in archive if b is None or b.get("rates")), None)
+    return {"current": current, "history": [*bulletins, current], "previous_known": nearest is not None}
 
 
 async def _get_fx_rates_fallback(currency: str) -> dict:
@@ -526,7 +529,7 @@ def _fx_payload(currency: str, bulletins: Mapping[str, Any]) -> dict:
         if rate.get("forex_selling") is not None:
             history.append({"Date": bulletin["date"], "Close": rate["forex_selling"]})
     last = current_rate["forex_selling"]
-    previous = history[-2]["Close"] if len(history) >= 2 else None
+    previous = history[-2]["Close"] if len(history) >= 2 and bulletins.get("previous_known", True) else None
     change = round(last - previous, 6) if previous is not None else None
     return {
         "currency": currency,

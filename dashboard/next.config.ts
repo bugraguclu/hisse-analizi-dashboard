@@ -52,13 +52,21 @@ const securityHeaders = [
   ...(isProduction ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
 ];
 
+function appVersion(): string {
+  return (JSON.parse(readFileSync(path.join(process.cwd(), "package.json"), "utf8")) as { version: string }).version;
+}
+
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
-  // Defined (empty) so the static-demo branches (src/lib/demo.ts) compile to dead code
-  // and are dropped; an undefined NEXT_PUBLIC_ variable would be looked up at runtime instead.
-  env: { NEXT_PUBLIC_DEMO: "" },
+  env: {
+    // Defined (empty) so the static-demo branches (src/lib/demo.ts) compile to dead code
+    // and are dropped; an undefined NEXT_PUBLIC_ variable would be looked up at runtime instead.
+    NEXT_PUBLIC_DEMO: "",
+    // Sent with browser error reports (src/lib/client-errors.ts).
+    NEXT_PUBLIC_APP_VERSION: appVersion(),
+  },
   async headers() {
     return [
       {

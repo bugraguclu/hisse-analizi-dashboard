@@ -252,6 +252,15 @@ def test_published_dates_never_borrow_the_next_quarters_report():
     assert svc.published_dates(["2025/12", "2026/03"], late) == {"2025/12": date(2026, 4, 6)}
 
 
+def test_published_dates_of_a_special_fiscal_year_follow_the_real_period_end():
+    # Beşiktaş: "2025/09" ended on 28 February 2026 and "2025/12" on 31 May 2026.
+    reports = [datetime(2026, 4, 9, 15, 0, tzinfo=timezone.utc), datetime(2026, 8, 10, 15, 0, tzinfo=timezone.utc)]
+
+    dates = svc.published_dates(["2025/09", "2025/12", "2026/03"], reports, label_lag_months=5)
+
+    assert dates == {"2025/09": date(2026, 4, 9), "2025/12": date(2026, 8, 10)}
+
+
 def test_meta_header_is_ascii_json():
     kap, isy = _sources()
     state = _state()

@@ -9,6 +9,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///test.db")
 os.environ.setdefault("DATABASE_URL_SYNC", "sqlite:///test.db")
+# Endpoint tests must see their own (mocked) data, not another test's cached answer;
+# tests/unit/test_response_cache.py turns the cache on for itself.
+os.environ.setdefault("RESPONSE_CACHE_ENABLED", "false")
+os.environ.setdefault("REDIS_URL", "")  # never a developer's own Redis from .env
 
 import pytest  # noqa: E402
 
@@ -59,22 +63,25 @@ async def pg_session(pg_url: str):
     try:
         async with engine.begin() as conn:
             await conn.execute(text(f"CREATE SCHEMA {schema}"))
-            await conn.execute(text(f"SET search_path TO {schema}"))
-            await conn.run_sync(Base.metadata.create_all)
     except Exception as e:  # database not reachable in this environment
         await engine.dispose()
         pytest.skip(f"PostgreSQL test database unavailable: {type(e).__name__}")
-
-    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    async with factory() as session:
-        await session.execute(text(f"SET search_path TO {schema}"))
-        try:
-            yield session
-        finally:
-            await session.rollback()
-    async with engine.begin() as conn:
-        await conn.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
-    await engine.dispose()
+    try:
+        # Outside the skip above: a model PostgreSQL rejects must fail the tests.
+        async with engine.begin() as conn:
+            await conn.execute(text(f"SET search_path TO {schema}"))
+            await conn.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+        async with factory() as session:
+            await session.execute(text(f"SET search_path TO {schema}"))
+            try:
+                yield session
+            finally:
+                await session.rollback()
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
+        await engine.dispose()
 
 
 @pytest.fixture
@@ -91,11 +98,12 @@ async def pg_factory(pg_url: str):
     try:
         async with engine.begin() as conn:
             await conn.execute(text(f"CREATE SCHEMA {schema}"))
-            await conn.run_sync(Base.metadata.create_all)
     except Exception as e:  # database not reachable in this environment
         await engine.dispose()
         pytest.skip(f"PostgreSQL test database unavailable: {type(e).__name__}")
     try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
         yield async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     finally:
         async with engine.begin() as conn:

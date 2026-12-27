@@ -11,6 +11,27 @@ function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
+/** Header-only PNG: enough for the icon gate, which reads size and colour type. */
+function pngHeader(width, height, { alpha = false } = {}) {
+  const png = Buffer.alloc(33);
+  Buffer.from("89504e470d0a1a0a", "hex").copy(png, 0);
+  png.writeUInt32BE(13, 8);
+  png.write("IHDR", 12, "latin1");
+  png.writeUInt32BE(width, 16);
+  png.writeUInt32BE(height, 20);
+  png[24] = 8;
+  png[25] = alpha ? 6 : 2;
+  return png;
+}
+
+const EAS_CONFIG = {
+  build: {
+    development: { ios: { simulator: true } },
+    preview: { distribution: "internal" },
+    production: { autoIncrement: true },
+  },
+};
+
 describe("bundle budget release gate", () => {
   it("reports which JS chunk exceeded the single-chunk budget", () => {
     const tmp = makeTempDir("hisse-budget-");
@@ -62,8 +83,9 @@ describe("native iOS release readiness gate", () => {
         JSON.stringify({
           expo: {
             scheme: "hisseanalizi",
+            icon: "./icon.png",
             userInterfaceStyle: "automatic",
-            plugins: ["expo-router", "expo-notifications"],
+            plugins: ["expo-router"],
             ios: {
               bundleIdentifier: "com.hisseanalizi.app",
               buildNumber: "1",
@@ -83,6 +105,9 @@ describe("native iOS release readiness gate", () => {
           },
         }),
       );
+
+      fs.writeFileSync(path.join(mobileDir, "icon.png"), pngHeader(1024, 1024));
+      fs.writeFileSync(path.join(mobileDir, "eas.json"), JSON.stringify(EAS_CONFIG));
 
       fs.writeFileSync(
         path.join(iosAppDir, "Info.plist"),
@@ -143,7 +168,8 @@ describe("native iOS release readiness gate", () => {
 
       const result = verifyIosReadiness({
         projectRoot: tmp,
-        contract: loadIosReleaseContract(),
+        // Off in the shipped contract until the app sends notifications; the check itself must keep working.
+        contract: { ...loadIosReleaseContract(), requireNotificationConfig: true },
         requireNative: true,
       });
       assert.equal(result.ok, false);
@@ -154,10 +180,41 @@ describe("native iOS release readiness gate", () => {
       assert.ok(result.failures.some((m) => m.includes("URL scheme")));
       assert.ok(result.failures.some((m) => m.includes("notification")));
       assert.ok(result.failures.some((m) => m.includes("default-data-protection")));
+      assert.ok(result.failures.some((m) => m.includes("Missing app icon")));
+      assert.ok(result.failures.some((m) => m.includes("Missing eas.json")));
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("rejects icons and build profiles App Store Connect would refuse", () => {
+    const tmp = makeTempDir("hisse-ios-icon-");
+    try {
+      const mobileDir = path.join(tmp, "mobile");
+      fs.mkdirSync(mobileDir, { recursive: true });
+      const icon = { light: "./light.png", dark: "./dark.png", tinted: "./missing.png" };
+      fs.writeFileSync(path.join(mobileDir, "app.json"), JSON.stringify({ expo: { ios: { icon } } }));
+      fs.writeFileSync(path.join(mobileDir, "light.png"), pngHeader(1024, 1024, { alpha: true }));
+      fs.writeFileSync(path.join(mobileDir, "dark.png"), pngHeader(512, 512, { alpha: true }));
+      fs.writeFileSync(
+        path.join(mobileDir, "eas.json"),
+        JSON.stringify({ build: { development: {}, production: { distribution: "internal" } } }),
+      );
+
+      const { failures } = verifyIosReadiness({ projectRoot: tmp, contract: loadIosReleaseContract() });
+      const has = (text) => failures.some((m) => m.includes(text));
+      assert.ok(has("App icon (light) must not have an alpha channel"));
+      assert.ok(has("App icon (dark) must be 1024x1024, found 512x512"));
+      assert.ok(!has("App icon (dark) must not have an alpha channel"));
+      assert.ok(has("App icon (tinted) is not a readable PNG"));
+      assert.ok(has('Missing build profile "preview"'));
+      assert.ok(has("production must be a store build"));
+      assert.ok(has("production must set autoIncrement"));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it("rejects data protection weaker than first-unlock", () => {
     for (const level of ["NSFileProtectionNone", undefined]) {
       const tmp = makeTempDir("hisse-ios-protection-");

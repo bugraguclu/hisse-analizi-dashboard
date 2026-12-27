@@ -50,7 +50,7 @@ async def require_admin(request: Request, api_key: str | None = Security(_api_ke
         return "dev-bypass"
 
     client = client_ip_key(request)
-    if not limiter.limiter.test(_ADMIN_AUTH_FAILURE_LIMIT, "admin-auth", client):
+    if await limiter.exhausted(_ADMIN_AUTH_FAILURE_LIMIT, "admin-auth", client):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Çok fazla başarısız yönetici girişi denemesi. Lütfen biraz sonra tekrar deneyin.",
@@ -65,14 +65,14 @@ async def require_admin(request: Request, api_key: str | None = Security(_api_ke
         )
 
     if not api_key:
-        limiter.limiter.hit(_ADMIN_AUTH_FAILURE_LIMIT, "admin-auth", client)
+        await limiter.record(_ADMIN_AUTH_FAILURE_LIMIT, "admin-auth", client)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="X-Admin-Key başlığı gerekli.",
         )
 
     if not _keys_match(api_key, settings.admin_api_key):
-        limiter.limiter.hit(_ADMIN_AUTH_FAILURE_LIMIT, "admin-auth", client)
+        await limiter.record(_ADMIN_AUTH_FAILURE_LIMIT, "admin-auth", client)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Geçersiz yönetici anahtarı.",

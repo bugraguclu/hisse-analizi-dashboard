@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
+import { fieldClass } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { useDismissOnLeave } from "@/components/shared/search/use-dismiss";
 import { useListNav } from "@/components/shared/search/use-list-nav";
 import { formatMarketDate } from "@/lib/format";
@@ -343,16 +345,13 @@ export function QueryBar({
           setPurpose(true);
         }}
         onKeyDown={onKeyDown}
-        className={cn(
-          // 16 px below md: iOS zooms the page into any smaller field it focuses.
-          "h-9 w-full min-w-0 rounded-md border border-input bg-card pl-9 pr-9 text-base text-foreground outline-none transition-colors md:text-[13px] pointer-coarse:h-11 pointer-coarse:pr-11",
-          // Same focus signal as the stock search: the border, no ring on a click.
-          "placeholder:text-muted-foreground focus:border-ring",
-        )}
+        className={fieldClass("md", "pl-9 pr-9 pointer-coarse:pr-11")}
       />
       {draft && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          touch="area"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             setDraftState(null);
@@ -362,10 +361,10 @@ export function QueryBar({
           }}
           aria-label={tt("clearSearch")}
           title={tt("clearSearch")}
-          className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors motion-press-subtle after:absolute after:-inset-2.5 after:content-[''] hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2"
         >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+          <X aria-hidden="true" />
+        </Button>
       )}
 
       <span className="sr-only" aria-live="polite">
@@ -373,9 +372,9 @@ export function QueryBar({
       </span>
 
       {panel && (
-        <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--shadow-popover)]">
+        <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden popover-surface motion-drop">
           {!query && (
-            <div id={headingId} className="px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <div id={headingId} className="px-3 pb-1 pt-2.5 text-2xs font-medium text-muted-foreground">
               {tt("groupPopular")}
             </div>
           )}
@@ -407,11 +406,11 @@ export function QueryBar({
                     onClick={() => choose(option, true)}
                     className={cn("cursor-pointer rounded-md px-2.5 py-2 pointer-coarse:min-h-11", index === active && "bg-accent")}
                   >
-                    <span className="block truncate text-[13px] font-medium text-foreground">
+                    <span className="block truncate text-ui font-medium text-foreground">
                       {option.kind === "country" && <CountryCodeBadge code={option.code} className="mr-1.5 align-middle" />}
                       <Highlight text={option.kind === "popular" ? option.query : option.kind === "event" ? option.title : option.name} terms={query ? terms : []} />
                     </span>
-                    {sub && <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">{sub}</span>}
+                    {sub && <span className="mt-0.5 flex flex-wrap items-center gap-1 text-2xs text-muted-foreground">{sub}</span>}
                   </li>
                 );
               })}

@@ -21,20 +21,19 @@ import asyncio
 import importlib
 import inspect
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from datetime import time as dtime
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
-import httpx
 import structlog
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.adapters.price import SESSION_FINAL_TIME, is_session_final, now_istanbul
-from src.adapters.utils import finite_float, get_http_client
+from src.adapters.isyatirim_prices import fetch_daily_history
+from src.adapters.price import is_session_final, now_istanbul
 from src.core.config import settings
-from src.core.time import utcnow
+from src.core.time import to_utc, utcnow
 from src.db.models import Company, FinancialStatement, FxBulletin, IngestionRun, MacroObservation, PriceBar, Quote
 from src.db.repository import PollingStateRepository
 from src.db.repositories.platform import QualityCheckRepository, platform_counts
@@ -53,6 +52,7 @@ Freshness = Literal["fresh", "stale", "empty"]
 KNOWN_JOBS: tuple[str, ...] = (
     "universe.sync",
     "reference.company",
+    "news",
     "market.quotes",
     "market.bars.daily",
     "market.bars.backfill",
@@ -65,12 +65,21 @@ KNOWN_JOBS: tuple[str, ...] = (
     "macro.inflation",
     "macro.fx",
     "quality.daily",
+    "archive.daily",
 )
 
 
 # ---------------------------------------------------------------------------
 # Small shared helpers (pure)
 # ---------------------------------------------------------------------------
+
+
+def _parse_hhmm(value: str, default: dtime) -> dtime:
+    try:
+        hours, minutes = str(value).strip().split(":", 1)
+        return dtime(int(hours), int(minutes))
+    except (ValueError, TypeError):
+        return default
 
 
 def _is_weekday(day: date) -> bool:
@@ -84,7 +93,7 @@ def _last_weekday_on_or_before(day: date) -> date:
 
 
 def _istanbul(now: datetime) -> datetime:
-    return now.astimezone(ISTANBUL_TZ)
+    return to_utc(now).astimezone(ISTANBUL_TZ)
 
 
 def _expected_trading_day(now: datetime) -> date:
@@ -113,11 +122,13 @@ def _last_tcmb_working_day(now: datetime) -> date:
 
 def _is_market_hours(now: datetime) -> bool:
     moment = _istanbul(now)
-    return _is_weekday(moment.date()) and dtime(9, 55) <= moment.time() < SESSION_FINAL_TIME
+    open_t = _parse_hhmm(settings.market_session_open, dtime(9, 55))
+    close_t = _parse_hhmm(settings.market_session_close, dtime(18, 20))
+    return _is_weekday(moment.date()) and open_t <= moment.time() <= close_t
 
 
 def _age(reference: datetime | None, now: datetime) -> timedelta | None:
-    return None if reference is None else now - reference
+    return None if reference is None else to_utc(now) - to_utc(reference)
 
 
 # ---------------------------------------------------------------------------
@@ -155,7 +166,9 @@ def _quotes_freshness_status(age: timedelta | None, now: datetime) -> dict[str, 
 
 async def _check_quotes_freshness(session: AsyncSession) -> list[dict[str, Any]]:
     now = now_istanbul()
-    latest = await session.scalar(select(func.max(Quote.fetched_at)))
+    # The median, not the newest: a page view refreshes the quotes of the stocks it shows
+    # even when the worker's cycle for all stocks has stopped.
+    latest = await session.scalar(select(func.percentile_disc(0.5).within_group(Quote.fetched_at)))
     evaluated = _quotes_freshness_status(_age(latest, now), now)
     return [{"check_name": "freshness.quotes", "subject": "quotes", **evaluated}]
 
@@ -172,7 +185,7 @@ def _price_bars_freshness_status(latest_bar_date: date | None, now: datetime) ->
             "status": "fail",
             "expected": None,
             "actual": None,
-            "details": {"note": "price_bars tablosu boş", "expected_trading_day": expected.isoformat()},
+            "details": {"note": "kesinleşmiş günlük bar yok", "expected_trading_day": expected.isoformat()},
         }
     lag_days = (expected - latest_bar_date).days
     if latest_bar_date >= expected:
@@ -197,7 +210,17 @@ def _price_bars_freshness_status(latest_bar_date: date | None, now: datetime) ->
 
 async def _check_price_bars_freshness(session: AsyncSession) -> list[dict[str, Any]]:
     now = now_istanbul()
-    latest = await session.scalar(select(func.max(PriceBar.bar_date)).where(PriceBar.interval == "1d"))
+    # The last finished day held by at least half of the symbols: a page view stores the bars
+    # of one stock, and the quote cycle stores running bars that may never be completed.
+    symbols = select(func.count(func.distinct(PriceBar.symbol))).where(PriceBar.interval == "1d").scalar_subquery()
+    latest = await session.scalar(
+        select(PriceBar.bar_date)
+        .where(PriceBar.interval == "1d", PriceBar.is_final.is_(True))
+        .group_by(PriceBar.bar_date)
+        .having(func.count() * 2 >= symbols)
+        .order_by(PriceBar.bar_date.desc())
+        .limit(1)
+    )
     evaluated = _price_bars_freshness_status(latest, now)
     return [{"check_name": "freshness.price_bars", "subject": "price_bars", **evaluated}]
 
@@ -304,7 +327,7 @@ def _decision_series_status(
             "actual": None,
             "details": {**details, "note": "macro.rates işi hiç başarıyla çalışmamış"},
         }
-    fetch_age = (_istanbul(now).date() - last_fetch.astimezone(ISTANBUL_TZ).date()).days
+    fetch_age = (_istanbul(now).date() - _istanbul(last_fetch).date()).days
     status: CheckStatus = (
         "fail" if fetch_age > _DECISION_FETCH_FAIL_DAYS else "warn" if fetch_age > _DECISION_FETCH_WARN_DAYS else "pass"
     )
@@ -348,9 +371,7 @@ async def _last_successful_run(session: AsyncSession, job: str) -> datetime | No
             )
         )
     ).scalar_one_or_none()
-    if value is not None and value.tzinfo is None:
-        value = value.replace(tzinfo=UTC)
-    return value
+    return None if value is None else to_utc(value)
 
 
 async def _check_macro_cadence(session: AsyncSession) -> list[dict[str, Any]]:
@@ -380,6 +401,9 @@ async def _check_macro_cadence(session: AsyncSession) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
+_FX_BULLETIN_MIN_CURRENCIES = 5
+
+
 def _fx_freshness_status(latest: date | None, now: datetime) -> dict[str, Any]:
     expected = _last_tcmb_working_day(now)
     if latest is None:
@@ -387,7 +411,7 @@ def _fx_freshness_status(latest: date | None, now: datetime) -> dict[str, Any]:
             "status": "fail",
             "expected": None,
             "actual": None,
-            "details": {"note": "fx_bulletins tablosu boş", "expected_working_day": expected.isoformat()},
+            "details": {"note": "kayıtlı kur bülteni yok", "expected_working_day": expected.isoformat()},
         }
     lag = (expected - latest).days
     if latest >= expected:
@@ -405,7 +429,14 @@ def _fx_freshness_status(latest: date | None, now: datetime) -> dict[str, Any]:
 
 async def _check_fx_freshness(session: AsyncSession) -> list[dict[str, Any]]:
     now = now_istanbul()
-    latest = await session.scalar(select(func.max(FxBulletin.bulletin_date)))
+    # A day with one or two currencies comes from a page view, not from the stored bulletin.
+    latest = await session.scalar(
+        select(FxBulletin.bulletin_date)
+        .group_by(FxBulletin.bulletin_date)
+        .having(func.count() >= _FX_BULLETIN_MIN_CURRENCIES)
+        .order_by(FxBulletin.bulletin_date.desc())
+        .limit(1)
+    )
     evaluated = _fx_freshness_status(latest, now)
     return [{"check_name": "freshness.fx_bulletins", "subject": "fx_bulletins", **evaluated}]
 
@@ -429,7 +460,7 @@ def _ingestion_health_status(
             "actual": None,
             "details": {"note": "iş hiç çalışmamış"},
         }
-    age_hours = (now - latest_started_at).total_seconds() / 3600
+    age_hours = (to_utc(now) - to_utc(latest_started_at)).total_seconds() / 3600
     if age_hours > 2 * expected_interval_hours:
         status: CheckStatus = "fail"
     elif had_recent_failure:
@@ -472,6 +503,7 @@ async def _check_ingestion_health(session: AsyncSession) -> list[dict[str, Any]]
             ),
         }
         for job in KNOWN_JOBS
+        if job != "archive.daily" or settings.archive_daily_enabled
     ]
 
 
@@ -609,6 +641,7 @@ async def _check_cross_source_macro(session: AsyncSession) -> list[dict[str, Any
     try:
         raw_results = await run_accuracy_checks(session)
     except Exception as exc:  # a peer workstream's bug must not break the whole quality run
+        await session.rollback()
         logger.warning("quality_cross_source_macro_failed", error=str(exc))
         return [
             {
@@ -632,15 +665,6 @@ async def _check_cross_source_macro(session: AsyncSession) -> list[dict[str, Any
 # ---------------------------------------------------------------------------
 # Cross-source: TradingView (price_bars) vs İş Yatırım HG_KAPANIS (as traded)
 # ---------------------------------------------------------------------------
-
-_ISY_HISTORY_URL = "https://www.isyatirim.com.tr/_layouts/15/IsYatirim.Website/Common/Data.aspx/HisseTekil"
-_ISY_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-    ),
-    "Accept": "application/json, text/plain, */*",
-    "Referer": "https://www.isyatirim.com.tr/tr-tr/analiz/hisse/Sayfalar/default.aspx",
-}
 
 
 def _price_crosscheck_status(deviations_pct: list[float]) -> dict[str, Any]:
@@ -675,53 +699,56 @@ def _price_crosscheck_status(deviations_pct: list[float]) -> dict[str, Any]:
     }
 
 
-async def _random_core_symbols_with_bars(session: AsyncSession, n: int, bar_count: int) -> dict[str, dict[date, float]]:
-    candidates_stmt = (
-        select(PriceBar.symbol)
+async def _random_core_symbols_with_bars(
+    session: AsyncSession, n: int, bar_count: int
+) -> dict[str, dict[date, float]]:
+    if n <= 0 or bar_count <= 0:
+        return {}
+    picked = (
+        select(PriceBar.symbol.label("symbol"))
         .join(Company, Company.id == PriceBar.company_id)
-        .where(Company.tracking_tier == "core", Company.is_active.is_(True), PriceBar.interval == "1d")
+        .where(
+            Company.tracking_tier == "core",
+            Company.is_active.is_(True),
+            PriceBar.interval == "1d",
+            PriceBar.close.is_not(None),
+        )
         .group_by(PriceBar.symbol)
         .having(func.count() >= bar_count)
         .order_by(func.random())
         .limit(n)
+        .cte("picked_symbols")
     )
-    symbols = list((await session.execute(candidates_stmt)).scalars().all())
-    result: dict[str, dict[date, float]] = {}
-    for symbol in symbols:
-        rows_stmt = (
-            select(PriceBar.bar_date, PriceBar.close)
-            .where(PriceBar.symbol == symbol, PriceBar.interval == "1d")
-            .order_by(PriceBar.bar_date.desc())
-            .limit(bar_count)
+    ranked = (
+        select(
+            PriceBar.symbol.label("symbol"),
+            PriceBar.bar_date.label("bar_date"),
+            PriceBar.close.label("close"),
+            func.row_number()
+            .over(partition_by=PriceBar.symbol, order_by=PriceBar.bar_date.desc())
+            .label("rn"),
         )
-        rows = (await session.execute(rows_stmt)).all()
-        result[symbol] = {bar_date: float(close) for bar_date, close in rows if close is not None}
+        .join(picked, PriceBar.symbol == picked.c.symbol)
+        .where(PriceBar.interval == "1d", PriceBar.close.is_not(None))
+        .cte("ranked_bars")
+    )
+    stmt = (
+        select(ranked.c.symbol, ranked.c.bar_date, ranked.c.close)
+        .where(ranked.c.rn <= bar_count)
+        .order_by(ranked.c.symbol, ranked.c.bar_date.desc())
+    )
+    rows = (await session.execute(stmt)).all()
+    result: dict[str, dict[date, float]] = {}
+    for symbol, bar_date, close in rows:
+        if close is None:
+            continue
+        result.setdefault(symbol, {})[bar_date] = float(close)
     return result
 
 
 async def _fetch_isy_close_by_date(symbol: str, start: date, end: date) -> dict[date, float]:
-    params = {"hisse": symbol, "startdate": start.strftime("%d-%m-%Y"), "enddate": end.strftime("%d-%m-%Y")}
-    response = await get_http_client().get(
-        _ISY_HISTORY_URL, params=params, headers=_ISY_HEADERS, timeout=httpx.Timeout(15.0, connect=5.0)
-    )
-    response.raise_for_status()
-    body = response.json()
-    rows = body.get("value") if isinstance(body, dict) else None
-    result: dict[date, float] = {}
-    for row in rows or []:
-        raw_date = row.get("HGDG_TARIH")
-        if not isinstance(raw_date, str):
-            continue
-        try:
-            bar_date = datetime.strptime(raw_date.strip()[:10], "%d-%m-%Y").date()
-        except ValueError:
-            continue
-        # HG_KAPANIS is the price as traded; HGDG_* is dividend-adjusted as well and
-        # drifts from TradingView's split-only basis after every dividend.
-        close = finite_float(row.get("HG_KAPANIS"))
-        if close is not None and close > 0:
-            result[bar_date] = close
-    return result
+    rows = await fetch_daily_history(symbol, start, end)
+    return {row.bar_date: row.close for row in rows if row.close is not None and row.close > 0}
 
 
 async def _check_price_vs_isyatirim(session: AsyncSession) -> list[dict[str, Any]]:
@@ -731,6 +758,7 @@ async def _check_price_vs_isyatirim(session: AsyncSession) -> list[dict[str, Any
             session, settings.quality_price_crosscheck_symbols, settings.quality_price_crosscheck_bars
         )
     except Exception as exc:
+        await session.rollback()
         logger.warning("quality_price_crosscheck_symbol_pick_failed", error=str(exc))
         return [
             {
@@ -742,6 +770,8 @@ async def _check_price_vs_isyatirim(session: AsyncSession) -> list[dict[str, Any
                 "details": {"note": "karşılaştırılacak sembol seçilemedi", "error": str(exc)},
             }
         ]
+    await session.commit()  # the fetches below take up to 20 s: do not hold a transaction open
+    symbols = {symbol: bars for symbol, bars in symbols.items() if bars}
     if not symbols:
         return [
             {
@@ -755,6 +785,15 @@ async def _check_price_vs_isyatirim(session: AsyncSession) -> list[dict[str, Any
         ]
 
     async def _one(symbol: str, bars: dict[date, float]) -> dict[str, Any]:
+        if not bars:
+            return {
+                "check_name": check_name,
+                "subject": symbol,
+                "status": "warn",
+                "expected": None,
+                "actual": None,
+                "details": {"note": "karşılaştırılacak geçerli kapanış barı yok"},
+            }
         try:
             isy = await _fetch_isy_close_by_date(symbol, min(bars), max(bars))
         except Exception as exc:
@@ -810,10 +849,14 @@ _CHECKS: dict[str, Callable[[AsyncSession], Awaitable[list[dict[str, Any]]]]] = 
     "integrity.quotes": _check_quotes_integrity,
     "integrity.stale_active_companies": _check_stale_active_companies,
     "cross_source.macro": _check_cross_source_macro,
-    "cross_source.price_isyatirim": _check_price_vs_isyatirim,
+    "cross_source.price_tv_vs_isyatirim": _check_price_vs_isyatirim,
 }
 
 CHECK_NAMES: tuple[str, ...] = tuple(_CHECKS)
+
+_CHECK_ALIASES: dict[str, str] = {
+    "cross_source.price_isyatirim": "cross_source.price_tv_vs_isyatirim",
+}
 
 
 async def run_quality_checks(session: AsyncSession, *, names: list[str] | None = None) -> list[dict[str, Any]]:
@@ -821,12 +864,14 @@ async def run_quality_checks(session: AsyncSession, *, names: list[str] | None =
 
     Unknown ``names`` raise ``ValueError``. A check that raises is caught here (its own
     bug must not take the whole batch down) and recorded as a single ``fail`` result.
-    Commits once at the end.
+    Commits after each check, so a later database error cannot undo earlier results.
     """
-    selected = names if names is not None else list(_CHECKS)
-    unknown = [n for n in selected if n not in _CHECKS]
+    raw_selected = names if names is not None else list(_CHECKS)
+    resolved = [_CHECK_ALIASES.get(n, n) for n in raw_selected]
+    unknown = [n for n in resolved if n not in _CHECKS]
     if unknown:
         raise ValueError(f"bilinmeyen kontrol adı: {', '.join(unknown)}")
+    selected = list(dict.fromkeys(resolved))
 
     repo = QualityCheckRepository(session)
     all_results: list[dict[str, Any]] = []
@@ -834,6 +879,7 @@ async def run_quality_checks(session: AsyncSession, *, names: list[str] | None =
         try:
             results = await _CHECKS[name](session)
         except Exception as exc:
+            await session.rollback()  # a failed statement leaves the transaction unusable
             logger.error("quality_check_failed", check=name, error=f"{type(exc).__name__}: {exc}")
             results = [
                 {
@@ -856,7 +902,7 @@ async def run_quality_checks(session: AsyncSession, *, names: list[str] | None =
             if not already_persisted:
                 repo.record(result)
             all_results.append(result)
-    await session.commit()
+        await session.commit()
     return all_results
 
 
@@ -963,8 +1009,23 @@ def _to_datetime(value: date | datetime | None) -> datetime | None:
     if value is None:
         return None
     if isinstance(value, datetime):
-        return value
+        if value.tzinfo is not None and value.tzinfo.utcoffset(value) is not None:
+            return value
+        return to_utc(value)
     return datetime.combine(value, dtime.min, tzinfo=ISTANBUL_TZ)
+
+
+def _moment_sort_key(value: date | datetime) -> datetime:
+    if isinstance(value, datetime):
+        return to_utc(value)
+    return to_utc(datetime.combine(value, dtime.min, tzinfo=ISTANBUL_TZ))
+
+
+def _max_moment(*values: date | datetime | None) -> date | datetime | None:
+    non_null = [v for v in values if v is not None]
+    if not non_null:
+        return None
+    return max(non_null, key=_moment_sort_key)
 
 
 def _job_out(run: IngestionRun) -> dict[str, Any]:
@@ -1032,28 +1093,90 @@ async def get_data_status(session: AsyncSession) -> dict[str, Any]:
             result.extend(by_job.get(name, []))
         return result
 
+    companies_latest = _max_moment(counts["companies_reference_latest"], counts["companies_last_seen_latest"])
+    universe_latest = _max_moment(
+        counts["companies_reference_latest"],
+        counts["companies_last_seen_latest"],
+        counts["index_memberships_latest"],
+    )
+    market_latest = _max_moment(
+        counts["quotes_latest_fetched_at"],
+        _to_datetime(counts["price_bars_latest_date"]),
+    )
+    fundamentals_row_count = (
+        counts["financial_statements_total"]
+        + counts["financial_facts_total"]
+        + counts["financial_ratios_total"]
+    )
+    fundamentals_latest = _max_moment(
+        counts["financial_statements_latest_fetched_at"],
+        counts["financial_facts_latest_computed_at"],
+        counts["financial_ratios_latest_calculated_at"],
+    )
+
     domains = [
         _build_domain(
             "universe",
             row_count=counts["companies_total"],
-            latest=counts["companies_reference_latest"] or counts["index_memberships_latest"],
+            latest=universe_latest,
             now=now,
-            jobs=jobs_for("universe.sync", "reference.company"),
+            jobs=jobs_for("universe.sync", "reference.company", "news"),
             tables=[
-                {"table": "companies", "row_count": counts["companies_total"], "latest": None},
+                {
+                    "table": "companies",
+                    "row_count": counts["companies_total"],
+                    "latest": _iso(companies_latest),
+                },
                 {
                     "table": "index_memberships",
                     "row_count": counts["index_memberships_total"],
                     "latest": _iso(counts["index_memberships_latest"]),
+                },
+                {
+                    "table": "dividends",
+                    "row_count": counts["dividends_total"],
+                    "latest": _iso(counts["dividends_latest"]),
+                },
+                {
+                    "table": "capital_increases",
+                    "row_count": counts["capital_increases_total"],
+                    "latest": _iso(counts["capital_increases_latest"]),
+                },
+                {
+                    "table": "shareholders",
+                    "row_count": counts["shareholders_total"],
+                    "latest": _iso(counts["shareholders_latest"]),
+                },
+                {
+                    "table": "analyst_targets",
+                    "row_count": counts["analyst_targets_total"],
+                    "latest": _iso(counts["analyst_targets_latest"]),
+                },
+                {
+                    "table": "expected_disclosures",
+                    "row_count": counts["expected_disclosures_total"],
+                    "latest": _iso(counts["expected_disclosures_latest"]),
+                },
+                {
+                    "table": "news_items",
+                    "row_count": counts["news_items_total"],
+                    "latest": _iso(counts["news_items_latest"]),
                 },
             ],
         ),
         _build_domain(
             "market",
             row_count=counts["quotes_total"] + counts["price_bars_total"],
-            latest=counts["quotes_latest_fetched_at"],
+            latest=market_latest,
             now=now,
-            jobs=jobs_for("market.quotes", "market.bars.daily", "market.bars.backfill"),
+            jobs=jobs_for(
+                "market.quotes",
+                "market.bars.daily",
+                "market.bars.backfill",
+                "market.bars.reconcile",
+                "market.bars.reconcile.backfill",
+                "market.accuracy",
+            ),
             tables=[
                 {
                     "table": "quotes",
@@ -1069,8 +1192,8 @@ async def get_data_status(session: AsyncSession) -> dict[str, Any]:
         ),
         _build_domain(
             "fundamentals",
-            row_count=counts["financial_statements_total"],
-            latest=counts["financial_statements_latest_fetched_at"],
+            row_count=fundamentals_row_count,
+            latest=fundamentals_latest,
             now=now,
             jobs=jobs_for("fundamentals.statements", "fundamentals.ratios"),
             tables=[
@@ -1079,20 +1202,22 @@ async def get_data_status(session: AsyncSession) -> dict[str, Any]:
                     "row_count": counts["financial_statements_total"],
                     "latest": counts["financial_statements_latest_period"],
                 },
-                {"table": "financial_ratios", "row_count": counts["financial_ratios_total"], "latest": None},
+                {
+                    "table": "financial_facts",
+                    "row_count": counts["financial_facts_total"],
+                    "latest": _iso(counts["financial_facts_latest_computed_at"]),
+                },
+                {
+                    "table": "financial_ratios",
+                    "row_count": counts["financial_ratios_total"],
+                    "latest": _iso(counts["financial_ratios_latest_calculated_at"]),
+                },
             ],
         ),
         _build_domain(
             "macro",
             row_count=counts["macro_observations_total"] + counts["fx_bulletins_total"],
-            latest=max(
-                (
-                    d
-                    for d in (counts["macro_observations_latest_date"], counts["fx_bulletins_latest_date"])
-                    if d is not None
-                ),
-                default=None,
-            ),
+            latest=_max_moment(counts["macro_observations_latest_date"], counts["fx_bulletins_latest_date"]),
             now=now,
             jobs=jobs_for("macro.rates", "macro.inflation", "macro.fx"),
             tables=[
@@ -1120,7 +1245,11 @@ async def get_data_status(session: AsyncSession) -> dict[str, Any]:
                     "row_count": counts["quality_checks_total"],
                     "latest": _iso(counts["quality_checks_latest"]),
                 },
-                {"table": "data_snapshots", "row_count": counts["data_snapshots_total"], "latest": None},
+                {
+                    "table": "data_snapshots",
+                    "row_count": counts["data_snapshots_total"],
+                    "latest": _iso(counts["data_snapshots_latest"]),
+                },
             ],
         ),
     ]

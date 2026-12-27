@@ -1,110 +1,101 @@
 "use client";
 
-import { Check, LayoutGrid, Plus, Redo2, RotateCcw, Undo2 } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { useEffect, useRef } from "react";
+import { Check, LayoutGrid, Plus, Redo2, RotateCcw, TriangleAlert, Undo2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useWidgetI18n } from "./i18n";
+import { useLayoutsUnsaved } from "./store";
 import type { LayoutEditor } from "./use-layout-editor";
 
-/** "Customize" in a page header; while editing it reads "Done". */
+/** Whether the focused element just left the page, so the focus can be handed on. */
+function focusIsLost(): boolean {
+  return !document.activeElement || document.activeElement === document.body;
+}
+
+/** "Customize" in a page header. While editing it gives way to the edit bar, which has the one "Done". */
 export function EditLayoutButton({ editor, compact = false, className }: { editor: LayoutEditor; /** Icon only below sm. */ compact?: boolean; className?: string }) {
   const { t } = useWidgetI18n();
   const label = (text: string) => (compact ? <span className="max-sm:sr-only">{text}</span> : text);
-  if (editor.editing) {
-    return (
-      <button
-        type="button"
-        disabled={editor.pending}
-        onClick={() => editor.setEditing(false)}
-        className={cn(buttonVariants({ variant: "default", size: "md" }), "pointer-coarse:min-h-11", className)}
-      >
-        <Check aria-hidden />
-        {label(t("edit.done"))}
-      </button>
-    );
-  }
+  const ref = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(editor.editing);
+  useEffect(() => {
+    // "Done" went away with the bar: its focus comes back here, without scrolling.
+    if (wasEditing.current && !editor.editing && focusIsLost()) ref.current?.focus({ preventScroll: true });
+    wasEditing.current = editor.editing;
+  }, [editor.editing]);
+  if (editor.editing) return null;
   return (
-    <button
-      type="button"
-      disabled={editor.pending}
-      onClick={() => editor.setEditing(true)}
-      title={t("edit.buttonLabel")}
-      className={cn(buttonVariants({ variant: "outline", size: "md" }), "pointer-coarse:min-h-11", className)}
-    >
+    <Button ref={ref} variant="outline" disabled={editor.pending} onClick={() => editor.setEditing(true)} title={t("edit.buttonLabel")} className={className}>
       <LayoutGrid aria-hidden />
       {label(t("edit.button"))}
       {editor.customized ? <span aria-hidden className="size-1.5 rounded-full bg-primary" /> : null}
       {editor.customized ? <span className="sr-only">({t("edit.customized")})</span> : null}
-    </button>
+    </Button>
   );
 }
 
-const BAR_BUTTON =
-  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors motion-press-subtle focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:min-w-11 [&_svg]:size-4";
-
 /**
- * In-flow editing toolbar docked above the widget board so it never obscures
- * cards, links, or dialogs: add, undo/redo, reset, done.
+ * The editing toolbar: add, undo/redo, reset, done. It starts above the board
+ * and stays at the top of the window while the page scrolls, so undo and
+ * "Done" are at hand on a long page (globals.css keeps cards scrolled into
+ * view clear of it). Phones get the buttons alone in one row; the hint goes
+ * above them and scrolls away.
  */
-export function EditBar({ editor, widgets, onAdd, hint }: { editor: LayoutEditor; widgets: number; onAdd: () => void; hint: string }) {
+export function EditBar({ editor, widgets, onAdd, onReset, hint }: { editor: LayoutEditor; widgets: number; onAdd: () => void; onReset: () => void; hint: string }) {
   const { t } = useWidgetI18n();
+  const unsaved = useLayoutsUnsaved();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // "Customize" went away when this appeared: keyboard users continue from the bar.
+    if (focusIsLost()) ref.current?.focus({ preventScroll: true });
+  }, []);
+  const warning = (
+    <span className="inline-flex items-start gap-1.5 font-medium text-destructive">
+      <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
+      {t("edit.unsaved")}
+    </span>
+  );
   return (
+    <>
+    <p role={unsaved ? "alert" : undefined} className="mb-2 text-xs leading-relaxed text-muted-foreground sm:hidden">{unsaved ? warning : hint}</p>
     <div
+      ref={ref}
       role="toolbar"
+      tabIndex={-1}
       aria-label={t("edit.toolbar")}
-      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-foreground pointer-coarse:gap-2.5"
+      className="sticky top-2 z-[35] mb-4 flex items-center justify-between gap-3 popover-surface px-3 py-2 max-sm:px-2"
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="flex flex-col leading-tight">
-          <span className="text-[12px] font-semibold text-foreground">
-            {t("edit.mode")} <span className="font-normal text-muted-foreground">· {t("edit.count", { count: widgets })}</span>
-          </span>
-          <span className="hidden text-[11px] text-muted-foreground sm:block">{hint}</span>
+      <div className="flex min-w-0 flex-col leading-tight max-sm:sr-only">
+        <span className="text-xs font-semibold text-foreground">
+          {t("edit.mode")} <span className="font-normal text-muted-foreground">· {t("edit.count", { count: widgets })}</span>
         </span>
+        <span role={unsaved ? "alert" : undefined} className="text-2xs leading-snug text-muted-foreground max-sm:hidden">{unsaved ? warning : hint}</span>
       </div>
-      <div className="flex flex-wrap items-center gap-1 pointer-coarse:gap-1.5">
-        <button type="button" onClick={onAdd} className={cn(BAR_BUTTON, "bg-muted text-foreground hover:bg-muted/70")}>
+      <div className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-between">
+        <Button variant="outline" onClick={onAdd} className="px-2.5">
           <Plus aria-hidden />
-          {t("edit.add")}
-        </button>
-        <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />
-        <button
-          type="button"
-          onClick={editor.undo}
-          disabled={!editor.canUndo}
-          aria-label={t("edit.undo")}
-          title={`${t("edit.undo")} (⌘Z)`}
-          className={cn(BAR_BUTTON, "w-8 px-0 text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:w-11")}
-        >
+          <span className="max-sm:sr-only">{t("edit.add")}</span>
+        </Button>
+        <span aria-hidden className="mx-0.5 h-5 w-px bg-border max-sm:hidden" />
+        <Button variant="ghost" size="icon" onClick={editor.undo} disabled={!editor.canUndo} aria-label={t("edit.undo")} title={`${t("edit.undo")} (⌘Z)`}>
           <Undo2 aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={editor.redo}
-          disabled={!editor.canRedo}
-          aria-label={t("edit.redo")}
-          title={`${t("edit.redo")} (⇧⌘Z)`}
-          className={cn(BAR_BUTTON, "w-8 px-0 text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:w-11")}
-        >
+        </Button>
+        <Button variant="ghost" size="icon" onClick={editor.redo} disabled={!editor.canRedo} aria-label={t("edit.redo")} title={`${t("edit.redo")} (⇧⌘Z)`}>
           <Redo2 aria-hidden />
-        </button>
+        </Button>
         {editor.reset ? (
-          <button
-            type="button"
-            onClick={editor.reset}
-            disabled={!editor.customized}
-            className={cn(BAR_BUTTON, "text-muted-foreground hover:bg-muted hover:text-foreground")}
-          >
+          <Button variant="ghost" onClick={onReset} title={t("edit.reset")} disabled={!editor.customized} className="px-2.5">
             <RotateCcw aria-hidden />
-            <span className="hidden sm:inline">{t("edit.reset")}</span>
-          </button>
+            <span className="max-lg:sr-only">{t("edit.reset")}</span>
+          </Button>
         ) : null}
-        <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />
-        <button type="button" onClick={() => editor.setEditing(false)} className={cn(BAR_BUTTON, "motion-press bg-foreground px-3 text-background hover:bg-foreground/85")}>
+        <span aria-hidden className="mx-0.5 h-5 w-px bg-border max-sm:hidden" />
+        <Button onClick={() => editor.setEditing(false)}>
           <Check aria-hidden />
           {t("edit.done")}
-        </button>
+        </Button>
       </div>
     </div>
+    </>
   );
 }

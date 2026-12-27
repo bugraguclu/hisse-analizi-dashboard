@@ -25,11 +25,13 @@ import threading
 import time
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import structlog
 
 logger = structlog.get_logger(__name__)
+ISTANBUL_TZ = ZoneInfo("Europe/Istanbul")
 
 # TradingViewProvider.WS_URL / ORIGIN; borsapy itself is imported lazily (~0.35 s), like everywhere in src.
 WS_URL = "wss://data.tradingview.com/socket.io/websocket?type=chart"
@@ -204,21 +206,68 @@ class _ChartClient:
         self._lock = threading.Lock()
         self._connection: _Connection | None = None
         self._retry_at = 0.0
+        self._connecting: threading.Event | None = None
+        self._generation = 0
 
     def _connect(self) -> _Connection:
-        with self._lock:  # concurrent first requests wait for one handshake
-            if self._connection is not None and self._connection.usable():
-                return self._connection
-            if time.monotonic() < self._retry_at:
-                raise _Unavailable("reconnect backoff")
-            from borsapy._providers.tradingview import get_tradingview_provider
+        while True:
+            with self._lock:
+                if self._connection is not None and self._connection.usable():
+                    return self._connection
+                if time.monotonic() < self._retry_at:
+                    raise _Unavailable("reconnect backoff")
+                in_flight = self._connecting
+                if in_flight is None:
+                    in_flight = threading.Event()
+                    self._connecting = in_flight
+                    generation = self._generation
+                    is_leader = True
+                else:
+                    is_leader = False
 
+            if not is_leader:
+                if not in_flight.wait(timeout=CONNECT_TIMEOUT):
+                    raise _Unavailable("connect wait timed out")
+                continue
+
+            # Auth token fetch and websocket handshake run outside self._lock so
+            # shutdown/close and other lock checks never stall on blocking network I/O.
             try:
-                self._connection = _Connection(get_tradingview_provider()._get_auth_token())
+                from borsapy._providers.tradingview import get_tradingview_provider
+
+                auth_token = get_tradingview_provider()._get_auth_token()
+                connection = _Connection(auth_token)
             except Exception as e:
-                self._retry_at = time.monotonic() + RECONNECT_BACKOFF
+                with self._lock:
+                    self._retry_at = time.monotonic() + RECONNECT_BACKOFF
+                    if self._connecting is in_flight:
+                        self._connecting = None
+                in_flight.set()
                 raise _Unavailable(f"connect failed: {type(e).__name__}: {e}") from e
-            return self._connection
+
+            stale = False
+            with self._lock:
+                if self._generation != generation:
+                    stale = True
+                else:
+                    self._connection = connection
+                if self._connecting is in_flight:
+                    self._connecting = None
+            in_flight.set()
+            if stale:
+                connection.close("closed during connect")
+                raise _Unavailable("client closed")
+            return connection
+
+    def close(self, reason: str = "shutdown") -> None:
+        """Close the active websocket connection (if any) without blocking on handshakes."""
+        with self._lock:
+            self._generation += 1
+            connection = self._connection
+            self._connection = None
+            self._retry_at = 0.0
+        if connection is not None:
+            connection.close(reason)
 
     def fetch(self, tv_symbol: str, timeframe: str, bars: int) -> dict[int, dict[str, Any]]:
         connection = self._connect()
@@ -262,6 +311,18 @@ class _ChartClient:
 _client = _ChartClient()
 
 
+def close_chart_client(reason: str = "shutdown") -> None:
+    """Close the shared TradingView chart websocket cleanly on shutdown."""
+    _client.close(reason)
+
+
+def _to_naive_istanbul(dt: datetime | None) -> datetime | None:
+    """Convert aware datetimes to Istanbul wall-time naive datetimes for borsapy compatibility."""
+    if dt is None or dt.tzinfo is None:
+        return dt
+    return dt.astimezone(ISTANBUL_TZ).replace(tzinfo=None)
+
+
 def _api_error(message: str) -> Exception:
     """The provider's exception type, so callers map errors the same way (``price._history_error``)."""
     from borsapy.exceptions import APIError
@@ -283,10 +344,18 @@ def _history_frame(
     df.columns = ["Open", "High", "Low", "Close", "Volume"]
     df.index = df.index.tz_convert("Europe/Istanbul")
     if start:
-        start_tz = pd.Timestamp(start, tz="Europe/Istanbul") if start.tzinfo is None else pd.Timestamp(start)
+        start_tz = (
+            pd.Timestamp(start, tz="Europe/Istanbul")
+            if start.tzinfo is None
+            else pd.Timestamp(start).tz_convert("Europe/Istanbul")
+        )
         df = df[df.index >= start_tz]
     if end:
-        end_tz = pd.Timestamp(end, tz="Europe/Istanbul") if end.tzinfo is None else pd.Timestamp(end)
+        end_tz = (
+            pd.Timestamp(end, tz="Europe/Istanbul")
+            if end.tzinfo is None
+            else pd.Timestamp(end).tz_convert("Europe/Istanbul")
+        )
         end_tz = end_tz.normalize() + pd.Timedelta(days=1) - pd.Timedelta(seconds=1)  # the whole end day
         df = df[df.index <= end_tz]
     return df
@@ -307,10 +376,14 @@ def get_history(
     symbol = symbol.upper().replace(".IS", "").replace(".E", "")
     tv_symbol = f"{exchange}:{symbol}"
     timeframe = provider.TIMEFRAMES.get(interval, "1D")
-    bars = provider._calculate_bars(period, interval, start, end)
+    start_naive = _to_naive_istanbul(start)
+    end_naive = _to_naive_istanbul(end)
+    bars = provider._calculate_bars(period, interval, start_naive, end_naive)
     try:
         received = _client.fetch(tv_symbol, timeframe, bars)
     except _Unavailable as e:
         logger.info("tradingview_chart_fallback", symbol=tv_symbol, interval=interval, reason=str(e))
-        return provider.get_history(symbol, period=period, interval=interval, start=start, end=end, exchange=exchange)
+        return provider.get_history(
+            symbol, period=period, interval=interval, start=start_naive, end=end_naive, exchange=exchange
+        )
     return _history_frame(tv_symbol, received, start, end)

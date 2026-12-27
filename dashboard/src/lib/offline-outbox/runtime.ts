@@ -2,9 +2,11 @@
  * Browser side of the outbox: enqueue, flush (foreground), Background Sync
  * registration and change notifications across tabs and the service worker.
  *
- * Every read-modify-write of the queue and every replay runs under the same Web
- * Lock ("hisse-outbox"), which the service worker takes too, so a merge can never
- * interleave with a send of the entry it merges into.
+ * Two Web Locks, both shared with the service worker. "hisse-outbox" covers each
+ * read-modify-write of the queue, so a merge can never interleave with taking the
+ * entry it merges into. "hisse-outbox-replay" allows one replay at a time. The
+ * request itself is sent without the first one: on a stalled connection a new
+ * change must still reach the queue at once, before the tab is closed.
  */
 
 import {
@@ -17,10 +19,11 @@ import {
   type OutboxEntry,
   type ReplaySummary,
   type Resolution,
-} from "./core";
-import { createIndexedDbOutboxStore, type OutboxStore } from "./store";
+} from "./core.ts";
+import { createIndexedDbOutboxStore, type OutboxStore } from "./store.ts";
 
 export const OUTBOX_LOCK = "hisse-outbox";
+export const OUTBOX_REPLAY_LOCK = "hisse-outbox-replay";
 export const OUTBOX_CHANNEL = "hisse-outbox";
 export const OUTBOX_SYNC_TAG = "hisse-outbox";
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000];
@@ -33,14 +36,16 @@ function getStore(): OutboxStore {
   return store;
 }
 
-let localChain: Promise<unknown> = Promise.resolve();
-function withLock<T>(task: () => Promise<T>): Promise<T> {
+const localChains = new Map<string, Promise<unknown>>();
+function withLock<T>(name: string, task: () => Promise<T>): Promise<T> {
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
-  if (locks?.request) return locks.request(OUTBOX_LOCK, task) as Promise<T>;
-  const next = localChain.then(task, task);
-  localChain = next.catch(() => undefined);
+  if (locks?.request) return locks.request(name, task) as Promise<T>;
+  const next = (localChains.get(name) ?? Promise.resolve()).then(task, task);
+  localChains.set(name, next.catch(() => undefined));
   return next;
 }
+
+const withQueueLock = <T>(task: () => Promise<T>) => withLock(OUTBOX_LOCK, task);
 
 // --- Notifications ----------------------------------------------------------------------
 
@@ -51,6 +56,7 @@ function ensureChannel(): void {
   if (channel || typeof BroadcastChannel === "undefined") return;
   channel = new BroadcastChannel(OUTBOX_CHANNEL);
   channel.onmessage = (event: MessageEvent<OutboxMessage>) => {
+    if (event.data.type === "applied") rememberVersions(event.data.applied);
     for (const listener of listeners) listener(event.data);
   };
 }
@@ -66,6 +72,28 @@ export function subscribeOutbox(listener: (message: OutboxMessage) => void): () 
   ensureChannel();
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/** Versions the server answered with, by entity (see `confirmedVersion` in planEnqueue). */
+const confirmedVersions = new Map<string, number>();
+
+function rememberVersions(applied: readonly AppliedResult[]): void {
+  for (const { entry, data } of applied) {
+    if (typeof data?.version === "number") confirmedVersions.set(entry.entity, data.version);
+    else confirmedVersions.delete(entry.entity);
+  }
+}
+
+/** The local copy follows the server's again, which may have a lower version (deleted and written anew elsewhere). */
+export function forgetVersion(entity: string): void {
+  confirmedVersions.delete(entity);
+}
+
+/** Items gone on the server: one written afresh must not be sent with its old version. */
+export function forgetMissingVersions(prefix: string, present: ReadonlySet<string>): void {
+  for (const entity of [...confirmedVersions.keys()]) {
+    if (entity.startsWith(prefix) && !present.has(entity)) confirmedVersions.delete(entity);
+  }
 }
 
 // --- Queue operations -------------------------------------------------------------------
@@ -92,10 +120,10 @@ export function newOutboxId(): string {
 export type DraftInput = Omit<OutboxDraft, "id" | "seq" | "createdAt">;
 
 export async function enqueueMutation(input: DraftInput): Promise<void> {
-  await withLock(async () => {
+  await withQueueLock(async () => {
     const existing = await getStore().list();
     const draft: OutboxDraft = { ...input, id: newOutboxId(), seq: nextSeq(existing), createdAt: Date.now() };
-    await getStore().apply(planEnqueue(existing, draft));
+    await getStore().apply(planEnqueue(existing, draft, confirmedVersions.get(draft.entity)));
   });
   emit({ type: "changed" });
   void registerBackgroundSync();
@@ -104,7 +132,7 @@ export async function enqueueMutation(input: DraftInput): Promise<void> {
 
 export async function resolveOutboxEntry(entryId: string, resolution: Resolution): Promise<OutboxEntry | null> {
   let resolved: OutboxEntry | null = null;
-  await withLock(async () => {
+  await withQueueLock(async () => {
     const entries = await getStore().list();
     resolved = entries.find((entry) => entry.id === entryId) ?? null;
     await getStore().apply(resolveEntry(entries, entryId, resolution, newOutboxId()));
@@ -119,6 +147,8 @@ export async function resolveOutboxEntry(entryId: string, resolution: Resolution
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryStep = 0;
 let flushing: Promise<ReplaySummary | null> | null = null;
+/** A flush was asked for during a replay that may already have read the queue for the last time. */
+let flushAgain = false;
 
 function scheduleRetry(): void {
   if (retryTimer !== null || typeof window === "undefined") return;
@@ -132,16 +162,30 @@ function scheduleRetry(): void {
 
 /** Replay now (foreground). Coalesces concurrent calls; never throws. */
 export function flushOutbox(): Promise<ReplaySummary | null> {
-  if (flushing) return flushing;
+  if (flushing) {
+    flushAgain = true;
+    return flushing;
+  }
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return Promise.resolve(null);
   }
-  flushing = withLock(() => replayOutbox(getStore(), fetch.bind(globalThis)))
+  flushAgain = false;
+  flushing = withLock(OUTBOX_REPLAY_LOCK, () =>
+    replayOutbox(getStore(), fetch.bind(globalThis), {
+      exclusive: withQueueLock,
+      // Before the queue lock is free: the next enqueue may need the version.
+      onApplied: (result) => {
+        rememberVersions([result]);
+        emit({ type: "applied", applied: [result] });
+      },
+    }),
+  )
     .then((summary) => {
-      if (summary.applied.length) emit({ type: "applied", applied: summary.applied });
       if (summary.sent || summary.conflicts || summary.rejected || summary.transient) emit({ type: "changed" });
-      if (summary.transient) scheduleRetry();
-      else retryStep = 0;
+      if (summary.transient) {
+        flushAgain = false;
+        scheduleRetry();
+      } else retryStep = 0;
       return summary;
     })
     .catch(() => {
@@ -150,6 +194,7 @@ export function flushOutbox(): Promise<ReplaySummary | null> {
     })
     .finally(() => {
       flushing = null;
+      if (flushAgain) void flushOutbox();
     });
   return flushing;
 }

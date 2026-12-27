@@ -73,9 +73,12 @@ from src.adapters.utils import (
 )
 from src.services.analysis_service import (
     FINANCIAL_TEMPLATES,
+    annual_ebitda_ratios,
     build_ratio_inputs,
     compute_financial_ratios,
     derive_financial_amounts,
+    foreign_currency_note,
+    statement_currency,
     trailing_quarters,
 )
 
@@ -115,6 +118,7 @@ from src.adapters.fundamentals_common import (  # noqa: F401
     kap_get,
 )
 from src.adapters.fundamentals_snapshot import _get_market_snapshot
+from src.services import market_service
 
 logger = structlog.get_logger(__name__)
 
@@ -511,6 +515,17 @@ def kap_period_units(kap: Mapping[str, Any] | None) -> dict[str, float]:
     return {period: _period_unit(kap, period) for period in (kap or {}).get("periods", [])}
 
 
+def kap_period_currencies(kap: Mapping[str, Any] | None) -> dict[str, str]:
+    """Presentation currency of the KAP periods that are not in TL, e.g. ``{"2025/12": "EUR"}``."""
+    sections = (kap or {}).get("period_info") or {}
+    return {
+        period: str(info["currency"])
+        for section in ("income", "balance")
+        for period, info in (sections.get(section) or {}).items()
+        if (info.get("currency") or "TRY") != "TRY"
+    }
+
+
 def _merged_canonical_by_period(
     kap: Mapping[str, Any] | None,
     isy: Mapping[str, Any] | None,
@@ -751,6 +766,28 @@ def restatement_reference_from_evidence(rows: Iterable[Sequence[Any]]) -> dict[s
     for _company, period, balance_profit, parent_profit in rows:
         by_period.setdefault(str(period), []).append(profit_ratio(balance_profit, parent_profit))
     return restatement_reference(by_period)
+
+
+#: KAP and İş Yatırım label a special fiscal year as if it were the calendar year: Beşiktaş's year
+#: ending 31 May 2026 is "2025/12" and its first quarter (August) "2026/03". Months from the label to
+#: the real period end (fiscal year ends on TradingView, checked with the companies' TTM revenue).
+SPECIAL_YEAR_LABEL_LAG: dict[str, int] = {
+    "MAVI": 1,
+    "ARENA": 3, "BORSK": 3, "DOCO": 3, "MARTI": 3, "MRGYO": 3,
+    "KAYSE": 4,
+    "BJKAS": 5, "FENER": 5, "GSRAY": 5, "TSPOR": 5,
+    "BALSU": 6, "MERKO": 6,
+}
+
+
+def factors_by_label(ticker: str, factors: Mapping[str, float]) -> dict[str, float]:
+    """Calendar-month factors (CPI, IAS 29 reference) keyed by ``ticker``'s own period labels."""
+    lag = SPECIAL_YEAR_LABEL_LAG.get(ticker, 0)
+    return {
+        period_label(*shift_months(*parsed, -lag)): factor
+        for period, factor in factors.items()
+        if (parsed := parse_period(period)) is not None
+    }
 
 
 def _agrees(own: float | None, reference: float | None) -> bool:
@@ -996,6 +1033,7 @@ def build_canonical_facts(
     fiscal_year_end_month: int = 12,
     kap_units: Mapping[str, float] | None = None,
     reference: Mapping[str, float] | None = None,
+    kap_currencies: Mapping[str, str] | None = None,
 ) -> CanonicalFacts:
     """Canonical items per period on the first-published (KAP) basis.
 
@@ -1021,6 +1059,9 @@ def build_canonical_facts(
        unknown): flows of a column re-expressed by an unknown factor stay missing
        (``partial_periods``) and re-expressed fiscal year-ends without a KAP counterpart
        are skipped (first-published value unknown).
+
+    ``kap_currencies`` (:func:`kap_period_currencies`) is recorded as ``sources[period]["currency"]``;
+    amounts are never converted between currencies.
     """
     fy = int(fiscal_year_end_month or 12)
     kap_items = _canonical_maps(kap_statements)
@@ -1098,6 +1139,18 @@ def build_canonical_facts(
     if scope == "mismatch":
         rejected = {*FLOW_KEYS, *STOCK_KEYS}
     result.rejected_keys = sorted(rejected)
+    currencies = dict(kap_currencies or {})
+    comparable = [p for p in overlap if result.factors[p]["balance"] is not None]
+
+    def isy_currency(period: str) -> str | None:
+        """Currency of a column only İş Yatırım has: that of the next (else the last) KAP period,
+        when both sources show the same balance sheet there."""
+        near = min((p for p in comparable if p > period), default=max(comparable, default=None))
+        factor = result.factors[near]["balance"] if near is not None else None
+        if near is None or factor is None or abs(factor - 1) > _FACTOR_CONSISTENCY:
+            return None
+        return currencies.get(near)
+
     if scope != "mismatch":
         for period, column in columns.items():
             if _is_year_end(period, fy):
@@ -1149,6 +1202,9 @@ def build_canonical_facts(
             continue
         result.items[period] = row
         result.sources[period] = _fact_sources(keys, result.factors.get(period), scope, period_column)
+        currency = currencies.get(period) if period in kap_items else isy_currency(period)
+        if currency is not None:
+            result.sources[period]["currency"] = currency
     return result
 
 
@@ -1186,6 +1242,7 @@ def facts_from_sources(
         fiscal_year_end_month=int((kap or {}).get("fiscal_year_end_month") or 12),
         kap_units=kap_period_units(kap),
         reference=reference,
+        kap_currencies=kap_period_currencies(kap),
     )
 
 
@@ -1817,6 +1874,39 @@ _NOTE_REPRESENTED = (
     "{periods}: şirket karşılaştırmalı dönemin net kârını yeniden sunmuş; ana ortaklık payı ilk açıklanan "
     "bilançodan, diğer net kâr kalemleri boş."
 )
+_NOTE_INTERIM_ADDED = "KAP özetinde bulunmayan ara dönemler İş Yatırım'dan (ilk açıklanan değerler) eklendi."
+_NOTE_KAP_UNAVAILABLE = (
+    "KAP özeti alınamadı; İş Yatırım verisi gösteriliyor "
+    "(yıl sonu kolonları enflasyona göre yeniden ifade edilmiş olabilir)."
+)
+_NOTE_YEAR_END_CONVERTED = "Yıl sonu kolonları KAP'ta ilk açıklanan tutarlara çevrildi (enflasyon düzeltmesi katsayısı)."
+
+#: Codes of the statement notes, for clients that show them in another language.
+_NOTE_CODES: dict[str, str] = {
+    "ias29_quarters": _IAS29_QUARTER_NOTE,
+    "interim_restated": _NOTE_INTERIM_RESTATED,
+    "unknown_restated": _NOTE_UNKNOWN_RESTATED,
+    "represented": _NOTE_REPRESENTED,
+    "interim_added": _NOTE_INTERIM_ADDED,
+    "kap_unavailable": _NOTE_KAP_UNAVAILABLE,
+    "year_end_converted": _NOTE_YEAR_END_CONVERTED,
+}
+
+
+def note_codes(notes: Iterable[str]) -> list[dict[str, str | None]]:
+    """``{"code", "periods"}`` of each note, in the same order; code ``None`` for an unknown text."""
+    out: list[dict[str, str | None]] = []
+    for note in notes:
+        found: dict[str, str | None] = {"code": None, "periods": None}
+        for code, template in _NOTE_CODES.items():
+            before, slot, after = template.partition("{periods}")
+            if not slot:
+                if note == template:
+                    found = {"code": code, "periods": None}
+            elif note.startswith(before) and note.endswith(after):
+                found = {"code": code, "periods": note[len(before):len(note) - len(after)]}
+        out.append(found)
+    return out
 
 
 def _conversion_notes(
@@ -1879,7 +1969,7 @@ def build_statement_view(
             records, added = _supplement_rows(records, kap, isy, facts.factors, section, columns)
             sources.update({p: _SOURCE_ISY for p in added})
             if added:
-                notes.append("KAP özetinde bulunmayan ara dönemler İş Yatırım'dan (ilk açıklanan değerler) eklendi.")
+                notes.append(_NOTE_INTERIM_ADDED)
             candidates = [p for p in isy.get("periods", []) if p not in kap.get("periods", [])]
             notes.extend(_conversion_notes(columns, added, candidates, fy_month, flows=flows))
         source = _SOURCE_KAP if all(s == _SOURCE_KAP for s in sources.values()) else f"{_SOURCE_KAP} + {_SOURCE_ISY}"
@@ -1900,7 +1990,7 @@ def build_statement_view(
         records = [{"Item": r["Item"], **{p: r.get(p) for p in shown}} for r in records]
         sources = {p: _SOURCE_ISY for p in shown}
         source, source_url, unit, kap_info = _SOURCE_ISY, None, "TRY", None
-        notes.append("KAP özeti alınamadı; İş Yatırım verisi gösteriliyor (yıl sonu kolonları enflasyona göre yeniden ifade edilmiş olabilir).")
+        notes.append(_NOTE_KAP_UNAVAILABLE)
         notes.extend(_conversion_notes(columns, shown, periods, fy_month, flows=flows))
 
     periods = _periods_of(records)
@@ -1924,6 +2014,7 @@ def build_statement_view(
     }
     if flows and quarterly:
         _add_discrete(payload, records, fy_month, ias29_quarter_factors(applies_ias29(columns, fy_month), cpi_factors))
+    payload["note_codes"] = note_codes(payload["notes"])
     return payload
 
 
@@ -2011,7 +2102,7 @@ def build_cashflow_view(
     periods = _periods_of(rows)
     notes: list[str] = []
     if any(_is_year_end(p, fy_month) and p in columns and columns[p].flows_restated for p in periods):
-        notes.append("Yıl sonu kolonları KAP'ta ilk açıklanan tutarlara çevrildi (enflasyon düzeltmesi katsayısı).")
+        notes.append(_NOTE_YEAR_END_CONVERTED)
     notes.extend(_conversion_notes(columns, periods, candidates[:8] if quarterly else candidates, fy_month, flows=True))
     payload = {
         **base,
@@ -2027,6 +2118,7 @@ def build_cashflow_view(
     if quarterly:
         factors = ias29_quarter_factors(applies_ias29(columns, fy_month), cpi_factors)
         _add_discrete(payload, all_rows, fy_month, factors, periods)
+    payload["note_codes"] = note_codes(payload["notes"])
     return payload
 
 
@@ -2052,10 +2144,15 @@ def _latest_ratio_period(items_by_period: Mapping[str, Mapping[str, Any]]) -> st
     return None
 
 
-def _ratio_shares(paid_in_capital: float | None, snapshot_shares: float | None) -> tuple[float | None, str | None]:
-    """Shares outstanding: paid-in capital (1 TL nominal) unless a later capital change is evident."""
+def _ratio_shares(
+    paid_in_capital: float | None, snapshot_shares: float | None, snapshot_source: str | None = None
+) -> tuple[float | None, str | None]:
+    """Shares outstanding: the current registered capital when the snapshot has it, else the last
+    balance sheet's paid-in capital (1 TL nominal) unless a later capital change is evident."""
     capital = to_number(paid_in_capital)
     snap = to_number(snapshot_shares)
+    if snapshot_source == market_service.SHARES_SOURCE_ISYATIRIM and snap is not None and snap > 0:
+        return snap, snapshot_source
     if capital is not None and capital > 0:
         if snap is not None and snap > 0 and abs(capital / snap - 1) > 0.15:
             return snap, "market_data"
@@ -2072,16 +2169,24 @@ def compute_live_ratios(
     template: str = "industrial",
     price: float | None = None,
     snapshot_shares: float | None = None,
+    snapshot_shares_source: str | None = None,
     quarter_factors: Mapping[str, float] | None = None,
+    sources_by_period: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     """Pure core of ``/live-ratios``: pick the latest period, build TTM inputs, compute ratios.
 
     Returns ``None`` when no period has both a balance sheet and a result.
     ``quarter_factors``: IAS 29 quarter re-expression (:func:`ias29_quarter_factors`).
+    ``sources_by_period``: the facts' sources; statements in another currency than TL get no
+    valuation multiples, and their amounts are in ``reported`` (``ttm`` / ``valuation`` are TL).
     """
     latest = _latest_ratio_period(items_by_period)
     if latest is None:
         return None
+    sources = sources_by_period or {}
+    currency = statement_currency(sources.get(latest))
+    in_tl = currency == "TRY"
+    items_by_period = {p: v for p, v in items_by_period.items() if statement_currency(sources.get(p)) == currency}
     basis = "ttm"
     period = latest
     try:
@@ -2104,19 +2209,36 @@ def compute_live_ratios(
     # Valuation always uses the latest balance sheet (equity, net debt, share capital),
     # also when the flows fall back to the last fiscal year.
     latest_stocks = {key: to_number(items_by_period[latest].get(key)) for key in STOCK_KEYS}
-    shares, shares_source = _ratio_shares(latest_stocks.get("paid_in_capital"), snapshot_shares)
+    shares, shares_source = _ratio_shares(
+        latest_stocks.get("paid_in_capital") if in_tl else None, snapshot_shares, snapshot_shares_source
+    )
     last = to_number(price)
     market_cap = last * shares if last is not None and last > 0 and shares is not None else None
+    valued_cap = market_cap if in_tl else None
     financial = template in FINANCIAL_TEMPLATES
     ratios = compute_financial_ratios(
-        current, previous=previous, market_cap=market_cap, is_bank=financial, valuation_stocks=latest_stocks
+        current, previous=previous, market_cap=valued_cap, is_bank=financial, valuation_stocks=latest_stocks
     )
-    amounts = derive_financial_amounts({**current, **latest_stocks}, market_cap, is_bank=financial)
+    amounts = derive_financial_amounts({**current, **latest_stocks}, valued_cap, is_bank=financial)
+    components = ttm_components(period, fiscal_year_end_month)
+    annual = None
+    if basis == "ttm" and components is not None and not financial and amounts["ebitda"] is None:
+        annual = annual_ebitda_ratios(
+            current, components[1], items_by_period.get(components[1]) or {},
+            net_debt=amounts["net_debt"], enterprise_value=amounts["enterprise_value"], template=template,
+        )
+        if annual is not None:
+            ratios.update(annual.ratios)
     ttm_quarters = trailing_quarters(period)
-    if ttm_components(period, fiscal_year_end_month) is None:
+    if components is None:
         ttm_method = "fiscal_year"
     else:
         ttm_method = "ias29_three_month" if quarter_factors is not None else "ytd_difference"
+    ttm = {
+        key: current.get(key)
+        for key in ("revenue", "gross_profit", "operating_profit", "depreciation_amortization",
+                    "net_income", "net_income_parent")
+    } | {"ebitda": amounts["ebitda"]}
     return {
         "as_of": period,
         "basis": basis,
@@ -2124,18 +2246,19 @@ def compute_live_ratios(
         "ttm_quarters": ttm_quarters,
         "ttm_method": ttm_method,
         "template": template,
+        "currency": currency,
         "ratios": ratios,
-        "ttm": {
-            key: current.get(key)
-            for key in ("revenue", "gross_profit", "operating_profit", "depreciation_amortization",
-                        "net_income", "net_income_parent")
-        } | {"ebitda": amounts["ebitda"]},
+        # {ratio key: "annual:YYYY/MM"} for ratios that do not use the TTM window
+        "ratio_bases": annual.bases if annual is not None else None,
+        "ratios_basis_note": annual.note if annual is not None and annual.bases else None,
+        "ttm": ttm if in_tl else dict.fromkeys(ttm),
+        "reported": None if in_tl else {"currency": currency, "ttm": ttm, "net_debt": amounts["net_debt"]},
         "valuation": {
             "price": last,
             "shares_outstanding": shares,
             "shares_source": shares_source,
             "market_cap": round(market_cap, 2) if market_cap is not None else None,
-            "net_debt": amounts["net_debt"],
+            "net_debt": amounts["net_debt"] if in_tl else None,
             "enterprise_value": amounts["enterprise_value"],
         },
     }
@@ -2157,10 +2280,12 @@ def build_live_ratios_view(
     snapshot: Mapping[str, Any],
     sources: Sequence[str],
     quarter_factors: Mapping[str, float] | None = None,
+    sources_by_period: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """``/live-ratios`` payload from canonical facts + a market snapshot (``last_price``, ``shares``).
 
-    ``quarter_factors``: IAS 29 reporters' CPI quarter factors (:func:`ias29_quarter_factors`).
+    ``quarter_factors``: IAS 29 reporters' CPI quarter factors (:func:`ias29_quarter_factors`);
+    ``sources_by_period``: the facts' sources (:func:`compute_live_ratios`).
     """
     result = compute_live_ratios(
         items_by_period,
@@ -2168,7 +2293,9 @@ def build_live_ratios_view(
         template=template,
         price=snapshot.get("last_price"),
         snapshot_shares=snapshot.get("shares"),
+        snapshot_shares_source=snapshot.get("shares_source"),
         quarter_factors=quarter_factors,
+        sources_by_period=sources_by_period,
     )
     if result is None or not any(v is not None for v in result["ratios"].values()):
         return {"ticker": ticker, "ratios": None, "available": False}
@@ -2183,6 +2310,8 @@ def build_live_ratios_view(
             "stok kalemleri son bilanço; büyüme bir önceki yılın aynı TTM dönemine göre.",
             "FAVÖK = esas faaliyet kârı + amortisman ve itfa payları (nakit akış tablosundan).",
         ]
+        + ([foreign_currency_note(result["currency"])] if result["currency"] != "TRY" else [])
+        + ([result["ratios_basis_note"]] if result["ratios_basis_note"] else [])
         + ([_IAS29_TTM_NOTE] if result.get("ttm_method") == "ias29_three_month" else [])
         + ([template_note] if template_note else []),
     }
@@ -2211,6 +2340,7 @@ async def get_live_financial_ratios(ticker: str) -> dict:
             fiscal_year_end_month=facts.fiscal_year_end_month,
             snapshot=snapshot,
             sources=sources,
+            sources_by_period=facts.sources,
         )
     except Exception as e:
         return _failure(e, _MSG_RATIOS, "live_ratios_error", ticker, ratios=None)

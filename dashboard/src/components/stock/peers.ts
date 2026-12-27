@@ -10,6 +10,7 @@ import type { CompanyPeersOut, PeerComponentKey, PeerValueKey } from "@/types";
 import { formatChangePercent, formatCompact, formatMultiple, formatNumber, formatPercent } from "../../lib/format.ts";
 import { sectorLabel } from "../../lib/sectors.ts";
 import { stockText, type StockKey } from "./i18n-dict.ts";
+import { subSectorName } from "./industries.ts";
 
 export type { PeerComponentKey, PeerValueKey };
 
@@ -165,9 +166,9 @@ export function parseCompanyPeers(data: CompanyPeersOut | unknown): CompanyPeers
   };
 }
 
-/** TradingView's Turkish label in Turkish; its English name otherwise (TradingView has no French one). */
+/** Name of a TradingView sub-sector in the reader's language. */
 export function industryName(industry: PeerIndustry, locale: Locale): string {
-  return locale === "tr" ? industry.name : industry.key;
+  return subSectorName(industry.key, industry.name, locale);
 }
 
 /** A metric value in the format the stock pages use for it. */
@@ -221,8 +222,12 @@ export function reasonText(item: PeerReason, locale: Locale, kapNames: Readonly<
 /**
  * The reasons worth reading, in order: the shared sub-sector, or — only for a company
  * that shares just the KAP sector (a widened pool) — the sector, then the close figures.
+ * What every listed company shares (`scope`) is said once above the list, not on each row.
  */
-export function visibleReasons(peer: Peer): PeerReason[] {
+export function visibleReasons(peer: Peer, scope: PeerScope | null = null): PeerReason[] {
   const sameIndustry = peer.reasons.some((item) => item.type === "same_industry");
-  return peer.reasons.filter((item) => !(sameIndustry && item.type === "same_sector"));
+  return peer.reasons.filter((item) => {
+    if (item.type === "same_sector") return !sameIndustry && scope !== "sector";
+    return !(item.type === "same_industry" && scope === "industry");
+  });
 }

@@ -204,6 +204,33 @@ function fitRow(row: Row, keepId: string | null, pinned = false): boolean {
 }
 
 /**
+ * Makes a row fit the grid (changes its columns in place). Columns narrower
+ * than their cards allow grow to their minimum, the others give way; columns
+ * whose minimums can't share the grid continue in a next row, and a split-off
+ * part of a full row fills the width instead of leaving a gap.
+ */
+function fitOrSplitRow(row: Row): Row[] {
+  const wasFull = rowWidth(row) >= GRID_COLUMNS;
+  const parts: Row[] = [];
+  let current: Row = { ...row, columns: [] };
+  for (const column of row.columns) {
+    const neededMin = current.columns.reduce((sum, c) => sum + columnMinWidth(c), 0) + columnMinWidth(column);
+    if (current.columns.length > 0 && neededMin > GRID_COLUMNS) {
+      parts.push(current);
+      current = { id: newId("r"), columns: [] };
+    }
+    column.width = Math.max(column.width, columnMinWidth(column));
+    current.columns.push(column);
+    fitRow(current, null);
+  }
+  parts.push(current);
+  if (wasFull && parts.length > 1) {
+    for (const part of parts) part.columns[part.columns.length - 1].width += GRID_COLUMNS - rowWidth(part);
+  }
+  return parts;
+}
+
+/**
  * Drops empty columns and rows. When a column disappears from a row that was
  * full, its neighbour (left, else right) takes over its width, so removing one
  * card of a pair leaves a full-width card rather than a half-empty row.
@@ -522,6 +549,61 @@ export function moveWidgetStep(layout: Layout, widgetId: string, direction: Move
   return layout;
 }
 
+/**
+ * Every widget in the order a stacked page (phones) shows them: row by row and
+ * column by column, except a rail row, which shows its main column's first
+ * card, the rail, then the rest of the main column.
+ */
+export function widgetsAsStacked(layout: Layout): WidgetInstance[] {
+  return layout.rows.flatMap((row) => {
+    const [main, rail] = row.columns;
+    if (isRailRow(row)) return [main.widgets[0], ...rail.widgets, ...main.widgets.slice(1)];
+    return row.columns.flatMap((column) => column.widgets);
+  });
+}
+
+/** A rail row still in its shape: two columns, the main one with cards to put after the rail. */
+export function isRailRow(row: Row): boolean {
+  return !!row.rail && row.columns.length === 2 && row.columns[0].widgets.length >= 2;
+}
+
+/**
+ * Exchanges the places of two widgets. On a stacked page a card moves up or
+ * down by changing places with the one before or after it: exactly one step
+ * on screen, and the wide-screen rows and columns stay as they are (a column
+ * too narrow for its new card widens, or continues in a row of its own).
+ */
+export function swapWidgets(layout: Layout, a: string, b: string): Layout {
+  if (a === b) return layout;
+  const next = clone(layout);
+  const first = findWidget(next, a);
+  const second = findWidget(next, b);
+  if (!first || !second) return layout;
+  first.column.widgets[first.widgetIndex] = second.widget;
+  second.column.widgets[second.widgetIndex] = first.widget;
+  return { rows: next.rows.flatMap((row) => (row === first.row || row === second.row ? fitOrSplitRow(row) : [row])) };
+}
+
+/**
+ * A copy of the widget next to it: beside it when its row has the room, in a
+ * row of its own below when it has the row to itself, else under it in its
+ * column.
+ */
+export function duplicateWidget(layout: Layout, widgetId: string): { layout: Layout; id: string } | null {
+  const at = findWidget(layout, widgetId);
+  if (!at) return null;
+  const { row, column, widget, rowIndex, columnIndex, widgetIndex } = at;
+  const alone = row.columns.length === 1 && column.widgets.length === 1;
+  const target: DropTarget =
+    column.widgets.length === 1 && freeWidth(row) >= column.width
+      ? { kind: "column", rowId: row.id, beforeColumnId: row.columns[columnIndex + 1]?.id ?? null }
+      : alone
+        ? { kind: "row", beforeRowId: layout.rows[rowIndex + 1]?.id ?? null }
+        : { kind: "stack", columnId: column.id, beforeWidgetId: column.widgets[widgetIndex + 1]?.id ?? null };
+  // insertWidget gives the copy an id of its own.
+  return insertWidget(layout, { ...widget, ...(widget.options ? { options: { ...widget.options } } : {}) }, column.width, target);
+}
+
 export function canMoveStep(layout: Layout, widgetId: string, direction: MoveDirection): boolean {
   return moveWidgetStep(layout, widgetId, direction) !== layout;
 }
@@ -825,29 +907,9 @@ export function sanitizeLayout(raw: unknown, isKnownType: (type: string) => bool
       columns.push({ id: uniqueId(id, "c"), width: span, widgets: stack });
     }
     if (columns.length === 0) continue;
-    // A row with more columns than the grid holds continues in the next one.
-    // Columns saved narrower than their cards allow (an older layout) grow to
-    // their minimum; when the row is split for it, a split-off part of a full
-    // row fills the width instead of leaving a gap.
-    const wasFull = columns.reduce((sum, column) => sum + column.width, 0) >= GRID_COLUMNS;
-    const parts: Row[] = [];
-    let current: Row = { id: uniqueId((rawRow as { id?: unknown }).id, "r"), columns: [] };
-    if (isRail) current.rail = true;
-    for (const column of columns) {
-      const neededMin = current.columns.reduce((sum, c) => sum + columnMinWidth(c), 0) + columnMinWidth(column);
-      if (current.columns.length > 0 && neededMin > GRID_COLUMNS) {
-        parts.push(current);
-        current = { id: newId("r"), columns: [] };
-      }
-      column.width = Math.max(column.width, columnMinWidth(column));
-      current.columns.push(column);
-      fitRow(current, null);
-    }
-    parts.push(current);
-    if (wasFull && parts.length > 1) {
-      for (const part of parts) part.columns[part.columns.length - 1].width += GRID_COLUMNS - rowWidth(part);
-    }
-    rows.push(...parts);
+    const sanitized: Row = { id: uniqueId((rawRow as { id?: unknown }).id, "r"), columns };
+    if (isRail) sanitized.rail = true;
+    rows.push(...fitOrSplitRow(sanitized));
   }
   return rows.length > 0 ? { rows } : null;
 }

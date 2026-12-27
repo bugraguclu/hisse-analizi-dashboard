@@ -92,7 +92,7 @@ export function DataMeta({
 
   return (
     <p
-      className={cn("text-[11px] leading-4 text-muted-foreground", info.stale && "text-warn", className)}
+      className={cn("text-2xs leading-4 text-muted-foreground", info.stale && "text-warn", className)}
       title={tooltip || undefined}
       data-served-from={info.servedFrom ?? undefined}
     >
@@ -101,7 +101,13 @@ export function DataMeta({
   );
 }
 
-/** <DataMeta> for the newest API response under `path` (e.g. "/fundamentals/THYAO/live-ratios"). */
-export function ApiDataMeta({ path, ...props }: { path: string } & Omit<Parameters<typeof DataMeta>[0], "payload">) {
-  return <DataMeta payload={useApiMeta(path)} {...props} />;
+/** <DataMeta> for the newest API response under `path` (or optional `fallbackPath` when primary has not answered). */
+export function ApiDataMeta({
+  path,
+  fallbackPath,
+  ...props
+}: { path: string; fallbackPath?: string } & Omit<Parameters<typeof DataMeta>[0], "payload">) {
+  const primary = useApiMeta(path);
+  const fallback = useApiMeta(fallbackPath ?? null);
+  return <DataMeta payload={primary ?? fallback} {...props} />;
 }

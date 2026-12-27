@@ -4,6 +4,7 @@ import { AtlasConceptView } from "@/components/atlas/AtlasConceptView";
 import { JsonLd } from "@/components/shared/JsonLd";
 import { ATLAS_CONCEPTS, atlasHref, getAtlasConcept } from "@/lib/atlas";
 import { t } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/page-metadata";
 import { requestLocale } from "@/lib/request-locale";
 import { breadcrumbList, definedTermSchema, faqPage, siteOrigin } from "@/lib/schema";
 
@@ -19,19 +20,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = await requestLocale();
   if (!concept) return { title: t("notFound.title", locale), robots: { index: false } };
 
-  const canonical = atlasHref(concept.slug);
-  const description = concept.cardDesc[locale];
-  return {
+  return pageMetadata({
+    locale,
     title: concept.title[locale],
-    description,
-    alternates: { canonical },
-    openGraph: {
-      type: "article",
-      title: concept.title[locale],
-      description,
-      url: canonical,
-    },
-  };
+    description: concept.cardDesc[locale],
+    path: atlasHref(concept.slug),
+    type: "article",
+  });
 }
 
 export default async function AtlasConceptPage({ params }: Props) {

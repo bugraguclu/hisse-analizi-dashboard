@@ -130,7 +130,7 @@ export function IndicatorGrid({ keys, label }: { keys: readonly string[]; label:
           );
         })}
       </TileGrid>
-      <p className="px-1 text-[11px] text-muted-foreground">
+      <p className="px-1 text-2xs text-muted-foreground">
         <SourceLine source={indicatorsQ.data?.source ?? "TradingView"} parts={[t("common.vsPrevious")]} />
       </p>
     </div>

@@ -4,6 +4,7 @@
  * and page-aware suggested questions.
  */
 import type { Locale } from "@/lib/i18n";
+import { atlasAskPrompts, atlasConceptFromPath } from "../../lib/atlas.ts";
 
 export type CitationKind = "page" | "kap" | "methodology" | "news" | "external";
 
@@ -162,6 +163,36 @@ export function buildAskBody(question: string, context: AskContext, history: rea
       .map((turn) => ({ role: turn.role, content: turn.content.slice(0, MAX_HISTORY_CHARS) }))
       .filter((turn) => turn.content.trim()),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Question limit
+// ---------------------------------------------------------------------------
+
+const RATE_LIMITED: Record<"short" | "daily", Record<Locale, string>> = {
+  short: {
+    tr: "Çok sık soru soruldu. {wait} sonra tekrar deneyin.",
+    en: "Too many questions. Try again in {wait}.",
+    fr: "Trop de questions. Réessayez dans {wait}.",
+  },
+  daily: {
+    tr: "Günlük soru sınırına ulaştınız. {wait} sonra tekrar deneyin.",
+    en: "You have reached the daily question limit. Try again in {wait}.",
+    fr: "Vous avez atteint la limite quotidienne de questions. Réessayez dans {wait}.",
+  },
+};
+
+/** "45 saniye", "12 dakika", "24 saat" — rounded up, so the wait is never too short. */
+export function waitText(seconds: number, locale: Locale): string {
+  const minutes = Math.ceil(seconds / 60);
+  const [value, unit] =
+    seconds < 90 ? [Math.ceil(seconds), "second"] : minutes < 90 ? [minutes, "minute"] : [Math.ceil(minutes / 60), "hour"];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(value);
+}
+
+/** The per-minute limit clears within a minute, so any longer wait is the daily one. */
+export function rateLimitMessage(seconds: number, locale: Locale): string {
+  return RATE_LIMITED[seconds >= 90 ? "daily" : "short"][locale].replace("{wait}", waitText(seconds, locale));
 }
 
 // ---------------------------------------------------------------------------
@@ -329,6 +360,9 @@ export function suggestedQuestions(pathname: string, ticker: string | null, loca
   } else if (section === "events") {
     keys = ["watchlistKap", "kapTicker", "macro", "scorecard"];
   } else if (section === "atlas" || section === "rehber") {
+    // On a concept page the questions are about that concept.
+    const concept = atlasConceptFromPath(pathname);
+    if (concept) return [...atlasAskPrompts(concept, locale), fill("scorecard")];
     keys = ["ttm", "scorecard", "ratio", "watchlistKap"];
   } else {
     keys = ["watchlistKap", "macro", "ratio", "scorecard"];

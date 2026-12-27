@@ -16,7 +16,7 @@ const DICT = {
   "type.bars": { tr: "Çubuk (OHLC)", en: "Bars (OHLC)", fr: "Barres (OHLC)" },
   "type.area.title": { tr: "Kapanışlar, altı dolu", en: "Closes with a filled area", fr: "Clôtures, aire remplie" },
   "type.line.title": { tr: "Yalnızca kapanış çizgisi", en: "Closing prices only", fr: "Clôtures seulement" },
-  "type.baseline.title": { tr: "Referansın üstü yeşil, altı kırmızı", en: "Green above the reference, red below", fr: "Vert au-dessus de la référence, rouge en dessous" },
+  "type.baseline.title": { tr: "Referansın üstü yükseliş, altı düşüş renginde", en: "Rise colour above the reference, fall colour below", fr: "Couleur de hausse au-dessus de la référence, de baisse en dessous" },
   "type.candles.title": { tr: "Açılış, yüksek, düşük, kapanış", en: "Open, high, low, close", fr: "Ouverture, haut, bas, clôture" },
   "type.hollow.title": { tr: "Yükselen gövde boş; renk önceki kapanışa göre", en: "Rising bodies hollow; colour vs previous close", fr: "Corps haussiers creux ; couleur selon la clôture précédente" },
   "type.heikin.title": { tr: "Ortalama mumlar: trendi yumuşatır", en: "Averaged candles that smooth the trend", fr: "Bougies moyennées qui lissent la tendance" },
@@ -47,7 +47,7 @@ const DICT = {
   "ind.color": { tr: "Renk", en: "Colour", fr: "Couleur" },
   "ind.removeAll": { tr: "Tümünü kaldır", en: "Remove all", fr: "Tout retirer" },
   "ind.volume": { tr: "Hacim", en: "Volume", fr: "Volume" },
-  "ind.volume.title": { tr: "İşlem hacmi (yeşil: yükselen, kırmızı: düşen bar)", en: "Volume (green: up bar, red: down bar)", fr: "Volume (vert : barre haussière, rouge : baissière)" },
+  "ind.volume.title": { tr: "İşlem hacmi (çubuklar yükseliş ya da düşüş renginde)", en: "Volume (bars in the rise or fall colour)", fr: "Volume (barres en couleur de hausse ou de baisse)" },
   "ind.hidden": { tr: "gizli", en: "hidden", fr: "masqué" },
 
   "compare.button": { tr: "Karşılaştır", en: "Compare", fr: "Comparer" },
@@ -61,9 +61,15 @@ const DICT = {
   "compare.noResults": { tr: "Eşleşen hisse yok", en: "No matching stock", fr: "Aucune action correspondante" },
   "compare.clear": { tr: "Karşılaştırmayı kapat", en: "Stop comparing", fr: "Arrêter la comparaison" },
   "compare.loading": { tr: "Yükleniyor", en: "Loading", fr: "Chargement" },
+  "compare.retry": { tr: "Yeniden dene", en: "Try again", fr: "Réessayer" },
   "compare.failed": { tr: "{symbol} yüklenemedi", en: "Could not load {symbol}", fr: "Impossible de charger {symbol}" },
 
   "draw.button": { tr: "Çizim", en: "Draw", fr: "Dessin" },
+  "draw.liraOnly": {
+    tr: "Çizimler çizildikleri birimde durur: TL görünümünde {n} çizim var.",
+    en: "Drawings stay in the unit they were made in: {n} in the lira view.",
+    fr: "Les dessins restent dans leur unité : {n} dans la vue en livres.",
+  },
   "draw.title": { tr: "Çizim araçları: trend, yatay çizgi, Fibonacci…", en: "Drawing tools: trend line, horizontal line, Fibonacci…", fr: "Outils de dessin : tendance, ligne horizontale, Fibonacci…" },
 
   "unit.label": { tr: "Birim", en: "Unit", fr: "Unité" },
@@ -117,6 +123,8 @@ const DICT = {
   "event.letter.disclosure": { tr: "K", en: "K", fr: "K" },
   "event.dividendDetail": { tr: "Brüt {gross} TL, net {net} TL / pay", en: "Gross {gross} TL, net {net} TL per share", fr: "Brut {gross} TL, net {net} TL par action" },
   "event.dividendGross": { tr: "Brüt {gross} TL / pay", en: "Gross {gross} TL per share", fr: "Brut {gross} TL par action" },
+  "panes.noRoom": { tr: "+{n} gösterge sığmadı", en: "+{n} indicator: no room", fr: "+{n} indicateur : pas la place" },
+  "event.more": { tr: "+{n} olay daha: görmek için tıklayın", en: "+{n} more: click to see them", fr: "+{n} de plus : cliquez pour les voir" },
   "event.open": { tr: "KAP'ta aç", en: "Open on KAP", fr: "Ouvrir sur KAP" },
   "event.count": { tr: "{n} olay", en: "{n} events", fr: "{n} événements" },
   "event.close": { tr: "Kapat", en: "Close", fr: "Fermer" },
@@ -141,6 +149,8 @@ const DICT = {
   "scale.logTitle": { tr: "Logaritmik ölçek (Alt+L)", en: "Logarithmic scale (Alt+L)", fr: "Échelle logarithmique (Alt+L)" },
   "scale.percentTitle": { tr: "Yüzde ölçek (Alt+P)", en: "Percent scale (Alt+P)", fr: "Échelle en pourcentage (Alt+P)" },
   "scale.autoTitle": { tr: "Otomatik ölçeğe dön", en: "Back to auto scale", fr: "Revenir à l'échelle automatique" },
+  "scale.suggestLog": { tr: "Logaritmik göster", en: "Show on a log scale", fr: "Échelle logarithmique" },
+  "scale.suggestLogTitle": { tr: "Fiyat bu sürede çok büyüdü: logaritmik ölçek ilk yılları da okunur kılar", en: "The price grew a lot over this period: a log scale makes the early years readable too", fr: "Le cours a beaucoup augmenté : l'échelle logarithmique rend aussi les premières années lisibles" },
   "scale.compareLocked": { tr: "Karşılaştırma yüzde ölçek kullanır", en: "Comparison uses the percent scale", fr: "La comparaison utilise l'échelle en %" },
 
   "snapshot.button": { tr: "Görüntü al", en: "Snapshot", fr: "Capture" },
@@ -188,9 +198,10 @@ const DICT = {
   "baseline.prevClose": { tr: "Önceki kapanış", en: "Previous close", fr: "Clôture précédente" },
   "baseline.periodStart": { tr: "Dönem başı", en: "Period start", fr: "Début de période" },
 
-  "hint.wheel": { tr: "Yakınlaştırmak için {key} + kaydırın · kaydırmak için sürükleyin", en: "Use {key} + scroll to zoom · drag to pan", fr: "{key} + molette pour zoomer · glissez pour défiler" },
+  "hint.wheel": { tr: "{key} + tekerlek yakınlaştırır · sürüklemek grafiği kaydırır", en: "{key} + scroll zooms · drag pans", fr: "{key} + molette zoome · glisser défile" },
+  "hint.wheelMeasure": { tr: "{key} + tekerlek yakınlaştırır · sürüklemek iki tarih arasını ölçer", en: "{key} + scroll zooms · drag measures between two dates", fr: "{key} + molette zoome · glisser mesure entre deux dates" },
   "hint.measure": { tr: "Ölçmek için grafikte sürükleyin · Esc ile kapatın", en: "Drag on the chart to measure · Esc to close", fr: "Glissez sur le graphique pour mesurer · Échap pour fermer" },
-  "hint.touch": { tr: "İki parmakla yakınlaştırın · yana sürükleyin", en: "Pinch to zoom · swipe sideways to pan", fr: "Pincez pour zoomer · glissez sur le côté" },
+  "hint.touch": { tr: "Değer için dokunun · iki parmakla yakınlaştırın", en: "Tap for a value · pinch to zoom", fr: "Touchez pour une valeur · pincez pour zoomer" },
   "hint.measureTouch": { tr: "Ölçmek için grafikte sürükleyin", en: "Drag across the chart to measure", fr: "Glissez sur le graphique pour mesurer" },
   "hint.keyboard": {
     tr: "Klavye: ← → çubuklar arasında gezinir (Shift ile 10), Home/End başa/sona gider, + ve − yakınlaştırır, 0 görünümü sıfırlar, F tam ekran, ? tüm kısayollar, Esc imleci kaldırır.",
@@ -214,7 +225,7 @@ const DICT = {
   "keys.currency": { tr: "Dolar bazında / TL", en: "US dollars / lira", fr: "Dollars US / livres" },
   "keys.snapshot": { tr: "Görüntüyü PNG olarak indir", en: "Download the image as PNG", fr: "Télécharger l'image en PNG" },
   "keys.measure": { tr: "Ölçüm (veya Shift + sürükle)", en: "Measure (or Shift + drag)", fr: "Mesure (ou Maj + glisser)" },
-  "keys.tools": { tr: "Trend / yatay / dikey çizgi, Fibonacci, dikdörtgen", en: "Trend / horizontal / vertical line, Fibonacci, rectangle", fr: "Tendance / ligne horizontale / verticale, Fibonacci, rectangle" },
+  "keys.tools": { tr: "Trend, ışın, yatay ve dikey çizgi, Fibonacci, dikdörtgen", en: "Trend line, ray, horizontal and vertical line, Fibonacci, rectangle", fr: "Tendance, rayon, ligne horizontale et verticale, Fibonacci, rectangle" },
   "keys.delete": { tr: "Seçili çizimi sil", en: "Delete the selected drawing", fr: "Supprimer le dessin sélectionné" },
   "keys.undo": { tr: "Son çizim işlemini geri al", en: "Undo the last drawing change", fr: "Annuler la dernière modification" },
   "keys.escape": { tr: "İmleci, ölçümü veya seçimi kaldır", en: "Clear the cursor, measurement or selection", fr: "Effacer le curseur, la mesure ou la sélection" },
@@ -223,6 +234,7 @@ const DICT = {
   "chart.roleDescription": { tr: "etkileşimli grafik", en: "interactive chart", fr: "graphique interactif" },
   "chart.loading": { tr: "Grafik yükleniyor", en: "Loading chart", fr: "Chargement du graphique" },
   "chart.error": { tr: "Grafik verisi yüklenemedi", en: "Could not load the chart data", fr: "Impossible de charger les données du graphique" },
+  "chart.offline": { tr: "Çevrimdışı · bağlantı gelince yenilenir", en: "Offline · refreshes once connected", fr: "Hors ligne · actualisé dès la reconnexion" },
   "chart.updating": { tr: "Güncelleniyor", en: "Updating", fr: "Mise à jour" },
   "chart.live": { tr: "Canlı", en: "Live", fr: "En direct" },
   "chart.visibleRange": { tr: "Görünen aralık", en: "Visible range", fr: "Plage affichée" },
@@ -262,6 +274,10 @@ const DICT = {
   // Comparison with the market and the sector
   "bench.ahead": { tr: "endeksin {diff} puan önünde", en: "{diff} pts ahead of the index", fr: "{diff} pts devant l'indice" },
   "bench.behind": { tr: "endeksin {diff} puan gerisinde", en: "{diff} pts behind the index", fr: "{diff} pts derrière l'indice" },
+  "bench.aheadPercent": { tr: "endeksin %{diff} önünde", en: "{diff}% ahead of the index", fr: "{diff} % devant l'indice" },
+  "bench.behindPercent": { tr: "endeksin %{diff} gerisinde", en: "{diff}% behind the index", fr: "{diff} % derrière l'indice" },
+  "bench.times": { tr: "endeksin {n} katı", en: "{n}× the index", fr: "{n} fois l'indice" },
+  "change.multiple": { tr: "{n} kat", en: "{n}×", fr: "× {n}" },
   "bench.suggested": { tr: "Önerilenler", en: "Suggested", fr: "Suggestions" },
   "bench.market": { tr: "Piyasa", en: "Market", fr: "Marché" },
   "bench.sector": { tr: "Sektör", en: "Sector", fr: "Secteur" },
@@ -285,6 +301,11 @@ const DICT = {
   "cost.clear": { tr: "Kaldır", en: "Remove", fr: "Retirer" },
   "cost.close": { tr: "Kapat", en: "Close", fr: "Fermer" },
   "cost.note": { tr: "Yalnızca bu tarayıcıda saklanır", en: "Stored in this browser only", fr: "Enregistré dans ce navigateur uniquement" },
+  "cost.liraNote": {
+    tr: "Çizgi TL görünümünde çizilir · yalnızca bu tarayıcıda saklanır",
+    en: "The line is drawn in the lira view · stored in this browser only",
+    fr: "La ligne s'affiche dans la vue en livres · enregistré dans ce navigateur uniquement",
+  },
   "cost.invalid": { tr: "Sıfırdan büyük bir fiyat girin", en: "Enter a price above zero", fr: "Saisissez un prix supérieur à zéro" },
 
   // Expected events in the future space
@@ -292,8 +313,11 @@ const DICT = {
   "upcoming.earningsDetail": { tr: "KAP'ın beklenen bildirim takvimine göre", en: "From KAP's expected disclosure calendar", fr: "D'après le calendrier des publications attendues du KAP" },
   "upcoming.dividend": { tr: "İlan edilmiş temettü", en: "Announced dividend", fr: "Dividende annoncé" },
   "upcoming.dividendDetail": { tr: "Hisse başı brüt {gross} TL", en: "Gross {gross} TRY per share", fr: "Brut {gross} TRY par action" },
-  "upcoming.nextDividend": { tr: "Sonraki temettü: {date} ({days} gün) · {gross} TL", en: "Next dividend: {date} ({days} days) · {gross} TRY", fr: "Prochain dividende : {date} ({days} jours) · {gross} TRY" },
-  "upcoming.nextReport": { tr: "Sonraki bilanço: {date} ({days} gün)", en: "Next report: {date} ({days} days)", fr: "Prochain rapport : {date} ({days} jours)" },
+  "upcoming.nextDividend": { tr: "Sonraki temettü: {date} ({when}) · {gross} TL", en: "Next dividend: {date} ({when}) · {gross} TRY", fr: "Prochain dividende : {date} ({when}) · {gross} TRY" },
+  "upcoming.nextReport": { tr: "Sonraki bilanço: {date} ({when})", en: "Next report: {date} ({when})", fr: "Prochain rapport : {date} ({when})" },
+  "upcoming.today": { tr: "bugün", en: "today", fr: "aujourd'hui" },
+  "upcoming.tomorrow": { tr: "yarın", en: "tomorrow", fr: "demain" },
+  "upcoming.inDays": { tr: "{days} gün", en: "{days} days", fr: "{days} jours" },
 
   // One-click indicator sets
   "templates.title": { tr: "Hazır setler", en: "Presets", fr: "Préréglages" },

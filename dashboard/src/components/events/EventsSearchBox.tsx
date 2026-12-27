@@ -2,12 +2,14 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Search, X } from "lucide-react";
+import { fieldClass } from "@/components/ui/input";
 import { useDismissOnLeave } from "@/components/shared/search/use-dismiss";
 import { useListNav } from "@/components/shared/search/use-list-nav";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Company } from "@/types";
 import { useEventsI18n } from "./i18n";
-import { matchCompanies, MIN_QUERY_LENGTH, type CompanyMatch } from "./model";
+import { matchCompanies, MAX_QUERY_LENGTH, MIN_QUERY_LENGTH, type CompanyMatch } from "./model";
 
 const COMMIT_DELAY_MS = 400;
 
@@ -184,7 +186,7 @@ export function EventsSearchBox({
         autoCorrect="off"
         spellCheck={false}
         enterKeyHint="search"
-        maxLength={120}
+        maxLength={MAX_QUERY_LENGTH}
         onChange={(event) => {
           setText(event.target.value);
           setOpen(event.target.value.trim().length >= MIN_QUERY_LENGTH);
@@ -197,33 +199,30 @@ export function EventsSearchBox({
           if (searchable) setOpen(true);
         }}
         onKeyDown={handleKeyDown}
-        className={cn(
-          "h-9 w-full min-w-0 rounded-md border border-input bg-card pl-8 pr-9 text-base text-foreground transition-colors sm:text-sm pointer-coarse:h-11 pointer-coarse:pr-11",
-          "placeholder:text-muted-foreground hover:border-foreground/25",
-          // Same focus signal as the stock search: the border, no ring on a click.
-          "focus:border-ring focus:outline-none",
-        )}
+        className={fieldClass("md", "pl-8 pr-9 pointer-coarse:pr-11")}
       />
       <span id={hintId} className="sr-only">
         {t("search.shortcut")}
       </span>
       {text ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          touch="area"
           onClick={() => {
             clear();
             inputRef.current?.focus();
           }}
           aria-label={t("search.clear")}
-          className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:right-0 pointer-coarse:h-11 pointer-coarse:w-11"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-coarse:right-2.5"
         >
-          <X aria-hidden="true" className="h-3.5 w-3.5" />
-        </button>
+          <X aria-hidden="true" />
+        </Button>
       ) : (
         <kbd
           aria-hidden="true"
           title={t("search.shortcut")}
-          className="pointer-events-none absolute right-2 top-1/2 hidden h-[18px] -translate-y-1/2 items-center rounded-sm border border-border px-1.5 font-mono text-[10px] text-muted-foreground sm:flex"
+          className="pointer-events-none absolute right-2 top-1/2 hidden h-[18px] -translate-y-1/2 items-center rounded-sm border border-border px-1.5 font-mono text-2xs text-muted-foreground sm:flex"
         >
           /
         </kbd>
@@ -234,7 +233,7 @@ export function EventsSearchBox({
       </span>
 
       {expanded ? (
-        <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-[var(--shadow-popover)]">
+        <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden popover-surface motion-drop">
           {matches.length > 0 ? (
             <ul
               id={listboxId}
@@ -258,16 +257,16 @@ export function EventsSearchBox({
                     className={cn("flex cursor-pointer items-baseline gap-3 px-3 py-2 pointer-coarse:min-h-11 pointer-coarse:items-center", index === activeIndex && "bg-accent")}
                   >
                     <span className="w-14 shrink-0 font-mono text-xs font-semibold text-foreground">{match.ticker}</span>
-                    <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{match.name}</span>
-                    {inFilter ? <span className="shrink-0 text-[11px] text-muted-foreground">{t("search.inFilter")}</span> : null}
+                    <span className="min-w-0 flex-1 truncate text-ui text-muted-foreground">{match.name}</span>
+                    {inFilter ? <span className="shrink-0 text-2xs text-muted-foreground">{t("search.inFilter")}</span> : null}
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="px-3 py-2.5 text-[13px] text-muted-foreground">{t("search.noCompany")}</p>
+            <p className="px-3 py-2.5 text-ui text-muted-foreground">{t("search.noCompany")}</p>
           )}
-          <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+          <p className="border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">
             {activeIndex >= 0 ? t("search.keysHint") : t("search.textHint", { q: trimmed })}
           </p>
         </div>

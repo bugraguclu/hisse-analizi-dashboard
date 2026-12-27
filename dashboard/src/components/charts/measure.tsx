@@ -101,7 +101,7 @@ export function MeasureOverlay({ geometry, info }: { geometry: MeasureGeometry; 
         <circle cx={x2} cy={y2} r={4} fill={color} stroke="var(--card)" strokeWidth={2} />
       </svg>
       <div
-        className="pointer-events-none absolute z-[3] whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1.5 font-mono text-[11px] leading-4 tabular-nums text-popover-foreground"
+        className="pointer-events-none absolute z-[3] whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1.5 font-mono text-2xs leading-4 tabular-nums text-popover-foreground"
         style={{
           left: clamp(x2, 4, Math.max(4, plotWidth - 4)),
           top: placeBelow ? Math.max(y1, y2) + 12 : topY - 12,

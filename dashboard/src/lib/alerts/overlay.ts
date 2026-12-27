@@ -3,7 +3,7 @@
  * synced) changes applied on top, each marked with its sync state.
  */
 
-import type { OutboxEntry } from "../offline-outbox/core.ts";
+import type { AppliedResult, OutboxEntry } from "../offline-outbox/core.ts";
 import { provisionalRule, type AlertRule, type AlertRuleInput } from "./model.ts";
 
 export type SyncState = "synced" | "pending" | "conflict" | "rejected";
@@ -30,4 +30,18 @@ export function overlayAlerts(server: readonly AlertRule[], entries: readonly Ou
   }
   for (const [id, rule] of deleted) if (!rules.has(id)) rules.set(id, rule);
   return [...rules.values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+}
+
+/**
+ * The server's answers written into its list. A synced change leaves the queue at
+ * once; without this the rule would be missing until the list is fetched again.
+ */
+export function applyAlertResults(server: readonly AlertRule[], applied: readonly AppliedResult[]): AlertRule[] {
+  const rules = new Map(server.map((rule) => [rule.id, rule]));
+  for (const { entry, data } of applied) {
+    if (!entry.entity.startsWith("alert:")) continue;
+    if (entry.kind === "alert.delete") rules.delete(entry.target);
+    else if (typeof data?.id === "string" && typeof data.created_at === "string") rules.set(data.id, data as unknown as AlertRule);
+  }
+  return [...rules.values()];
 }

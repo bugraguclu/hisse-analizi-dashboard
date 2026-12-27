@@ -279,6 +279,17 @@ async def _fetch_disclosures(ticker: str) -> list[dict[str, Any]]:
     return df_to_records(news_df) if hasattr(news_df, "iterrows") else []
 
 
+async def fetch_live_news_strict(ticker: str, limit: int = 10) -> dict:
+    """Son KAP bildirimleri; üst akış hatasını yutmaz (depo/snapshot yedeklemesi için)."""
+    base = {"ticker": ticker, "source": "KAP (borsapy)"}
+    try:
+        await _require_listed(ticker)
+        news = _disclosure_records(await _fetch_disclosures(ticker), limit)
+    except Exception as e:
+        return _failure(e, _MSG_REFERENCE, "live_news_error", ticker, news=[])
+    return {**base, "news": news, "available": bool(news)}
+
+
 async def get_live_news(ticker: str, limit: int = 10) -> dict:
     """Son KAP bildirimleri. Boş/erişilemez kaynak hata değil, ``available: false``."""
     base = {"ticker": ticker, "source": "KAP (borsapy)"}
@@ -436,6 +447,24 @@ def sort_dividends(records: Iterable[DividendRecord]) -> list[DividendRecord]:
     return sorted(records, key=lambda r: (r.ex_date, r.gross_rate_pct), reverse=True)
 
 
+def trailing_dividend_per_share(records: Iterable[DividendRecord], today: date, shares: float | None = None) -> float:
+    """Gross TL paid per share of today's capital in the last 365 days (0 when nothing was paid).
+
+    The stock page's definition (``rebasedDividends`` in the dashboard): rates before a bonus issue
+    refer to the old share count, so a payment is its total ÷ the share count behind the newest
+    payment, or ÷ ``shares`` when the capital has grown since. Without a total the rate stands.
+    """
+    rows = sort_dividends(records)
+    base = next((float(r.total_amount / r.gross_per_share) for r in rows if r.total_amount and r.gross_per_share), None)
+    if base is not None and shares is not None and shares > base * 1.01:
+        base = shares
+    return sum(
+        float(r.total_amount) / base if base and r.total_amount is not None else float(r.gross_per_share)
+        for r in rows
+        if today - timedelta(days=365) < r.ex_date <= today
+    )
+
+
 def dividends_payload_rows(records: Iterable[DividendRecord]) -> list[dict[str, Any]]:
     """Legacy ``/dividends`` rows (``Date``/``Amount``/``GrossRate``/``NetRate``/``TotalDividend``)."""
     rows = []
@@ -556,21 +585,28 @@ def earnings_payload_rows(records: Iterable[Any], today: date) -> list[dict[str,
     ``records`` are :class:`src.adapters.bist_reference.ExpectedDisclosureRecord`
     (or rows with the same attributes); only windows still open on ``today`` and
     starting within the 180-day query horizon are included, as KAP answers live.
+    ``Period`` ("Yıllık", "3 Aylık") and ``Fiscal Year`` say which report is due.
     """
     from src.adapters.bist_reference import EXPECTED_WINDOW_DAYS
 
     horizon = today + timedelta(days=EXPECTED_WINDOW_DAYS)
-    ends = sorted(
-        r.end_date
-        for r in records
-        if r.end_date is not None
-        and "finansal rapor" in str(r.subject).casefold()
-        and r.end_date >= today
-        and (r.start_date is None or r.start_date <= horizon)
+    windows = sorted(
+        (
+            r
+            for r in records
+            if r.end_date is not None
+            and "finansal rapor" in str(r.subject).casefold()
+            and r.end_date >= today
+            and (r.start_date is None or r.start_date <= horizon)
+        ),
+        key=lambda r: r.end_date,
     )
     return [
-        {"Earnings Date": f"{end.isoformat()}T00:00:00", "EPS Estimate": None, "Reported EPS": None, "Surprise(%)": None}
-        for end in ends
+        {
+            "Earnings Date": f"{r.end_date.isoformat()}T00:00:00", "EPS Estimate": None, "Reported EPS": None,
+            "Surprise(%)": None, "Period": r.period_term, "Fiscal Year": r.fiscal_year,
+        }
+        for r in windows
     ]
 
 

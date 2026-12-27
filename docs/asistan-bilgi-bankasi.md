@@ -158,7 +158,7 @@ Kaynak sayfası: `/` · Kimlik: `ekran-okuma`
 - Hisse zirvede ne demek?
 - Tarihi zirve nedir?
 
-> Hissenin son bir yılda (52 hafta) gördüğü en yüksek ve en düşük fiyattır. Bugünkü fiyatın bu aralığın neresinde olduğunu gösterir: zirveye mi yakın, dibe mi? Tek başına ucuz ya da pahalı demek değildir; fiyat zirvedeyken şirketin kârı da artmış olabilir. Bedelsiz ve temettü sonrası geçmiş fiyatlar düzeltilerek gösterilir.
+> Hissenin son bir yılda (52 hafta) gördüğü en yüksek ve en düşük fiyattır. Bugünkü fiyatın bu aralığın neresinde olduğunu gösterir: zirveye mi yakın, dibe mi? Tek başına ucuz ya da pahalı demek değildir; fiyat zirvedeyken şirketin kârı da artmış olabilir. Geçmiş fiyatlar bedelsize göre düzeltilerek gösterilir, temettüye göre düzeltilmez.
 
 Kaynak sayfası: `/tarama` · Kimlik: `52-hafta`
 
@@ -1238,7 +1238,7 @@ Kaynak sayfası: `/tarama` · Kimlik: `tarama`
 - Analiz karnesi nedir?
 - Karne puanı ne anlatır?
 
-> Analiz karnesi, bir şirketin değerleme, kârlılık, büyüme ve borçluluk göstergelerini sabit eşiklere göre puanlayıp tek bakışta özetler. Puanlar mekanik kurallarla hesaplanır: aynı sayılar her zaman aynı puanı verir. Karne al ya da sat önerisi değildir; şirketin hangi alanda güçlü ya da zayıf göründüğünü hızlıca görmeni sağlar.
+> Analiz karnesi, bir şirketin kârlılık, büyüme, finansal sağlık ve değerleme göstergelerini sabit bir ölçekle 1-5 arası puanlar. Her göstergenin yanında geçen yılki değeri, sektör medyanı ve düz cümleyle anlamı yazar. Büyüme, enflasyon düşüldükten sonra puanlanır. Aynı sayılar her zaman aynı puanı verir; teknik al/sat sinyali karneye girmez. Karne al ya da sat önerisi değildir; şirketin hangi alanda güçlü ya da zayıf göründüğünü hızlıca görmeni sağlar.
 
 Kaynak sayfası: `/rehber` · Kimlik: `karne`
 
@@ -1310,7 +1310,7 @@ Kaynak sayfası: `/alarmlar` · Kimlik: `bildirimler`
 - Sayfa düzenini nasıl özelleştiririm?
 - Arama kısayolu nedir?
 
-> Geniş ekranda 'Özelleştir' düğmesiyle kartları sürükleyip yerini ve boyutunu değiştirebilirsin. Sayfalarım bölümünde, istediğin kartlardan kendi sayfanı oluşturabilirsin. Arama kutusunu her yerden Ctrl+K (Mac'te ⌘K) ya da / tuşuyla açıp hisse, tarama, makro bölümü ve kavram arayabilirsin. Düzenin ve takip listen tarayıcında saklanır.
+> Geniş ekranda 'Düzenle' düğmesiyle kartları sürükleyip yerini ve boyutunu değiştirebilirsin. Sayfalarım bölümünde, istediğin kartlardan kendi sayfanı oluşturabilirsin. Arama kutusunu her yerden Ctrl+K (Mac'te ⌘K) ya da / tuşuyla açıp hisse, tarama, makro bölümü ve kavram arayabilirsin. Düzenin ve takip listen tarayıcında saklanır.
 
 Kaynak sayfası: `/rehber?konu=kisayollar` · Kimlik: `sayfalarim`
 

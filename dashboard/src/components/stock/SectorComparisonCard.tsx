@@ -7,12 +7,12 @@ import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { EMPTY_VALUE, formatCompact, formatNumber, formatPercent } from "@/lib/format";
 import { sectorHref } from "@/lib/sectors";
 import { cn } from "@/lib/utils";
-import { useCompanySector } from "./hooks";
+import { useCompanySector, useOwnFigures } from "./hooks";
 import { useStockI18n, type StockKey } from "./i18n";
 import type { CompanySector, SectorMetricKey, SectorPeer } from "./sector";
 import { SectorLink, useSectorName } from "./sector-ui";
 import { usePanel } from "@/components/workspace/panel";
-import { SectionCard, SectionError, SectionSkeleton } from "./ui";
+import { SectionCard, SectionError, SectionSkeleton, ShowAllButton, TABLE_SCROLLER } from "./ui";
 
 /** Companies listed before "Tümünü göster": the largest by market cap. */
 const TOP_PEERS = 8;
@@ -37,7 +37,7 @@ const COLUMNS: readonly Column[] = [
 /** The half-width column of /analiz keeps the headline figures. */
 const COMPACT_COLUMNS: ReadonlySet<SectorMetricKey> = new Set(["market_cap", "pe", "pb", "roe", "dividend_yield"]);
 
-const CELL = "whitespace-nowrap border-b border-border px-3 py-2 text-right font-mono tabular-nums";
+const CELL = "whitespace-nowrap border-b border-border px-2.5 py-2 text-right font-mono tabular-nums last:pr-4 sm:px-3";
 /** First column: stays in view while the figures scroll sideways on a phone. */
 const STICKY = "sticky left-0 z-10 border-b border-border py-2 pl-4 pr-3 text-left max-sm:border-r";
 
@@ -60,6 +60,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
   const { t } = useStockI18n();
   const sectorQ = useCompanySector(ticker);
   const sector = sectorQ.data ?? null;
+  const own = useOwnFigures(ticker);
   const sectorName = useSectorName(sector);
   const [expanded, setExpanded] = useState(false);
   // In a layout slot every peer is there to scroll, so a taller card simply shows more of them.
@@ -87,7 +88,9 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
   }
 
   const columns = visibleColumns(sector, short);
-  const self = sector.peers.find((peer) => peer.symbol === ticker) ?? null;
+  const listed = sector.peers.find((peer) => peer.symbol === ticker) ?? null;
+  // The stock's own row repeats the page's figures; the screener's lag them by a session.
+  const self = listed ? { ...listed, loss: listed.loss && own.pe === undefined, values: { ...listed.values, ...own } } : null;
   const others = sector.peers.filter((peer) => peer.symbol !== ticker);
   const shown = expanded || fill ? others : others.slice(0, TOP_PEERS);
   const hasMedian = columns.some((column) => sector.metrics[column.metric]?.median != null);
@@ -96,7 +99,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
     const number = peer.values[column.metric];
     if (number != null) return column.format(number);
     if (column.metric === "pe" && peer.loss) {
-      return <span className="font-sans text-[11px] text-muted-foreground">{t("score.lossMaking")}</span>;
+      return <span className="font-sans text-2xs text-muted-foreground">{t("score.lossMaking")}</span>;
     }
     return <span className="text-muted-foreground/70">{EMPTY_VALUE}</span>;
   };
@@ -108,26 +111,26 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         className={cn(
           STICKY,
           "font-normal transition-colors",
-          isSelf ? "border-l-2 border-l-foreground bg-card" : "bg-card group-hover:bg-surface",
+          isSelf ? "bg-muted" : "bg-card group-hover:bg-row-hover",
         )}
       >
         {isSelf ? (
           <span className="block min-w-0">
-            <span className="block font-mono text-[13px] font-semibold text-foreground">
+            <span className="block font-mono text-ui font-semibold text-foreground">
               {peer.symbol}
               <span className="sr-only"> {t("peers.thisStock")}</span>
             </span>
-            {peer.name ? <span className="block max-w-[11rem] truncate text-[11px] font-normal text-muted-foreground sm:max-w-[16rem]">{peer.name}</span> : null}
+            {peer.name ? <span className="block max-w-[8.5rem] truncate text-2xs font-normal text-muted-foreground sm:max-w-[16rem]">{peer.name}</span> : null}
           </span>
         ) : (
           <Link href={`/hisse/${encodeURIComponent(peer.symbol)}`} className="block min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
-            <span className="block font-mono text-[13px] font-semibold text-foreground group-hover:text-primary">{peer.symbol}</span>
-            {peer.name ? <span className="block max-w-[11rem] truncate text-[11px] text-muted-foreground sm:max-w-[16rem]">{peer.name}</span> : null}
+            <span className="block font-mono text-ui font-semibold text-foreground group-hover:text-primary">{peer.symbol}</span>
+            {peer.name ? <span className="block max-w-[8.5rem] truncate text-2xs text-muted-foreground sm:max-w-[16rem]">{peer.name}</span> : null}
           </Link>
         )}
       </th>
       {columns.map((column) => (
-        <td key={column.metric} className={cn(CELL, "text-foreground transition-colors", !isSelf && "group-hover:bg-surface")}>
+        <td key={column.metric} className={cn(CELL, "text-foreground transition-colors", isSelf ? "bg-muted" : "group-hover:bg-row-hover")}>
           {value(peer, column)}
         </td>
       ))}
@@ -140,7 +143,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
       actions={
         <Link
           href={sectorHref(sector.key, "fundamentals")}
-          className="inline-flex items-center gap-1 rounded-sm text-[11px] font-semibold text-primary underline-offset-4 motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+          className="inline-flex items-center gap-1 rounded-sm text-2xs font-semibold text-primary underline-offset-4 motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
         >
           {t("peers.openScreener")}
           <ArrowRight aria-hidden className="h-3 w-3" />
@@ -163,18 +166,18 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         role="region"
         aria-label={t("peers.caption", { ticker, sector: sectorName })}
         tabIndex={0}
-        className="relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className={cn(TABLE_SCROLLER, "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}
       >
         <table className="w-full border-separate border-spacing-0 text-xs">
           <caption className="sr-only">{t("peers.caption", { ticker, sector: sectorName })}</caption>
           <thead>
-            <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            <tr className="text-2xs text-muted-foreground">
               {/* A set width: with few figure columns (a bank's) the spare room goes between the figures. */}
               <th scope="col" className={cn(STICKY, "bg-card font-semibold", short ? "sm:w-52" : "sm:w-64")}>
                 {t("peers.stock")}
               </th>
               {columns.map((column) => (
-                <th key={column.metric} scope="col" className="whitespace-nowrap border-b border-border px-3 py-2 text-right font-semibold">
+                <th key={column.metric} scope="col" className="whitespace-nowrap border-b border-border px-2.5 py-2 text-right font-semibold last:pr-4 sm:px-3">
                   {t(column.label)}
                 </th>
               ))}
@@ -185,8 +188,8 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
             {hasMedian ? (
               <tr>
                 <th scope="row" className={cn(STICKY, "bg-surface font-normal")}>
-                  <span className="block text-[12px] font-semibold text-foreground">{t("peers.average")}</span>
-                  <span className="block text-[11px] text-muted-foreground">{t("peers.averageDetail", { count: sector.size })}</span>
+                  <span className="block text-xs font-semibold text-foreground">{t("peers.average")}</span>
+                  <span className="block text-2xs text-muted-foreground">{t("peers.averageDetail", { count: sector.size })}</span>
                 </th>
                 {columns.map((column) => {
                   const median = sector.metrics[column.metric]?.median;
@@ -203,14 +206,7 @@ export function SectorComparisonCard({ ticker, compact = false }: { ticker: stri
         </table>
       </div>
       {!fill && others.length > TOP_PEERS ? (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((open) => !open)}
-          className="mt-3 inline-flex items-center rounded-sm text-[11px] font-semibold text-primary motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-        >
-          {expanded ? t("common.showLess") : t("common.showAllCount", { count: sector.peers.length })}
-        </button>
+        <ShowAllButton expanded={expanded} count={sector.peers.length} onToggle={() => setExpanded((open) => !open)} className="mt-3" />
       ) : null}
     </SectionCard>
   );

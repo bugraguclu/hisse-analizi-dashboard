@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -43,6 +44,9 @@ class Log(list):
 class FakeSession:
     def __init__(self, log: Log):
         self.log = log
+
+    async def execute(self, _statement):
+        return SimpleNamespace(all=list)  # no KAP alerts set for the company
 
     async def commit(self):
         self.log.append("commit")
@@ -221,3 +225,17 @@ def test_mime_message_has_date_and_stable_message_id(monkeypatch):
     assert msg["Date"]
     assert "\n" not in msg["Subject"]
     assert msg.get_content().strip() == "Gövde"
+
+
+def test_email_body_is_turkish_and_in_istanbul_time():
+    published = datetime(2026, 12, 26, 13, 21, 27, tzinfo=timezone.utc)
+    event = _event(title="Pay geri alımı", excerpt="Program başladı.", published_at=published)
+    body = NotificationService(FakeSession(Log()))._build_body(event)  # type: ignore[arg-type]
+    assert body.splitlines()[:5] == [
+        "Başlık: Pay geri alımı",
+        "Kaynak: KAP",
+        "Tür: KAP bildirimi",
+        "Önem: Yüksek",
+        "Yayın zamanı: 26.12.2026 16:21",
+    ]
+    assert "Özet: Program başladı." in body

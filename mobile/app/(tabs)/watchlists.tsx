@@ -34,9 +34,11 @@ import {
 import { useAppContext } from "../../contexts/AppContext";
 import { formatNumber, formatPrice, formatSignedPercent } from "../../lib/format";
 import { foldText, type ScreenerStockRow } from "../../lib/screener";
-import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../../lib/theme";
+import { BorderRadius, FontSize, Spacing, Type, useThemeColors, MaxFontScale } from "../../lib/theme";
 import { useMarketUniverse } from "../../lib/useMarketUniverse";
 import { useStockActions } from "../../lib/useStockActions";
+import { isFetching } from "../../lib/useResource";
+import { announceWatchlistAdd } from "../../lib/watchlistFeedback";
 
 type SortMode = "manual" | "change" | "alpha";
 
@@ -61,7 +63,7 @@ export default function WatchlistsScreen() {
   const [editing, setEditing] = useState(false);
   const [sort, setSort] = useState<SortMode>("manual");
   const [undo, setUndo] = useState<{ ticker: string; index: number } | null>(null);
-  const pull = usePullToRefresh(universe.reload, universe.refreshing);
+  const pull = usePullToRefresh(universe.reload, isFetching(universe));
   const activeList = watchlists[0];
   const tickers = activeList?.tickers ?? [];
 
@@ -110,8 +112,7 @@ export default function WatchlistsScreen() {
   const add = (raw: string) => {
     const clean = raw.trim().toUpperCase();
     if (!clean || tickers.includes(clean)) return;
-    haptic.success();
-    addTickerToWatchlist(clean, activeList?.id);
+    announceWatchlistAdd(addTickerToWatchlist(clean, activeList?.id));
   };
 
   const closeSheet = () => {
@@ -138,7 +139,7 @@ export default function WatchlistsScreen() {
             <>
               {tickers.length > 0 ? (
                 <Touchable onPress={() => setEditing((v) => !v)} accessibilityRole="button" hitSlop={8} haptics="selection">
-                  <Text style={{ color: colors.accent, fontSize: FontSize.md, fontWeight: editing ? "600" : "400" }}>
+                  <Text maxFontSizeMultiplier={MaxFontScale.control} style={{ color: colors.accent, fontSize: FontSize.md, fontWeight: editing ? "600" : "400" }}>
                     {editing ? "Bitti" : "Düzenle"}
                   </Text>
                 </Touchable>
@@ -166,8 +167,9 @@ export default function WatchlistsScreen() {
             {summary ? (
               <View style={styles.summaryRow}>
                 <View style={{ gap: 2 }}>
-                  <Text style={[Type.footnote, { color: colors.textMuted }]}>Liste ortalaması (eşit ağırlık)</Text>
+                  <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.footnote, { color: colors.textMuted }]}>Liste ortalaması (eşit ağırlık)</Text>
                   <Text
+                    maxFontSizeMultiplier={MaxFontScale.title}
                     style={[
                       Type.number,
                       {
@@ -180,7 +182,7 @@ export default function WatchlistsScreen() {
                     {formatSignedPercent(summary.avg)}
                   </Text>
                 </View>
-                <Text style={[Type.number, { color: colors.textMuted, fontSize: FontSize.xs }]}>
+                <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.number, { color: colors.textMuted, fontSize: FontSize.xs }]}>
                   <Text style={{ color: colors.up, fontWeight: "600" }}>{summary.up} ▲</Text>
                   {"   "}
                   <Text style={{ color: colors.down, fontWeight: "600" }}>{summary.down} ▼</Text>
@@ -258,8 +260,7 @@ export default function WatchlistsScreen() {
           bottom={Spacing.lg}
           message={`${undo.ticker} listeden çıkarıldı`}
           onUndo={() => {
-            addTickerToWatchlist(undo.ticker, activeList?.id, undo.index);
-            haptic.light();
+            announceWatchlistAdd(addTickerToWatchlist(undo.ticker, activeList?.id, undo.index));
             setUndo(null);
           }}
         />
@@ -325,7 +326,7 @@ function WatchRow({
       trailing={
         <>
           <View style={styles.trailing}>
-            <Text style={[Type.number, styles.price, { color: colors.textPrimary }]}>{formatPrice(row?.close)}</Text>
+            <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.number, styles.price, { color: colors.textPrimary }]}>{formatPrice(row?.close)}</Text>
             <ChangePill value={row?.change_pct} size="sm" />
           </View>
           {editing && controls ? <DragGrip controls={controls} label={`${ticker} sırasını değiştir`} /> : null}
@@ -402,6 +403,7 @@ function AddTickerSheet({
               if (matches[0]) onAdd(matches[0].symbol);
               else if (offline && exactTicker) onAdd(exactTicker);
             }}
+            maxFontSizeMultiplier={MaxFontScale.control}
             style={[styles.input, { color: colors.textPrimary }]}
           />
           {draft ? (

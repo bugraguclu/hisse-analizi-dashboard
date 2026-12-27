@@ -6,8 +6,8 @@
  *   - prices and prices-like fields must be > 0 to count as present,
  *   - nothing here touches React, so it is safe in server components.
  */
-import { toFiniteNumber } from "@/lib/format";
-import { safeExternalUrl } from "@/lib/url";
+import { toFiniteNumber } from "../../lib/format.ts";
+import { safeExternalUrl } from "../../lib/url.ts";
 import type {
   AnalystRecommendation,
   CompanyProfile,
@@ -19,7 +19,6 @@ import type {
   Holder,
   Indicators,
   KapItem,
-  NewsItem,
   Pivots,
   PriceBar,
   PriceHistory,
@@ -389,6 +388,21 @@ export function parseFastInfo(resp: unknown): FastInfo | null {
  * live fast_info; when its previous_close is missing, the previous session
  * close is taken from daily bars.
  */
+/**
+ * Whether the fallback quote (snapshot missed) should still show a skeleton. Fast-info is
+ * awaited first; once it answered with a usable price the quote renders right away and
+ * the history request (only used to fill a missing previous close) is never awaited.
+ * History is only awaited when fast-info failed or returned no price.
+ */
+export function isQuoteFallbackPending(state: {
+  fastPending: boolean;
+  fastLast: number | null | undefined;
+  historyPending: boolean;
+}): boolean {
+  if (state.fastPending) return true;
+  return state.fastLast == null && state.historyPending;
+}
+
 export function quoteFromFastInfo(fi: FastInfo | null, dailyBars: PriceBar[], now = Date.now()): Quote | null {
   const lastBar = dailyBars.length > 0 ? dailyBars[dailyBars.length - 1] : null;
   const last = fi?.last ?? lastBar?.close ?? null;
@@ -497,6 +511,29 @@ export function fiscalPeriodLabel(raw: string | null): string | null {
   return `${m[1]}/${m[2].padStart(2, "0")}`;
 }
 
+function isTtmRow(row: Obj | null | undefined): boolean {
+  if (!row) return false;
+  const basis = asStr(row.basis)?.toLowerCase();
+  if (basis === "ttm") return true;
+  if (basis === "annual") return false;
+  return Array.isArray(row.ttm_quarters) && row.ttm_quarters.length > 0;
+}
+
+/** Fiscal period one year earlier: "2026/09" → "2025/09". */
+function yearEarlier(period: string | null): string | null {
+  const m = period?.match(/^(\d{4})[/-](\d{1,2})$/);
+  return m ? `${Number(m[1]) - 1}/${m[2].padStart(2, "0")}` : null;
+}
+
+const FINANCIAL_TEMPLATES: ReadonlySet<string> = new Set(["bank", "insurance", "financial"]);
+
+/** Period of a ratio that could not be built from the last twelve months: `ratio_bases: { ev_ebitda: "annual:2025/12" }`. */
+function ownPeriod(root: Obj | null | undefined, key: string): RatioPeriod | null {
+  const [basis, period] = asStr(asObj(root?.ratio_bases)?.[key])?.split(":") ?? [];
+  const label = basis === "annual" ? fiscalPeriodLabel(period ?? null) : null;
+  return label ? { label, ttm: false } : null;
+}
+
 /**
  * Live ratios (KAP statements + live valuation, `as_of` = fiscal period) are
  * preferred per field; DB ratios fill the gaps (e.g. net debt/EBITDA).
@@ -505,15 +542,28 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
   const liveRoot = asObj(liveResp);
   const live = asObj(liveRoot?.ratios);
   const liveLabel = fiscalPeriodLabel(asStr(liveRoot?.as_of));
+  const liveBasis = asStr(liveRoot?.basis)?.toLowerCase() ?? null;
   // `basis: "ttm"` = trailing twelve months ending at `as_of` (flows summed over 4 quarters).
-  const livePeriod: RatioPeriod | null = liveLabel ? { label: liveLabel, ttm: asStr(liveRoot?.basis) === "ttm" } : null;
-  const dbRows = records(dbResp, "data").sort((a, b) =>
-    String(b.period ?? "").localeCompare(String(a.period ?? "")),
-  );
-  const db = dbRows[0] ?? null;
+  const livePeriod: RatioPeriod | null = liveLabel ? { label: liveLabel, ttm: isTtmRow(liveRoot) } : null;
+  const dbRows = records(dbResp, "data").toSorted((a, b) => {
+    const periodA = parseStatementPeriod(asStr(a.period) ?? "");
+    const periodB = parseStatementPeriod(asStr(b.period) ?? "");
+    if (periodB.rank !== periodA.rank) return periodB.rank - periodA.rank;
+    const basisA = asStr(a.basis)?.toLowerCase() ?? (isTtmRow(a) ? "ttm" : null);
+    const basisB = asStr(b.basis)?.toLowerCase() ?? (isTtmRow(b) ? "ttm" : null);
+    if (liveBasis) {
+      const matchDiff = Number(basisB === liveBasis) - Number(basisA === liveBasis);
+      if (matchDiff !== 0) return matchDiff;
+    }
+    const preferred = periodA.month === 12 ? "annual" : "ttm";
+    const prefDiff = Number(basisB === preferred) - Number(basisA === preferred);
+    if (prefDiff !== 0) return prefDiff;
+    return String(b.period ?? "").localeCompare(String(a.period ?? ""));
+  });
+  const db = dbRows.find((row) => RATIO_KEYS.some((key) => toNum(row[key]) != null)) ?? dbRows[0] ?? null;
   const dbLabel = fiscalPeriodLabel(asStr(db?.period));
   // Stored rows carry `basis` ("ttm" | "annual") once the data-platform store serves them.
-  const dbPeriod: RatioPeriod | null = dbLabel ? { label: dbLabel, ttm: asStr(db?.basis) === "ttm" } : null;
+  const dbPeriod: RatioPeriod | null = dbLabel ? { label: dbLabel, ttm: isTtmRow(db) } : null;
 
   const values: RatioSet["values"] = {};
   const periods: RatioSet["periods"] = {};
@@ -521,13 +571,15 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
     const liveValue = toNum(live?.[key]);
     if (liveValue != null) {
       values[key] = liveValue;
-      if (livePeriod) periods[key] = livePeriod;
+      const period = ownPeriod(liveRoot, key) ?? livePeriod;
+      if (period) periods[key] = period;
       continue;
     }
     const dbValue = toNum(db?.[key]);
     if (dbValue != null) {
       values[key] = dbValue;
-      if (dbPeriod) periods[key] = dbPeriod;
+      const period = ownPeriod(db, key) ?? dbPeriod;
+      if (period) periods[key] = period;
     }
   }
   if (Object.keys(values).length === 0) return null;
@@ -535,7 +587,19 @@ export function mergeRatios(liveResp: unknown, dbResp: unknown): RatioSet | null
   // Header period = the live (primary) source whenever it contributed; DB periods are shown per row.
   const usedLive = RATIO_KEYS.some((key) => toNum(live?.[key]) != null);
   const mainPeriod = (usedLive ? livePeriod : dbPeriod) ?? livePeriod ?? dbPeriod;
-  return { values, periods, mainPeriod };
+  // Last year's row on the same basis: a trailing year compares with a trailing year.
+  const mainRaw = usedLive || !db ? asStr(liveRoot?.as_of) : asStr(db.period);
+  const wanted = yearEarlier(mainRaw);
+  const earlier = dbRows.filter((row) => wanted !== null && asStr(row.period) === wanted);
+  const previousRow = earlier.find(isTtmRow) ?? earlier[0] ?? null;
+  const previous: RatioSet["values"] = {};
+  for (const key of RATIO_KEYS) {
+    const value = toNum(previousRow?.[key]);
+    if (value != null) previous[key] = value;
+  }
+  const financial = FINANCIAL_TEMPLATES.has(asStr(liveRoot?.template) ?? "");
+  const netDebt = toNum(asObj(liveRoot?.valuation)?.net_debt);
+  return { values, periods, mainPeriod, previous, financial, netDebt };
 }
 
 // ---------------------------------------------------------------------------
@@ -626,7 +690,11 @@ export function parseStatement(resp: unknown, maxPeriods = 5): StatementTable | 
     sourceUrl: safeExternalUrl(root.source_url),
     cumulative:
       basis === "cumulative_ytd" ? true : basis === "discrete" ? false : typeof legacyFlag === "boolean" ? legacyFlag : null,
-    notes: asArr(root.notes).map(asStr).filter((note): note is string => note !== null),
+    notes: asArr(root.notes).flatMap((raw, index) => {
+      const text = asStr(raw);
+      const meta = asObj(asArr(root.note_codes)[index]);
+      return text ? [{ text, code: asStr(meta?.code), periods: asStr(meta?.periods) }] : [];
+    }),
     unavailable: root.available === false,
   };
 }
@@ -663,12 +731,17 @@ export function parseDividends(resp: unknown): Dividend[] {
 /**
  * Gross dividends per share of today's capital. Per-share amounts before a bonus issue refer
  * to the old share count (BIMAS paid 5,00 TL on 600 mn shares before its 2026 2:1 bonus), so
- * each payment is re-based as total payout ÷ the share count implied by the newest row
- * (total ÷ per-share); rows without a total keep their per-share amount. Newest first.
+ * each payment is re-based as total payout ÷ `currentShares`, or without it ÷ the share count
+ * implied by the newest row (total ÷ per-share), which misses a bonus issue made since that
+ * payment; rows without a total keep their per-share amount. Newest first.
  */
-export function rebasedDividends(dividends: readonly Dividend[]): Array<{ time: number; perShare: number }> {
+export function rebasedDividends(
+  dividends: readonly Dividend[],
+  currentShares: number | null = null,
+): Array<{ time: number; perShare: number }> {
   const newest = dividends.find((d) => d.total != null && d.grossPerShare != null && d.grossPerShare > 0);
-  const shares = newest?.total != null && newest.grossPerShare ? newest.total / newest.grossPerShare : null;
+  const implied = newest?.total != null && newest.grossPerShare ? newest.total / newest.grossPerShare : null;
+  const shares = currentShares && currentShares > 0 ? currentShares : implied;
   return dividends.flatMap((d) => {
     if (d.grossPerShare == null) return [];
     const perShare = shares && d.total != null ? d.total / shares : d.grossPerShare;
@@ -681,11 +754,38 @@ export function trailingDividendYield(
   dividends: Dividend[],
   price: number | null,
   now = Date.now(),
+  currentShares: number | null = null,
 ): { perShare: number; yieldPct: number | null; count: number } {
   const cutoff = now - 365 * 86_400_000;
-  const paid = rebasedDividends(dividends).filter((d) => d.time >= cutoff && d.time <= now);
+  const paid = rebasedDividends(dividends, currentShares).filter((d) => d.time >= cutoff && d.time <= now);
   const perShare = paid.reduce((sum, d) => sum + d.perShare, 0);
   return { perShare, yieldPct: price && price > 0 ? (perShare / price) * 100 : null, count: paid.length };
+}
+
+/**
+ * The source title-cases every name by Turkish rules, which puts a dotless "ı" into foreign
+ * names ("Merrıll Lynch Internatıonal") and a plain "I" at the head of Turkish ones ("Ipek").
+ * Only words known to be wrong are touched: "Sınai" and "Yatırım" are right as they are.
+ */
+const FOREIGN_HOLDER_WORDS = new Set([
+  "merrill", "international", "limited", "investment", "investments", "capital", "financial", "finance", "bilbao", "vizcaya",
+  "argentaria", "citibank", "citigroup", "credit", "suisse", "united", "societe", "fidelity", "templeton", "equities", "securities",
+  "holding", "holdings", "emirates", "public", "private", "asia", "pacific", "development", "institutional", "trading", "industries",
+]);
+const DOTTED_HEAD: Readonly<Record<string, string>> = { Ipek: "İpek", Idaresi: "İdaresi", Idar: "İdaresi", Istanbul: "İstanbul", Izmir: "İzmir", Iş: "İş", Ibrahim: "İbrahim", Ismail: "İsmail" };
+
+function holderName(name: string): string {
+  const tidy = name
+    // "Anonim Şirketi" is long and the source cuts names at 50 letters, often inside it ("… Anonim Ş").
+    .replace(/\sAnonim Ş\p{L}*\.?$/u, " A.Ş.")
+    .replace(/^T\.C\.(?=\p{L})/u, "T.C. ")
+    .replaceAll(" Ve ", " ve ");
+  return tidy.replace(/\p{L}+/gu, (word) => {
+    if (Object.hasOwn(DOTTED_HEAD, word)) return DOTTED_HEAD[word];
+    if (!word.includes("ı")) return word;
+    const dotted = word.replaceAll("ı", "i");
+    return FOREIGN_HOLDER_WORDS.has(dotted.toLowerCase()) ? dotted : word;
+  });
 }
 
 /** `{ holders: [{ Holder, Percentage }] }`, percentages already 0-100. "Diğer" last. */
@@ -695,7 +795,7 @@ export function parseHolders(resp: unknown): Holder[] {
     const name = asStr(pick(row, "Holder", "holder", "name", "Name"));
     const percent = toNum(pick(row, "Percentage", "percentage", "percent", "Percent"));
     if (!name || percent == null || percent < 0) continue;
-    out.push({ name, percent, isOther: /^(diğer|diger|other|others)$/i.test(name) });
+    out.push({ name: holderName(name), percent, isOther: /^(diğer|diger|other|others)$/i.test(name) });
   }
   return out.sort((a, b) => Number(a.isOther) - Number(b.isOther) || b.percent - a.percent);
 }
@@ -729,6 +829,14 @@ export function parseTargets(resp: unknown): PriceTargets | null {
   return out.low != null || out.high != null || out.mean != null || out.median != null ? out : null;
 }
 
+/** KAP's reporting term in months: "Yıllık" → 12, "3 Aylık" → 3. */
+function reportMonths(term: string | null): number | null {
+  if (!term) return null;
+  if (/^yıllık$/i.test(term.trim())) return 12;
+  const months = Number(term.match(/^(\d{1,2})\s*aylık$/i)?.[1]);
+  return months > 0 ? months : null;
+}
+
 /** KAP expected-disclosure calendar; upstream repeats rows, so dedupe. Oldest first. */
 export function parseEarnings(resp: unknown): EarningsDate[] {
   const seen = new Set<string>();
@@ -743,6 +851,8 @@ export function parseEarnings(resp: unknown): EarningsDate[] {
       epsEstimate: toNum(pick(row, "EPS Estimate", "epsEstimate", "eps_estimate")),
       epsActual: toNum(pick(row, "Reported EPS", "epsActual", "eps_actual")),
       surprisePct: toNum(pick(row, "Surprise(%)", "surprise_pct")),
+      year: toNum(pick(row, "Fiscal Year", "fiscal_year")),
+      months: reportMonths(asStr(pick(row, "Period", "period_term"))),
     };
     const key = `${istanbulDay(time)}|${item.epsEstimate}|${item.epsActual}`;
     if (seen.has(key)) continue;
@@ -810,18 +920,4 @@ export function mergeKapItems(dbItems: KapItem[], liveItems: KapItem[], limit = 
   return merged.sort((a, b) => b.time - a.time).slice(0, limit);
 }
 
-/** `GET /news/{t}?hours=N` → { news: [{ title, url, source, published_at }] }. */
-export function parseNews(resp: unknown): NewsItem[] {
-  const out: NewsItem[] = [];
-  for (const row of records(resp, "news")) {
-    const title = asStr(row.title);
-    if (!title) continue;
-    out.push({
-      title,
-      url: safeExternalUrl(row.url),
-      source: asStr(row.source),
-      publishedAt: asStr(row.published_at),
-    });
-  }
-  return out.sort((a, b) => (parseTimestamp(b.publishedAt) ?? 0) - (parseTimestamp(a.publishedAt) ?? 0));
-}
+export { parseNews } from "../news/model.ts";

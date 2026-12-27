@@ -95,6 +95,7 @@ export function formatRatio(value: number | null | undefined, decimals = 2, suff
   return `${formatNumber(value, decimals)}${suffix}`;
 }
 
+/** Thousands are "bin", as on the site: next to "Mn" and "Mr", "B" reads as billion. */
 export function formatCompactTry(value: number | null | undefined, currency = "₺"): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return EMPTY_VALUE;
   const abs = Math.abs(value);
@@ -102,7 +103,7 @@ export function formatCompactTry(value: number | null | undefined, currency = "�
   if (abs >= 1e12) return `${sign}${formatNumber(abs / 1e12, 2)} Tr ${currency}`;
   if (abs >= 1e9) return `${sign}${formatNumber(abs / 1e9, 2)} Mr ${currency}`;
   if (abs >= 1e6) return `${sign}${formatNumber(abs / 1e6, 1)} Mn ${currency}`;
-  if (abs >= 1e3) return `${sign}${formatNumber(abs / 1e3, 1)} B ${currency}`;
+  if (abs >= 1e3) return `${sign}${formatNumber(abs / 1e3, 1)} bin ${currency}`;
   return `${sign}${formatNumber(abs, 0)} ${currency}`;
 }
 
@@ -122,7 +123,7 @@ export function formatCompactMoney(
   if (abs >= 1e12) body = `${formatNumber(abs / 1e12, 2)} Tr`;
   else if (abs >= 1e9) body = `${formatNumber(abs / 1e9, 1)} Mr`;
   else if (abs >= 1e6) body = `${formatNumber(abs / 1e6, 1)} Mn`;
-  else if (abs >= 1e3) body = `${formatNumber(abs / 1e3, 1)} B`;
+  else if (abs >= 1e3) body = `${formatNumber(abs / 1e3, 1)} bin`;
   else body = formatNumber(abs, 0);
   return currency === "USD" ? `${sign}$${body}` : `${sign}${body} ₺`;
 }
@@ -133,7 +134,7 @@ export function formatCompactCount(value: number | null | undefined): string {
   const sign = value < 0 ? MINUS_SIGN : "";
   if (abs >= 1e9) return `${sign}${formatNumber(abs / 1e9, 2)} Mr`;
   if (abs >= 1e6) return `${sign}${formatNumber(abs / 1e6, 2)} Mn`;
-  if (abs >= 1e3) return `${sign}${formatNumber(abs / 1e3, 1)} B`;
+  if (abs >= 1e3) return `${sign}${formatNumber(abs / 1e3, 1)} bin`;
   return `${sign}${formatInteger(abs)}`;
 }
 

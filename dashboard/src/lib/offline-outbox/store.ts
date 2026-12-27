@@ -3,7 +3,7 @@
  * the service worker), memory elsewhere (SSR, tests, IndexedDB blocked).
  */
 
-import { OUTBOX_STORE, openLocalDb } from "../local-store/idb.ts";
+import { hasIndexedDb, OUTBOX_STORE, openLocalDb } from "../local-store/idb.ts";
 import type { OutboxEntry, OutboxStoreLike } from "./core.ts";
 
 export interface OutboxStore extends OutboxStoreLike {
@@ -61,7 +61,7 @@ const memoryFallback = createMemoryOutboxStore();
 
 /** IndexedDB-backed store; falls back to session memory if IndexedDB is unusable. */
 export function createIndexedDbOutboxStore(): OutboxStore {
-  let durable = typeof indexedDB !== "undefined";
+  let durable = hasIndexedDb();
   const fallback = async <T,>(work: () => Promise<T>, onFail: () => Promise<T>): Promise<T> => {
     if (!durable) return onFail();
     try {

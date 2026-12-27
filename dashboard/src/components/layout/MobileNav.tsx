@@ -8,6 +8,7 @@ import { exitDuration, motionDuration } from "@/lib/motion";
 import { Archive, X } from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { LocaleToggle } from "@/components/ui/locale-toggle";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { DataStatus } from "./DataStatus";
@@ -16,7 +17,7 @@ import { shouldKeepScrollbar } from "./scroll-lock";
 import { useShell } from "./shell-context";
 import { Wordmark } from "./SiteHeader";
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button:not([disabled], [tabindex="-1"]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Off-canvas navigation below the lg breakpoint (the top bar shows the links above it). */
 export function MobileNav() {
@@ -84,7 +85,7 @@ export function MobileNav() {
   return (
     <div className={cn("fixed inset-0 z-50 xl:hidden", !mobileNavOpen && "pointer-events-none")} inert={!mobileNavOpen} aria-hidden={!mobileNavOpen || undefined}>
       <div
-        className="motion-panel absolute inset-0 overscroll-contain bg-black/40"
+        className="motion-panel dialog-backdrop absolute z-auto overscroll-contain"
         data-presence=""
         data-ending-style={ending}
         onClick={closeMobileNav}
@@ -105,15 +106,9 @@ export function MobileNav() {
           <Link href="/" onClick={closeMobileNav} aria-label={t("shell.home")} className="rounded-sm">
             <Wordmark />
           </Link>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={closeMobileNav}
-            aria-label={t("shell.closeMenu")}
-            className="close-icon-btn -mr-1.5 text-foreground"
-          >
-            <X className="h-5 w-5" aria-hidden="true" strokeWidth={1.75} />
-          </button>
+          <Button ref={closeButtonRef} variant="close" onClick={closeMobileNav} aria-label={t("shell.closeMenu")} className="-mr-1.5 text-foreground">
+            <X className="size-5" aria-hidden="true" strokeWidth={1.75} />
+          </Button>
         </div>
 
         <nav aria-label={t("shell.mainNav")} className="px-2 py-3">
@@ -127,9 +122,9 @@ export function MobileNav() {
                     onClick={closeMobileNav}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative flex min-h-11 items-center rounded-md px-3 py-2.5 text-[15px] transition-colors",
-                      "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-                      active ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                      "relative flex min-h-11 items-center rounded-md px-3 py-2.5 text-base transition-colors",
+                      "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                      active ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
                     )}
                   >
                     {t(item.shortLabelKey)}
@@ -142,18 +137,18 @@ export function MobileNav() {
 
         <div className="mt-auto space-y-3 border-t border-border px-4 py-4">
           <div className="space-y-3 md:hidden">
-            <button
-              type="button"
+            <Button
+              variant="outline"
               aria-haspopup="dialog"
               onClick={() => {
                 closeMobileNav();
                 openWorkspaceManager("backup");
               }}
-              className="flex min-h-11 w-full items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs font-medium text-foreground motion-press-subtle hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+              className="min-h-11 w-full justify-start gap-2 text-xs"
             >
-              <Archive className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              <Archive className="size-3.5 text-muted-foreground" aria-hidden="true" />
               {t("workspace.openManager")}
-            </button>
+            </Button>
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs text-muted-foreground">{t("shell.language")}</span>
               <LocaleToggle />

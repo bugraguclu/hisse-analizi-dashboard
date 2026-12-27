@@ -15,13 +15,14 @@ import {
   Landmark,
   Minus,
 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants, FOCUS_RING } from "@/components/ui/button";
 import { EMPTY_VALUE } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import type { Locale } from "@/lib/i18n";
 import { agencyLabel, countryLabel, SORT_LABELS, TAG_LABELS, useCalendarText, type CalendarText } from "./i18n";
-import { Flag, Highlight, IMPORTANCE_RULE, ImportanceText } from "./parts";
+import { Flag, Highlight, ImportanceText } from "./parts";
 import type { CalendarRow, CalendarTag, SortDir, SortKey } from "./types";
 import {
   addDays,
@@ -42,6 +43,13 @@ import {
 /** Rows rendered per "show more" step — keeps month-wide, all-country views fast. */
 export const PAGE_SIZE = 150;
 const SOON_MS = 60 * 60_000;
+
+/** Header of today, else of the closest day listed (nothing may be scheduled today). */
+function nearestDay(container: HTMLElement, today: string): HTMLElement | null {
+  const distance = (header: HTMLElement) => Math.abs(Date.parse(header.dataset.dayHeader ?? "") - Date.parse(today));
+  const headers = [...container.querySelectorAll<HTMLElement>("[data-day-header]")];
+  return headers.reduce<HTMLElement | null>((best, header) => (best && distance(best) <= distance(header) ? best : header), null);
+}
 
 interface TableProps {
   rows: CalendarRow[];
@@ -101,8 +109,7 @@ export function CalendarTable(props: TableProps) {
     if (!scrollTarget) return;
     const container = scrollRef.current;
     const selector = scrollTarget === "now" ? "[data-now-marker]" : `[data-row-id="${CSS.escape(scrollTarget)}"]`;
-    const target = container?.querySelector<HTMLElement>(selector) ??
-      (scrollTarget === "now" && today ? container?.querySelector<HTMLElement>(`[data-day-header="${today}"]`) : null);
+    const target = container?.querySelector<HTMLElement>(selector) ?? (scrollTarget === "now" && today && container ? nearestDay(container, today) : null);
     if (container && target) {
       const offset = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
       container.scrollTo({ top: Math.max(0, offset - 76), behavior: motionScrollBehavior() });
@@ -127,7 +134,7 @@ export function CalendarTable(props: TableProps) {
       role="region"
       aria-label={tt("tableCaption", { n: rows.length })}
       tabIndex={0}
-      className="relative max-h-[min(72vh,780px)] overflow-auto overscroll-contain scrollbar-thin outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="relative max-h-[min(72vh,780px)] overflow-auto overscroll-contain scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <table className="w-full border-separate border-spacing-0 text-xs">
         <caption className="sr-only">{tt("tableCaption", { n: rows.length })}</caption>
@@ -137,11 +144,11 @@ export function CalendarTable(props: TableProps) {
             <SortHeader sortKey="country" label={tt("colCountry")} {...{ sort, dir, onSort, tt, locale }} />
             <SortHeader sortKey="importance" label={tt("colImportance")} {...{ sort, dir, onSort, tt, locale }} className="hidden sm:table-cell" />
             <SortHeader sortKey="event" label={tt("colEvent")} {...{ sort, dir, onSort, tt, locale }} />
-            <th scope="col" className="hidden h-8 px-2 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:table-cell">{tt("colActual")}</th>
+            <th scope="col" className="hidden h-8 px-2 text-right text-2xs font-medium text-muted-foreground sm:table-cell">{tt("colActual")}</th>
             {showForecast && (
-              <th scope="col" className="hidden h-8 px-2 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground md:table-cell">{tt("colForecast")}</th>
+              <th scope="col" className="hidden h-8 px-2 text-right text-2xs font-medium text-muted-foreground sm:table-cell">{tt("colForecast")}</th>
             )}
-            <th scope="col" className="hidden h-8 px-2 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:table-cell">{tt("colPrevious")}</th>
+            <th scope="col" className="hidden h-8 px-2 text-right text-2xs font-medium text-muted-foreground sm:table-cell">{tt("colPrevious")}</th>
             <th scope="col" className="h-8 w-8 pr-3"><span className="sr-only">{tt("colDetails")}</span></th>
           </tr>
         </thead>
@@ -173,13 +180,9 @@ export function CalendarTable(props: TableProps) {
       </table>
       {rows.length > shown.length && (
         <div className="flex justify-center border-t border-border p-3">
-          <button
-            type="button"
-            onClick={onShowMore}
-            className={cn(buttonVariants({ variant: "ghost", size: "md" }), "border border-border bg-card px-3 text-xs text-foreground pointer-coarse:min-h-11")}
-          >
+          <Button variant="outline" onClick={onShowMore}>
             {tt("showMore", { n: rows.length - shown.length })}
-          </button>
+          </Button>
         </div>
       )}
     </div>
@@ -211,20 +214,12 @@ function SortHeader({
     <th
       scope="col"
       aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
-      className={cn("h-8 px-2 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground", className)}
+      className={cn("h-8 px-2 text-left text-2xs font-medium text-muted-foreground", className)}
     >
-      <button
-        type="button"
-        onClick={() => onSort(sortKey)}
-        title={tt("sortBy", { col: SORT_LABELS[sortKey][locale] })}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-md px-1 py-0.5 uppercase transition-colors motion-press-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11",
-          active && "text-foreground",
-        )}
-      >
+      <Button variant="sort" onClick={() => onSort(sortKey)} title={tt("sortBy", { col: SORT_LABELS[sortKey][locale] })}>
         {label}
-        <Icon className={cn("h-3 w-3", !active && "opacity-40")} aria-hidden="true" />
-      </button>
+        <Icon className={cn(!active && "opacity-40")} aria-hidden="true" />
+      </Button>
     </th>
   );
 }
@@ -244,14 +239,14 @@ function DayHeader({
 }) {
   const badge = date === today ? tt("today") : today && date === addDays(today, 1) ? tt("tomorrow") : null;
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs">
       <span className="font-semibold capitalize text-foreground">
         {formatDay(date, locale, { weekday: "long", day: "numeric", month: "long" })}
       </span>
       {badge && (
         <span
           className={cn(
-            "rounded-sm border px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide",
+            "rounded-sm border px-1.5 py-px text-2xs font-semibold",
             date === today ? "border-foreground/40 text-foreground" : "border-border text-muted-foreground",
           )}
         >
@@ -279,7 +274,7 @@ function NowMarker({ columns, now, locale, tt }: { columns: number; now: number;
   return (
     <tr data-now-marker="" aria-hidden="true">
       <td colSpan={columns} className="px-4 py-1">
-        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-foreground">
+        <div className="flex items-center gap-2 text-2xs font-semibold text-foreground">
           <span className="h-1.5 w-1.5 rounded-full bg-foreground" />
           {tt("now")} <span className="font-mono tabular-nums">{time}</span>
           <span className="h-px flex-1 bg-foreground/30" />
@@ -333,21 +328,18 @@ function CalendarRowView({
       <tr
         data-row-id={row.id}
         className={cn(
-          "group transition-colors [&>td]:border-b [&>td]:border-border hover:bg-muted/40",
+          "group transition-colors [&>td]:border-b [&>td]:border-border hover:bg-row-hover",
           expanded && "bg-muted/40",
         )}
       >
-        <td className="relative w-[4.75rem] whitespace-nowrap py-2 pl-4 pr-2 align-top font-mono text-[11px] tabular-nums">
-          {IMPORTANCE_RULE[row.importance] && (
-            <span aria-hidden="true" className={cn("absolute inset-y-2 left-0 w-0.5", IMPORTANCE_RULE[row.importance])} />
-          )}
+        <td className="relative w-[4.75rem] whitespace-nowrap py-2 pl-4 pr-2 align-top font-mono text-2xs tabular-nums">
           {!grouped && (
-            <span className="block text-[10px] text-muted-foreground">
+            <span className="block text-2xs text-muted-foreground">
               {formatDay(row.date, locale, { day: "numeric", month: "short" })}
             </span>
           )}
           <span className={cn("inline-flex items-center gap-1.5", upcoming ? "text-foreground" : "text-muted-foreground")}>
-            {row.allDay ? <span className="font-sans text-[10px]">{tt("allDay")}</span> : row.time}
+            {row.allDay ? <span className="font-sans text-2xs">{tt("allDay")}</span> : row.time}
             {soon && <span className="h-1.5 w-1.5 rounded-full bg-foreground" title={tt("soon")} />}
           </span>
         </td>
@@ -357,55 +349,52 @@ function CalendarRowView({
         <td className="hidden px-2 py-2 align-top sm:table-cell">
           <ImportanceText level={row.importance} locale={locale} />
         </td>
-        <td className="min-w-[10rem] px-2 py-2 align-top sm:min-w-[13rem]">
+        <td className="min-w-[8.5rem] px-2 py-2 align-top sm:min-w-[13rem]">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
             <button
               type="button"
               onClick={() => onToggle(row.id)}
               aria-expanded={expanded}
               aria-controls={expanded ? detailId : undefined}
-              className="inline-flex min-h-5 items-center rounded-md text-left text-[13px] leading-snug text-foreground underline-offset-2 motion-press-subtle hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+              className={cn(
+                "relative inline-flex min-h-5 items-center rounded-md text-left text-ui leading-snug text-foreground underline-offset-2 motion-press-subtle hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-bottom-2.5 pointer-coarse:after:-top-3.5",
+                FOCUS_RING,
+              )}
             >
               <Highlight text={row.title} terms={terms} />
             </button>
-            {period && <span className="rounded-sm border border-border px-1 py-px text-[10px] text-muted-foreground">{period}</span>}
+            {period && <span className="rounded-sm border border-border px-1 py-px text-2xs text-muted-foreground">{period}</span>}
             {row.keyEvent && (
-              <span className="inline-flex items-center gap-1 rounded-sm border border-border px-1.5 py-px text-[10px] font-medium text-foreground">
+              <span className="inline-flex items-center gap-1 rounded-sm border border-border px-1.5 py-px text-2xs font-medium text-foreground">
                 <Landmark className="h-2.5 w-2.5" aria-hidden="true" />
                 {tt("keyEvent")}
               </span>
             )}
             {soon && untilMs !== null && (
-              <span className="text-[10px] font-medium text-foreground">{tt("inTime", { x: formatDuration(untilMs, locale) })}</span>
+              <span className="text-2xs font-medium text-foreground">{tt("inTime", { x: formatDuration(untilMs, locale) })}</span>
             )}
           </div>
           {visibleTags.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1.5 pointer-coarse:gap-2">
-              {visibleTags.map((tag) => {
-                const active = selectedTags.includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    aria-pressed={active}
-                    title={TAG_LABELS[tag].long[locale]}
-                    onClick={() => onToggleTag(tag)}
-                    className={cn(
-                      "rounded-md border px-1.5 py-px text-[10px] transition-colors motion-press-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-2.5",
-                      active ? "border-border bg-muted text-foreground" : "border-border/70 text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {TAG_LABELS[tag].short[locale]}
-                  </button>
-                );
-              })}
+              {visibleTags.map((tag) => (
+                <TagButton
+                  key={tag}
+                  active={selectedTags.includes(tag)}
+                  title={TAG_LABELS[tag].long[locale]}
+                  onClick={() => onToggleTag(tag)}
+                  // The row above is a tap target too: the area grows downward and sideways.
+                  className="px-1.5 py-px pointer-coarse:px-2 pointer-coarse:py-0.5 pointer-coarse:after:-inset-x-2 pointer-coarse:after:-bottom-5 pointer-coarse:after:-top-1"
+                >
+                  {TAG_LABELS[tag].short[locale]}
+                </TagButton>
+              ))}
             </div>
           )}
-          <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-[11px] tabular-nums sm:hidden">
+          <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-2xs tabular-nums sm:hidden">
             <ImportanceText level={row.importance} locale={locale} className="font-sans" />
             <span>
               <span className="font-sans text-muted-foreground">{tt("colActual")}: </span>
-              <span className="font-semibold text-foreground">{formatValue(row.actual, locale, row.unit)}</span>
+              <span className="whitespace-nowrap font-semibold text-foreground">{formatValue(row.actual, locale, row.unit)}</span>
             </span>
             {row.forecast && (
               <span className="text-muted-foreground">
@@ -430,7 +419,7 @@ function CalendarRowView({
           )}
         </td>
         {showForecast && (
-          <td className="hidden whitespace-nowrap px-2 py-2 text-right align-top font-mono text-xs tabular-nums text-muted-foreground md:table-cell">
+          <td className="hidden whitespace-nowrap px-2 py-2 text-right align-top font-mono text-xs tabular-nums text-muted-foreground sm:table-cell">
             {formatValue(row.forecast, locale, row.unit)}
           </td>
         )}
@@ -438,19 +427,16 @@ function CalendarRowView({
           {formatValue(row.previous, locale, row.unit)}
         </td>
         <td className="w-8 py-1.5 pr-3 align-top">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-sm"
             onClick={() => onToggle(row.id)}
             aria-expanded={expanded}
             aria-controls={expanded ? detailId : undefined}
             aria-label={`${row.title} — ${tt("colDetails")}`}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-11 pointer-coarse:w-11"
           >
-            <ChevronDown
-              className={cn("h-3.5 w-3.5 transition-transform", expanded && "rotate-180 text-foreground")}
-              aria-hidden="true"
-            />
-          </button>
+            <ChevronDown className={cn("motion-turn", expanded && "rotate-180 text-foreground")} aria-hidden="true" />
+          </Button>
         </td>
       </tr>
       {expanded && (
@@ -477,7 +463,7 @@ function CalendarRowView({
 function ValueTile({ label, children, emphasis = false }: { label: string; children: React.ReactNode; emphasis?: boolean }) {
   return (
     <div className="rounded-md border border-border bg-card px-2.5 py-1.5">
-      <dt className="text-[10px] text-muted-foreground">{label}</dt>
+      <dt className="text-2xs text-muted-foreground">{label}</dt>
       <dd className={cn("mt-0.5 font-mono text-sm tabular-nums", emphasis ? "font-semibold text-foreground" : "text-foreground/90")}>
         {children}
       </dd>
@@ -546,7 +532,8 @@ function EventDetail({
       await navigator.clipboard.writeText(lines.join("\n"));
       setCopied(true);
     } catch {
-      // Clipboard can be blocked (permissions / insecure context); nothing to recover.
+      // Blocked (permissions, insecure context).
+      toast.error(tt("copyFailed"));
     }
   };
 
@@ -563,7 +550,7 @@ function EventDetail({
             {row.title}
             {period && <span className="font-normal text-muted-foreground"> · {period}</span>}
           </p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted-foreground">
             <Flag code={row.countryCode} locale={locale} fallback={row.countryName} withName className="text-foreground" />
             <span aria-hidden="true">·</span>
             <span className="capitalize">{when}</span>
@@ -609,17 +596,17 @@ function EventDetail({
         {next && <NextReleaseLine next={next} now={now} locale={locale} tt={tt} onJump={onJump} />}
 
         {row.sourceName && (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             {tt("publishedBy")}:{" "}
             {row.sourceUrl ? (
               <a
                 href={row.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+                className={buttonVariants({ variant: "link", touch: "area", className: "font-normal text-foreground" })}
               >
                 {agencyLabel(row.countryCode, row.sourceName, locale)}
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                <ExternalLink aria-hidden="true" />
               </a>
             ) : (
               <span className="text-foreground">{agencyLabel(row.countryCode, row.sourceName, locale)}</span>
@@ -627,24 +614,17 @@ function EventDetail({
           </p>
         )}
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {row.tags.map((tag) => {
-            const active = selectedTags.includes(tag);
-            return (
-              <button
-                key={tag}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onToggleTag(tag)}
-                className={cn(
-                  "rounded-md border px-2 py-0.5 text-[11px] transition-colors motion-press-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:px-2.5",
-                  active ? "border-border bg-muted text-foreground" : "border-border/70 text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {TAG_LABELS[tag].long[locale]}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-1.5 pointer-coarse:gap-2.5">
+          {row.tags.map((tag) => (
+            <TagButton
+              key={tag}
+              active={selectedTags.includes(tag)}
+              onClick={() => onToggleTag(tag)}
+              className="py-0.5 pointer-coarse:px-2.5 pointer-coarse:py-1 pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3"
+            >
+              {TAG_LABELS[tag].long[locale]}
+            </TagButton>
+          ))}
         </div>
       </div>
 
@@ -663,19 +643,26 @@ function DeltaIcon({ delta }: { delta: number }) {
   return null;
 }
 
+/** Topic of an event; switches the table's topic filter. The caller shapes the tap area between its neighbours. */
+function TagButton({ active, className, ...props }: { active: boolean } & React.ComponentProps<"button">) {
+  return (
+    <Button
+      variant="toggle"
+      size="xs"
+      touch={null}
+      aria-pressed={active}
+      className={cn("relative h-auto font-normal pointer-coarse:after:absolute", className)}
+      {...props}
+    />
+  );
+}
+
 function DetailAction({ icon: Icon, onClick, children }: { icon: typeof Filter; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        buttonVariants({ variant: "ghost", size: "sm" }),
-        "justify-start border border-border bg-card px-2.5 text-left text-[11px] text-foreground pointer-coarse:min-h-11",
-      )}
-    >
-      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+    <Button variant="outline" size="sm" onClick={onClick} className="h-auto min-h-7 justify-start py-1 text-left text-2xs whitespace-normal">
+      <Icon className="text-muted-foreground" aria-hidden="true" />
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -700,34 +687,19 @@ function NextReleaseLine({
   const day = formatDay(next.date, locale, { weekday: "long", day: "numeric", month: "long" });
   const period = formatPeriod(next, locale);
   return (
-    <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
-      <span>{tt("nextRelease")}:</span>
-      <button
-        type="button"
-        onClick={() => onJump(next)}
-        title={tt("showInTable")}
-        className={cn(
-          buttonVariants({ variant: "link", size: "sm" }),
-          "h-auto p-0 text-[11px] text-foreground pointer-coarse:min-h-11",
-        )}
-      >
+    <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-2xs text-muted-foreground">
+      <span className="-mr-2">{tt("nextRelease")}:</span>
+      <Button variant="link" touch="area" onClick={() => onJump(next)} title={tt("showInTable")} className="text-foreground">
         {next.allDay ? day : `${day}, ${next.time}`}
-      </button>
-      {now > 0 && !next.allDay && (
-        <span>
-          <span aria-hidden="true">· </span>
-          {tt("inTime", { x: formatDuration(next.ts - now, locale) })}
-        </span>
-      )}
+      </Button>
+      {now > 0 && !next.allDay && <span>{tt("inTime", { x: formatDuration(next.ts - now, locale) })}</span>}
       {period && (
         <span>
-          <span aria-hidden="true">· </span>
           {tt("period")}: {period}
         </span>
       )}
       {next.forecast && (
         <span>
-          <span aria-hidden="true">· </span>
           {tt("colForecast")}: <span className="font-mono tabular-nums text-foreground">{formatValue(next.forecast, locale, next.unit)}</span>
         </span>
       )}

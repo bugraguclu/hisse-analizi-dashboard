@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowRight, ArrowUpRight, Paperclip, X } from "lucide-react";
 import { categoryKeys, severityKeys, toCategoryKey, toSeverity, type SeverityKey } from "@/components/shared/SeverityBadge";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { formatMarketDate, formatRelativeTime, parseDate } from "@/lib/format";
@@ -19,8 +20,6 @@ import { SectionCard, SectionEmpty, SectionError, SectionSkeleton } from "./ui";
 
 const WEEK_MS = 7 * 86_400_000;
 
-/** Severity is a thin rule at the row's edge plus a word; routine (INFO) items stay unmarked. */
-const SEVERITY_RULE: Record<SeverityKey, string | null> = { HIGH: "bg-destructive", WATCH: "bg-warn", INFO: null };
 const SEVERITY_TEXT: Record<SeverityKey, string> = { HIGH: "text-destructive", WATCH: "text-warn", INFO: "text-muted-foreground" };
 
 function text(value: unknown): string | null {
@@ -120,13 +119,13 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
   return (
     <Dialog.Root open={eventId !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 motion-dialog" />
-        <Dialog.Popup className="card-surface fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden shadow-[var(--shadow-dialog)] outline-none motion-dialog">
+        <Dialog.Backdrop className="dialog-backdrop motion-dialog" />
+        <Dialog.Popup className="dialog-surface fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden motion-dialog">
           <div className="flex items-center justify-between gap-3 border-b border-border py-2 pl-5 pr-3">
-            <Dialog.Title className="text-[13px] font-semibold text-foreground">{t("kap.detailTitle")}</Dialog.Title>
+            <Dialog.Title className="text-ui font-semibold text-foreground">{t("kap.detailTitle")}</Dialog.Title>
             <Dialog.Close
               aria-label={t("common.close")}
-              className="close-icon-btn"
+              className={buttonVariants({ variant: "close" })}
             >
               <X aria-hidden className="h-4 w-4" strokeWidth={1.75} />
             </Dialog.Close>
@@ -158,7 +157,7 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
                 </div>
                 {summary && summary !== title ? (
                   <div className="rounded-md bg-surface p-4">
-                    <h4 className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("kap.summary")}</h4>
+                    <h4 className="mb-1.5 text-2xs font-medium text-muted-foreground">{t("kap.summary")}</h4>
                     <p className="break-words text-sm leading-relaxed text-foreground">{summary}</p>
                   </div>
                 ) : null}
@@ -196,7 +195,6 @@ function KapRow({ item, now, onOpen }: { item: KapItem; now: number | null; onOp
   const { t } = useStockI18n();
   const title = item.title || t("kap.untitled");
   const severity = item.id ? toSeverity(item.severity) : "INFO";
-  const rule = SEVERITY_RULE[severity];
   const summary = item.summary && item.summary !== item.title ? item.summary : null;
   const meta = useMetaParts({
     severity,
@@ -208,17 +206,16 @@ function KapRow({ item, now, onOpen }: { item: KapItem; now: number | null; onOp
 
   const content = (
     <>
-      {rule ? <span aria-hidden className={cn("absolute inset-y-3 left-0 w-0.5", rule)} /> : null}
       <span className="min-w-0">
-        <span className="line-clamp-2 text-[13px] leading-snug text-foreground" title={title}>
+        <span lang="tr" className="line-clamp-2 text-ui leading-snug text-foreground" title={title}>
           {title}
         </span>
         {summary ? (
-          <span className="mt-0.5 line-clamp-1 text-xs text-muted-foreground" title={summary}>
+          <span lang="tr" className="mt-0.5 line-clamp-1 text-xs text-muted-foreground" title={summary}>
             {summary}
           </span>
         ) : null}
-        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted-foreground">
           <Dotted parts={[<ItemTime key="time" value={item.time || item.publishedAt} now={now} />, ...meta]} />
         </span>
       </span>
@@ -230,7 +227,7 @@ function KapRow({ item, now, onOpen }: { item: KapItem; now: number | null; onOp
 
   const rowClass = "group relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left";
   const interactiveClass =
-    "transition-colors motion-press-subtle hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+    "motion-press-subtle hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
 
   if (item.id) {
     const id = item.id;

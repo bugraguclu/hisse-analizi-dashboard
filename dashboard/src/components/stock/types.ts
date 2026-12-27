@@ -137,6 +137,12 @@ export interface RatioSet {
   periods: Partial<Record<RatioKey, RatioPeriod>>;
   /** Most common period across the set (shown in the card header). */
   mainPeriod: RatioPeriod | null;
+  /** The same ratios one year before `mainPeriod` (empty when that row is not stored). */
+  previous: Partial<Record<RatioKey, number>>;
+  /** Bank, insurer or other financial company: margins, liquidity and leverage are not computed. */
+  financial: boolean;
+  /** Net debt in TRY (negative = net cash), when known. */
+  netDebt: number | null;
 }
 
 export interface StatementPeriod {
@@ -156,6 +162,14 @@ export interface StatementRow {
   values: Array<number | null>;
 }
 
+/** Server note under a statement: Turkish `text`, and the code its translation is looked up by. */
+export interface StatementNote {
+  text: string;
+  code: string | null;
+  /** Periods named in the note, e.g. "2025/09, 2025/06". */
+  periods: string | null;
+}
+
 export interface StatementTable {
   periods: StatementPeriod[];
   rows: StatementRow[];
@@ -166,7 +180,7 @@ export interface StatementTable {
   /** Backend `value_basis`: interim flows are cumulative year-to-date (true) or not (false). */
   cumulative: boolean | null;
   /** Backend explanations (e.g. restatements, missing statements). */
-  notes: string[];
+  notes: StatementNote[];
   /** Backend says the statement does not exist for this company (e.g. bank cash flow). */
   unavailable: boolean;
 }
@@ -208,6 +222,9 @@ export interface EarningsDate {
   epsEstimate: number | null;
   epsActual: number | null;
   surprisePct: number | null;
+  /** The report's fiscal year and the months it covers (12 = annual), when KAP says so. */
+  year: number | null;
+  months: number | null;
 }
 
 export interface KapItem {
@@ -230,12 +247,7 @@ export interface KapItem {
   attachmentCount?: number | null;
 }
 
-export interface NewsItem {
-  title: string;
-  url: string | null;
-  source: string | null;
-  publishedAt: string | null;
-}
+export type { NewsCopy, NewsItem } from "../news/model.ts";
 
 export interface Indicators {
   rsi: number | null;

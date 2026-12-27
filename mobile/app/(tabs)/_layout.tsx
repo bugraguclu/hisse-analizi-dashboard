@@ -1,6 +1,7 @@
 import React from "react";
 import { Tabs } from "expo-router";
 import { StyleSheet } from "react-native";
+import ReadableWidth from "../../components/ReadableWidth";
 import { haptic, Icon, type IconName } from "../../components/ui";
 import { useThemeColors } from "../../lib/theme";
 
@@ -19,6 +20,7 @@ export default function TabsLayout() {
   return (
     <Tabs
       backBehavior="initialRoute"
+      screenLayout={({ children }) => <ReadableWidth>{children}</ReadableWidth>}
       screenListeners={{ tabPress: () => haptic.selection() }}
       screenOptions={({ route }) => ({
         headerShown: false,

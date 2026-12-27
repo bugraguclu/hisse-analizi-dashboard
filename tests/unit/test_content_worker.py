@@ -13,7 +13,7 @@ from src.adapters import kap
 from src.adapters.kap import DisclosureContent, KapUnavailableError
 from src.core.config import settings
 from src.core.time import utcnow
-from src.db.models import NormalizedEvent
+from src.db.models import Company, NormalizedEvent, Source
 from src.services import kap_search
 from src.workers import content_worker
 from tests.unit.kap_event_fixtures import add_company, add_event, kap_source, kap_url
@@ -107,14 +107,56 @@ async def test_stores_newest_first_paced_per_kap_request_and_becomes_searchable(
     assert again.queued == 0
 
 
-async def test_kap_outage_stops_the_cycle_without_counting_an_attempt(pg_factory):
+async def test_a_disclosure_published_during_a_backlog_goes_next(pg_factory):
+    await _seed(pg_factory, 13, 14, 15)
+    fetch = Fetcher({})
+    pauses = Pauses()
+
+    async def pause_while_a_new_one_arrives(seconds: float) -> None:
+        if not pauses.seconds:
+            async with pg_factory() as session:
+                source = (await session.execute(select(Source).where(Source.code == "kap"))).scalar_one()
+                thyao = (await session.execute(select(Company).where(Company.ticker == "THYAO"))).scalar_one()
+                await add_event(session, source, thyao, url=kap_url(16), published_at=utcnow())
+                await session.commit()
+        await pauses(seconds)
+
+    stats = await content_worker.run_content_cycle(
+        asyncio.Event(), fetch=fetch, pause=pause_while_a_new_one_arrives, session_factory=pg_factory
+    )
+    assert fetch.calls == ["13", "16", "14", "15"] and stats.queued == stats.stored == 4
+
+
+async def test_kap_outage_stops_the_cycle_without_counting_an_attempt(pg_factory, monkeypatch):
     await _seed(pg_factory, 21, 22)
     fetch = Fetcher({"21": KapUnavailableError("WAF")})
+    monkeypatch.setattr(kap, "cooling_down", lambda: bool(fetch.calls))
 
     stats = await content_worker.run_content_cycle(asyncio.Event(), fetch=fetch, pause=Pauses(), session_factory=pg_factory)
 
     assert fetch.calls == ["21"] and stats.blocked
     assert all(row.content_attempts == 0 and row.content_json is None for row in await _rows(pg_factory, 21))
+
+
+async def test_one_unanswered_disclosure_does_not_hold_up_older_ones(pg_factory):
+    await _seed(pg_factory, 21, 22)
+    fetch = Fetcher({"21": KapUnavailableError("HTTP 500")})
+
+    stats = await content_worker.run_content_cycle(asyncio.Event(), fetch=fetch, pause=Pauses(), session_factory=pg_factory)
+
+    assert sorted(fetch.calls) == ["21", "22"] and (stats.stored, stats.failed, stats.blocked) == (1, 1, False)
+    failed = (await _rows(pg_factory, 21))[0]
+    assert failed.content_attempts == 0 and failed.content_attempted_at is not None  # retried later, never given up
+
+
+async def test_several_unanswered_disclosures_in_a_row_stop_the_cycle(pg_factory):
+    indexes = range(21, 26)
+    await _seed(pg_factory, *indexes)
+    fetch = Fetcher({str(index): KapUnavailableError("HTTP 502") for index in indexes})
+
+    stats = await content_worker.run_content_cycle(asyncio.Event(), fetch=fetch, pause=Pauses(), session_factory=pg_factory)
+
+    assert len(fetch.calls) == content_worker.MAX_UNAVAILABLE_IN_A_ROW and stats.blocked
 
 
 async def test_a_cooling_down_kap_is_not_touched(pg_factory, monkeypatch):
@@ -215,3 +257,24 @@ def test_a_long_disclosure_keeps_its_attachment_text_in_the_body():
     body = blocks_to_text(blocks, [{"name": "ek.pdf", "text": "b" * MAX_BODY_TEXT * 2}])
     assert body.startswith("a" * (MAX_BODY_TEXT // 2)) and len(body) == MAX_BODY_TEXT
     assert blocks_to_text([{"type": "text", "text": "kısa"}]) == "kısa"
+
+
+@pytest.mark.parametrize("broken", ["store", "ocr"])
+async def test_content_that_cannot_be_stored_does_not_hold_up_older_ones(pg_factory, broken):
+    await _seed(pg_factory, 71, 72)
+    bad = _content("71")
+    if broken == "store":
+        bad.blocks = [{"type": "text", "text": "NUL \x00 karakteri"}]  # PostgreSQL refuses it
+    fetch = Fetcher({"71": bad})
+
+    async def ocr(index, content):
+        if broken == "ocr" and index == "71":
+            raise ValueError("unexpected answer")
+        return content, 0
+
+    stats = await content_worker.run_content_cycle(
+        asyncio.Event(), fetch=fetch, ocr=ocr, pause=Pauses(), session_factory=pg_factory
+    )
+
+    assert fetch.calls == ["71", "72"] and (stats.stored, stats.failed) == (1, 1)
+    assert (await _rows(pg_factory, 71))[0].content_attempts == 1

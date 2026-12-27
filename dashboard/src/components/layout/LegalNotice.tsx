@@ -51,9 +51,9 @@ export function LegalNotice() {
       aria-describedby="legal-notice-body"
       // Fires for the button and for Escape alike.
       onClose={rememberDismissal}
-      className="card-surface m-auto w-[calc(100%-2rem)] max-w-md p-5 text-foreground backdrop:bg-black/40 md:p-6"
+      className="dialog-surface m-auto w-[calc(100%-2rem)] max-w-md p-5 motion-dialog md:p-6"
     >
-      <h2 id="legal-notice-title" className="font-display text-[22px] font-semibold leading-tight tracking-[-0.012em]">
+      <h2 id="legal-notice-title" className="font-display text-xl font-semibold leading-tight tracking-[-0.012em]">
         {t("legal.title")}
       </h2>
       <p id="legal-notice-body" className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -73,16 +73,16 @@ export function LegalNoticeLink() {
   const { t } = useLocale();
   const { legalNoticeRef } = useShell();
   return (
-    <button
-      type="button"
+    <Button
+      variant="text"
       aria-haspopup="dialog"
       onClick={() => {
         const dialog = legalNoticeRef.current;
         if (dialog && !dialog.open) dialog.showModal();
       }}
-      className="inline-flex items-center rounded-sm py-1 underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+      className="py-1"
     >
       {t("legal.title")}
-    </button>
+    </Button>
   );
 }

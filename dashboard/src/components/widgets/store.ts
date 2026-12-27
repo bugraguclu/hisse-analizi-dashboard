@@ -28,6 +28,8 @@ interface LocalStore<T> {
   getServer: () => T;
   set: (value: T) => void;
   subscribe: (listener: () => void) => () => void;
+  /** The browser refused the last write: the value lives only as long as this tab. */
+  unsaved: () => boolean;
 }
 
 function createLocalStore<T>(key: string, parse: (raw: unknown) => T, empty: T): LocalStore<T> {
@@ -61,6 +63,7 @@ function createLocalStore<T>(key: string, parse: (raw: unknown) => T, empty: T):
       return cached;
     },
     getServer: () => empty,
+    unsaved: () => memory !== null,
     set(value) {
       try {
         window.localStorage.setItem(key, JSON.stringify(value));
@@ -264,6 +267,17 @@ export const pageActions = {
     updatePages((pages) => [...pages.slice(0, index), page, ...pages.slice(index)]);
     return true;
   },
+  /** Moves a page one tab left (-1) or right (1); the first page is the one /sayfalarim opens. */
+  move(id: string, step: -1 | 1) {
+    updatePages((pages) => {
+      const from = pages.findIndex((page) => page.id === id);
+      const to = from + step;
+      if (from < 0 || to < 0 || to >= pages.length) return pages;
+      const next = [...pages];
+      [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
+  },
   setLayout(id: string, layout: Layout) {
     updatePages((pages) => pages.map((page) => (page.id === id ? { ...page, layout } : page)));
   },
@@ -276,6 +290,16 @@ export const pageActions = {
 
 export function useCustomPages(): readonly CustomPage[] {
   return useSyncExternalStore(pagesStore.subscribe, pagesStore.get, pagesStore.getServer);
+}
+
+function subscribeUnsaved(listener: () => void) {
+  const stops = [overridesStore.subscribe(listener), pagesStore.subscribe(listener)];
+  return () => stops.forEach((stop) => stop());
+}
+
+/** True while the browser refuses to store layouts (full or blocked storage): they are lost when the tab closes. */
+export function useLayoutsUnsaved(): boolean {
+  return useSyncExternalStore(subscribeUnsaved, () => overridesStore.unsaved() || pagesStore.unsaved(), () => false);
 }
 
 const noopSubscribe = () => () => {};

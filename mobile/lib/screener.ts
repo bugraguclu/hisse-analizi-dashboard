@@ -352,6 +352,44 @@ export const DEFAULT_SCREENER_STATE: ScreenerFilterState = {
   dir: "desc",
 };
 
+/** Parameters a link to Tarama can carry (names after `routeForAction`). */
+export interface ScreenerLinkParams {
+  preset?: string;
+  sector?: string;
+  index?: string;
+  q?: string;
+  view?: string;
+  sort?: string;
+  dir?: string;
+}
+
+function isSortKey(value: string): value is SortKey {
+  return value === "symbol" || Object.hasOwn(FIELD_LABELS, value);
+}
+
+/**
+ * The state a link opens, built from the defaults so that no earlier filter narrows it.
+ * `null` when the link asks for nothing: the list then stays as the user left it.
+ */
+export function screenerStateFromLink(params: ScreenerLinkParams): ScreenerFilterState | null {
+  const read = (key: keyof ScreenerLinkParams) => params[key]?.trim() ?? "";
+  const presetId = resolvePresetId(params.preset);
+  const view = VIEWS.find((item) => item.id === read("view"))?.id;
+  const sort = read("sort");
+  const sortKey = isSortKey(sort) ? sort : null;
+  const base = { ...DEFAULT_SCREENER_STATE, q: read("q"), sector: read("sector"), index: read("index").toUpperCase() };
+  if (!presetId && !view && !sortKey && !base.q && !base.sector && !base.index) return null;
+
+  const state = presetId ? toggleScreenerPreset(base, presetId) : base;
+  if (view) state.view = view;
+  if (sortKey) {
+    const dir = read("dir");
+    state.sort = sortKey;
+    state.dir = dir === "asc" || dir === "desc" ? dir : defaultSortDir(sortKey);
+  }
+  return state;
+}
+
 export function presetsConflict(a: PresetDef | undefined, b: PresetDef): boolean {
   if (!a || a.id === b.id) return false;
   if (a.cross && b.cross) return true;

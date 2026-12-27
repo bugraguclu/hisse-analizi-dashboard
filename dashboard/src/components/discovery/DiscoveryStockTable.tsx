@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef } from "react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { SearchField, Select } from "@/components/ui/input";
 import {
   EMPTY_VALUE,
   formatChangePercent,
@@ -13,7 +15,9 @@ import {
   TREND_TEXT_CLASS,
   trendTone,
 } from "@/lib/format";
+import { Button } from "@/components/ui/button";
 import type { Locale } from "@/lib/i18n";
+import { useViewMemory } from "@/hooks/use-view-memory";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
 import {
@@ -130,10 +134,12 @@ export function DiscoveryStockTable({
 }) {
   const { locale } = useLocale();
   const copy = COPY[locale];
-  const [query, setQuery] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("market_cap");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [showAll, setShowAll] = useState(false);
+  const page = usePathname();
+  const [query, setQuery] = useViewMemory(`${page}:query`, "");
+  const [sortKey, setSortKey] = useViewMemory<SortKey>(`${page}:sort`, "market_cap");
+  const [sortDir, setSortDir] = useViewMemory<SortDir>(`${page}:dir`, "desc");
+  const [showAll, setShowAll] = useViewMemory(`${page}:all`, false);
+  const tableRef = useRef<HTMLDivElement>(null);
 
   const visibleCols = useMemo(
     () =>
@@ -170,47 +176,32 @@ export function DiscoveryStockTable({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-mono tabular-nums text-xs text-muted-foreground">
-          {copy.showing(displayed.length, filtered.length)}
+        <p role="status" className="font-mono tabular-nums text-xs text-muted-foreground">
+          {copy.showing(displayed.length, rows.length)}
         </p>
-        <div className="relative w-full sm:w-64">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={copy.searchPlaceholder}
-            aria-label={copy.searchLabel}
-            className="h-8 pointer-coarse:h-11 w-full rounded-md border border-input bg-card pl-8 pr-7 pointer-coarse:pr-9 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              aria-label={copy.clear}
-              className="motion-press-subtle absolute right-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        <SearchField
+          value={query}
+          onValueChange={setQuery}
+          label={copy.searchLabel}
+          clearLabel={copy.clear}
+          placeholder={copy.searchPlaceholder}
+          size="sm"
+          className="w-full sm:w-64"
+        />
       </div>
 
       {/* On narrow screens the table becomes stacked cards and its header row (with the sort
           buttons) is hidden, so offer the same sorting as a select. */}
       <label className="flex items-center gap-2 text-xs text-muted-foreground sm:hidden">
         <span>{copy.sortLabel}</span>
-        <select
+        <Select
           value={`${sortKey}:${sortDir}`}
           onChange={(event) => {
             const [key, dir] = event.target.value.split(":") as [SortKey, SortDir];
             setSortKey(key);
             setSortDir(dir);
           }}
-          className="h-8 pointer-coarse:min-h-11 flex-1 rounded-md border border-input bg-card px-2 text-xs text-foreground"
+          className="flex-1"
         >
           {[{ key: "symbol" as SortKey, label: copy.stockCol }, ...visibleCols.map((col) => ({ key: col.key as SortKey, label: col.label[locale] }))].flatMap(
             (option) =>
@@ -220,10 +211,11 @@ export function DiscoveryStockTable({
                 </option>
               )),
           )}
-        </select>
+        </Select>
       </label>
 
       <div
+        ref={tableRef}
         tabIndex={0}
         role="region"
         aria-labelledby={headingId}
@@ -232,25 +224,21 @@ export function DiscoveryStockTable({
         {displayed.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">{copy.empty}</p>
         ) : (
-          <table role="table" className="discovery-table text-[13px]">
+          <table role="table" className="discovery-table text-ui">
             <caption className="sr-only">{caption}</caption>
             <thead role="rowgroup">
-              <tr role="row" className="bg-surface text-[11px] font-medium text-muted-foreground">
+              <tr role="row" className="bg-surface text-2xs font-medium text-muted-foreground">
                 <th
                   scope="col"
                       role="columnheader"
                   aria-sort={sortKey === "symbol" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
                   className="sticky left-0 z-[3] border-b border-border bg-surface py-2.5 pl-4 pr-3 text-left"
                 >
-                  <button
-                    type="button"
-                    onClick={() => toggleSort("symbol")}
-                    className="motion-press-subtle inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-                  >
+                  <Button variant="sort" onClick={() => toggleSort("symbol")}>
                     {copy.stockCol}
                     {sortKey === "symbol" &&
-                      (sortDir === "asc" ? <ArrowUp className="h-3 w-3" aria-hidden="true" /> : <ArrowDown className="h-3 w-3" aria-hidden="true" />)}
-                  </button>
+                      (sortDir === "asc" ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />)}
+                  </Button>
                 </th>
                 {visibleCols.map((col) => {
                   const active = sortKey === col.key;
@@ -262,22 +250,10 @@ export function DiscoveryStockTable({
                       aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
                       className="whitespace-nowrap border-b border-border bg-surface px-3 py-2.5 text-right"
                     >
-                      <button
-                        type="button"
-                        onClick={() => toggleSort(col.key)}
-                        className={cn(
-                          "motion-press-subtle inline-flex items-center justify-end gap-1 rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-                          active && "font-semibold text-foreground",
-                        )}
-                      >
+                      <Button variant="sort" onClick={() => toggleSort(col.key)} className="justify-end">
                         {col.label[locale]}
-                        {active &&
-                          (sortDir === "asc" ? (
-                            <ArrowUp className="h-3 w-3" aria-hidden="true" />
-                          ) : (
-                            <ArrowDown className="h-3 w-3" aria-hidden="true" />
-                          ))}
-                      </button>
+                        {active && (sortDir === "asc" ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />)}
+                      </Button>
                     </th>
                   );
                 })}
@@ -312,21 +288,21 @@ export function DiscoveryStockTable({
                 </tr>
               )}
               {displayed.map((row) => (
-                <tr role="row" key={row.symbol} className="group transition-colors hover:bg-surface/50">
+                <tr role="row" key={row.symbol} className="group transition-colors hover:bg-row-hover">
                   <th
                     scope="row"
                     role="rowheader"
-                    className="border-b border-border bg-card py-2.5 pl-4 pr-3 text-left font-normal transition-colors group-hover:bg-surface/80"
+                    className="border-b border-border bg-card py-2.5 pl-4 pr-3 text-left font-normal transition-colors group-hover:bg-row-hover"
                   >
                     <Link
                       href={`/hisse/${encodeURIComponent(row.symbol)}`}
                       className="block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
-                      <span className="block font-mono text-[13px] font-semibold text-foreground group-hover:text-primary">
+                      <span className="block font-mono text-ui font-semibold text-foreground group-hover:text-primary">
                         {row.symbol}
                       </span>
                       {row.name && (
-                        <span className="block max-w-[12rem] truncate text-[11px] text-muted-foreground sm:max-w-[16rem]">
+                        <span className="block max-w-[12rem] truncate text-2xs text-muted-foreground sm:max-w-[16rem]">
                           {row.name}
                         </span>
                       )}
@@ -348,7 +324,7 @@ export function DiscoveryStockTable({
                         {hasVal ? (
                           col.format(value)
                         ) : col.key === "pe" && row.loss ? (
-                          <span className="font-sans text-[11px] text-muted-foreground">{copy.loss}</span>
+                          <span className="font-sans text-2xs text-muted-foreground">{copy.loss}</span>
                         ) : (
                           <span className="text-muted-foreground/65">{EMPTY_VALUE}</span>
                         )}
@@ -364,13 +340,15 @@ export function DiscoveryStockTable({
 
       {!showAll && !query.trim() && filtered.length > INITIAL_LIMIT && (
         <div className="flex justify-center">
-          <button
-            type="button"
-            onClick={() => setShowAll(true)}
-            className="motion-press-subtle rounded-md border border-border bg-card px-4 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+          <Button
+            variant="outline"
+            onClick={() => {
+              setShowAll(true);
+              tableRef.current?.focus({ preventScroll: true });
+            }}
           >
             {copy.showAll(filtered.length)}
-          </button>
+          </Button>
         </div>
       )}
     </div>

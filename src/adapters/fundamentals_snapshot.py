@@ -14,6 +14,7 @@ from src.adapters.financial_adapter import (
 from src.adapters.utils import (
     MarketDataError,
     SymbolNotFoundError,
+    adapter_cache,
     cached,
     run_sync,
     sanitize_data,
@@ -314,14 +315,25 @@ async def get_fast_info(ticker: str) -> dict:
 async def _get_company_profile(ticker: str) -> dict[str, Any]:
     from borsapy._providers.kap import get_kap_provider
 
+    # borsapy answers {} for every failure; raising keeps it out of the 24 h cache.
     details = await run_sync(get_kap_provider().get_company_details, ticker)
-    return dict(sanitize_data(details)) if isinstance(details, dict) else {}
+    if not isinstance(details, dict) or not details:
+        raise MarketDataError(_MSG_REFERENCE, status_code=503)
+    return dict(sanitize_data(details))
+
+
+#: Pause after a failed profile request, so that a KAP outage does not slow every /info answer.
+_PROFILE_RETRY_SECONDS = 300
 
 
 async def _profile_or_empty(ticker: str) -> dict[str, Any]:
+    failed_key = f"fund_profile_failed:{ticker}"
+    if adapter_cache.get(failed_key)[0]:
+        return {}
     try:
         return await _get_company_profile(ticker)
     except Exception as e:
+        adapter_cache.set(failed_key, True, _PROFILE_RETRY_SECONDS)
         logger.warning("company_profile_failed", ticker=ticker, error=f"{type(e).__name__}: {e}")
         return {}
 

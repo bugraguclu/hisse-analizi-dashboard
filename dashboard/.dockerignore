@@ -12,3 +12,8 @@ coverage
 *.log
 .DS_Store
 demo
+e2e
+playwright*.config.ts
+test-results
+playwright-report
+visual

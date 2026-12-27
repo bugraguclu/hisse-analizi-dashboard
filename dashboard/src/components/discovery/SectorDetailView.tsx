@@ -3,12 +3,13 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BookOpen, Compass, Filter } from "lucide-react";
+import { ArrowRight, Compass, Filter } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { sectorIndexOf } from "@/components/charts/sector-index";
 import { findQuote, useIndexQuotes } from "@/components/dashboard/queries";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { atlasHref, getAtlasConcept, type AtlasConcept } from "@/lib/atlas";
@@ -41,6 +42,7 @@ import { DiscoveryStockTable } from "./DiscoveryStockTable";
 const COPY: Record<
   Locale,
   {
+    membershipDown: string;
     eyebrow: string;
     openInScreener: string;
     peBelowSector: string;
@@ -65,8 +67,9 @@ const COPY: Record<
   }
 > = {
   tr: {
-    eyebrow: "KAP Sektör Keşfi",
-    openInScreener: "Hisse Taramada Aç",
+    membershipDown: "Şirketlerin KAP sektörleri şu an alınamıyor",
+    eyebrow: "KAP sektörü",
+    openInScreener: "Hisse Tarama'da aç",
     peBelowSector: "F/K medyan altı",
     roeAboveSector: "ROE medyan üstü",
     featuredSectors: "Öne çıkan sektörler",
@@ -89,7 +92,8 @@ const COPY: Record<
     noCompanies: "Bu sektörde şu an listelenen şirket verisi bulunamadı.",
   },
   en: {
-    eyebrow: "KAP Sector Discovery",
+    membershipDown: "The companies' KAP sectors are unavailable right now",
+    eyebrow: "KAP sector",
     openInScreener: "Open in Screener",
     peBelowSector: "P/E below median",
     roeAboveSector: "ROE above median",
@@ -113,7 +117,8 @@ const COPY: Record<
     noCompanies: "No listed companies are currently available for this sector.",
   },
   fr: {
-    eyebrow: "Découverte secteur KAP",
+    membershipDown: "Les secteurs KAP des sociétés sont indisponibles",
+    eyebrow: "Secteur KAP",
     openInScreener: "Ouvrir dans le filtre",
     peBelowSector: "PER sous la médiane",
     roeAboveSector: "ROE au-dessus de la médiane",
@@ -157,8 +162,10 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
     [sectorKey, universeQ.data?.rows],
   );
   const metrics = useMemo(() => computeGroupMetrics(companies), [companies]);
+  // The screener answered but could not say who belongs here: that is an outage, not "0 companies".
+  const membershipDown = companies.length === 0 && (universeQ.data?.warnings.includes("sectors") ?? false);
 
-  const linkedIndex = sectorIndexOf(sectorKey);
+  const linkedIndex = sectorIndexOf(sectorKey, locale);
   const canonicalIndex = linkedIndex ? indexByCode(linkedIndex.symbol) : null;
   const linkedIndexQuote = linkedIndex ? findQuote(quotesQ.data?.quotes, linkedIndex.symbol) : null;
 
@@ -195,9 +202,9 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
           actions={
             <Link
               href={screenerUrl}
-              className="motion-press inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-2 text-xs font-medium text-background transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+              className={buttonVariants()}
             >
-              <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+              <Filter className="size-3.5" aria-hidden="true" />
               {copy.openInScreener}
             </Link>
           }
@@ -213,12 +220,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
                   <Link
                     href={sectorPageHref(key)}
                     aria-current={current ? "page" : undefined}
-                    className={cn(
-                      "motion-press-subtle inline-flex items-center rounded-md border px-3 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
-                      current
-                        ? "border-foreground bg-foreground text-background"
-                        : "border-border bg-card text-muted-foreground hover:border-foreground/35 hover:text-foreground",
-                    )}
+                    className={buttonVariants({ variant: "chip", className: "h-auto min-h-7 max-w-full whitespace-normal py-1 text-left" })}
                   >
                     {sectorLabel(key, locale)}
                   </Link>
@@ -228,7 +230,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
             <li>
               <Link
                 href="/sektor"
-                className="motion-press-subtle inline-flex items-center rounded-md border border-dashed border-border px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+                className={buttonVariants({ variant: "chip", className: "border-dashed bg-transparent" })}
               >
                 {copy.allSectorsLink} →
               </Link>
@@ -244,7 +246,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
             <Compass className="h-4 w-4 text-primary" aria-hidden="true" />
             <span className="text-muted-foreground">{copy.trackedIndex}:</span>
             <span className="font-mono font-semibold text-foreground">{linkedIndex.symbol}</span>
-            <span className="font-medium text-foreground">{linkedIndex.name}</span>
+            {canonicalIndex ? null : <span className="font-medium text-foreground">{linkedIndex.name}</span>}
             {linkedIndexQuote && linkedIndexQuote.last !== null && linkedIndexQuote.last > 0 && (
               <span className="inline-flex items-baseline gap-1.5 font-mono tabular-nums">
                 <span className="font-semibold text-foreground">{formatNumber(linkedIndexQuote.last)}</span>
@@ -257,10 +259,10 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
           {canonicalIndex && (
             <Link
               href={indexPageHref(canonicalIndex.slug)}
-              className="motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+              className={buttonVariants({ variant: "link", className: "text-xs" })}
             >
               {canonicalIndex.name[locale]}
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowRight aria-hidden="true" />
             </Link>
           )}
         </div>
@@ -272,52 +274,54 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
           {copy.summaryHeading}
         </h2>
         {universeQ.isPending ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="card-surface grid grid-cols-2 gap-x-5 gap-y-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
             {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="card-surface p-4">
+              <div key={i}>
                 <Skeleton className="h-3 w-20" />
                 <Skeleton className="mt-2 h-6 w-16" />
               </div>
             ))}
           </div>
-        ) : universeQ.isError ? (
-          <ErrorState message={universeQ.error.message} onRetry={() => void universeQ.refetch()} />
+        ) : universeQ.isError && !universeQ.data ? (
+          <ErrorState error={universeQ.error} onRetry={() => void universeQ.refetch()} />
+        ) : membershipDown ? (
+          <ErrorState message={copy.membershipDown} onRetry={() => void universeQ.refetch()} />
         ) : (
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <div className="card-surface p-4">
-              <dt className="text-[11px] text-muted-foreground">{copy.companies}</dt>
+          <dl className="card-surface grid grid-cols-2 gap-x-5 gap-y-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="min-w-0">
+              <dt className="text-2xs text-muted-foreground">{copy.companies}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">{metrics.count}</dd>
             </div>
-            <div className="card-surface p-4">
-              <dt className="text-[11px] text-muted-foreground">{copy.totalCap}</dt>
+            <div className="min-w-0">
+              <dt className="text-2xs text-muted-foreground">{copy.totalCap}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {metrics.totalMarketCap ? `${formatCompact(metrics.totalMarketCap)} ₺` : EMPTY_VALUE}
               </dd>
             </div>
-            <div className="card-surface p-4">
-              <dt className="text-[11px] text-muted-foreground">{copy.breadth}</dt>
+            <div className="min-w-0">
+              <dt className="text-2xs text-muted-foreground">{copy.breadth}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums">
                 <span className="text-up">{metrics.breadth.up}</span>
                 <span className="mx-1 text-muted-foreground">/</span>
                 <span className="text-down">{metrics.breadth.down}</span>
               </dd>
             </div>
-            <div className="card-surface p-4">
-              <dt className="text-[11px] text-muted-foreground">{copy.medianPe}</dt>
+            <div className="min-w-0">
+              <dt className="text-2xs text-muted-foreground">{copy.medianPe}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {formatNumber(metrics.medians.pe)}
               </dd>
             </div>
-            <div className="card-surface p-4">
-              <dt className="text-[11px] text-muted-foreground">
+            <div className="min-w-0">
+              <dt className="text-2xs text-muted-foreground">
                 {financial ? copy.medianPb : copy.medianEvEbitda}
               </dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {formatNumber(financial ? metrics.medians.pb : metrics.medians.ev_ebitda)}
               </dd>
             </div>
-            <div className="card-surface p-4">
-              <dt className="text-[11px] text-muted-foreground">{copy.medianRoe}</dt>
+            <div className="min-w-0">
+              <dt className="text-2xs text-muted-foreground">{copy.medianRoe}</dt>
               <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {formatPercent(metrics.medians.roe, 1)}
               </dd>
@@ -329,32 +333,26 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
         <div className="flex flex-wrap gap-2 pt-1">
           <Link
             href={`/tarama?sector=${encodeURIComponent(sectorKey)}&screen=pe_below_sector&view=fundamentals&sort=pe&dir=asc`}
-            className="motion-press-subtle group inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             {copy.peBelowSector}
-            <ArrowRight className="h-3 w-3 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+            <ArrowRight className="size-3 text-muted-foreground" aria-hidden="true" />
           </Link>
           <Link
             href={`/tarama?sector=${encodeURIComponent(sectorKey)}&screen=roe_above_sector&view=fundamentals&sort=roe&dir=desc`}
-            className="motion-press-subtle group inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             {copy.roeAboveSector}
-            <ArrowRight className="h-3 w-3 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+            <ArrowRight className="size-3 text-muted-foreground" aria-hidden="true" />
           </Link>
         </div>
       </section>
 
       {/* Listed companies table */}
       <section className="space-y-3" aria-labelledby="sector-companies-heading">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="sector-companies-heading" className="text-base font-semibold text-foreground">
+        <h2 id="sector-companies-heading" className="text-base font-semibold text-foreground">
             {copy.companiesHeading}
           </h2>
-          <Link href={screenerUrl} className="motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11">
-            {copy.openInScreener}
-            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-          </Link>
-        </div>
 
         {universeQ.isPending ? (
           <div className="card-surface space-y-2 p-5">
@@ -362,9 +360,9 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
               <Skeleton key={i} className="h-8 w-full" />
             ))}
           </div>
-        ) : universeQ.isError ? (
-          <ErrorState message={universeQ.error.message} onRetry={() => void universeQ.refetch()} />
-        ) : companies.length === 0 ? (
+        ) : universeQ.isError && !universeQ.data ? (
+          <ErrorState error={universeQ.error} onRetry={() => void universeQ.refetch()} />
+        ) : membershipDown || companies.length === 0 ? (
           <div className="card-surface p-6 text-sm text-muted-foreground">{copy.noCompanies}</div>
         ) : (
           <DiscoveryStockTable
@@ -385,8 +383,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
         </section>
 
         <section className="card-surface space-y-3 p-5 lg:col-span-2">
-          <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
-            <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-foreground">
             {copy.relatedAtlas}
           </h2>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -394,10 +391,9 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
               <Link
                 key={concept.slug}
                 href={atlasHref(concept.slug)}
-                className="group rounded-md border border-border bg-surface/40 p-3 transition-colors hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="group rounded-md border border-border bg-surface/40 p-3 transition-colors hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                <span className="font-mono text-[10px] font-semibold text-primary">{concept.badge}</span>
-                <p className="mt-1 text-xs font-semibold text-foreground group-hover:text-primary">
+                <p className="text-xs font-semibold text-foreground group-hover:text-primary">
                   {concept.title[locale]}
                 </p>
               </Link>

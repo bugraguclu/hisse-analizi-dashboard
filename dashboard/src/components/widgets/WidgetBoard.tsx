@@ -16,6 +16,7 @@ import {
 } from "react";
 import { Inbox, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { ChartHeightContext, MIN_CARD_CHART_HEIGHT } from "@/components/charts/chart-height";
 import { useMediaQuery } from "@/components/charts/use-coarse-pointer";
 import { DEFAULT_TICKER } from "@/components/layout/nav";
@@ -37,11 +38,13 @@ import {
   canMoveStep,
   clampWidgetHeight,
   columnMinWidth,
+  duplicateWidget,
   findWidget,
   freeWidth,
   GRID_COLUMNS,
   insertWidget,
   isNoopMove,
+  isRailRow,
   MAX_WIDGETS,
   MAX_HEIGHT,
   MIN_WIDTH,
@@ -51,9 +54,11 @@ import {
   resizeColumn,
   setWidgetHeight,
   setWidgetWidth,
+  swapWidgets,
   updateWidget,
   widgetCount,
   widgetMinHeight,
+  widgetsAsStacked,
   widgetsInOrder,
   type Column,
   type DropTarget,
@@ -67,7 +72,7 @@ import type { LayoutEditor } from "./use-layout-editor";
 import { WidgetFrame } from "./WidgetFrame";
 import { WidgetGallery } from "./WidgetGallery";
 import { WidgetScopeCards } from "./WidgetScopeCards";
-import { addWidgetInScope, groupWidgetsByScope, rowScopes, type WidgetScope } from "./widget-scope";
+import { addWidgetInScope, groupWidgetsByScope, isNeutral, rowScopes, widgetScopes, type WidgetScope } from "./widget-scope";
 import { WidgetSettingsDialog } from "./WidgetSettings";
 import styles from "./widget-board.module.css";
 
@@ -133,7 +138,7 @@ function shallowEqual(a: Record<string, OptionValue> | undefined, b: Record<stri
 function UnknownWidget() {
   const { t } = useWidgetI18n();
   return (
-    <div className="card-surface flex min-h-24 items-center justify-center gap-2 p-4 text-[13px] text-muted-foreground">
+    <div className="card-surface flex min-h-24 items-center justify-center gap-2 p-4 text-ui text-muted-foreground">
       <Inbox aria-hidden className="size-4" />
       {t("widget.unknown")}
     </div>
@@ -407,12 +412,12 @@ function sameDropHit(a: DropHit | null, b: DropHit | null): boolean {
  *   when the pointer nears the top or bottom edge; Escape cancels
  * - drag a column's right edge to change its width (snaps to twelfths), a
  *   card's bottom edge to fix its height (double-click: back to auto)
- * - the card menu does the same from the keyboard or a phone (width presets,
- *   heights, moves), plus settings and remove; the grip moves with the arrows
+ * - the card menu does the same from the keyboard (width presets, heights,
+ *   moves), plus settings, duplicate and remove; the grip moves with the arrows
  * - "+" in a row's free room and at the end add widgets from the gallery
  *
- * Below `stackBelow` every card is full width in reading order; dragging and
- * the edge handles are wide-screen only there, the menu still works.
+ * Below `stackBelow` every card is full width in reading order: no dragging or
+ * edge handles; buttons on the card move it one step up or down.
  */
 export function WidgetBoard({
   editor,
@@ -458,14 +463,15 @@ export function WidgetBoard({
   const layoutRef = useRef(layout);
   const previousPositions = useRef<Map<string, DOMRect> | null>(null);
   const moves = useRef(new Map<HTMLElement, Animation>());
-  const removalRef = useRef<{ toastId: string | number; json: string } | null>(null);
+  /** The notice offering to undo the last removal or reset, and the layout it is about (null until that one renders). */
+  const undoNoticeRef = useRef<{ toastId: string | number; json: string | null } | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
-  const focusAfterRef = useRef<string | null>(null);
+  const focusAfterRef = useRef<{ id: string; step?: -1 | 1 } | null>(null);
 
   const [preview, setPreview] = useState<Layout | null>(null);
   const [drag, setDrag] = useState<DragView | null>(null);
   const [resize, setResize] = useState<ResizeView | null>(null);
-  const [gallery, setGallery] = useState<{ open: boolean; target: DropTarget | null; width: number | null }>({ open: false, target: null, width: null });
+  const [gallery, setGallery] = useState<{ open: boolean; target: DropTarget | null; width: number | null; added: readonly string[] }>({ open: false, target: null, width: null, added: [] });
   const [galleryScope, setGalleryScope] = useState<WidgetScope | "all">("all");
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
@@ -480,9 +486,13 @@ export function WidgetBoard({
   }, [layout]);
 
   useEffect(() => {
-    if (removalRef.current && JSON.stringify(layout) !== removalRef.current.json) {
-      toast.dismiss(removalRef.current.toastId);
-      removalRef.current = null;
+    const notice = undoNoticeRef.current;
+    if (!notice) return;
+    const json = JSON.stringify(layout);
+    if (notice.json === null) notice.json = json;
+    else if (json !== notice.json) {
+      toast.dismiss(notice.toastId);
+      undoNoticeRef.current = null;
     }
   }, [layout]);
 
@@ -551,10 +561,11 @@ export function WidgetBoard({
   // gone): the grip named here gets the focus, and its card is scrolled into
   // view once it has glided to its new place.
   useEffect(() => {
-    const id = focusAfterRef.current;
-    if (!id) return;
+    const after = focusAfterRef.current;
+    if (!after) return;
     focusAfterRef.current = null;
-    const grip = boardRef.current?.querySelector<HTMLElement>(`[data-grip="${CSS.escape(id)}"]`);
+    const selector = `[data-grip="${CSS.escape(after.id)}"]`;
+    const grip = boardRef.current?.querySelector<HTMLElement>(after.step ? `${selector}[data-step="${after.step}"]` : selector);
     if (!grip) return;
     grip.focus({ preventScroll: true });
     const card = grip.closest<HTMLElement>("[data-widget-id]");
@@ -657,7 +668,7 @@ export function WidgetBoard({
             const current = layoutRef.current;
             const next = moveWidget(current, widgetId, hit.target);
             if (next !== current) {
-              if (fromGrip) focusAfterRef.current = widgetId;
+              if (fromGrip) focusAfterRef.current = { id: widgetId };
               commitMove(next);
               announce(t("announce.moved", { name: nameOf(findWidget(current, widgetId)?.widget) }));
             }
@@ -774,11 +785,35 @@ export function WidgetBoard({
     (widgetId: string, direction: MoveDirection) => {
       const next = moveWidgetStep(layout, widgetId, direction);
       if (!changes(next)) return;
-      focusAfterRef.current = widgetId;
+      focusAfterRef.current = { id: widgetId };
       commitMove(next);
       announce(t("announce.moved", { name: nameOf(findWidget(layout, widgetId)?.widget) }));
     },
     [announce, changes, commitMove, layout, nameOf, t],
+  );
+
+  // Stacked pages: the card one step before or after this one on screen (on
+  // personal pages, within its section).
+  const stacked = useMemo(() => (editing && !wide ? widgetsAsStacked(layout).map((widget) => widget.id) : []), [editing, layout, wide]);
+  const sections = useMemo(() => (scopeSections ? widgetScopes(layout, widgetMeta) : null), [layout, scopeSections]);
+  const stepNeighbour = useCallback(
+    (widgetId: string, step: -1 | 1) => {
+      const index = stacked.indexOf(widgetId);
+      const other = index < 0 ? undefined : stacked[index + step];
+      return other && (!sections || sections.get(other) === sections.get(widgetId)) ? other : null;
+    },
+    [sections, stacked],
+  );
+
+  const stepStacked = useCallback(
+    (widgetId: string, step: -1 | 1) => {
+      const other = stepNeighbour(widgetId, step);
+      if (!other) return;
+      focusAfterRef.current = { id: widgetId, step };
+      commitLayout(swapWidgets(layout, widgetId, other));
+      announce(t("announce.moved", { name: nameOf(findWidget(layout, widgetId)?.widget) }));
+    },
+    [announce, commitLayout, layout, nameOf, stepNeighbour, t],
   );
 
   const setWidth = useCallback(
@@ -788,7 +823,7 @@ export function WidgetBoard({
       const before = findWidget(layout, widgetId);
       const after = findWidget(next, widgetId);
       // A width with no room beside the others moves the card to a row of its own.
-      if (after && after.column.id !== before?.column.id) focusAfterRef.current = widgetId;
+      if (after && after.column.id !== before?.column.id) focusAfterRef.current = { id: widgetId };
       commitMove(next);
       announce(t("announce.width", { name: nameOf(before?.widget), span: after?.column.width ?? width }));
     },
@@ -806,6 +841,26 @@ export function WidgetBoard({
     [announce, commitLayout, layout, nameOf, t],
   );
 
+  /** A notice whose "Undo" takes back the change just made, for as long as it is the last one. */
+  const offerUndo = useCallback(
+    (message: string, focusId?: string) => {
+      if (undoNoticeRef.current) toast.dismiss(undoNoticeRef.current.toastId);
+      const notice: { toastId: string | number; json: string | null } = { toastId: "", json: null };
+      notice.toastId = toast(message, {
+        action: {
+          label: t("edit.undo"),
+          onClick: () => {
+            if (undoNoticeRef.current !== notice || JSON.stringify(layoutRef.current) !== notice.json) return;
+            if (focusId) focusAfterRef.current = { id: focusId };
+            editor.undo();
+          },
+        },
+      });
+      undoNoticeRef.current = notice;
+    },
+    [editor, t],
+  );
+
   const remove = useCallback(
     (widgetId: string) => {
       const name = nameOf(findWidget(layout, widgetId)?.widget);
@@ -813,26 +868,33 @@ export function WidgetBoard({
       // Focus goes on to the next card (or back to the previous one), not to the page.
       const order = widgetsInOrder(layout);
       const index = order.findIndex((widget) => widget.id === widgetId);
-      focusAfterRef.current = (order[index + 1] ?? order[index - 1])?.id ?? null;
+      const neighbour = order[index + 1] ?? order[index - 1];
+      focusAfterRef.current = neighbour ? { id: neighbour.id } : null;
       commitLayout(next);
-      const nextJson = JSON.stringify(next);
-      if (removalRef.current) {
-        toast.dismiss(removalRef.current.toastId);
-      }
-      const toastId = toast(t("widget.removed", { name }), {
-        action: {
-          label: t("edit.undo"),
-          onClick: () => {
-            if (JSON.stringify(layoutRef.current) === nextJson) {
-              focusAfterRef.current = widgetId;
-              editor.undo();
-            }
-          },
-        },
-      });
-      removalRef.current = { toastId, json: nextJson };
+      offerUndo(t("widget.removed", { name }), widgetId);
     },
-    [commitLayout, editor, layout, nameOf, t],
+    [commitLayout, layout, nameOf, offerUndo, t],
+  );
+
+  const reset = useCallback(() => {
+    editor.reset?.();
+    offerUndo(t("edit.resetDone"));
+  }, [editor, offerUndo, t]);
+
+  const duplicate = useCallback(
+    (widgetId: string) => {
+      if (widgetCount(layout) >= MAX_WIDGETS) {
+        toast.error(t("gallery.full", { max: MAX_WIDGETS }));
+        return;
+      }
+      const copy = duplicateWidget(layout, widgetId);
+      if (!copy) return;
+      focusAfterRef.current = { id: copy.id };
+      commitLayout(copy.layout);
+      setHighlight(copy.id);
+      announce(t("widget.duplicated", { name: nameOf(findWidget(layout, widgetId)?.widget) }));
+    },
+    [announce, commitLayout, layout, nameOf, t],
   );
 
   const onColumnKey = useCallback(
@@ -868,8 +930,15 @@ export function WidgetBoard({
 
   const openGallery = useCallback((target: DropTarget | null = null, width: number | null = null, scope: WidgetScope | "all" = "all") => {
     setGalleryScope(scope);
-    setGallery({ open: true, target, width });
+    setGallery({ open: true, target, width, added: [] });
   }, []);
+
+  /** Back to the page: the last widget added is scrolled into view and flashes. */
+  const closeGallery = useCallback(() => {
+    const last = gallery.added.at(-1);
+    setGallery((current) => ({ ...current, open: false }));
+    if (last) setHighlight(last);
+  }, [gallery.added]);
 
   const pick = useCallback(
     (type: string) => {
@@ -884,8 +953,16 @@ export function WidgetBoard({
         : scopeSections ? addWidgetInScope(layout, { type }, meta.defaultWidth, widgetMeta, galleryScope === "all" ? undefined : galleryScope)
         : addWidget(layout, { type }, meta.defaultWidth);
       commitLayout(added.layout);
-      setGallery({ open: false, target: null, width: null });
-      setHighlight(added.id);
+      // "+" in a row's free room is one place for one card, and a heading or
+      // note needs its text next; otherwise the gallery stays open for more.
+      const needsText = isNeutral(meta);
+      if (target || needsText) {
+        setGallery((current) => ({ ...current, open: false }));
+        setHighlight(added.id);
+        if (needsText) setSettingsFor(added.id);
+      } else {
+        setGallery((current) => ({ ...current, added: [...current.added, added.id] }));
+      }
       announce(t("gallery.added", { name: t(meta.name) }));
     },
     [announce, commitLayout, gallery, galleryScope, layout, scopeSections, t],
@@ -943,10 +1020,10 @@ export function WidgetBoard({
           onKeyDown={(event) => onColumnKey(event, column)}
           className="group/handle absolute -right-[14px] bottom-0 top-0 z-20 flex w-3 cursor-col-resize touch-none items-center justify-center outline-none"
         >
-          <span className="h-12 w-1 rounded-full bg-primary/35 transition-colors group-hover/handle:h-20 group-hover/handle:bg-primary group-focus-visible/handle:h-20 group-focus-visible/handle:bg-primary" />
+          <span className="h-12 w-1 rounded-full bg-primary/35 transition-[height,background-color] motion-reduce:transition-colors group-hover/handle:h-20 group-hover/handle:bg-primary group-focus-visible/handle:h-20 group-focus-visible/handle:bg-primary" />
         </div>
         {resize?.kind === "width" && resize.columnId === column.id ? (
-          <span className="pointer-events-none absolute right-3 top-1/2 z-30 -translate-y-1/2 rounded-md bg-foreground px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-background">
+          <span className="pointer-events-none absolute right-3 top-1/2 z-30 -translate-y-1/2 rounded-md bg-foreground px-2 py-0.5 font-mono text-2xs font-medium tabular-nums text-background">
             {t("width.value", { span: resize.width })}
           </span>
         ) : null}
@@ -980,13 +1057,13 @@ export function WidgetBoard({
         // While editing, room for the toolbar even on a one-line heading.
         className={cn(
           styles.card,
-          "relative flex min-w-0 shrink-0 flex-col",
+          "group/card relative flex min-w-0 shrink-0 flex-col",
           editing ? "min-h-12 justify-end" : "[&:has([data-widget-body]:empty)]:hidden",
           meta?.snug && !editing && "-mb-1",
         )}
       >
         {meta?.stock && (context.ticker == null || ticker !== context.ticker) ? (
-          <span className="pointer-events-none absolute left-3 top-0 z-[1] -translate-y-1/2 bg-background px-1 font-mono text-[10px] font-semibold tracking-wide text-muted-foreground">
+          <span className="pointer-events-none absolute left-3 top-0 z-[1] -translate-y-1/2 bg-background px-1 font-mono text-2xs font-semibold tracking-wide text-muted-foreground">
             {t("board.stockFor", { ticker })}
           </span>
         ) : null}
@@ -1019,13 +1096,16 @@ export function WidgetBoard({
             minWidth={columnMinWidth(column)}
             minHeight={widgetMinHeight(widget)}
             canMove={(direction) => canMove(widget.id, direction)}
+            canStep={(step) => stepNeighbour(widget.id, step) !== null}
             hasSettings={!!meta && ((meta.options?.length ?? 0) > 0 || (!!meta.stock && !!context.tickerOverrides))}
             onPointerDownSurface={(event) => startDrag(event, widget.id, false)}
             onPointerDownGrip={(event) => (interactive ? startDrag(event, widget.id, true) : undefined)}
             onMove={(direction) => moveStep(widget.id, direction)}
+            onStep={(step) => stepStacked(widget.id, step)}
             onWidth={(width) => setWidth(widget.id, width)}
             onHeight={(height) => setHeight(widget.id, height)}
             onSettings={() => setSettingsFor(widget.id)}
+            onDuplicate={() => duplicate(widget.id)}
             onRemove={() => remove(widget.id)}
           />
         ) : highlight === widget.id ? (
@@ -1047,9 +1127,9 @@ export function WidgetBoard({
             onKeyDown={(event) => onHeightKey(event, widget)}
             className="group/handle absolute inset-x-0 -bottom-[14px] z-20 flex h-3 cursor-row-resize touch-none items-center justify-center outline-none"
           >
-            <span className="h-1 w-12 rounded-full bg-primary/35 transition-colors group-hover/handle:w-20 group-hover/handle:bg-primary group-focus-visible/handle:w-20 group-focus-visible/handle:bg-primary" />
+            <span className="h-1 w-12 rounded-full bg-primary/35 transition-[width,background-color] motion-reduce:transition-colors group-hover/handle:w-20 group-hover/handle:bg-primary group-focus-visible/handle:w-20 group-focus-visible/handle:bg-primary" />
             {resize?.kind === "height" && resize.widgetId === widget.id ? (
-              <span className="absolute -top-8 rounded-md bg-foreground px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-background">
+              <span className="absolute -top-8 rounded-md bg-foreground px-2 py-0.5 font-mono text-2xs font-medium tabular-nums text-background">
                 {t("height.px", { px: resize.height })}
               </span>
             ) : null}
@@ -1062,7 +1142,7 @@ export function WidgetBoard({
   const renderRows = (rows: Layout["rows"]) => rows.map((row) => {
     const rowIndex = shown.rows.indexOf(row);
     const free = freeWidth(row);
-    const isRail = !!row.rail && row.columns.length === 2 && row.columns[0].widgets.length >= 2;
+    const isRail = isRailRow(row);
 
     if (isRail) {
       const [main, rail] = row.columns;
@@ -1114,18 +1194,15 @@ export function WidgetBoard({
           </div>
 
           {interactive && free >= MIN_WIDTH ? (
-            <button
-              type="button"
+            <Button
+              variant="add"
               style={{ ...spanStyle(free), "--start": main.width + rail.width + 1 } as CSSProperties}
               onClick={() => openGallery({ kind: "column", rowId: row.id, beforeColumnId: null }, free, scopes?.[rowIndex] ?? "all")}
-              className={cn(
-                "flex min-h-24 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-[12px] font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-                RAIL_FREE_CLASS[stackBelow],
-              )}
+              className={RAIL_FREE_CLASS[stackBelow]}
             >
-              <Plus aria-hidden className="size-4" />
+              <Plus aria-hidden />
               {t("slot.add")}
-            </button>
+            </Button>
           ) : null}
         </div>
       );
@@ -1164,18 +1241,15 @@ export function WidgetBoard({
         })}
 
         {interactive && free >= MIN_WIDTH ? (
-          <button
-            type="button"
+          <Button
+            variant="add"
             style={spanStyle(free)}
             onClick={() => openGallery({ kind: "column", rowId: row.id, beforeColumnId: null }, free, scopes?.[rowIndex] ?? "all")}
-            className={cn(
-              "flex min-h-24 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-[12px] font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-              SPAN_CLASS[stackBelow],
-            )}
+            className={SPAN_CLASS[stackBelow]}
           >
-            <Plus aria-hidden className="size-4" />
+            <Plus aria-hidden />
             {t("slot.add")}
-          </button>
+          </Button>
         ) : null}
       </div>
     );
@@ -1183,7 +1257,7 @@ export function WidgetBoard({
 
   return (
     <>
-      {editing ? <EditBar editor={editor} widgets={total} onAdd={() => openGallery()} hint={wide ? t("edit.hint") : t("edit.hintMobile")} /> : null}
+      {editing ? <EditBar editor={editor} widgets={total} onAdd={() => openGallery()} onReset={reset} hint={`${wide ? t("edit.hint") : t("edit.hintMobile")}. ${t(editor.reset && context.ticker ? "edit.savedStock" : "edit.saved")}`} /> : null}
       <div ref={boardRef} className={cn("relative space-y-4", className)} data-editing={editing ? "" : undefined}>
         {scopeSections ? (
           <>
@@ -1192,23 +1266,22 @@ export function WidgetBoard({
               const rows = shown.rows.filter((_, index) => scopes?.[index] === scope);
               return (
                 <Fragment key={scope}>
-                  <h2 data-scope-heading={scope} className="border-b border-border pb-2 pt-3 text-[15px] font-semibold tracking-tight text-foreground">
+                  <h2 data-scope-heading={scope} className="border-b border-border pb-2 pt-3 text-base font-semibold tracking-tight text-foreground">
                     {t(`scope.${scope}`)}
                   </h2>
                   {renderRows(rows)}
                   {editing || rows.length === 0 ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="add"
                       onClick={() => {
                         editor.setEditing(true);
-                        setGalleryScope(scope);
-                        setGallery({ open: true, target: null, width: null });
+                        openGallery(null, null, scope);
                       }}
-                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-7 text-[13px] font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      className="w-full"
                     >
-                      <Plus aria-hidden className="size-4" />
+                      <Plus aria-hidden />
                       {t(`scope.${scope}Add`)}
-                    </button>
+                    </Button>
                   ) : null}
                 </Fragment>
               );
@@ -1219,27 +1292,24 @@ export function WidgetBoard({
         {!scopeSections && shown.rows.length === 0 && !editing ? (
           <div className="card-surface flex flex-col items-center gap-1.5 px-6 py-12 text-center">
             <Inbox aria-hidden className="size-5 text-muted-foreground" />
-            <p className="text-[14px] font-medium text-foreground">{t("board.empty")}</p>
-            <p className="max-w-sm text-[13px] text-muted-foreground">{t("board.emptyHint")}</p>
+            <p className="text-sm font-medium text-foreground">{t("board.empty")}</p>
+            <p className="max-w-sm text-ui text-muted-foreground">{t("board.emptyHint")}</p>
           </div>
         ) : null}
 
         {!scopeSections && editing && shown.rows.length === 0 ? (
-          <WidgetScopeCards onPick={(scope) => {
-            setGalleryScope(scope);
-            setGallery({ open: true, target: null, width: null });
-          }} />
+          <WidgetScopeCards onPick={(scope) => openGallery(null, null, scope)} />
         ) : null}
 
         {!scopeSections && editing ? (
-          <button
-            type="button"
+          <Button
+            variant="add"
             onClick={() => openGallery()}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-7 text-[13px] font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="w-full"
           >
-            <Plus aria-hidden className="size-4" />
+            <Plus aria-hidden />
             {shown.rows.length === 0 ? t("board.emptyHint") : t("edit.add")}
-          </button>
+          </Button>
         ) : null}
 
         {drag?.hit ? <DropIndicator hit={drag.hit} origin={drag.origin} label={t("drop.newRow")} /> : null}
@@ -1252,7 +1322,8 @@ export function WidgetBoard({
 
       <WidgetGallery
         open={gallery.open}
-        onClose={() => setGallery({ open: false, target: null, width: null })}
+        onClose={closeGallery}
+        added={gallery.added.length}
         onPick={pick}
         counts={counts}
         categories={galleryCategories}
@@ -1281,7 +1352,7 @@ function DropIndicator({ hit, origin, label }: { hit: DropHit; origin: { left: n
   return (
     <div aria-hidden className="pointer-events-none absolute z-30 rounded-full bg-primary" style={style}>
       {hit.target.kind === "row" ? (
-        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md bg-primary px-2 py-0.5 text-2xs font-semibold text-primary-foreground">
           {label}
         </span>
       ) : null}

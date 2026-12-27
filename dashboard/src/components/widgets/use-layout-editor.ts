@@ -102,12 +102,8 @@ export function useLayoutEditor({
   }, [apply]);
 
   const reset = useCallback(() => {
-    if (!current.current.customized) return;
-    past.current = [...past.current, current.current.layout].slice(-HISTORY_LIMIT);
-    future.current = [];
-    save(null);
-    setCounts({ past: past.current.length, future: 0 });
-  }, [save]);
+    if (current.current.customized) apply(null, "commit");
+  }, [apply]);
 
   // ⌘Z / Ctrl+Z undo, ⇧⌘Z / Ctrl+Y redo — while editing, outside text fields.
   useEffect(() => {

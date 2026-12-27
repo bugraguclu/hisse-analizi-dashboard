@@ -9,7 +9,9 @@ from src.core.enums import Severity
 from src.services.alert_service import (
     change_triggered,
     evaluate_price_rule,
+    format_change,
     format_number,
+    initial_armed,
     kap_rule_matches,
 )
 from src.services.push_service import build_payload, classify_status, push_topic
@@ -122,3 +124,25 @@ def test_push_status_classification_and_payload():
     )
     assert payload["url"] == "/hisse/THYAO" and payload["tag"] == f"alert-{delivery_id}"
     assert len(push_topic(delivery_id)) == 32
+
+
+def test_a_rule_that_never_fired_arms_on_any_return_but_a_fired_one_needs_the_band():
+    # Set at 105, back to 99.5 (inside the 1 % band), then a real crossing.
+    assert run("price_above", "100", ["105", "99.5", "100.5"]) == [False, False, True]
+    assert run("price_above", "100", ["99", "100", "99.5", "100.5"], repeat="rearm") == [False, True, False, False]
+
+
+def test_a_rule_is_saved_with_the_side_the_last_price_is_on():
+    assert initial_armed("price_above", D("100"), D("98")) is True
+    assert initial_armed("price_above", D("100"), D("100")) is False
+    assert initial_armed("price_below", D("100"), D("98")) is False
+    assert initial_armed("price_above", D("100"), None) is None
+    assert initial_armed("change_pct", D("5"), D("98")) is None
+
+
+def test_changes_are_signed_the_way_the_site_writes_them():
+    assert [format_change(D(v), "tr") for v in ("2.5", "-0.88", "0")] == ["+%2,50", "-%0,88", "%0,00"]
+    assert format_change(D("-0.88"), "en") == "-0.88%"
+    assert format_change(D("1"), "fr") == "+1,00 %"
+    assert format_change(D("-0.001"), "tr") == "%0,00"
+    assert format_change(None, "tr") == "—"

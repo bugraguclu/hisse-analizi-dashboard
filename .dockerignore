@@ -17,6 +17,9 @@ env
 htmlcov
 coverage.xml
 dashboard
+mobile
+**/node_modules
+ba-*
 tests
 *.log
 .DS_Store

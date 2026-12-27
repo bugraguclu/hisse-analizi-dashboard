@@ -39,6 +39,7 @@ from src.adapters.utils import (
     error_payload,
     finite_float,
     get_http_client,
+    request_with_retry,
     resolve_period,
     run_sync,
     sanitize_data,
@@ -211,8 +212,13 @@ async def _global_scan(tickers: Sequence[str], columns: Sequence[str]) -> dict[s
         return {}  # an empty ticker list would scan the entire market
     payload = {"symbols": {"tickers": unique, "query": {"types": []}}, "columns": list(columns)}
     try:
-        response = await get_http_client().post(
-            TRADINGVIEW_GLOBAL_SCAN_URL, json=payload, headers=_SCAN_HEADERS, timeout=_SCAN_TIMEOUT
+        response = await request_with_retry(
+            get_http_client(),
+            "POST",
+            TRADINGVIEW_GLOBAL_SCAN_URL,
+            json=payload,
+            headers=_SCAN_HEADERS,
+            timeout=_SCAN_TIMEOUT,
         )
     except httpx.HTTPError as e:
         logger.warning("macro_scan_unreachable", error=f"{type(e).__name__}: {e}", tickers=len(unique))
@@ -499,7 +505,7 @@ def _indicators_payload(rows: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]
     return {"source": f"{SOURCE} ekonomik veri", "indicators": indicators}
 
 
-@cached(TTL_INDICATORS, "macro_indicators")
+@cached(TTL_INDICATORS, "macro_indicators", cache_if=lambda fetched: bool(fetched["rows"]))
 async def _indicator_rows() -> dict[str, Any]:
     rows = await _global_scan([f"ECONOMICS:{ind.symbol}" for ind in MACRO_INDICATORS], _INDICATOR_COLUMNS)
     return {"rows": rows, "fetched_at": now_istanbul().isoformat()}

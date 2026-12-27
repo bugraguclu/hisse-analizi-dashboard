@@ -14,6 +14,7 @@ import type {
   SnapshotOut,
   SymbolSearchOut,
 } from "../../dashboard/src/types/index.ts";
+import { parseNews, type NewsItem } from "../../dashboard/src/components/news/model.ts";
 import type {
   FxBulletinOut,
   IndicatorsOut,
@@ -48,7 +49,6 @@ import {
   parsePivots,
   parseSnapshotQuote,
   parseStatement,
-  parseStockNews,
   parseTechnicalSignals,
   quoteFromFastInfo,
   type AnalystSummary,
@@ -65,25 +65,49 @@ import {
   type StatementTable,
   type StockFastInfo,
   type StockKapItem,
-  type StockNewsItem,
   type StockQuote,
   type TimeframeSignal,
 } from "./stockParsers.ts";
+import { inflationByMonth, type InflationByMonth } from "./scorecard.ts";
 
 const DEFAULT_API_BASE = "https://hisse-analizi.duckdns.org/api";
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Stories shown on a stock page. */
+const STOCK_NEWS_LIMIT = 5;
 
 export type MobileApiErrorCode = "timeout" | "network" | "http" | "invalid_response" | "upstream_error";
 
+/** Machine-readable parts of an error response body and headers. */
+export interface MobileApiErrorDetails {
+  /** Backend `code`, e.g. "version_conflict" or "limit_reached". */
+  apiCode?: string | null;
+  /** Server copy sent with a 409: `null` when it was deleted, `undefined` when the body has none. */
+  current?: unknown;
+  /** Seconds from `Retry-After` (429/503). */
+  retryAfter?: number | null;
+}
+
 export class MobileApiError extends Error {
   readonly status: number;
+  /** What kind of failure this is; the backend's own code is `apiCode`. */
   readonly code: MobileApiErrorCode;
+  readonly apiCode: string | null;
+  readonly current: unknown;
+  readonly retryAfter: number | null;
 
-  constructor(status: number, message: string, code: MobileApiErrorCode = "http") {
+  constructor(
+    status: number,
+    message: string,
+    code: MobileApiErrorCode = "http",
+    details: MobileApiErrorDetails = {},
+  ) {
     super(message);
     this.name = "MobileApiError";
     this.status = status;
     this.code = code;
+    this.apiCode = details.apiCode ?? null;
+    this.current = details.current;
+    this.retryAfter = details.retryAfter ?? null;
   }
 }
 
@@ -129,6 +153,10 @@ export interface StockAnalysisOverview {
   fastInfo: StockFastInfo | null;
   profile: CompanyProfile | null;
   ratios: RatioSet | null;
+  /** Annual CPI change by month, for the scorecard's growth after inflation; empty when unavailable. */
+  inflation: InflationByMonth;
+  /** Missing in copies saved by older versions. */
+  failed?: StockExtrasPart[];
   fetchedAt: string;
 }
 
@@ -139,13 +167,14 @@ export interface StockTechnicalPayload {
   movingAverages: MovingAverageRow[];
   lastCross: MovingAverageCross | null;
   pivots: PivotLevels | null;
+  failed?: StockExtrasPart[];
   fetchedAt: string;
 }
 
 export interface StockOverviewExtras {
   ticker: string;
   kap: StockKapItem[];
-  news: StockNewsItem[];
+  news: NewsItem[];
   dividends: DividendItem[];
   analyst: AnalystSummary | null;
   earnings: EarningsItem[];
@@ -154,7 +183,19 @@ export interface StockOverviewExtras {
   fetchedAt: string;
 }
 
-export type StockExtrasPart = "kap" | "news" | "dividends" | "analyst" | "earnings" | "holders" | "sector";
+export type StockExtrasPart =
+  | "kap"
+  | "news"
+  | "dividends"
+  | "analyst"
+  | "earnings"
+  | "holders"
+  | "sector"
+  | "ratios"
+  | "signals"
+  | "timeframes"
+  | "movingAverages"
+  | "pivots";
 
 export const STOCK_EXTRAS_PART_LABELS: Record<StockExtrasPart, string> = {
   kap: "KAP bildirimleri",
@@ -164,6 +205,11 @@ export const STOCK_EXTRAS_PART_LABELS: Record<StockExtrasPart, string> = {
   earnings: "bilanço tarihleri",
   holders: "ortaklık yapısı",
   sector: "sektör karşılaştırması",
+  ratios: "finansal oranlar",
+  signals: "teknik derecelendirme",
+  timeframes: "zaman dilimi sinyalleri",
+  movingAverages: "hareketli ortalamalar",
+  pivots: "pivot seviyeleri",
 };
 
 export interface StockFundamentalsExtras {
@@ -182,7 +228,7 @@ export interface MacroCalendarPayload {
   asOf: string | null;
 }
 
-function apiBaseUrl(): string {
+export function apiBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
   return (configured || DEFAULT_API_BASE).replace(/\/+$/, "");
 }
@@ -196,7 +242,30 @@ function extractDetail(payload: unknown): string | null {
   return null;
 }
 
-async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+function errorDetails(payload: unknown, response: Response): MobileApiErrorDetails {
+  const body = payload && typeof payload === "object" ? (payload as { code?: unknown; current?: unknown }) : {};
+  const retryAfter = Number(response.headers.get("retry-after"));
+  return {
+    apiCode: typeof body.code === "string" ? body.code : null,
+    current: body.current,
+    retryAfter: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
+  };
+}
+
+export interface JsonRequestOptions {
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  /** Sent as JSON when it is not `undefined`. */
+  body?: unknown;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+/**
+ * One JSON request to the backend (`path` starts with "/", without the API base).
+ * Resolves to `null` on 204; failures are `MobileApiError`, a caller's own abort is rethrown.
+ */
+export async function requestJson<T>(path: string, options: JsonRequestOptions = {}): Promise<T> {
+  const { method = "GET", body, headers, signal } = options;
   const controller = new AbortController();
   let timedOut = false;
   const timeout = setTimeout(() => {
@@ -211,7 +280,13 @@ async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     let response: Response;
     try {
       response = await fetch(`${apiBaseUrl()}${path}`, {
-        headers: { Accept: "application/json" },
+        method,
+        headers: {
+          Accept: "application/json",
+          ...(body !== undefined ? { "Content-Type": "application/json" } : null),
+          ...headers,
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
         signal: controller.signal,
       });
     } catch (err) {
@@ -223,14 +298,21 @@ async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     }
 
     if (!response.ok) {
-      let detail: string | null = null;
+      let errorBody: unknown = null;
       try {
-        detail = extractDetail(await response.json());
+        errorBody = await response.json();
       } catch {
         // Ignore non-JSON error bodies.
       }
-      throw new MobileApiError(response.status, detail ?? `HTTP ${response.status}`, "http");
+      throw new MobileApiError(
+        response.status,
+        extractDetail(errorBody) ?? `HTTP ${response.status}`,
+        "http",
+        errorDetails(errorBody, response),
+      );
     }
+
+    if (response.status === 204) return null as T;
 
     let payload: T;
     try {
@@ -252,6 +334,10 @@ async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     clearTimeout(timeout);
     signal?.removeEventListener("abort", onAbort);
   }
+}
+
+function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return requestJson<T>(path, { signal });
 }
 
 async function settleOptional<T>(promise: Promise<T>, signal?: AbortSignal): Promise<{ ok: true; value: T } | { ok: false; error: unknown }> {
@@ -312,7 +398,10 @@ function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
 export const mobileApi = {
   async marketOverview(signal?: AbortSignal): Promise<MarketOverviewPayload> {
     const data = await fetchJson<IndicesOut>("/market/indices", signal);
+    const stamps = data.quotes.map((quote) => quote.timestamp).filter((at): at is number => typeof at === "number" && at > 0);
     return {
+      // Quote time, not download time: on a Sunday the levels are Friday's.
+      updated_at: stamps.length > 0 ? new Date(Math.max(...stamps) * 1000).toISOString() : undefined,
       indices: data.quotes.map((quote) => ({
         code: quote.symbol,
         name: quote.name ?? quote.description ?? quote.symbol,
@@ -341,13 +430,15 @@ export const mobileApi = {
   },
 
   async events(
-    params?: { ticker?: string; severity?: string; category?: string },
+    params?: { ticker?: string; severity?: string; category?: string; limit?: number; offset?: number },
     signal?: AbortSignal,
   ): Promise<{ items: EventItemPayload[] }> {
     const search = new URLSearchParams();
     if (params?.ticker) search.set("ticker", params.ticker);
     if (params?.severity) search.set("severity", params.severity);
     if (params?.category) search.set("category", params.category);
+    if (params?.limit) search.set("limit", String(params.limit));
+    if (params?.offset) search.set("offset", String(params.offset));
     const qs = search.toString();
     const items = await fetchJson<EventOut[]>(`/events${qs ? `?${qs}` : ""}`, signal);
     return {
@@ -379,7 +470,12 @@ export const mobileApi = {
     if (universeMemo && reusable) {
       return abortable(universeMemo.promise, signal);
     }
-    const promise = fetchJson<ScreenerUniverseOut>("/market/screener/universe");
+    // A row without its symbol would crash every list that sorts or looks stocks up; it is left out.
+    const promise = fetchJson<ScreenerUniverseOut>("/market/screener/universe").then((data) => ({
+      ...data,
+      rows: (data?.rows ?? []).filter((row) => typeof row?.symbol === "string" && row.symbol !== ""),
+      warnings: data?.warnings ?? [],
+    }));
     const entry = { at: now, promise, settled: false };
     universeMemo = entry;
     promise.then(
@@ -401,13 +497,14 @@ export const mobileApi = {
   async stockAnalysisOverview(ticker: string, signal?: AbortSignal): Promise<StockAnalysisOverview> {
     const clean = ticker.trim().toUpperCase();
     const seg = encodeURIComponent(clean);
-    const [snapshotRes, fastInfoRes, companyRes, infoRes, liveRatiosRes, dbRatiosRes] = await Promise.all([
+    const [snapshotRes, fastInfoRes, companyRes, infoRes, liveRatiosRes, dbRatiosRes, inflationRes] = await Promise.all([
       settleOptional(fetchJson<SnapshotOut>(`/market/snapshot?symbols=${seg}`, signal), signal),
       settleOptional(fetchJson<unknown>(`/fundamentals/${seg}/fast-info`, signal), signal),
       settleOptional(fetchJson<Company>(`/companies/${seg}`, signal), signal),
       settleOptional(fetchJson<unknown>(`/fundamentals/${seg}/info`, signal), signal),
       settleOptional(fetchJson<unknown>(`/fundamentals/${seg}/live-ratios`, signal), signal),
       settleOptional(fetchJson<FinancialRatioOut[]>(`/financials/ratios?ticker=${seg}`, signal), signal),
+      settleOptional(fetchJson<InflationOut>("/macro/inflation", signal), signal),
     ]);
 
     const coreResults = [snapshotRes, fastInfoRes, companyRes, infoRes];
@@ -436,6 +533,8 @@ export const mobileApi = {
       fastInfo,
       profile,
       ratios,
+      inflation: inflationByMonth(inflationRes.ok ? inflationRes.value?.tufe_history : null),
+      failed: failedParts({ ratios: ratios === null && (broke(liveRatiosRes) || broke(dbRatiosRes)) }),
       fetchedAt: new Date().toISOString(),
     };
   },
@@ -469,13 +568,20 @@ export const mobileApi = {
     }
 
     const signals = signalsRes.ok ? parseTechnicalSignals(signalsRes.value) : null;
+    const movingAverages = extractMovingAverageRows(signals?.movingAverages ?? null, maRes.ok ? maRes.value : null);
     return {
       ticker: clean,
       signals,
       timeframes: timeframesRes.ok ? parseAllTimeframes(timeframesRes.value) : [],
-      movingAverages: extractMovingAverageRows(signals?.movingAverages ?? null, maRes.ok ? maRes.value : null),
+      movingAverages,
       lastCross: maRes.ok ? parseMovingAverageCross(maRes.value) : null,
       pivots: pivotsRes.ok ? parsePivots(pivotsRes.value) : null,
+      failed: failedParts({
+        signals: broke(signalsRes),
+        timeframes: broke(timeframesRes),
+        movingAverages: movingAverages.length === 0 && (broke(maRes) || broke(signalsRes)),
+        pivots: broke(pivotsRes),
+      }),
       fetchedAt: new Date().toISOString(),
     };
   },
@@ -502,7 +608,7 @@ export const mobileApi = {
     return {
       ticker: clean,
       kap: parseMergedKap(dbKapRes.ok ? dbKapRes.value : null, liveKapRes.ok ? liveKapRes.value : null),
-      news: newsRes.ok ? parseStockNews(newsRes.value) : [],
+      news: newsRes.ok ? parseNews(newsRes.value).slice(0, STOCK_NEWS_LIMIT) : [],
       dividends: divRes.ok ? parseDividends(divRes.value) : [],
       analyst: parseAnalystSummary(recRes.ok ? recRes.value : null, targetRes.ok ? targetRes.value : null),
       earnings: earnRes.ok ? parseEarnings(earnRes.value) : [],

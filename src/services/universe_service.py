@@ -15,6 +15,9 @@ Bir çalıştırma:
      kaybolan sayı makul sınırdaysa (``max(10, %5)``) uygulanır — kısmi bir kaynak yanıtı
      evrenin yarısını "borsadan çıkmış" saymasın.
    * Tekrar görünen şirket yeniden ``listed``/aktif olur.
+   * Kodu değişen şirket (aynı ISIN, ya da tek paylı şirkette aynı KAP üye kimliği) yeni
+     satır açmaz: mevcut satırın ``ticker``'ı değişir, alarmlar, notlar, KAP arşivi ve
+     haberler aynı ``id``'de kalır. Yeni kodun satırı zaten varsa alarmlar ve notlar ona taşınır.
    * Kaynak alanı boş gelirse mevcut değer silinmez (ör. KAP düştüğünde sektör kalır).
    * ``free_float_pct`` TradingView'den yalnızca şirket için henüz resmî (KAP/MKK) değer
      yazılmamışsa (``reference_updated_at`` boş) yazılır.
@@ -30,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -37,8 +41,9 @@ from decimal import Decimal
 from typing import Any
 
 import structlog
-from sqlalchemy import desc, select
+from sqlalchemy import case, delete, desc, null, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.adapters.bist_reference import (
     IndexFile,
@@ -52,7 +57,16 @@ from src.adapters.fundamentals_reference import to_decimal
 from src.adapters.utils import MarketDataError, run_sync
 from src.core.config import settings, split_csv
 from src.core.time import utcnow
-from src.db.models import DataQualityCheck, IngestionRun
+from src.db.models import (
+    AlertRule,
+    Company,
+    DataQualityCheck,
+    IngestionRun,
+    NotificationRule,
+    PriceBar,
+    Quote,
+    StockNote,
+)
 from src.db.repositories.reference import CompanyState, UniverseRepository, quality_check
 from src.db.session import async_session_factory
 from src.services.ingestion import run_job
@@ -75,6 +89,17 @@ def extra_core_tickers() -> set[str]:
     return {t.strip().upper() for t in split_csv(settings.reference_extra_core_tickers)}
 
 
+@dataclass(frozen=True)
+class TickerChange:
+    """An existing company row that continues under a new ticker."""
+
+    company_id: uuid.UUID
+    old: str
+    new: str
+    display_name: str
+    aliases: list[str]
+
+
 @dataclass
 class UniversePlan:
     inserts: list[dict[str, Any]] = field(default_factory=list)
@@ -84,6 +109,8 @@ class UniversePlan:
     promoted: list[str] = field(default_factory=list)  # universe → core
     demoted: list[str] = field(default_factory=list)   # core → universe
     renamed: dict[str, str] = field(default_factory=dict)  # vanished ticker → ticker with the same ISIN/OID
+    ticker_changes: list[TickerChange] = field(default_factory=list)  # renamed in place (new ticker had no row)
+    successors: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # vanished row → row with the same ISIN
     missing: list[str] = field(default_factory=list)   # active rows absent from every source
     delisting_skipped: str | None = None
     notes: list[str] = field(default_factory=list)
@@ -95,6 +122,40 @@ def _tier_for(ticker: str, core_set: set[str] | None, extra_core: set[str], stat
             return state.tracking_tier
         return "core" if ticker in extra_core else "universe"
     return "core" if ticker in core_set or ticker in extra_core else "universe"
+
+
+def _ticker_changes(
+    entries: list[UniverseEntry], existing: Mapping[str, CompanyState], ignored: set[str]
+) -> dict[str, CompanyState]:
+    """New ticker → the vanished company row it continues.
+
+    The ISIN identifies one security. The KAP member id is shared by the share classes of
+    a company (ISATR/ISBTR/ISCTR), so it counts only when both sides have a single one.
+    """
+    seen = {e.ticker for e in entries}
+    vanished = [s for s in existing.values() if s.ticker not in seen and s.ticker not in ignored]
+    vanished.sort(key=lambda s: (not s.is_active, s.ticker))
+    entry_oids = Counter(e.kap_member_oid for e in entries if e.kap_member_oid)
+    row_oids = Counter(s.kap_member_oid for s in existing.values() if s.kap_member_oid)
+    changes: dict[str, CompanyState] = {}
+    taken: set[uuid.UUID] = set()
+    for by_isin in (True, False):
+        for entry in entries:
+            if entry.ticker in existing or entry.ticker in changes:
+                continue
+            for state in vanished:
+                if state.id in taken:
+                    continue
+                oid = entry.kap_member_oid
+                if by_isin:
+                    same = bool(entry.isin) and entry.isin == state.isin
+                else:
+                    same = bool(oid and oid == state.kap_member_oid and entry_oids[oid] == row_oids[oid] == 1)
+                if same:
+                    changes[entry.ticker] = state
+                    taken.add(state.id)
+                    break
+    return changes
 
 
 def plan_universe(
@@ -118,6 +179,9 @@ def plan_universe(
     extra = extra_core or set()
     official = official_titles or set()
     plan = UniversePlan()
+    entries = list(entries)
+    elsewhere = listed_elsewhere or set()
+    changes = _ticker_changes(entries, existing, elsewhere)
     seen: set[str] = set()
     by_isin: dict[str, str] = {}
     by_oid: dict[str, str] = {}
@@ -127,7 +191,7 @@ def plan_universe(
             by_isin.setdefault(entry.isin, entry.ticker)
         if entry.kap_member_oid:
             by_oid.setdefault(entry.kap_member_oid, entry.ticker)
-        state = existing.get(entry.ticker)
+        state = existing.get(entry.ticker) or changes.get(entry.ticker)
         tier = _tier_for(entry.ticker, core_set, extra, state)
         values: dict[str, Any] = {
             "exchange": "BIST",
@@ -158,6 +222,12 @@ def plan_universe(
             if tier == "core":
                 plan.promoted.append(entry.ticker)
             continue
+        if state.ticker != entry.ticker:
+            plan.renamed[state.ticker] = entry.ticker
+            names = [entry.ticker, entry.display_name, *state.aliases, state.ticker, state.display_name]
+            plan.ticker_changes.append(
+                TickerChange(state.id, state.ticker, entry.ticker, entry.display_name, list(dict.fromkeys(names)))
+            )
         values["id"] = state.id
         values.update({k: v for k, v in enrich.items() if v is not None})  # never erase a known value
         if entry.ticker in official and entry.legal_name and entry.legal_name != state.legal_name:
@@ -171,8 +241,14 @@ def plan_universe(
             plan.reactivated.append(entry.ticker)
 
     active = [s for s in existing.values() if s.is_active or s.listing_status != "delisted"]
-    elsewhere = listed_elsewhere or set()
-    plan.missing = sorted(s.ticker for s in active if s.ticker not in seen and s.ticker not in elsewhere)
+    gone = {s.ticker for s in existing.values()} - seen - elsewhere - set(plan.renamed)
+    for ticker in sorted(gone):
+        # A rename recorded earlier as "delisted" plus a new row: the ISIN still links the two.
+        isin = existing[ticker].isin
+        heir = existing.get(by_isin.get(isin, "")) if isin else None
+        if heir is not None:
+            plan.successors[existing[ticker].id] = heir.id
+    plan.missing = sorted(s.ticker for s in active if s.ticker in gone)
     for ticker in plan.missing:
         state = existing[ticker]
         successor = (by_isin.get(state.isin) if state.isin else None) or (
@@ -233,6 +309,69 @@ def _limited(values: Iterable[str]) -> list[str]:
     return items[:_DETAIL_LIST_LIMIT] + ([f"... +{len(items) - _DETAIL_LIST_LIMIT}"] if len(items) > _DETAIL_LIST_LIMIT else [])
 
 
+async def _apply_ticker_change(session: AsyncSession, change: TickerChange) -> None:
+    """Give the row its new ticker; stored prices follow, everything else hangs on ``company_id``."""
+    quiet = {"synchronize_session": False}
+    await session.execute(
+        update(Company)
+        .where(Company.id == change.company_id)
+        .values(ticker=change.new, display_name=change.display_name, aliases=change.aliases)
+        .execution_options(**quiet)
+    )
+    # Prices already read under the new code win; the old copies of the same days are dropped.
+    if (await session.execute(select(Quote.symbol).where(Quote.symbol == change.new))).scalar_one_or_none():
+        await session.execute(delete(Quote).where(Quote.symbol == change.old).execution_options(**quiet))
+    await session.execute(
+        update(Quote)
+        .where(Quote.symbol.in_((change.old, change.new)))
+        .values(symbol=change.new, company_id=change.company_id)
+        .execution_options(**quiet)
+    )
+    newer = aliased(PriceBar)
+    duplicate = (
+        select(newer.id)
+        .where(newer.symbol == change.new, newer.interval == PriceBar.interval, newer.bar_date == PriceBar.bar_date)
+        .exists()
+    )
+    await session.execute(
+        delete(PriceBar).where(PriceBar.symbol == change.old, duplicate).execution_options(**quiet)
+    )
+    await session.execute(
+        update(PriceBar)
+        .where(PriceBar.symbol.in_((change.old, change.new)))
+        .values(symbol=change.new, company_id=change.company_id)
+        .execution_options(**quiet)
+    )
+
+
+async def _move_user_rows(session: AsyncSession, old_id: uuid.UUID, new_id: uuid.UUID) -> int:
+    """Move alerts and notes to the successor's row; a note stays where the device already has one there."""
+    quiet = {"synchronize_session": False}
+    moved = 0
+    # The side of the threshold was last seen before the old ticker stopped trading: look again
+    # instead of firing on it. A spent or waiting rule (armed = false) stays as it is.
+    await session.execute(
+        update(AlertRule)
+        .where(AlertRule.company_id == old_id)
+        .values(armed=case((AlertRule.armed.is_(True), null()), else_=AlertRule.armed))
+        .execution_options(**quiet)
+    )
+    for model in (AlertRule, NotificationRule):
+        result = await session.execute(
+            update(model).where(model.company_id == old_id).values(company_id=new_id).execution_options(**quiet)
+        )
+        moved += int(result.rowcount or 0)  # type: ignore[attr-defined]
+    other = aliased(StockNote)
+    has_note = select(other.id).where(other.company_id == new_id, other.device_id == StockNote.device_id).exists()
+    result = await session.execute(
+        update(StockNote)
+        .where(StockNote.company_id == old_id, ~has_note)
+        .values(company_id=new_id)
+        .execution_options(**quiet)
+    )
+    return moved + int(result.rowcount or 0)  # type: ignore[attr-defined]
+
+
 async def apply_universe(
     session: AsyncSession,
     sources: UniverseSources,
@@ -263,8 +402,13 @@ async def apply_universe(
         listed_elsewhere=set(skipped),
     )
     notes.extend(plan.notes)
+    for change in plan.ticker_changes:
+        await _apply_ticker_change(session, change)
     inserted = await repo.insert_companies(plan.inserts)
     updated = await repo.update_companies(plan.updates)
+    moved = 0
+    for old_id, new_id in plan.successors.items():
+        moved += await _move_user_rows(session, old_id, new_id)
 
     indices_written = memberships_written = 0
     index_file = sources.index_file
@@ -310,6 +454,7 @@ async def apply_universe(
         "promoted": plan.promoted,
         "demoted": plan.demoted,
         "renamed": plan.renamed,
+        "moved_user_rows": moved,
         "delisting_skipped": plan.delisting_skipped,
         "skipped_non_equity": skipped,
         "indices": indices_written,

@@ -17,9 +17,12 @@ let state: OutboxState = EMPTY;
 const listeners = new Set<() => void>();
 let unsubscribe: (() => void) | null = null;
 let reading: Promise<void> | null = null;
+let stale = false;
 
 /** Re-read the queue (IndexedDB) and notify subscribers. */
 export function refreshOutboxState(): Promise<void> {
+  // A change that arrives during a read may not be in it: read once more afterwards.
+  if (reading) stale = true;
   reading ??= listOutbox()
     .then((entries) => {
       state = { entries, ...outboxCounts(entries), loaded: true };
@@ -28,6 +31,10 @@ export function refreshOutboxState(): Promise<void> {
     .catch(() => undefined)
     .finally(() => {
       reading = null;
+      if (stale) {
+        stale = false;
+        void refreshOutboxState();
+      }
     });
   return reading;
 }

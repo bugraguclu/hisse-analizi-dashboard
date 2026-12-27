@@ -1,14 +1,17 @@
 """Sector medians (/sectors, /fundamentals/{t}/sector) and the screener's KAP sector annotation."""
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from src.adapters.fundamentals_reference import DividendRecord
 from src.adapters.utils import MarketDataError
 from src.api import routers_sectors
+from src.core.time import utcnow
 from src.db.repositories.sectors import ListedStock, RatioRow
 from src.services import sector_service
 from src.services.sector_service import (
@@ -291,3 +294,118 @@ def test_sector_routes_map_errors(client, monkeypatch):
     response = client.get("/sectors")
     assert response.status_code == 503
     assert response.json()["detail"] == "Sektör verileri şu anda alınamıyor"
+
+
+# ---------------------------------------------------------------------------
+# Screener rows valued like the stock page
+# ---------------------------------------------------------------------------
+
+def _valuation(**overrides) -> DbInputs:
+    return DbInputs(
+        stocks=[_stock("AAA", "BANKALAR")],
+        ratios={"AAA": {"roe": 21.456, "ev_ebitda": -3.0}},
+        ratio_periods={"AAA": "2026/09"},
+        loaded_at=datetime(2026, 9, 27),
+        **{"earnings": {"AAA": 50.0}, "equity": {"AAA": 400.0}, "capital": {"AAA": 100.0}, **overrides},
+    )
+
+
+def _scan(**overrides) -> dict:
+    # Provider: 98 shares (treasury left out), valued at the previous close of 10.
+    row = {"symbol": "AAA", "close": 11.0, "change_pct": 10.0, "market_cap": 980.0, "pe": 30.0, "pb": 9.0,
+           "roe": 1.0, "net_margin": 2.0, "ev_ebitda": 4.0}
+    return {**row, **overrides}
+
+
+def test_screener_rows_use_the_stock_page_definitions():
+    from src.services import market_service
+
+    row = _scan()
+    (valued,) = sector_service.apply_store_valuation([row], _valuation())
+    cap = market_service.share_count(None, 100.0).market_cap(11.0)
+    assert valued["market_cap"] == cap == 1100
+    assert valued["pe"] == market_service.price_to_earnings(cap, 50.0, None)[0] == 22.0
+    assert valued["pb"] == market_service.price_to_book(cap, 400.0, None)[0] == 2.75
+    assert valued["roe"] == 21.46
+    assert "net_margin" not in valued  # the store has statements but no margin (a bank)
+    assert "ev_ebitda" not in valued  # negative multiple
+    assert row == _scan()  # the cached scan is not modified
+
+
+@pytest.mark.parametrize(("earnings", "pe", "loss"), [(-5.0, None, True), (0.0, None, None), (50.0, 22.0, None)])
+def test_screener_loss_flag_follows_the_stored_earnings(earnings, pe, loss):
+    (valued,) = sector_service.apply_store_valuation([_scan(loss=True)], _valuation(earnings={"AAA": earnings}))
+    assert (valued.get("pe"), valued.get("loss")) == (pe, loss)
+
+
+def test_screener_uses_the_market_share_count_after_a_bonus_issue():
+    # 200 shares trade, the last balance sheet still says 100.
+    (valued,) = sector_service.apply_store_valuation([_scan(market_cap=2000.0)], _valuation())
+    assert valued["market_cap"] == 2200
+
+
+def test_screener_keeps_provider_figures_without_stored_statements():
+    row = _scan(symbol="ZZZ")
+    assert sector_service.apply_store_valuation([row], _valuation()) == [row]
+    (partial,) = sector_service.apply_store_valuation([_scan()], _valuation(earnings={}, equity={}))
+    assert (partial["pe"], partial["pb"], partial["market_cap"]) == (30.0, 9.0, 1100)
+
+
+def test_screener_negative_equity_has_no_price_to_book():
+    (valued,) = sector_service.apply_store_valuation([_scan()], _valuation(equity={"AAA": -10.0}))
+    assert "pb" not in valued
+
+
+def test_screener_rows_survive_missing_prices():
+    rows = [{"symbol": "AAA"}, {"symbol": "AAA", "close": None, "change_pct": -100.0}, "bozuk"]
+    valued = sector_service.apply_store_valuation(rows, _valuation())
+    assert valued[2] == "bozuk"
+    assert all("market_cap" not in row for row in valued[:2])
+
+
+def _dividend(days_ago: int, gross_rate: str, total: str | None) -> DividendRecord:
+    return DividendRecord(utcnow().date() - timedelta(days=days_ago), Decimal(gross_rate), None,
+                          Decimal(total) if total else None)
+
+
+def test_dividend_yield_is_what_the_stock_page_counts_as_the_last_twelve_months():
+    # THYAO, 26 Dec 2026: TradingView still gives 2.04 % for the two 2025 payments; the stock page says none.
+    old = [_dividend(480, "344.2029", "344"), _dividend(558, "344.2029", "344")]
+    row = _scan(dividend_yield=2.04)
+    (thyao,) = sector_service.apply_store_valuation([row], _valuation(dividends={"AAA": old}))
+    assert thyao["dividend_yield"] == 0.0
+    # 0.55 TL paid on 100 shares at 11 TL; the payment ahead is not counted yet.
+    paid = [_dividend(-30, "100", "100"), _dividend(90, "55", "55"), *old]
+    (payer,) = sector_service.apply_store_valuation([row], _valuation(dividends={"AAA": paid}))
+    assert payer["dividend_yield"] == 5.0
+    # No stored dividends is not "pays none": the provider's figure stays.
+    (unknown,) = sector_service.apply_store_valuation([row], _valuation())
+    assert unknown["dividend_yield"] == 2.04
+
+
+def test_dividend_yield_counts_the_shares_of_a_later_bonus_issue():
+    # 1 TL on 100 shares, then a 100 % bonus: 0.50 TL per share of today's 200.
+    db = _valuation(capital={"AAA": 200.0}, dividends={"AAA": [_dividend(60, "100", "100")]})
+    (valued,) = sector_service.apply_store_valuation([_scan(market_cap=2000.0)], db)
+    assert valued["dividend_yield"] == round(0.5 / 11 * 100, 2)
+
+
+async def test_stored_dividends_reach_the_table_inputs(pg_session, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from src.db.models import Company, Dividend
+
+    company = Company(ticker="THYAO", legal_name="THY", display_name="THY", listing_status="listed")
+    pg_session.add(company)
+    await pg_session.flush()
+    pg_session.add(Dividend(company_id=company.id, source="isyatirim", ex_date=date(2025, 9, 2),
+                            gross_rate_pct=Decimal("344.2029"), total_amount=Decimal("4750000000"), fetched_at=utcnow()))
+    await pg_session.commit()
+
+    @asynccontextmanager
+    async def session():
+        yield pg_session
+
+    monkeypatch.setattr(sector_service, "async_session_factory", session)
+    db = await sector_service._db_inputs.__wrapped__()
+    assert [r.ex_date for r in db.dividends["THYAO"]] == [date(2025, 9, 2)]

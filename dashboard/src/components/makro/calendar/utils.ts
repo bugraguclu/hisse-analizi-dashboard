@@ -10,6 +10,7 @@ import {
   TAG_LABELS,
   tagSearchText,
 } from "./i18n";
+import { formatParsedPeriod, parsePeriod } from "./period";
 import {
   CALENDAR_TAGS,
   type CalendarData,
@@ -186,25 +187,12 @@ export function localizeRows(rows: CalendarRow[], locale: Locale): CalendarRow[]
   });
 }
 
-const MONTH_ABBR = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-
-function monthOf(name: string): number | null {
-  const index = MONTH_ABBR.indexOf(name.slice(0, 3).toLowerCase());
-  return index >= 0 && /^[a-z]{3,4}$/i.test(name) ? index + 1 : null;
-}
-
-/** TradingView's period ("Aug", "Sep/04", "Q3") in the UI language; doviz.com's Turkish labels stay as they are. */
+/** The source's period ("Nov. 2026", "w/o Nov. 23, 2026", "Q3") in the UI language; doviz.com's Turkish labels stay as they are. */
 export function formatPeriod(row: Pick<CalendarRow, "period" | "referenceDate" | "date">, locale: Locale): string | null {
   const period = row.period;
   if (!period) return null;
-  const quarter = period.match(/^Q([1-4])$/);
-  if (quarter) return { tr: `${quarter[1]}. Çeyrek`, en: `Q${quarter[1]}`, fr: `T${quarter[1]}` }[locale];
-  const year = (row.referenceDate ?? row.date).slice(0, 4);
-  const week = period.match(/^([A-Za-z]{3,4})\/(\d{1,2})$/);
-  const month = monthOf(week ? week[1] : period);
-  if (month === null) return period;
-  const day = `${year}-${String(month).padStart(2, "0")}-${week ? week[2].padStart(2, "0") : "01"}`;
-  return formatDay(day, locale, week ? { day: "numeric", month: "short" } : { month: "short" });
+  const parsed = parsePeriod(period);
+  return parsed ? formatParsedPeriod(parsed, locale, Number(row.date.slice(0, 4))) : period;
 }
 
 function countries(value: unknown): Array<{ code: string; name: string }> {
@@ -368,7 +356,8 @@ export function defaultWindow(today: string): DayRange {
 
 /**
  * The window to request for `range`: `null` (the backend default) while the range fits in
- * it, else the whole months around the range — at most MAX_WINDOW_DAYS, a longer range is cut.
+ * it, else the whole months around the range, or the range itself when those months exceed
+ * MAX_WINDOW_DAYS; a range longer than that is cut at the end.
  */
 export function fetchWindowFor(range: DayRange | null, today: string | null): DayRange | null {
   if (!range || !today) return null;
@@ -376,7 +365,9 @@ export function fetchWindowFor(range: DayRange | null, today: string | null): Da
   if (range.from >= base.from && range.to <= base.to) return null;
   const from = startOfMonth(range.from);
   const to = endOfMonth(range.to);
-  return daysBetween(from, to) + 1 > MAX_WINDOW_DAYS ? { from, to: addDays(from, MAX_WINDOW_DAYS - 1) } : { from, to };
+  if (daysBetween(from, to) + 1 <= MAX_WINDOW_DAYS) return { from, to };
+  const last = addDays(range.from, MAX_WINDOW_DAYS - 1);
+  return { from: range.from, to: range.to < last ? range.to : last };
 }
 
 const DATED_PRESETS: Array<Exclude<RangePreset, "all" | "custom">> = [
@@ -621,7 +612,12 @@ const SCALE_WORDS: Record<Locale, Record<string, string>> = {
 const CURRENCY_SYMBOLS: Record<string, string> = { TRY: "₺", INR: "₹", BRL: "R$", RUB: "₽", KRW: "₩" };
 
 function withUnit(number: string, parsed: Pick<ParsedValue, "percent" | "suffix">, locale: Locale, unit?: string | null): string {
-  if (parsed.percent || unit === "%") return locale === "tr" ? `%${number}` : locale === "fr" ? `${number} %` : `${number}%`;
+  if (parsed.percent || unit === "%") {
+    if (locale !== "tr") return locale === "fr" ? `${number} %` : `${number}%`;
+    // Turkish puts the sign before the percent sign: "-%0,3", as everywhere else on the site.
+    const sign = /^[+\-−]/.test(number) ? number[0] : "";
+    return `${sign}%${number.slice(sign.length)}`;
+  }
   if (unit === "cf") return `${number} ${parsed.suffix}cf`; // natural-gas storage, "76 Bcf"
   const scale = parsed.suffix ? (SCALE_WORDS[locale][parsed.suffix] ?? parsed.suffix) : "";
   const currency = unit ? (CURRENCY_SYMBOLS[unit] ?? unit) : "";
@@ -635,15 +631,15 @@ function withUnit(number: string, parsed: Pick<ParsedValue, "percent" | "suffix"
 }
 
 /**
- * Source value in the UI language: "%1,84" → "1.84%" (en); "-5,24B" in dollars → "-5,24 mr $"
- * (tr), "-$5.24B" (en). doviz.com's plain Turkish notation stays as printed, and so does text
+ * Source value in the UI language: "%1,84" → "1.84%" (en); "-5,24B" in dollars → "-5,24 mr $",
+ * "%-0,3" → "-%0,3" (tr), "-$5.24B" (en). doviz.com's plain Turkish notation stays as printed, and so does text
  * that is not a number.
  */
 export function formatValue(raw: string | null, locale: Locale, unit?: string | null): string {
   if (!raw) return EMPTY_VALUE;
   const parsed = parseValue(raw);
   if (!parsed) return raw;
-  if (locale === "tr" && !parsed.suffix && (!unit || unit === "%")) return raw;
+  if (locale === "tr" && !parsed.suffix && !parsed.percent && !unit) return raw;
   return withUnit(formatNumberIn(parsed.value, parsed.decimals, locale), parsed, locale, unit);
 }
 
@@ -691,8 +687,8 @@ export function formatDuration(ms: number, locale: Locale): string {
 // ---------------------------------------------------------------------------
 
 function csvCell(value: string, separator: string): string {
-  // Neutralize spreadsheet formulas; negative numbers ("-5,24") stay numbers.
-  const safe = /^[=+@\t\r]/.test(value) || /^-[^\d]/.test(value) ? `'${value}` : value;
+  // Neutralize spreadsheet formulas; negative numbers ("-5,24", "-%0,3", "-$5.24B") stay as they are.
+  const safe = /^[=+@\t\r]/.test(value) || /^-(?![%\p{Sc}]?\d|$)/u.test(value) ? `'${value}` : value;
   return /["\n\r]/.test(safe) || safe.includes(separator) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

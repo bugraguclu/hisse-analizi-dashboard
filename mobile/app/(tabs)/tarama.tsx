@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BottomSheetModal from "../../components/BottomSheetModal";
 import { EmptyCard, ErrorCard, FreshnessBanner, LoadingBlock } from "../../components/StatusViews";
-import { ChangePill, Chip, Icon, IconButton, ScreenHeader, Touchable, trTitleCase, usePullToRefresh } from "../../components/ui";
+import { ChangePill, Chip, Icon, IconButton, ScreenHeader, Touchable, trTitleCase, trUpper, usePullToRefresh } from "../../components/ui";
 import { SheetNoDrag, SheetScrollView } from "../../components/SwipeDismissSheet";
 import { mobileApi } from "../../lib/api";
 import {
@@ -40,9 +40,9 @@ import {
   PRESET_BY_ID,
   RANGE_BY_KEY,
   RANGE_GROUPS,
-  resolvePresetId,
   ROW_SIGNAL_LABELS,
   rowSignals,
+  screenerStateFromLink,
   SCREENER_PRESETS,
   sortLabel,
   sortOptionsForView,
@@ -57,11 +57,12 @@ import {
   type RangeKey,
   type RecFilter,
   type ScreenerFilterState,
+  type ScreenerLinkParams,
   type ScreenerStockRow,
   type SortKey,
 } from "../../lib/screener";
-import { BorderRadius, FontSize, Spacing, useThemeColors } from "../../lib/theme";
-import { useResource } from "../../lib/useResource";
+import { BorderRadius, FontSize, Spacing, useThemeColors, MaxFontScale } from "../../lib/theme";
+import { isFetching, useResource } from "../../lib/useResource";
 import { useStockActions } from "../../lib/useStockActions";
 
 type FilterSheetTab = "presets" | "universe" | "advanced";
@@ -125,42 +126,23 @@ function formatScreenerField(row: ScreenerStockRow, field: NumericField): string
 }
 
 export default function TaramaScreen() {
-  const params = useLocalSearchParams<{ preset?: string; sector?: string; index?: string; q?: string }>();
+  const { preset, sector, index, q, view, sort, dir, at } = useLocalSearchParams<
+    Partial<Record<keyof ScreenerLinkParams | "at", string>>
+  >();
   const router = useRouter();
   const stockActions = useStockActions();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
 
-  const [filters, setFilters] = useState<ScreenerFilterState>(() => {
-    const base: ScreenerFilterState = {
-      ...DEFAULT_SCREENER_STATE,
-      q: params.q?.trim() ?? "",
-      sector: params.sector?.trim() ?? "",
-      index: params.index?.trim().toUpperCase() ?? "",
-    };
-    const presetId = resolvePresetId(params.preset);
-    return presetId ? toggleScreenerPreset(base, presetId) : base;
-  });
+  const [filters, setFilters] = useState<ScreenerFilterState>(
+    () => screenerStateFromLink({ preset, sector, index, q, view, sort, dir }) ?? DEFAULT_SCREENER_STATE,
+  );
 
-  // Sync deep-link param changes in place while tab is already mounted.
+  // The tab stays mounted: apply later links in place. `at` changes when the same link is opened again.
   useEffect(() => {
-    if (params.preset === undefined && params.sector === undefined && params.index === undefined && params.q === undefined) {
-      return;
-    }
-    setFilters((prev) => {
-      let next: ScreenerFilterState = {
-        ...prev,
-        q: params.q !== undefined ? params.q.trim() : prev.q,
-        sector: params.sector !== undefined ? params.sector.trim() : prev.sector,
-        index: params.index !== undefined ? params.index.trim().toUpperCase() : prev.index,
-      };
-      const presetId = resolvePresetId(params.preset);
-      if (presetId && !next.presets.includes(presetId)) {
-        next = toggleScreenerPreset({ ...next, presets: [] }, presetId);
-      }
-      return next;
-    });
-  }, [params.index, params.preset, params.q, params.sector]);
+    const linked = screenerStateFromLink({ preset, sector, index, q, view, sort, dir });
+    if (linked) setFilters(linked);
+  }, [at, dir, index, preset, q, sector, sort, view]);
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterTab, setFilterTab] = useState<FilterSheetTab>("presets");
@@ -174,7 +156,7 @@ export default function TaramaScreen() {
     isEmpty: (data) => !data.rows || data.rows.length === 0,
   });
 
-  const pull = usePullToRefresh(universe.reload, universe.refreshing);
+  const pull = usePullToRefresh(universe.reload, isFetching(universe));
 
   const sectorLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -289,7 +271,7 @@ export default function TaramaScreen() {
           <View style={styles.stockTopRow}>
             <View style={styles.stockIdentity}>
               <View style={styles.tickerLine}>
-                <Text style={[styles.tickerText, { color: colors.textPrimary }]}>{item.symbol}</Text>
+                <Text maxFontSizeMultiplier={MaxFontScale.title} numberOfLines={1} style={[styles.tickerText, { color: colors.textPrimary }]}>{item.symbol}</Text>
                 {item.recommendation ? (
                   <View
                     style={[
@@ -309,6 +291,7 @@ export default function TaramaScreen() {
                     ]}
                   >
                     <Text
+                      maxFontSizeMultiplier={MaxFontScale.title}
                       style={{
                         fontSize: 10,
                         fontWeight: "700",
@@ -325,14 +308,14 @@ export default function TaramaScreen() {
                   </View>
                 ) : null}
               </View>
-              <Text style={[styles.companyName, { color: colors.textMuted }]} numberOfLines={1}>
+              <Text maxFontSizeMultiplier={MaxFontScale.title} style={[styles.companyName, { color: colors.textMuted }]} numberOfLines={1}>
                 {item.name ?? EMPTY_VALUE}
                 {sectorName ? ` · ${sectorName}` : ""}
               </Text>
             </View>
 
             <View style={styles.priceCol}>
-              <Text style={[styles.priceText, { color: colors.textPrimary }]}>
+              <Text maxFontSizeMultiplier={MaxFontScale.title} style={[styles.priceText, { color: colors.textPrimary }]}>
                 {formatPrice(item.close)}
               </Text>
               <ChangePill value={change} size="sm" />
@@ -345,6 +328,7 @@ export default function TaramaScreen() {
               return (
                 <View key={field} style={[styles.metricCell, { width: metricWidth }]}>
                   <Text
+                    maxFontSizeMultiplier={MaxFontScale.title}
                     style={[styles.metricLabel, { color: sorted ? colors.accent : colors.textMuted }]}
                     numberOfLines={1}
                   >
@@ -352,6 +336,7 @@ export default function TaramaScreen() {
                     {sorted ? (filters.dir === "asc" ? " ↑" : " ↓") : ""}
                   </Text>
                   <Text
+                    maxFontSizeMultiplier={MaxFontScale.title}
                     style={[
                       styles.metricValue,
                       { color: sorted ? colors.textPrimary : colors.textSecondary },
@@ -399,6 +384,7 @@ export default function TaramaScreen() {
           autoCorrect={false}
           returnKeyType="search"
           clearButtonMode="never"
+          maxFontSizeMultiplier={MaxFontScale.control}
           style={[styles.searchInput, { color: colors.textPrimary }]}
         />
         {filters.q ? (
@@ -450,8 +436,9 @@ export default function TaramaScreen() {
               accessibilityState={{ selected: active }}
             >
               <Text
+                maxFontSizeMultiplier={MaxFontScale.control}
                 style={{
-                  color: active ? "#ffffff" : colors.textSecondary,
+                  color: active ? colors.onAccent : colors.textSecondary,
                   fontSize: 11,
                   fontWeight: active ? "700" : "500",
                 }}
@@ -566,6 +553,7 @@ export default function TaramaScreen() {
       {universe.data ? (
         <View style={styles.summaryBar}>
           <Text
+            maxFontSizeMultiplier={MaxFontScale.control}
             style={[styles.countText, { color: colors.textSecondary }]}
             accessibilityLabel={`${universe.data.rows.length} hisseden ${filteredRows.length} eşleşme, ${breadth.up} yükselen, ${breadth.down} düşen`}
           >
@@ -581,7 +569,7 @@ export default function TaramaScreen() {
             accessibilityHint="Sıralama seçeneklerini açar"
           >
             <Icon name="arrow.up.arrow.down" size={11} color={colors.accent} weight="semibold" />
-            <Text style={{ color: colors.accent, fontSize: FontSize.xs, fontWeight: "600" }}>{activeSortLabel}</Text>
+            <Text maxFontSizeMultiplier={MaxFontScale.control} style={{ color: colors.accent, fontSize: FontSize.xs, fontWeight: "600" }}>{activeSortLabel}</Text>
           </Touchable>
         </View>
       ) : null}
@@ -711,7 +699,7 @@ export default function TaramaScreen() {
               return (
                 <View key={group.id} style={styles.groupBlock}>
                   <Text style={[styles.groupTitle, { color: colors.textMuted }]}>
-                    {group.label.toUpperCase()}
+                    {trUpper(group.label)}
                   </Text>
                   {items.map((preset) => {
                     const active = filters.presets.includes(preset.id);
@@ -999,7 +987,7 @@ export default function TaramaScreen() {
               style={[styles.applyBtn, { backgroundColor: colors.accent }]}
               onPress={() => setFilterOpen(false)}
             >
-              <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: FontSize.sm }}>
+              <Text style={{ color: colors.onAccent, fontWeight: "700", fontSize: FontSize.sm }}>
                 {filteredRows.length} hisseyi göster
               </Text>
             </TouchableOpacity>

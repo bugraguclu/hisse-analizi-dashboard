@@ -108,23 +108,24 @@ function AttachmentText({ attachment, open, kapLink }: { attachment: Attachment;
   const { t, tp } = useEventsI18n();
   return (
     <details open={open} className="group rounded-md border border-border">
-      <summary className="flex cursor-pointer list-none items-start gap-2 px-3 py-2 text-[13px] text-foreground [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-start gap-2 px-3 py-2 pointer-coarse:py-3 text-ui text-foreground [&::-webkit-details-marker]:hidden">
         <Paperclip aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 break-all font-medium">{attachment.name}</span>
         {attachment.pages ? (
           <span className="shrink-0 text-xs text-muted-foreground">{tp("drawer.attachment.pages", attachment.pages)}</span>
         ) : null}
-        <ChevronDown aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        <ChevronDown aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground motion-turn group-open:rotate-180" />
       </summary>
       <div className="space-y-2 border-t border-border px-3 py-2">
         <p className="text-xs text-muted-foreground">
           {t(attachment.status === "ocr" ? "drawer.attachment.ocr" : "drawer.attachment.extracted")}
         </p>
         <pre
+          lang="tr"
           role="region"
           aria-label={t("drawer.attachment.textLabel", { name: attachment.name })}
           tabIndex={0}
-          className="max-h-[28rem] overflow-auto whitespace-pre rounded bg-surface p-2 font-mono text-[11px] leading-snug text-foreground scrollbar-thin focus-visible:outline-2 focus-visible:outline-ring"
+          className="max-h-[28rem] overflow-auto whitespace-pre rounded-sm bg-surface p-2 font-mono text-2xs leading-snug text-foreground scrollbar-thin focus-visible:outline-2 focus-visible:outline-ring"
         >
           {attachment.text}
         </pre>
@@ -199,7 +200,7 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
   const firstText = attachments.findIndex((item) => item.status === "text" || item.status === "ocr");
 
   if (groups.length === 0 && attachments.length === 0) {
-    return <p className="text-[13px] text-muted-foreground">{t("drawer.contentEmpty")}</p>;
+    return <p className="text-ui text-muted-foreground">{t("drawer.contentEmpty")}</p>;
   }
 
   const kapLink = (children: ReactNode) =>
@@ -223,13 +224,13 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
         switch (group.kind) {
           case "heading":
             return (
-              <h4 key={index} className="pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground first:pt-0">
+              <h4 key={index} lang="tr" className="pt-2 text-2xs font-semibold text-muted-foreground first:pt-0">
                 {group.text}
               </h4>
             );
           case "fields":
             return (
-              <dl key={index} className="grid grid-cols-1 gap-x-5 gap-y-1 text-[13px] sm:grid-cols-[minmax(8rem,13rem)_minmax(0,1fr)] sm:gap-y-2">
+              <dl key={index} lang="tr" className="grid grid-cols-1 gap-x-5 gap-y-1 text-ui sm:grid-cols-[minmax(8rem,13rem)_minmax(0,1fr)] sm:gap-y-2">
                 {group.fields.map((field, fieldIndex) => (
                   <Fragment key={fieldIndex}>
                     <dt className="text-muted-foreground">{field.label}</dt>
@@ -240,7 +241,7 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
             );
           case "text":
             return (
-              <div key={index} className="space-y-3">
+              <div key={index} lang="tr" className="space-y-3">
                 {group.paragraphs.map((paragraph, paragraphIndex) => (
                   <p key={paragraphIndex} className="whitespace-pre-line break-words text-sm leading-relaxed text-foreground">
                     {paragraph}
@@ -261,7 +262,7 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
 
       {attachments.length > 0 ? (
         <section className="space-y-2 border-t border-border pt-4">
-          <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("drawer.attachments")}</h4>
+          <h4 className="text-2xs font-semibold text-muted-foreground">{t("drawer.attachments")}</h4>
           <ul className="space-y-2">
             {attachments.map((attachment, index) => {
               if (attachment.status === "text" || attachment.status === "ocr") {
@@ -273,7 +274,7 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
               }
               const note = attachment.status ? STATUS_NOTE[attachment.status] : undefined;
               return (
-                <li key={`${attachment.name}-${index}`} className="flex items-start gap-2 text-[13px] text-foreground">
+                <li key={`${attachment.name}-${index}`} className="flex items-start gap-2 text-ui text-foreground">
                   <Paperclip aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   <span className="min-w-0">
                     <span className="break-all">{attachment.name}</span>

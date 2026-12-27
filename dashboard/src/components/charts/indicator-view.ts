@@ -48,6 +48,15 @@ export function statusOf(def: IndicatorDef, config: IndicatorConfig, context: Om
   return "ok";
 }
 
+/**
+ * Axis step of a price-format indicator: a cent, or two significant digits when the whole
+ * line stays below 0.1 (ATR in dollars or grams of gold), as `formatChartPrice` prints them.
+ */
+function priceStep(output: IndicatorOutput | null): number {
+  const peak = output ? peakOf(output) : 0;
+  return peak === 0 || peak >= 0.1 ? 0.01 : 10 ** -Math.min(6, 1 - Math.floor(Math.log10(peak)));
+}
+
 export function buildIndicatorView(config: IndicatorConfig, context: IndicatorContext): IndicatorView {
   const def = INDICATORS[config.kind];
   const status = statusOf(def, config, context);
@@ -57,7 +66,7 @@ export function buildIndicatorView(config: IndicatorConfig, context: IndicatorCo
   switch (def.format) {
     case "price":
       format = context.priceFormat;
-      minMove = 0.01;
+      minMove = priceStep(output);
       break;
     case "fixed2":
       format = (value) => formatNumber(value, 2);

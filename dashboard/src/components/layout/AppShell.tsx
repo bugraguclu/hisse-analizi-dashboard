@@ -2,6 +2,7 @@
 
 import { isFeatureEnabled } from "@/lib/demo";
 import { useLocale } from "@/lib/locale-context";
+import { AlertsRuntime } from "@/components/alerts/AlertsRuntime";
 import { AssistantPanel } from "@/components/assistant/AssistantPanel";
 import { StartupRecovery } from "@/components/shared/StartupRecovery";
 import { WorkspaceBackupDialog } from "@/components/workspace/WorkspaceBackupDialog";
@@ -49,6 +50,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <AssistantPanel />
       {isFeatureEnabled("serviceWorker") ? <ServiceWorkerManager /> : null}
       {isFeatureEnabled("mutations") ? <OutboxManager /> : null}
+      {isFeatureEnabled("pushNotifications") ? <AlertsRuntime /> : null}
     </ShellProvider>
   );
 }

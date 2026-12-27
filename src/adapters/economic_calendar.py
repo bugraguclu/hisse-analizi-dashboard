@@ -39,7 +39,7 @@ import httpx
 import structlog
 from bs4 import BeautifulSoup
 
-from src.adapters.economic_calendar_titles import learned_importance, translate_title
+from src.adapters.economic_calendar_titles import clean_title, is_minor_series, learned_importance, translate_title
 from src.adapters.utils import InvalidInputError, MarketDataError, cached, error_payload, get_http_client, run_sync
 
 logger = structlog.get_logger(__name__)
@@ -236,7 +236,7 @@ _TAG_PATTERNS_EN: tuple[tuple[str, str], ...] = (
         "consumer",
         r"retail sales|household (?:spending|consumption)|personal (?:income|spending)|consumer (?:credit|spending)"
         r"|(?:vehicle|car|auto) (?:sales|registrations)|\bredbook\b|\bbrc\b|(?:private|final) consumption|motor vehicle"
-        r"|passenger car|total vehicle|distributive trades|consumer spending",
+        r"|passenger car|total vehicle|distributive trades|consumer spending|truck sales",
     ),
     (
         "housing",
@@ -258,7 +258,7 @@ _TAG_PATTERNS_EN: tuple[tuple[str, str], ...] = (
     (
         "energy",
         r"\beia\b|\bapi crude|baker hughes|\biea\b|crude|\boil\b|natural gas|\bwasde\b|\bnopa\b|grain|commodit"
-        r"|gasoline|heating oil|distillate|refinery|cushing|\bopec\b",
+        r"|gasoline|heating oil|distillate|refinery|cushing|\bopec\b|ethanol|soybean|rig count",
     ),
     ("auction", r"auction"),
     (
@@ -620,6 +620,8 @@ def _add_months(day: date, count: int) -> date:
 
 def resolve_window(start: date | None, end: date | None, today: date) -> tuple[date, date]:
     """The days a request covers: last month → next month by default; one bound → the month beside it."""
+    if any(day is not None and not 1900 <= day.year <= 2200 for day in (start, end)):
+        raise InvalidInputError("Geçersiz tarih aralığı.")  # month arithmetic would leave the calendar
     if start is None and end is None:
         start, end = _add_months(today, -1), _add_months(today, 2) - timedelta(days=1)
     elif start is None:
@@ -693,23 +695,51 @@ def _reference_day(value: Any) -> date | None:
         return None
 
 
+_PERIOD_QUARTER_RE = re.compile(r"Q([1-4])(?: (\d{4}))?")
+_PERIOD_OLD_DAY_RE = re.compile(r"([A-Za-z]{3,4})/(\d{1,2})")
+_PERIOD_US_DAY_RE = re.compile(r"([A-Za-z]{3,4})\.? (\d{1,2}), (\d{4})")
+_PERIOD_DAY_RE = re.compile(r"(\d{1,2}) ([A-Za-z]{3,4})\.? (\d{4})")
+_PERIOD_MONTH_RE = re.compile(r"([A-Za-z]{3,4})\.?(?: (\d{4}))?")
+
+
+def _period_tr(text: str) -> str | None:
+    """One period without the week prefix; ``None`` when the shape is unknown."""
+    if match := _PERIOD_QUARTER_RE.fullmatch(text):
+        return f"{match[1]}. Çeyrek {match[2]}" if match[2] else f"{match[1]}. Çeyrek"
+    for pattern, order in ((_PERIOD_OLD_DAY_RE, (1, 2, None)), (_PERIOD_US_DAY_RE, (1, 2, 3)), (_PERIOD_DAY_RE, (2, 1, 3))):
+        if match := pattern.fullmatch(text):
+            month = _EN_MONTHS.get(match[order[0]].lower())
+            if not month:
+                return None
+            label = f"{int(match[order[1]])} {_TR_MONTH_ABBR[month - 1]}"
+            return f"{label} {match[order[2]]}" if order[2] else label
+    if match := _PERIOD_MONTH_RE.fullmatch(text):
+        month = _EN_MONTHS.get(match[1].lower())
+        if not month:
+            return None
+        return f"{_TR_MONTH_ABBR[month - 1]} {match[2]}" if match[2] else _TR_MONTH_ABBR[month - 1]
+    return None
+
+
 def period_label_tr(period: str | None) -> str | None:
-    """TradingView ``"Aug"`` / ``"Sep/04"`` / ``"Q3"`` → ``"Ağu"`` / ``"4 Eyl"`` / ``"3. Çeyrek"``."""
+    """TradingView's release period in Turkish. It has written them two ways:
+    ``"Aug"`` / ``"Sep/04"`` / ``"Q3"`` and, later, ``"Aug. 2026"`` / ``"Sep. 4, 2026"`` /
+    ``"4 Sep 2026"`` / ``"w/o Sep. 4, 2026"`` (week of) / ``"Q3 2026"`` → ``"Ağu 2026"`` /
+    ``"4 Eyl 2026"`` / ``"4 Eyl 2026 haftası"`` / ``"3. Çeyrek 2026"``. Unknown shapes pass through."""
     if not period:
         return None
-    if match := re.fullmatch(r"Q([1-4])", period):
-        return f"{match.group(1)}. Çeyrek"
-    if match := re.fullmatch(r"([A-Za-z]{3,4})/(\d{1,2})", period):
-        month = _EN_MONTHS.get(match.group(1).lower())
-        return f"{int(match.group(2))} {_TR_MONTH_ABBR[month - 1]}" if month else period
-    month = _EN_MONTHS.get(period.lower())
-    return _TR_MONTH_ABBR[month - 1] if month else period
+    text = " ".join(period.split())
+    week = text.lower().startswith("w/o ")
+    label = _period_tr(text[4:] if week else text)
+    if label is None:
+        return period
+    return f"{label} haftası" if week else label
 
 
 def tradingview_record(event: Mapping[str, Any]) -> dict[str, Any] | None:
     """One TradingView event → a calendar row (the doviz.com rows' shape); ``None`` when unusable."""
     code = str(event.get("country") or "").upper()
-    title_en = _text(event.get("title"))
+    title_en = clean_title(_text(event.get("title")) or "")
     if code not in CALENDAR_COUNTRIES or not title_en:
         return None
     try:
@@ -739,9 +769,11 @@ def tradingview_record(event: Mapping[str, Any]) -> dict[str, Any] | None:
     scale_text = (_text(event.get("scale")) or "").upper()
     scale = scale_text if scale_text in _SCALES else None
     level = event.get("importance")
-    importance = learned_importance(code, title_en) or (
-        _TRADINGVIEW_IMPORTANCE.get(level, "low") if isinstance(level, int) else "low"
-    )
+    if is_minor_series(title_en) or not isinstance(level, int):
+        fallback = "low"
+    else:
+        fallback = _TRADINGVIEW_IMPORTANCE.get(level, "low")
+    importance = learned_importance(code, title_en) or fallback
     period_tr = period_label_tr(period)
     reference = _reference_day(event.get("referenceDate"))
     event_id = _text(event.get("id"))

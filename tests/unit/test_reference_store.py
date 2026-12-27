@@ -87,6 +87,35 @@ async def test_dividends_live_then_store_then_stale(pg_session, providers, monke
     assert stale == live and providers.count == 2
 
 
+async def test_empty_dividend_answer_does_not_hide_the_stored_payments(pg_session, providers, monkeypatch):
+    await company(pg_session)
+    live, _ = await svc.get_dividends(pg_session, "THYAO")
+    await pg_session.execute(update(Dividend).values(fetched_at=utcnow() - timedelta(days=3)))
+    await pg_session.commit()
+
+    async def empty(ticker):
+        return fr.SermayeBundle(dividends=[], capital_increases=[], recommendation=None)
+
+    monkeypatch.setattr(svc, "fetch_sermaye", empty)
+    body, meta = await svc.get_dividends(pg_session, "THYAO")
+    assert body == live
+    assert meta.stale and meta.notes == [svc.NOTE_EMPTY_PROVIDER]
+
+
+async def test_fresh_dividends_leave_out_copies_that_may_miss_a_payment(pg_session, providers):
+    await company(pg_session)
+    await company(pg_session, "GARAN")
+    await svc.get_dividends(pg_session, "THYAO")
+    await svc.get_dividends(pg_session, "GARAN")
+    old = select(Company.id).where(Company.ticker == "GARAN").scalar_subquery()
+    await pg_session.execute(
+        update(Dividend).where(Dividend.company_id == old).values(fetched_at=utcnow() - timedelta(days=60)))
+    await pg_session.commit()
+
+    fresh = await svc.fresh_dividends(pg_session)
+    assert list(fresh) == ["THYAO"] and fr.sort_dividends(fresh["THYAO"]) == BUNDLE.dividends
+
+
 async def test_live_failure_without_store_keeps_the_error_contract(pg_session, providers, monkeypatch):
     await company(pg_session)
     monkeypatch.setattr(svc, "fetch_sermaye", providers.fail)
@@ -229,7 +258,8 @@ async def test_earnings_dates_live_store_and_soft_failure(pg_session, providers,
     live, meta = await svc.get_earnings_dates(pg_session, "THYAO")
     assert meta.served_from == "live" and meta.source_url.endswith("/ozet/oid-thy")
     assert live["earnings_dates"] == [{"Earnings Date": "2026-11-09T00:00:00", "EPS Estimate": None,
-                                       "Reported EPS": None, "Surprise(%)": None}]
+                                       "Reported EPS": None, "Surprise(%)": None,
+                                       "Period": "9 Aylık", "Fiscal Year": 2026}]
 
     monkeypatch.setattr(svc, "fetch_expected_disclosures", providers.fail)
     stored, meta = await svc.get_earnings_dates(pg_session, "THYAO")
@@ -258,3 +288,104 @@ async def test_database_outage_degrades_to_live(providers):
     body, meta = await svc.get_dividends(BrokenSession(), "THYAO")  # type: ignore[arg-type]
 
     assert meta.served_from == "live" and body["dividends"][0]["GrossRate"] == 344.2
+
+
+async def test_empty_dataset_marker_survives_ingestion_runs_and_snapshot_purge(pg_session, providers, monkeypatch):
+    from sqlalchemy import delete
+
+    from src.db.repositories.platform import SnapshotRepository
+
+    await company(pg_session)
+    # Persist an empty-but-fresh marker in data_snapshots AND also a transient snapshot
+    await svc.save_reference_marker(pg_session, "THYAO", ok_datasets={svc.DATASET_SERMAYE: utcnow()})
+    await SnapshotRepository(pg_session).upsert(
+        "transient.test",
+        kind="transient",
+        payload={"ok": True},
+        source="test",
+        fetched_at=utcnow() - timedelta(days=40),
+        expires_at=utcnow() - timedelta(days=30),
+    )
+    await pg_session.commit()
+
+    # Simulate retention housekeeping purging old ingestion_runs and expired snapshots
+    await pg_session.execute(delete(IngestionRun))
+    purged = await SnapshotRepository(pg_session).purge_expired(now=utcnow(), grace_days=14)
+    await pg_session.commit()
+    assert purged == 1  # transient purged, reference.company:THYAO preserved
+
+    monkeypatch.setattr(svc, "fetch_sermaye", providers.fail)
+    body, meta = await svc.get_dividends(pg_session, "THYAO")
+    assert meta.served_from == "store" and body["dividends"] == [] and providers.count == 0
+    rec, meta2 = await svc.get_recommendations(pg_session, "THYAO")
+    assert meta2.served_from == "store" and rec["available"] is False and providers.count == 0
+
+
+async def test_reference_worker_persisted_retry_after_survives_restart(pg_session, pg_url, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+    from src.services.ingestion import JobRun
+    from src.workers import reference_worker as rw
+
+    schema = (await pg_session.execute(text("show search_path"))).scalar()
+    engine = create_async_engine(pg_url, connect_args={"server_settings": {"search_path": schema}})
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    monkeypatch.setattr(svc, "async_session_factory", factory)
+    monkeypatch.setattr(rw, "async_session_factory", factory)
+
+    @asynccontextmanager
+    async def no_bookkeeping(job, scope=None):
+        yield JobRun(job=job, scope=scope)
+
+    monkeypatch.setattr(svc, "run_job", no_bookkeeping)
+
+    await company(pg_session, "FAILCO")
+    await company(pg_session, "OKCO")
+
+    # Simulate incomplete refresh for FAILCO (e.g. all providers unavailable)
+    async def fail_provider(*_args, **_kwargs):
+        raise MarketDataError("Sağlayıcı kapalı", status_code=503)
+
+    from src.adapters import price as price_adapter
+
+    monkeypatch.setattr(svc, "fetch_sermaye", fail_provider)
+    monkeypatch.setattr(svc, "fetch_holders", fail_provider)
+    monkeypatch.setattr(svc, "fetch_price_targets", fail_provider)
+    monkeypatch.setattr(svc, "resolve_member_oid", lambda _t: _async_none())
+    monkeypatch.setattr(svc, "_tradingview_free_float", lambda _t: _async_none())
+    monkeypatch.setattr(price_adapter, "get_company_metrics", fail_provider)
+
+    try:
+        summary = await svc.refresh_company("FAILCO")
+        assert summary["complete"] is False
+
+        # Brand-new worker query (simulating process restart with empty in-memory retry_after)
+        due = await rw.due_core_tickers(limit=None)
+        assert "FAILCO" not in due
+        assert "OKCO" in due
+
+        # Once retry_after expires (backdated in DB), FAILCO becomes due again
+        async with factory() as s:
+            await svc.save_reference_marker(
+                s, "FAILCO", retry_after=utcnow() - timedelta(minutes=1), error="expired"
+            )
+            await s.commit()
+        due_after = await rw.due_core_tickers(limit=None)
+        assert "FAILCO" in due_after
+
+        # Clearing retry_after on completion removes the persisted backoff
+        async with factory() as s:
+            await svc.save_reference_marker(s, "FAILCO", clear_retry=True)
+            await s.commit()
+            loaded = await svc.load_reference_retry_after(s, ["FAILCO"])
+        assert loaded == {}
+    finally:
+        await engine.dispose()
+
+
+async def _async_none():
+    return None

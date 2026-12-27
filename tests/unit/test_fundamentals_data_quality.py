@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from src.adapters import fundamentals as f
+from src.adapters.fundamentals_statements import build_live_ratios_view
 from src.adapters.fundamentals import _filter_kap_periods, _parse_kap_financial_summary
 
 KAP_SUMMARY_HTML = """
@@ -365,6 +366,21 @@ def test_ratio_shares_use_paid_in_capital_unless_capital_changed():
     # A bonus issue after the balance-sheet date shows up as a large gap.
     assert f._ratio_shares(1_000e6, 2_000e6) == (2_000e6, "market_data")
     assert f._ratio_shares(None, None) == (None, None)
+
+
+def test_ratio_shares_use_the_official_capital_without_a_tolerance():
+    # A 10 % rights issue after the balance sheet: the quote strip uses the registered capital.
+    assert f._ratio_shares(1_000e6, 1_100e6, "isyatirim_capital") == (1_100e6, "isyatirim_capital")
+    assert f._ratio_shares(1_000e6, 1_100e6, "market_data") == (1_000e6, "paid_in_capital")
+    assert f._ratio_shares(1_000e6, None, "isyatirim_capital") == (1_000e6, "paid_in_capital")
+
+    items = {"2025/12": {"total_assets": 5e9, "total_equity": 2e9, "net_income": 1e9, "paid_in_capital": 1_000e6}}
+    view = build_live_ratios_view(
+        "TEST", items, template="industrial", fiscal_year_end_month=12, sources=["KAP"],
+        snapshot={"last_price": 10.0, "shares": 1_100e6, "shares_source": "isyatirim_capital"},
+    )
+    assert view["ratios"]["pe_ratio"] == 11.0
+    assert view["valuation"]["shares_source"] == "isyatirim_capital"
 
 
 # Recently listed company (BALSU, 2026-09): placeholder columns without a period

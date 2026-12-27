@@ -5,8 +5,10 @@ import {
   createSseParser,
   parseAnswer,
   parseInline,
+  rateLimitMessage,
   suggestedQuestions,
   toAssistantEvent,
+  waitText,
   type AssistantEvent,
 } from "./model.ts";
 
@@ -119,5 +121,31 @@ describe("suggestedQuestions", () => {
 
   it("has page-specific questions for macro", () => {
     assert.ok(suggestedQuestions("/makro", null, "fr", true)[0].includes("taux directeur"));
+  });
+
+  it("asks about the open Atlas concept on its page", () => {
+    const questions = suggestedQuestions("/atlas/rsi", null, "tr", true);
+    assert.equal(questions.length, 4);
+    assert.ok(questions[0].includes("RSI"));
+    assert.ok(questions[2].includes("THYAO"));
+    assert.ok(!suggestedQuestions("/atlas", null, "tr", false).some((q) => q.includes("RSI")));
+  });
+});
+
+describe("rateLimitMessage", () => {
+  it("gives the wait in seconds, minutes or hours", () => {
+    assert.equal(waitText(42, "tr"), "42 saniye");
+    assert.equal(waitText(600, "en"), "10 minutes");
+    assert.equal(waitText(86_400, "tr"), "24 saat");
+    assert.equal(waitText(5_401, "fr").replace(/\s/g, " "), "2 heures");
+  });
+
+  it("names the daily limit when the wait is longer than the per-minute one", () => {
+    assert.equal(rateLimitMessage(86_400, "tr"), "Günlük soru sınırına ulaştınız. 24 saat sonra tekrar deneyin.");
+    assert.equal(rateLimitMessage(86_400, "en"), "You have reached the daily question limit. Try again in 24 hours.");
+    assert.equal(rateLimitMessage(86_400, "fr").replace(/\s/g, " "), "Vous avez atteint la limite quotidienne de questions. Réessayez dans 24 heures.");
+    assert.equal(rateLimitMessage(1_200, "tr"), "Günlük soru sınırına ulaştınız. 20 dakika sonra tekrar deneyin.");
+    assert.equal(rateLimitMessage(61, "tr"), "Çok sık soru soruldu. 61 saniye sonra tekrar deneyin.");
+    assert.equal(rateLimitMessage(30, "tr"), "Çok sık soru soruldu. 30 saniye sonra tekrar deneyin.");
   });
 });

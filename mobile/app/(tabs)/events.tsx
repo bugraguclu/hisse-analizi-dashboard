@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ActionSheetIOS, Linking, Pressable, RefreshControl, SectionList, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,6 +8,7 @@ import {
   Chip,
   haptic,
   type IconName,
+  PillButton,
   ScreenHeader,
   SegmentedControl,
   SkeletonRows,
@@ -15,9 +16,11 @@ import {
   usePullToRefresh,
 } from "../../components/ui";
 import { mobileApi, type EventItemPayload } from "../../lib/api";
+import { EVENTS_PAGE_SIZE, type EventPages, withFirstPage, withNextPage } from "../../lib/eventPages";
 import { formatIstanbulTime, parseIsoOrEpoch } from "../../lib/format";
-import { BorderRadius, FontSize, Spacing, Type, useIsDarkTheme, useThemeColors, type ThemeColors } from "../../lib/theme";
-import { useResource } from "../../lib/useResource";
+import { describeApiFailure, isAbortError, RequestGuard } from "../../lib/requestState";
+import { BorderRadius, FontSize, Spacing, Type, useIsDarkTheme, useThemeColors, type ThemeColors, MaxFontScale } from "../../lib/theme";
+import { isFetching, useResource } from "../../lib/useResource";
 
 type SeverityFilter = "" | "high" | "watch";
 
@@ -91,38 +94,77 @@ function isKapUrl(url: string | undefined): url is string {
 }
 
 export default function EventsScreen() {
-  const params = useLocalSearchParams<{ ticker?: string; severity?: string; category?: string }>();
+  const params = useLocalSearchParams<{ ticker?: string; severity?: string; category?: string; at?: string }>();
   const router = useRouter();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const toFilter = (v?: string): SeverityFilter => (v === "high" || v === "watch" ? v : "");
   const [severity, setSeverity] = useState<SeverityFilter>(toFilter(params.severity));
-  // A deep link that arrives while this tab is already open replaces the params in place.
-  useEffect(() => setSeverity(toFilter(params.severity)), [params.severity]);
+  // A deep link that arrives while this tab is already open replaces the params in place;
+  // `at` changes when the same link is opened again.
+  useEffect(() => setSeverity(toFilter(params.severity)), [params.at, params.severity]);
   const [tickerFilter, setTickerFilter] = useState(params.ticker ?? "");
-  useEffect(() => setTickerFilter(params.ticker ?? ""), [params.ticker]);
+  useEffect(() => setTickerFilter(params.ticker ?? ""), [params.at, params.ticker]);
 
+  const filters = { ticker: tickerFilter || undefined, severity: severity || undefined, category: params.category };
+  const feedKey = `events:${tickerFilter}:${severity}:${params.category ?? ""}`;
   const events = useResource({
-    key: `events:${tickerFilter}:${severity}:${params.category ?? ""}`,
+    key: feedKey,
     cacheKey: tickerFilter || severity || params.category ? undefined : "events_default",
-    fetcher: (signal) =>
-      mobileApi.events({ ticker: tickerFilter || undefined, severity: severity || undefined, category: params.category }, signal),
+    fetcher: (signal) => mobileApi.events({ ...filters, limit: EVENTS_PAGE_SIZE }, signal),
     isEmpty: (res) => !res.items || res.items.length === 0,
   });
 
-  const pull = usePullToRefresh(events.reload, events.refreshing);
+  const pull = usePullToRefresh(events.reload, isFetching(events));
+
+  const [pages, setPages] = useState<EventPages | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const moreGuard = useRef(new RequestGuard()).current;
+  const firstPage = events.data?.items;
+  useEffect(() => {
+    if (firstPage) setPages((prev) => withFirstPage(prev, feedKey, firstPage));
+  }, [feedKey, firstPage]);
+  useEffect(() => {
+    setLoadingMore(false);
+    setMoreError(null);
+    return () => moreGuard.cancel();
+  }, [feedKey, moreGuard]);
+
+  const loaded = pages?.key === feedKey ? pages : null;
+  const items = loaded?.items ?? firstPage;
+
+  const loadMore = () => {
+    if (!loaded || loadingMore) return;
+    const offset = loaded.nextOffset;
+    const { token, signal } = moreGuard.begin(feedKey);
+    setLoadingMore(true);
+    setMoreError(null);
+    void mobileApi
+      .events({ ...filters, limit: EVENTS_PAGE_SIZE, offset }, signal)
+      .then((page) => {
+        if (!moreGuard.isCurrent(token, feedKey)) return;
+        setPages((prev) => (prev?.key === feedKey ? withNextPage(prev, offset, page.items) : prev));
+        setLoadingMore(false);
+      })
+      .catch((error) => {
+        if (isAbortError(error) || !moreGuard.isCurrent(token, feedKey)) return;
+        setMoreError(describeApiFailure(error).message);
+        setLoadingMore(false);
+      });
+  };
 
   const sections = useMemo(() => {
     const now = Date.now();
     const groups = new Map<string, { title: string; data: EventItemPayload[] }>();
-    for (const item of events.data?.items ?? []) {
+    for (const item of items ?? []) {
       const ms = parseIsoOrEpoch(item.published_at ?? null);
       const key = ms === null ? "?" : dayKey(ms);
       if (!groups.has(key)) groups.set(key, { title: ms === null ? "Tarihsiz" : dayTitle(ms, now), data: [] });
       groups.get(key)!.data.push(item);
     }
     return [...groups.values()];
-  }, [events.data?.items]);
+  }, [items]);
 
   const header = (
     <View style={styles.header}>
@@ -169,6 +211,20 @@ export default function EventsScreen() {
           onFilterTicker={item.ticker ? () => setTickerFilter(item.ticker ?? "") : undefined}
         />
       )}
+      ListFooterComponent={
+        loaded?.hasMore && !isLoading && !isError ? (
+          <View style={styles.footer}>
+            {moreError ? (
+              <Text style={{ color: colors.down, fontSize: FontSize.sm, textAlign: "center" }}>{moreError}</Text>
+            ) : null}
+            <PillButton
+              label={loadingMore ? "Yükleniyor…" : moreError ? "Tekrar dene" : "Daha fazla göster"}
+              disabled={loadingMore}
+              onPress={loadMore}
+            />
+          </View>
+        ) : undefined
+      }
       ListEmptyComponent={
         isLoading ? (
           <Card padded={false}>
@@ -274,13 +330,13 @@ function EventRow({
     >
       <View style={[styles.rowBody, !last ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator } : null]}>
         <View style={styles.rowMeta}>
-          <Text style={{ color: colors.textPrimary, fontWeight: "700", fontSize: FontSize.sm }} numberOfLines={1}>
+          <Text style={{ color: colors.textPrimary, fontWeight: "700", fontSize: FontSize.sm, flexShrink: 1 }} numberOfLines={1}>
             {item.ticker ?? "KAP"}
             {item.company_name ? (
               <Text style={{ color: colors.textMuted, fontWeight: "400" }}>{`  ${item.company_name}`}</Text>
             ) : null}
           </Text>
-          <Text style={[Type.number, { color: colors.textMuted, fontSize: 11 }]}>
+          <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: colors.textMuted, fontSize: 11 }]}>
             {item.published_at ? formatIstanbulTime(item.published_at) : ""}
           </Text>
         </View>
@@ -298,6 +354,7 @@ function EventRow({
 const styles = StyleSheet.create({
   content: { paddingHorizontal: Spacing.lg },
   header: { gap: Spacing.md, marginBottom: Spacing.xs },
+  footer: { alignItems: "center", gap: Spacing.sm, marginTop: Spacing.lg },
   dayHeader: { fontSize: FontSize.sm, fontWeight: "600", marginTop: Spacing.lg, marginBottom: Spacing.sm, marginLeft: 2 },
   row: {
     flexDirection: "row",

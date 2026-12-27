@@ -44,6 +44,7 @@ from src.adapters.utils import (
     MarketDataError,
     cached,
     get_http_client,
+    request_with_retry,
     run_sync,
     sanitize_data,
 )
@@ -277,7 +278,7 @@ def parse_index_csv(text: str) -> IndexFile:
 async def fetch_index_file() -> IndexFile:
     """Download and parse the official constituent file (raises :class:`MarketDataError`)."""
     try:
-        response = await get_http_client().get(BIST_INDEX_CSV_URL, timeout=_TIMEOUT)
+        response = await request_with_retry(get_http_client(), "GET", BIST_INDEX_CSV_URL, timeout=_TIMEOUT)
         response.raise_for_status()
     except httpx.HTTPError as e:
         logger.warning("bist_index_file_unreachable", error=f"{type(e).__name__}: {e}")
@@ -379,15 +380,21 @@ async def fetch_tradingview_universe() -> dict[str, TvSecurity]:
         "symbols": {"query": {"types": []}, "tickers": []},
     }
     try:
-        response = await get_http_client().post(
-            TRADINGVIEW_SCAN_URL, json=payload, headers=_TRADINGVIEW_HEADERS, timeout=_TIMEOUT
+        response = await request_with_retry(
+            get_http_client(),
+            "POST",
+            TRADINGVIEW_SCAN_URL,
+            json=payload,
+            headers=_TRADINGVIEW_HEADERS,
+            timeout=_TIMEOUT,
         )
     except httpx.HTTPError as e:
         logger.warning("tradingview_universe_unreachable", error=f"{type(e).__name__}: {e}")
         raise _fail("Piyasa verisi sağlayıcısına ulaşılamadı") from e
     if response.status_code >= 400:
         logger.warning("tradingview_universe_http_error", status=response.status_code, body=response.text[:200])
-        raise _fail("Piyasa verisi sağlayıcısı isteği reddetti", 503 if response.status_code >= 500 else 502)
+        status = 503 if response.status_code == 429 or response.status_code >= 500 else 502
+        raise _fail("Piyasa verisi sağlayıcısı isteği reddetti", status)
     try:
         body = response.json()
     except ValueError as e:

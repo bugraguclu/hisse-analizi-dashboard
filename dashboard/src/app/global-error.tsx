@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { reportClientError } from "@/lib/client-errors";
 import { LOCALE_COOKIE, parseLocale, t, type Locale } from "@/lib/i18n";
 import { isAssetLoadError, recoverStartup } from "@/lib/startup-recovery";
 
@@ -30,6 +31,7 @@ export default function GlobalError({
 
   useEffect(() => {
     console.error(error);
+    reportClientError("global", error);
     if (assetError) {
       recoverStartup(error);
     }

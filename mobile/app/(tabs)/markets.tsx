@@ -3,7 +3,9 @@ import { useRouter } from "expo-router";
 import { RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Constants from "expo-constants";
+import { indexByCode } from "../../../dashboard/src/lib/discovery.ts";
 import BottomSheetModal from "../../components/BottomSheetModal";
+import { openScreener } from "../../components/discovery/links";
 import { DragGrip, ReorderableList } from "../../components/Reorderable";
 import { ErrorCard, FreshnessBanner } from "../../components/StatusViews";
 import { SheetNoDrag } from "../../components/SwipeDismissSheet";
@@ -12,7 +14,6 @@ import {
   ChangePill,
   changeTone,
   haptic,
-  Icon,
   IconButton,
   ListRow,
   PillButton,
@@ -28,7 +29,9 @@ import {
 } from "../../components/ui";
 import { useAppContext } from "../../contexts/AppContext";
 import { mobileApi, type MarketIndexQuote } from "../../lib/api";
+import { getAssistantStatus } from "../../lib/assistantClient";
 import { formatCompactTry, formatNumber, formatPrice, formatSignedPercent } from "../../lib/format";
+import { openAppPath } from "../../lib/openAppPath";
 import {
   DEFAULT_HOME_SECTIONS,
   HOME_SECTION_LABELS,
@@ -36,7 +39,7 @@ import {
   type HomeSectionPref,
   moveItem,
 } from "../../lib/reorder";
-import { BorderRadius, FontSize, Spacing, type ThemeMode, Type, useThemeColors } from "../../lib/theme";
+import { BorderRadius, FontSize, Spacing, type ThemeMode, Type, useThemeColors, MaxFontScale } from "../../lib/theme";
 import { computeMovers, useMarketUniverse } from "../../lib/useMarketUniverse";
 import { useResource } from "../../lib/useResource";
 import { useStockActions } from "../../lib/useStockActions";
@@ -56,6 +59,14 @@ const MACRO_LINKS: readonly { label: string; hint: string; params: Record<string
   { label: "Enflasyon", hint: "TÜFE, ÜFE ve piyasa beklentisi", params: { piyasa: "tufe" } },
   { label: "USD / TRY", hint: "Kur geçmişi", params: { piyasa: "usdtry" } },
   { label: "Makro özet", hint: "Faiz, kur, büyüme", params: {} },
+];
+
+const DISCOVER_LINKS: readonly { label: string; hint: string; path: string }[] = [
+  { label: "Endeksler", hint: "BIST endeksleri ve içindeki hisseler", path: "/endeks" },
+  { label: "Sektörler", hint: "KAP sektörleri ve şirketleri", path: "/sektor" },
+  { label: "Haberler", hint: "Şirketlerle ilgili son haberler", path: "/haberler" },
+  { label: "Kavram Atlası", hint: "F/K, RSI, temettü verimi ve diğer kavramlar", path: "/atlas" },
+  { label: "Alarmlar", hint: "Fiyat ve KAP alarmları", path: "/alarmlar" },
 ];
 
 function todayLabel(): string {
@@ -90,6 +101,12 @@ export default function MarketsScreen() {
     isEmpty: (data) => !data.indices || data.indices.length === 0,
   });
   const universe = useMarketUniverse();
+  // While the status is loading or unavailable the assistant entry simply stays hidden.
+  const assistant = useResource({
+    key: "assistant:status",
+    foregroundStaleMs: 10 * 60_000,
+    fetcher: (signal) => getAssistantStatus(signal),
+  });
 
   const indices = overview.data?.indices ?? [];
   const hero = indices.find((i) => i.code === HERO_INDEX) ?? indices[0] ?? null;
@@ -111,8 +128,14 @@ export default function MarketsScreen() {
   }, overview.refreshing || universe.refreshing);
 
   const openStock = (ticker: string) => router.push(`/stock/${ticker}` as never);
-  const openIndex = (code: string) =>
-    router.push({ pathname: "/(tabs)/tarama", params: { index: code } } as never);
+  /** Indices without a page of their own open as a Tarama filter. */
+  const openIndex = (code: string) => {
+    const page = indexByCode(code);
+    if (page) router.push(`/endeks/${page.slug}` as never);
+    else openScreener({ index: code });
+  };
+  const indexActionLabel = (code: string, name: string) =>
+    indexByCode(code) ? `${name} endeksini aç` : `${name} hisselerini tara`;
 
   const renderSection = (id: HomeSectionId): React.ReactNode => {
     switch (id) {
@@ -128,11 +151,11 @@ export default function MarketsScreen() {
             ) : (
               <Card style={{ gap: Spacing.md }}>
                 {hero ? (
-                  <Touchable onPress={() => openIndex(hero.code)} scaleTo={0.99} accessibilityRole="button" accessibilityLabel={`${hero.name} hisselerini tara`}>
+                  <Touchable onPress={() => openIndex(hero.code)} scaleTo={0.99} accessibilityRole="button" accessibilityLabel={`${indexActionLabel(hero.code, hero.name)}, ${formatNumber(hero.price)}, ${formatSignedPercent(hero.change_pct)}`}>
                     <View style={styles.heroTop}>
-                      <View style={{ gap: 2 }}>
-                        <Text style={[styles.heroLabel, { color: colors.textSecondary }]}>{hero.code === "XU100" ? "BIST 100" : hero.code}</Text>
-                        <Text style={[styles.heroValue, Type.number, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
+                      <View style={{ gap: 2, flexShrink: 1 }}>
+                        <Text maxFontSizeMultiplier={MaxFontScale.title} style={[styles.heroLabel, { color: colors.textSecondary }]}>{hero.code === "XU100" ? "BIST 100" : hero.code}</Text>
+                        <Text maxFontSizeMultiplier={MaxFontScale.title} style={[styles.heroValue, Type.number, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
                           {formatNumber(hero.price)}
                         </Text>
                       </View>
@@ -153,12 +176,12 @@ export default function MarketsScreen() {
                     {secondary.map((idx) => {
                       const tone = changeTone(idx.change_pct, colors);
                       return (
-                        <Touchable key={idx.code} style={styles.secondaryCell} onPress={() => openIndex(idx.code)} accessibilityRole="button" accessibilityLabel={`${idx.code} endeksi`}>
-                          <Text style={[styles.secondaryCode, { color: colors.textMuted }]}>{idx.code}</Text>
-                          <Text style={[Type.number, styles.secondaryValue, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
+                        <Touchable key={idx.code} style={styles.secondaryCell} onPress={() => openIndex(idx.code)} accessibilityRole="button" accessibilityLabel={`${indexActionLabel(idx.code, idx.code)}, ${formatNumber(idx.price, 0)}, ${formatSignedPercent(idx.change_pct)}`}>
+                          <Text maxFontSizeMultiplier={MaxFontScale.control} style={[styles.secondaryCode, { color: colors.textMuted }]}>{idx.code}</Text>
+                          <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, styles.secondaryValue, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
                             {formatNumber(idx.price, 0)}
                           </Text>
-                          <Text style={[Type.number, { color: tone.fg, fontSize: 11, fontWeight: "600" }]}>
+                          <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: tone.fg, fontSize: 11, fontWeight: "600" }]}>
                             {formatSignedPercent(idx.change_pct)}
                           </Text>
                         </Touchable>
@@ -171,6 +194,7 @@ export default function MarketsScreen() {
             <FreshnessBanner
               status={overview.status}
               fetchedAt={overview.fetchedAt}
+              dataAsOf={overview.data?.updated_at ?? null}
               delayMinutes={15}
               source="Borsa İstanbul"
               refreshing={overview.refreshing}
@@ -196,14 +220,14 @@ export default function MarketsScreen() {
                     onLongPress={() => stockActions(ticker, { name: row?.name, price: row?.close, changePct: row?.change_pct })}
                     delayLongPress={320}
                     accessibilityRole="button"
-                    accessibilityLabel={`${ticker} analizini aç`}
+                    accessibilityLabel={`${ticker} analizini aç, ${formatPrice(row?.close)}, ${formatSignedPercent(row?.change_pct)}`}
                     style={[styles.watchCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
                   >
-                    <Text style={[styles.watchTicker, { color: colors.textPrimary }]}>{ticker}</Text>
-                    <Text style={[Type.number, styles.watchPrice, { color: colors.textPrimary }]} numberOfLines={1}>
+                    <Text maxFontSizeMultiplier={MaxFontScale.control} style={[styles.watchTicker, { color: colors.textPrimary }]}>{ticker}</Text>
+                    <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, styles.watchPrice, { color: colors.textPrimary }]} numberOfLines={1}>
                       {row ? formatPrice(row.close) : "—"}
                     </Text>
-                    <Text style={[Type.number, { color: tone.fg, fontSize: FontSize.xs, fontWeight: "600" }]}>
+                    <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: tone.fg, fontSize: FontSize.xs, fontWeight: "600" }]}>
                       {formatSignedPercent(row?.change_pct)}
                     </Text>
                   </Touchable>
@@ -235,11 +259,11 @@ export default function MarketsScreen() {
                     subtitle={row.name ?? null}
                     onPress={() => openStock(row.symbol)}
                     onLongPress={() => stockActions(row.symbol, { name: row.name, price: row.close, changePct: row.change_pct })}
-                    accessibilityLabel={`${row.symbol} ${row.name ?? ""}`}
+                    accessibilityLabel={`${row.symbol} ${row.name ?? ""}, ${moverTab === "active" ? formatCompactTry(row.turnover) : formatPrice(row.close)}, ${formatSignedPercent(row.change_pct)}`}
                     isLast={i === moverRows.length - 1}
                     trailing={
                       <View style={styles.rowTrailing}>
-                        <Text style={[Type.number, styles.rowPrice, { color: colors.textPrimary }]}>
+                        <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.number, styles.rowPrice, { color: colors.textPrimary }]}>
                           {moverTab === "active" ? formatCompactTry(row.turnover) : formatPrice(row.close)}
                         </Text>
                         <ChangePill value={row.change_pct} size="sm" />
@@ -274,11 +298,11 @@ export default function MarketsScreen() {
                   title={item.code}
                   subtitle={item.name !== item.code ? item.name : null}
                   onPress={() => openIndex(item.code)}
-                  accessibilityLabel={`${item.code} endeksindeki hisseleri tara`}
+                  accessibilityLabel={indexActionLabel(item.code, item.code)}
                   isLast={i === visibleIndices.length - 1}
                   trailing={
                     <View style={styles.rowTrailing}>
-                      <Text style={[Type.number, styles.rowPrice, { color: colors.textPrimary }]}>{formatNumber(item.price)}</Text>
+                      <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.number, styles.rowPrice, { color: colors.textPrimary }]}>{formatNumber(item.price)}</Text>
                       <ChangePill value={item.change_pct} size="sm" />
                     </View>
                   }
@@ -329,11 +353,37 @@ export default function MarketsScreen() {
         <ScreenHeader
           title="Piyasa"
           subtitle={todayLabel()}
-          right={<IconButton icon="gearshape" label="Ayarlar" onPress={() => setSettingsOpen(true)} />}
+          right={
+            <>
+              {assistant.data?.enabled ? (
+                <IconButton
+                  icon="bubble.left.and.text.bubble.right"
+                  label="Asistana sor"
+                  onPress={() => router.push("/asistan" as never)}
+                />
+              ) : null}
+              <IconButton icon="gearshape" label="Ayarlar" onPress={() => setSettingsOpen(true)} />
+            </>
+          }
         />
         <SearchTrigger placeholder="Hisse, şirket veya endeks ara" onPress={() => router.push("/search" as never)} />
 
         {homeSections.filter((s) => s.visible).map((s) => renderSection(s.id))}
+
+        <SectionHeader title="Keşfet" />
+        <Card padded={false}>
+          {DISCOVER_LINKS.map((item, i) => (
+            <ListRow
+              key={item.path}
+              title={item.label}
+              subtitle={item.hint}
+              showChevron
+              isLast={i === DISCOVER_LINKS.length - 1}
+              onPress={() => router.push(item.path as never)}
+              accessibilityLabel={`${item.label}: ${item.hint}`}
+            />
+          ))}
+        </Card>
 
         <View style={styles.footer}>
           <PillButton label="Ana sayfayı düzenle" icon="slider.horizontal.3" onPress={() => setEditorOpen(true)} />
@@ -357,8 +407,14 @@ export default function MarketsScreen() {
               title="Ana sayfa"
               subtitle="Bölümleri sırala, gizle veya göster"
               showChevron
-              isLast
               onPress={openEditorFromSettings}
+            />
+            <ListRow
+              title="Gizlilik"
+              subtitle="Hangi bilgi nerede tutulur? Tarayıcıda açılır"
+              showChevron
+              isLast
+              onPress={() => openAppPath("/gizlilik")}
             />
           </Card>
           <Text style={[styles.settingsNote, { color: colors.textMuted }]}>
@@ -413,6 +469,7 @@ function HomeEditor({
                     isLast={controls.index === sections.length - 1 || controls.isDragging}
                     onLongPress={controls.lift}
                     onPressOut={controls.drop}
+                    accessible={false}
                     trailing={
                       <>
                         <Switch
@@ -477,9 +534,9 @@ function BreadthBar({ breadth }: { breadth: { up: number; down: number; flat: nu
         <View style={{ flex: breadth.down, backgroundColor: colors.down }} />
       </View>
       <View style={styles.breadthLegend}>
-        <Text style={[Type.number, { color: colors.up, fontSize: 11, fontWeight: "600" }]}>▲ {breadth.up} yükselen</Text>
-        <Text style={[Type.number, { color: colors.textMuted, fontSize: 11 }]}>{breadth.flat} yatay</Text>
-        <Text style={[Type.number, { color: colors.down, fontSize: 11, fontWeight: "600" }]}>{breadth.down} düşen ▼</Text>
+        <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: colors.up, fontSize: 11, fontWeight: "600" }]}>▲ {breadth.up} yükselen</Text>
+        <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: colors.textMuted, fontSize: 11 }]}>{breadth.flat} yatay</Text>
+        <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: colors.down, fontSize: 11, fontWeight: "600" }]}>{breadth.down} düşen ▼</Text>
       </View>
     </View>
   );

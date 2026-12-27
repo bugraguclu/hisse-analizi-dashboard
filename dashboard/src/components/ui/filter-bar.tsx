@@ -58,6 +58,7 @@ import {
   type RefObject,
 } from "react";
 import { Check, Hourglass, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { Locale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
@@ -157,7 +158,7 @@ function isDimmed(option: FilterOption, picked: boolean): boolean {
   return !option.alwaysEnabled && option.count === 0;
 }
 
-const MICRO = "text-[10px] font-semibold uppercase tracking-[0.18em]";
+const MICRO = "text-2xs font-semibold uppercase tracking-[0.18em]";
 
 
 /**
@@ -216,7 +217,7 @@ function CountText({ option, picked }: { option: FilterOption; picked: boolean }
   // aria-hidden: the count changes on every pick and would otherwise become part of
   // the checkbox's accessible name ("Temettü 12").
   return (
-    <span aria-hidden="true" className={cn("shrink-0 font-mono text-[11px] tabular-nums", picked ? "text-primary" : "text-muted-foreground")}>
+    <span aria-hidden="true" className={cn("shrink-0 font-mono text-2xs tabular-nums", picked ? "text-primary" : "text-muted-foreground")}>
       {formatNumber(option.count, 0)}
     </span>
   );
@@ -288,7 +289,7 @@ function OptionBody({ option, picked, descriptionId }: { option: FilterOption; p
       </span>
       <CountText option={option} picked={picked} />
       {/* Hidden from the label's name; the input points at it as its description. */}
-      <span id={descriptionId} aria-hidden="true" className="col-start-2 col-end-4 text-[11px] font-normal leading-[14px] text-muted-foreground">
+      <span id={descriptionId} aria-hidden="true" className="col-start-2 col-end-4 text-2xs font-normal leading-[14px] text-muted-foreground">
         {option.description}
       </span>
     </>
@@ -565,14 +566,14 @@ export function FilterFacet<V extends string>({
                 className={cn(
                   // relative: the visually hidden input is positioned against the chip, not
                   // against a distant ancestor it would otherwise widen the page from.
-                  "relative inline-flex min-h-11 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-md border px-3.5 py-2 text-sm transition-colors motion-press-subtle",
-                  "sm:text-[13px] pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:py-2 pointer-fine:sm:min-h-0 pointer-fine:sm:px-[11px] pointer-fine:sm:py-[5px]",
+                  "relative inline-flex min-h-11 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-md border px-3.5 py-2 text-sm motion-press-subtle",
+                  "sm:text-ui pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:py-2 pointer-fine:sm:min-h-0 pointer-fine:sm:px-[11px] pointer-fine:sm:py-[5px]",
                   "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
                   on
                     ? "border-foreground bg-muted font-semibold text-foreground"
                     : dimmed
                       ? "cursor-default border-border text-foreground/75 opacity-35"
-                      : "cursor-pointer border-border text-foreground/75 hover:border-foreground/40 hover:text-foreground",
+                      : "cursor-pointer border-border text-foreground/75 hover:border-foreground/30 hover:text-foreground",
                 )}
               >
                 <input type="checkbox" className="sr-only" checked={on} disabled={dimmed} onChange={() => toggle(option.value)} />
@@ -588,18 +589,17 @@ export function FilterFacet<V extends string>({
       {/* Clears this axis only — a menu's choices are cleared inside its panel. Shown only
           when there is something to clear: permanent chrome for an unavailable action is noise. */}
       {selected.length > 0 ? (
-        <button
-          type="button"
+        <Button
+          variant="link"
           onClick={onClear ?? (() => onChange([]))}
           aria-label={text.clearFacet(label)}
           className={cn(
-            "flex min-h-11 items-center self-start pb-1 text-[10px] uppercase tracking-[0.18em] text-primary transition-colors motion-press-subtle hover:text-foreground",
-            "outline-none focus-visible:underline focus-visible:underline-offset-4",
+            "min-h-11 self-start pb-1 text-2xs font-normal uppercase tracking-[0.18em]",
             lg ? "lg:pointer-fine:min-h-0 lg:self-center lg:px-2.5 lg:py-1.5" : "xl:pointer-fine:min-h-0 xl:self-center xl:px-2.5 xl:py-1.5",
           )}
         >
           {text.clear}
-        </button>
+        </Button>
       ) : null}
     </>
   );
@@ -761,12 +761,12 @@ export function FilterMenu({
             bar.toggle(id);
           }}
           className={cn(
-            "relative flex h-full min-h-11 cursor-pointer list-none items-center gap-[0.35rem] whitespace-nowrap py-[9px] pr-1.5 transition-colors motion-press-subtle [&::-webkit-details-marker]:hidden",
-            "text-[10px] font-semibold uppercase tracking-[0.14em] sm:min-h-12 sm:gap-[0.55rem] sm:py-3.5 sm:pr-3 sm:tracking-[0.18em]",
+            "relative flex h-full min-h-11 cursor-pointer list-none items-center gap-[0.35rem] whitespace-nowrap py-[9px] pr-1.5 motion-press-subtle [&::-webkit-details-marker]:hidden",
+            "text-2xs font-semibold uppercase tracking-[0.14em] sm:min-h-12 sm:gap-[0.55rem] sm:py-3.5 sm:pr-3 sm:tracking-[0.18em]",
             rightColumn ? "pl-3" : "pl-0",
             index > 0 ? "sm:pl-4" : "sm:pl-0",
             facet && (lg ? "lg:pointer-fine:min-h-0 lg:pl-5 lg:pr-1" : "xl:pointer-fine:min-h-0 xl:pl-5 xl:pr-1"),
-            "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
             open ? "text-primary" : "text-foreground hover:text-primary",
           )}
         >
@@ -774,7 +774,7 @@ export function FilterMenu({
           {/* The pick's name is capped so a long one takes room from itself, not the chips. */}
           <span
             title={value || undefined}
-            className="min-w-0 flex-[0_1_auto] truncate text-[10px] font-normal normal-case tracking-[0.02em] text-muted-foreground empty:hidden sm:max-w-[12rem] sm:uppercase sm:tracking-[0.08em]"
+            className="min-w-0 flex-[0_1_auto] truncate text-2xs font-normal normal-case tracking-[0.02em] text-muted-foreground empty:hidden sm:max-w-[13.25rem] sm:uppercase sm:tracking-[0.04em]"
           >
             {value}
           </span>
@@ -787,9 +787,7 @@ export function FilterMenu({
           data-fb-panel=""
           hidden={!open}
           className={cn(
-            "absolute inset-x-0 top-full z-30 border border-border bg-popover text-popover-foreground",
-            // Two-layer shadow: one layer disappeared over the rows it covers.
-            "shadow-[var(--shadow-popover)]",
+            "absolute inset-x-0 top-full z-30 popover-surface motion-drop",
             anchorRight ? "sm:left-auto sm:right-0" : "sm:left-0 sm:right-auto",
             variant === "list" ? "sm:w-[max(100%,250px)]" : "sm:w-[max(100%,280px)]",
             open
@@ -844,7 +842,7 @@ export function FilterChoiceList<V extends string>({
   return (
     <div role="radiogroup" aria-label={showLabel ? undefined : label} aria-labelledby={showLabel ? labelId : undefined}>
       {showLabel ? (
-        <div id={labelId} className="px-[18px] pb-1 pt-2.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+        <div id={labelId} className="px-[18px] pb-1 pt-2.5 text-2xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
           {label}
         </div>
       ) : null}
@@ -858,10 +856,10 @@ export function FilterChoiceList<V extends string>({
             key={option.value}
             title={option.title}
             className={cn(
-              "relative flex min-h-11 items-center gap-[0.6rem] px-[18px] py-2.5 text-sm transition-colors motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-2 pointer-fine:sm:text-[13px]",
+              "relative flex min-h-11 items-center gap-[0.6rem] px-[18px] py-2.5 text-sm motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-2 pointer-fine:sm:text-ui",
               "has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
               on ? "font-semibold text-foreground" : "text-foreground/70",
-              dimmed ? "cursor-default opacity-35" : "cursor-pointer hover:bg-muted/60 hover:text-foreground",
+              dimmed ? "cursor-default opacity-35" : "cursor-pointer hover:bg-muted hover:text-foreground",
               described && DESCRIBED_ROW,
             )}
           >
@@ -914,7 +912,7 @@ export function FilterPanelSection({
     <div className={cn("border-t border-border px-[18px] py-3", className)}>
       {label || actions ? (
         <div className="flex min-h-5 items-center justify-between gap-2 pb-2">
-          <span id={labelId} className="text-[9px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+          <span id={labelId} className="text-2xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
             {label}
           </span>
           {actions ? <span className="flex shrink-0 items-center gap-1">{actions}</span> : null}
@@ -977,10 +975,10 @@ function OptionRows<V extends string>({ group }: { group: FilterGroupSpec<V> }) 
   };
   const rowClass = (on: boolean, dimmed: boolean) =>
     cn(
-      "relative flex min-h-11 items-center gap-[0.6rem] px-[18px] py-2.5 text-sm transition-colors motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-2 pointer-fine:sm:text-[13px]",
+      "relative flex min-h-11 items-center gap-[0.6rem] px-[18px] py-2.5 text-sm motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-2 pointer-fine:sm:text-ui",
       "has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
       on ? "font-semibold text-foreground" : "text-foreground/70",
-      dimmed ? "cursor-default opacity-35" : "cursor-pointer hover:bg-muted/60 hover:text-foreground",
+      dimmed ? "cursor-default opacity-35" : "cursor-pointer hover:bg-muted hover:text-foreground",
     );
 
   return (
@@ -989,9 +987,9 @@ function OptionRows<V extends string>({ group }: { group: FilterGroupSpec<V> }) 
         // Text first, box last, at the row's right end: it drives the values, it is not one of them.
         <label
           className={cn(
-            "relative flex min-h-11 items-center gap-[0.6rem] border-b border-border/60 px-[18px] py-2.5 text-[13px] leading-[18px] transition-colors motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-[5px] pointer-fine:sm:text-xs",
+            "relative flex min-h-11 items-center gap-[0.6rem] border-b border-border/60 px-[18px] py-2.5 text-ui leading-[18px] motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-[5px] pointer-fine:sm:text-xs",
             "has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
-            allState === "on" && minSelected > 0 ? "cursor-default" : "cursor-pointer hover:bg-muted/60",
+            allState === "on" && minSelected > 0 ? "cursor-default" : "cursor-pointer hover:bg-muted",
           )}
         >
           <input
@@ -1088,9 +1086,9 @@ function GroupSection<V extends string>({
         }}
         className={cn(
           // Sticky while its list scrolls under it; opaque so the rows do not show through.
-          "sticky top-0 z-[1] flex min-h-11 cursor-pointer list-none items-center gap-2 bg-popover px-[18px] transition-colors motion-press-subtle pointer-fine:sm:min-h-0 [&::-webkit-details-marker]:hidden",
+          "sticky top-0 z-[1] flex min-h-11 cursor-pointer list-none items-center gap-2 bg-popover px-[18px] motion-press-subtle pointer-fine:sm:min-h-0 [&::-webkit-details-marker]:hidden",
           MICRO,
-          "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
           folded
             ? "py-2 text-foreground hover:text-primary"
             : "py-3 text-foreground hover:text-primary group-open/fg:pb-1 group-open/fg:text-primary",
@@ -1098,7 +1096,7 @@ function GroupSection<V extends string>({
       >
         <span>{group.label}</span>
         {count > 0 ? (
-          <span className="grid h-4 min-w-4 place-items-center bg-muted px-1 font-mono text-[10px] font-medium tracking-normal text-foreground tabular-nums">
+          <span className="grid h-4 min-w-4 place-items-center bg-muted px-1 font-mono text-2xs font-medium tracking-normal text-foreground tabular-nums">
             {count}
           </span>
         ) : null}
@@ -1283,17 +1281,12 @@ function GroupsPanel({
     <>
       <div
         data-sheet-header=""
-        className="flex shrink-0 items-center justify-between border-b border-border py-1 pl-[18px] pr-1.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-muted-foreground"
+        className="flex shrink-0 items-center justify-between border-b border-border py-1 pl-[18px] pr-1.5 text-2xs font-semibold uppercase tracking-[0.2em] text-muted-foreground"
       >
         <span>{title}</span>
-        <button
-          type="button"
-          onClick={() => menu.close(true)}
-          aria-label={text.closePanel}
-          className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground transition-colors motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:h-11 pointer-coarse:w-11"
-        >
-          <X aria-hidden="true" className="h-3.5 w-3.5" />
-        </button>
+        <Button variant="close" onClick={() => menu.close(true)} aria-label={text.closePanel}>
+          <X aria-hidden="true" className="size-3.5" />
+        </Button>
       </div>
       <div
         ref={bodyRef}
@@ -1354,32 +1347,27 @@ function GroupsPanel({
       >
         {/* Clears this panel's axes only; kept (dimmed) when there is nothing to clear, so
             the button beside it does not change width on the first pick. */}
-        <button
-          type="button"
+        <Button
+          variant="link"
           onClick={onClear}
           disabled={clearDisabled}
           aria-label={text.clearPanel}
-          className={cn(
-            MICRO,
-            "min-h-11 shrink-0 px-1.5 text-primary transition-colors motion-press-subtle hover:text-foreground disabled:cursor-default disabled:text-muted-foreground/50 pointer-fine:sm:min-h-[42px]",
-            "outline-none focus-visible:underline focus-visible:underline-offset-4",
-          )}
+          className={cn(MICRO, "min-h-11 shrink-0 px-1.5 pointer-fine:sm:min-h-[42px]")}
         >
           {text.clear}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant={empty ? "ghost" : "default"}
           onClick={() => menu.close(true)}
           className={cn(
-            "min-h-11 min-w-0 flex-1 truncate rounded-md px-3.5 text-sm font-medium transition-colors pointer-fine:sm:min-h-[42px] sm:text-[13px]",
-            "outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-popover",
-            empty ? "motion-press-subtle bg-muted text-muted-foreground hover:bg-muted/70" : "motion-press bg-foreground text-background hover:bg-foreground/85",
+            "min-h-11 min-w-0 flex-1 px-3.5 text-sm pointer-fine:sm:min-h-[42px] sm:text-ui",
+            empty && "bg-muted",
             // Across columns a full-width button would be a bar of its own: one column wide, at the end.
             columns && "ml-auto max-w-[16rem]",
           )}
         >
-          {empty ? text.noResults : applyLabel}
-        </button>
+          <span className="truncate">{empty ? text.noResults : applyLabel}</span>
+        </Button>
       </div>
     </>
   );

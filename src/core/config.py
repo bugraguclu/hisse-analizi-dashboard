@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     # Used by Alembic migrations (sync driver, psycopg2).
     database_url_sync: str = "postgresql://hisse:hisse@localhost:5432/hisse_analizi"
     db_echo: bool = False  # log every SQL statement (very noisy; debugging only)
+    # Connection pool, per process. API + worker together must stay below PostgreSQL's
+    # max_connections (default 100). docker-compose gives the API shorter timeouts, so an
+    # overload answers 503 quickly instead of piling up.
+    db_pool_size: int = 10
+    db_max_overflow: int = 15
+    db_pool_timeout_seconds: float = 30.0
+    db_pool_recycle_seconds: int = 300
+    db_command_timeout_seconds: float = 30.0
+    db_statement_timeout_ms: int = 25000
 
     tz: str = "Europe/Istanbul"
     default_poll_interval_seconds: int = 30
@@ -64,6 +73,24 @@ class Settings(BaseSettings):
     # Rate limiting (slowapi syntax, e.g. "60/minute")
     rate_limit_default: str = "300/minute"  # per client; one page view fans out ~20 API calls
     rate_limit_admin: str = "20/minute"
+    # Answers from the shared response cache cost almost nothing, so they get a generous limit
+    # of their own (mobile carriers and offices put many visitors behind one address).
+    rate_limit_cached: str = "1500/minute"
+
+    # Browser error reports (src/api/routers_client_errors.py)
+    rate_limit_client_errors: str = "10/minute;60/day"
+    client_error_max_new_per_day: int = 200  # further distinct errors that day are dropped
+    client_error_retention_days: int = 30  # errors not seen for this long are purged
+
+    # Shared response cache of the public read endpoints (src/api/response_cache.py)
+    response_cache_enabled: bool = True
+    response_cache_max_mb: float = 64.0
+
+    # Redis shared by all API replicas and the worker (src/core/shared_store.py): rate limits,
+    # assistant slots, the kap.org.tr gate, cached responses. Empty = each process on its own,
+    # correct only with ONE API replica (docs/olcekleme.md).
+    redis_url: str = ""
+    app_replicas: int = 1  # only to warn at startup when replicas run without REDIS_URL
 
     # SMTP
     smtp_host: str = ""
@@ -92,15 +119,16 @@ class Settings(BaseSettings):
     notification_max_event_age_hours: int = 48  # older events are not e-mailed (backfills, outages)
 
     # Web Push alerts (src/services/alert_service.py, src/services/push_service.py).
-    # Without both VAPID keys the feature is off: the API reports enabled=false and
-    # the worker does not send. Generate a pair with: python scripts/generate_vapid_keys.py
+    # Without both VAPID keys nothing is sent: the API reports enabled=false and fired
+    # alerts are only listed on the site. Generate a pair with: python scripts/generate_vapid_keys.py
     vapid_public_key: str = ""  # base64url, uncompressed P-256 point (65 bytes)
     vapid_private_key: str = ""  # base64url raw 32-byte key (or PEM)
     vapid_subject: str = "mailto:admin@example.com"  # contact for push services (mailto: or https:)
-    push_ttl_price_seconds: int = 3600  # a price alert older than this is useless; push services drop it
+    push_ttl_price_seconds: int = 28800  # a phone that was off gets it later the same day (the text says when)
     push_ttl_kap_seconds: int = 86400
     push_timeout_seconds: float = 10.0
     push_batch_size: int = 20
+    push_concurrency: int = 5  # batches sent in parallel (each lane uses one pooled connection briefly)
     push_max_attempts: int = 5  # failed sends before a delivery is dead-lettered
     push_retention_days: int = 30  # finished deliveries older than this are purged
     alerts_max_rules_per_device: int = 50
@@ -114,6 +142,8 @@ class Settings(BaseSettings):
     news_poll_enabled: bool = True
     news_poll_interval_seconds: int = 900  # 15 dakika
     news_fetch_concurrency: int = 4
+    # BIST 100 dışındaki şirketlerden her turda taranacak sayı (0 = kapalı). 20 → ~500 şirket ~6 saatte bir.
+    news_universe_batch_size: int = 20
     # Google News 429 önlemi: istekler arasında en az bu kadar saniye; 429 sürerse tur durur ve
     # news_rate_limit_cooldown_seconds'tan başlayıp her seferinde ikiye katlanan mola verilir (en çok 4 sa).
     news_request_spacing_seconds: float = 2.0
@@ -121,11 +151,12 @@ class Settings(BaseSettings):
 
     # Worker concurrency
     worker_max_concurrency: int = 5
-    # Informational: polling is always protected by PostgreSQL advisory locks and the
-    # outbox by FOR UPDATE SKIP LOCKED. Keep a single replica anyway because the news
-    # worker is not replica-aware.
+    # One worker per database: a second one waits for the first one's PostgreSQL advisory
+    # lock (src/workers/run_workers.py). false = start the loops without the lock.
     worker_single_replica: bool = True
     worker_shutdown_timeout_seconds: float = 8.0  # fits Docker's default 10 s stop timeout
+    worker_heartbeat_path: str = "/tmp/hisse-worker-heartbeat"  # empty disables file heartbeat
+    worker_heartbeat_interval_seconds: float = 30.0
 
     # Market store (data-infra WS2): quotes + daily bars (src/workers/market_worker.py) and
     # store-first reads (src/services/market_service.py). Times are Europe/Istanbul, weekdays.
@@ -158,6 +189,7 @@ class Settings(BaseSettings):
     macro_max_age_fx_peak_hours: float = 1.0  # 15:00-16:30 Istanbul (around the ~15:30 bulletin)
     macro_max_age_fx_offpeak_hours: float = 6.0
     macro_fx_backfill_days: int = 730  # ~2 years of calendar days (weekends skipped up front)
+    macro_store_timeout_seconds: float = 5.0  # FX store read/write budget before serving live-only
     macro_fx_archive_concurrency: int = 6
     # EVDS3 (evds3.tcmb.gov.tr) is optional: pulling series *values* needs a free key
     # (https://evds3.tcmb.gov.tr -> BENIM SAYFAM); catalogue browsing does not. Empty
@@ -178,11 +210,12 @@ class Settings(BaseSettings):
     fundamentals_loop_interval_seconds: int = 600
     fundamentals_ratios_hour: int = 19  # daily ratio job after this Istanbul hour (final closes)
     # kap.org.tr WAF blocks an IP for ~6 min after ~100 requests / 2 min: one request at a
-    # time, at least this many seconds apart (per process), and a cool-down after a block.
+    # time, at least this many seconds apart, and a cool-down after a block (per process;
+    # with REDIS_URL for all processes together).
     fundamentals_kap_min_interval_seconds: float = 3.0
     fundamentals_kap_block_seconds: float = 420.0
     fundamentals_isy_concurrency: int = 3  # İş Yatırım MaliTablo companies fetched in parallel
-    fundamentals_live_timeout_seconds: float = 30.0  # API request waits at most this for a refresh
+    fundamentals_live_timeout_seconds: float = 20.0  # API request waits at most this (< 30s Next.js proxy) before stale fallback
     fundamentals_quote_max_age_hours: float = 96.0  # quotes-table price accepted for ratios
     fundamentals_worker_enabled: bool = True
 
@@ -213,7 +246,17 @@ class Settings(BaseSettings):
     quality_stale_run_hours: float = 24.0  # on worker start: run now if the last good run is older
     quality_retention_days: int = 90  # data_quality_checks rows older than this are purged
     quality_ingestion_retention_days: int = 30  # ingestion_runs rows older than this are purged
+    archive_daily_enabled: bool = True  # daily_archive: compressed daily copies of overwritten data
     quality_snapshot_purge_grace_days: int = 14  # data_snapshots kept this long past expires_at
+    # 0 = haberler hiç silinmez (kompakt depo, ileride analiz için tutulur); > 0 ise bu günden eski haberler silinir.
+    quality_news_retention_days: int = 0
+    quality_idempotency_grace_days: int = 0  # idempotency_receipts kept this long past expires_at
+    # Unreferenced normalized_events/raw_events retention. 0 (default) keeps the KAP disclosure
+    # archive forever: KAP catch-up cannot re-fetch old disclosures once deleted.
+    quality_events_retention_days: int = 0
+    quality_audit_retention_days: int = 180  # audit_log rows older than this are purged
+    quality_housekeeping_batch_size: int = 1000
+    quality_housekeeping_max_batches: int = 20
     quality_refresh_timeout_seconds: float = 120.0  # POST /admin/data/refresh time budget
     # Freshness thresholds (see docs/data-platform.md §7 for the full catalogue).
     quality_quotes_session_warn_minutes: float = 20.0  # in trading hours
@@ -226,7 +269,7 @@ class Settings(BaseSettings):
     quality_ingestion_default_interval_hours: float = 24.0  # ingestion.health: "no run in 2x this"
     quality_integrity_fail_threshold: int = 5  # violating rows beyond this -> fail instead of warn
     quality_stale_active_company_days: int = 3  # is_active company with no quote in N days -> warn
-    quality_price_crosscheck_symbols: int = 5  # cross_source.price_isyatirim: random core symbols
+    quality_price_crosscheck_symbols: int = 5  # cross_source.price_tv_vs_isyatirim: random core symbols
     quality_price_crosscheck_bars: int = 10  # ... over this many recent daily bars
     quality_price_crosscheck_warn_pct: float = 2.0  # relative deviation vs HGDG_KAPANIS
     quality_price_crosscheck_fail_pct: float = 5.0
@@ -243,7 +286,7 @@ class Settings(BaseSettings):
     kap_content_request_interval_seconds: float = 6.0  # ≈10 KAP requests/minute at most
     kap_content_block_seconds: float = 900.0  # pause after KAP failed / is cooling down
     kap_content_idle_seconds: float = 120.0  # pause when nothing is left to fetch
-    kap_content_batch_size: int = 20  # disclosures per queue query
+    kap_content_batch_size: int = 20  # at most this many disclosures per cycle
     kap_content_max_attempts: int = 5  # failed fetches before a disclosure is left alone
     kap_content_retry_hours: float = 1.0  # a failed disclosure waits at least this long
 
@@ -315,7 +358,15 @@ class Settings(BaseSettings):
                 raise ValueError(f"TRUSTED_PROXIES entry {item!r} is not an IP address or CIDR network") from exc
         return value
 
-    @field_validator("rate_limit_default", "rate_limit_admin", "assistant_rate_limit", "rate_limit_device_write", "rate_limit_push_test")
+    @field_validator("redis_url")
+    @classmethod
+    def _validate_redis_url(cls, value: str) -> str:
+        value = value.strip()
+        if value and not value.startswith(("redis://", "rediss://", "unix://")):
+            raise ValueError("REDIS_URL must start with redis://, rediss:// or unix://")
+        return value
+
+    @field_validator("rate_limit_default", "rate_limit_cached", "rate_limit_admin", "assistant_rate_limit", "rate_limit_device_write", "rate_limit_push_test", "rate_limit_client_errors")
     @classmethod
     def _validate_rate_limit(cls, value: str) -> str:
         try:

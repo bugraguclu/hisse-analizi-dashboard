@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { MotionPopoverPopup } from "@/components/ui/motion-surface";
 import { useId, useMemo, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
@@ -9,6 +10,7 @@ import { foldTr } from "@/components/shared/search/fold";
 import { buildTickerIndex, searchTickers } from "@/components/shared/search/ticker-index";
 import { useListNav } from "@/components/shared/search/use-list-nav";
 import { api } from "@/lib/api";
+import { indexByCode } from "@/lib/discovery";
 import { STALE_TIME } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { SERIES_CSS_VAR } from "./colors";
@@ -75,7 +77,7 @@ export function ComparePicker({
   /** One-click choices above the search (BIST 100, the sector index, peers). */
   suggestions?: ReadonlyArray<CompareSuggestion>;
 }) {
-  const { t } = useChartI18n();
+  const { t, locale } = useChartI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -93,9 +95,12 @@ export function ComparePicker({
 
   const needle = foldTr(query);
   const options = useMemo<CompareChoice[]>(() => {
-    const indices = COMPARE_INDICES.filter(
-      (choice) => choice.symbol !== exclude && (!needle || foldTr(`${choice.symbol} ${choice.name ?? ""}`).includes(needle)),
-    );
+    const indices = COMPARE_INDICES.flatMap((choice) => {
+      const name = indexByCode(choice.symbol)?.name[locale] ?? choice.name;
+      // The Turkish name finds the index in every language.
+      const matches = !needle || foldTr(`${choice.symbol} ${name ?? ""} ${choice.name ?? ""}`).includes(needle);
+      return choice.symbol !== exclude && matches ? [{ ...choice, name }] : [];
+    });
     const stocks = needle && indexQ.data ? searchTickers(indexQ.data, query, 8) : [];
     return [
       ...indices,
@@ -103,7 +108,7 @@ export function ComparePicker({
         .filter((option) => option.ticker !== exclude)
         .map((option) => ({ symbol: option.ticker, kind: "ticker" as const, label: option.ticker, name: option.name })),
     ];
-  }, [needle, query, indexQ.data, exclude]);
+  }, [needle, query, indexQ.data, exclude, locale]);
 
   const nav = useListNav({ count: open ? options.length : 0, listKey: options.map((option) => option.symbol).join(","), idPrefix: baseId, tabWalks: false });
   const active = new Map(items.map((item) => [item.symbol, item]));
@@ -141,7 +146,7 @@ export function ComparePicker({
       />
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[90]">
-          <MotionPopoverPopup initialFocus={inputRef} className={cn(POPUP_CLASS, "flex max-h-[min(30rem,calc(100dvh-6rem))] w-[min(21rem,calc(100vw-1.5rem))] flex-col")}>
+          <MotionPopoverPopup aria-label={t("compare.title")} initialFocus={inputRef} className={cn(POPUP_CLASS, "flex max-h-[min(30rem,var(--available-height))] w-[min(21rem,calc(100vw-1.5rem))] flex-col")}>
             <div className="flex items-center gap-2 border-b border-border px-3">
               <Search aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <input
@@ -164,36 +169,33 @@ export function ComparePicker({
                     if (choice) toggle(choice);
                   }
                 }}
-                className="h-10 min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+                className="h-10 min-w-0 flex-1 bg-transparent text-ui text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
               />
               {indexQ.isFetching && needle ? <Hourglass aria-hidden className="h-3.5 w-3.5 text-muted-foreground skeleton-pulse" /> : null}
             </div>
 
             {suggestions && suggestions.length > 0 && !needle ? (
               <div className="border-b border-border px-3 py-2">
-                <h3 className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t("bench.suggested")}</h3>
+                <h3 className="text-2xs font-medium text-muted-foreground">{t("bench.suggested")}</h3>
                 <ul className="mt-1.5 flex flex-wrap gap-1">
                   {suggestions.map((choice) => {
                     const selected = active.get(choice.symbol);
                     return (
                       <li key={choice.symbol}>
-                        <button
-                          type="button"
+                        <Button
+                          variant="toggle"
                           onClick={() => toggle(choice)}
                           disabled={!selected && full}
                           aria-pressed={selected !== undefined}
                           title={choice.name}
-                          className={cn(
-                            "inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11px] outline-none transition-colors motion-press-subtle focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 pointer-coarse:min-h-11",
-                            selected ? "border-border bg-muted text-foreground" : "border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                          )}
+                          className="px-2 text-2xs"
                         >
                           {selected ? (
                             <span aria-hidden className="h-2 w-2 rounded-[2px]" style={{ background: SERIES_CSS_VAR[selected.color % 5] }} />
                           ) : null}
                           <span className="font-mono font-medium text-foreground">{choice.label}</span>
-                          {choice.hint ? <span className="text-[10px] text-muted-foreground">{choice.hint}</span> : null}
-                        </button>
+                          {choice.hint ? <span className="text-2xs text-muted-foreground">{choice.hint}</span> : null}
+                        </Button>
                       </li>
                     );
                   })}
@@ -204,29 +206,20 @@ export function ComparePicker({
             {items.length > 0 ? (
               <div className="border-b border-border px-3 py-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t("compare.active")}</h3>
-                  <button
-                    type="button"
-                    onClick={onClear}
-                    className="rounded-sm px-1 text-[11px] font-medium text-muted-foreground outline-none motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-2"
-                  >
+                  <h3 className="text-2xs font-medium text-muted-foreground">{t("compare.active")}</h3>
+                  <Button variant="ghost" size="xs" onClick={onClear}>
                     {t("compare.clear")}
-                  </button>
+                  </Button>
                 </div>
                 <ul className="mt-1 flex flex-wrap gap-1 pointer-coarse:gap-3">
                   {items.map((item) => (
                     <li key={item.symbol}>
-                      <span className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border pl-2 pr-0.5 font-mono text-[11px] text-foreground pointer-coarse:h-9">
+                      <span className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border pl-2 pr-0.5 font-mono text-2xs text-foreground pointer-coarse:h-9">
                         <span aria-hidden className="h-0 w-3 border-t-2" style={{ borderColor: SERIES_CSS_VAR[item.color % 5] }} />
                         {item.label}
-                        <button
-                          type="button"
-                          onClick={() => onRemove(item.symbol)}
-                          aria-label={t("compare.remove", { symbol: item.label })}
-                          className="relative inline-flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground outline-none motion-press-subtle hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-coarse:h-8 pointer-coarse:w-8 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
+                        <Button variant="ghost" size="icon-2xs" touch={null} onClick={() => onRemove(item.symbol)} aria-label={t("compare.remove", { symbol: item.label })} className="relative pointer-coarse:size-8 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5">
+                          <X aria-hidden />
+                        </Button>
                       </span>
                     </li>
                   ))}
@@ -242,7 +235,7 @@ export function ComparePicker({
                   index === 0 && indexCount > 0 ? t("compare.indices") : index === indexCount && choice.kind === "ticker" ? t("compare.stocks") : null;
                 return (
                   <div key={`${choice.kind}:${choice.symbol}`}>
-                    {header ? <p className="px-3 pb-0.5 pt-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{header}</p> : null}
+                    {header ? <p className="px-3 pb-0.5 pt-2 text-2xs font-medium text-muted-foreground">{header}</p> : null}
                     <div
                       id={nav.optionId(index)}
                       role="option"
@@ -258,8 +251,8 @@ export function ComparePicker({
                         disabled && "cursor-not-allowed opacity-50",
                       )}
                     >
-                      <span className="w-14 shrink-0 font-mono text-[12px] font-medium text-foreground">{choice.label}</span>
-                      <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{choice.name}</span>
+                      <span className="w-14 shrink-0 font-mono text-xs font-medium text-foreground">{choice.label}</span>
+                      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{choice.name}</span>
                       {selected ? (
                         <Check aria-hidden className="h-3.5 w-3.5 shrink-0" style={{ color: SERIES_CSS_VAR[selected.color % 5] }} />
                       ) : null}
@@ -271,7 +264,7 @@ export function ComparePicker({
                 <p className="px-3 py-5 text-center text-xs text-muted-foreground">{t("compare.noResults")}</p>
               ) : null}
             </div>
-            {full ? <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">{t("compare.limit", { n: MAX_COMPARE })}</p> : null}
+            {full ? <p className="border-t border-border px-3 py-2 text-2xs text-muted-foreground">{t("compare.limit", { n: MAX_COMPARE })}</p> : null}
           </MotionPopoverPopup>
         </Popover.Positioner>
       </Popover.Portal>

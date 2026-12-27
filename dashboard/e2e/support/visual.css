@@ -1,0 +1,9 @@
+/* Applied only while a picture is taken (visual.spec.ts). */
+
+/* The market strip rests wherever it was when the reduced-motion setting reached it, and as a
+   layer of its own it may keep text drawn between two pixels. All its copies look the same, so
+   its start is as good as any position. */
+.w-max.will-change-transform {
+  transform: none !important;
+  will-change: auto !important;
+}

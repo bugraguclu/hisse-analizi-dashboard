@@ -85,7 +85,7 @@ export function useResource<T>(options: UseResourceOptions<T>): UseResourceResul
           lastFetchedKeyRef.current = targetKey;
           setState((prev) => applyFetchSuccess(prev, targetKey, data, nowIso, isEmptyRef.current));
           if (targetCacheKey) {
-            void snapshotCache.write(targetCacheKey, data, nowIso);
+            void snapshotCache.save(targetCacheKey, data, nowIso);
           }
         })
         .catch((error) => {
@@ -150,4 +150,9 @@ export function useResource<T>(options: UseResourceOptions<T>): UseResourceResul
     return { ...initialResourceState<T>(key), reload };
   }
   return { ...state, reload };
+}
+
+/** Loading in any form: a retry after a failed first load reports "loading", not `refreshing`. */
+export function isFetching(resource: Pick<UseResourceResult<unknown>, "refreshing" | "status">): boolean {
+  return resource.refreshing || resource.status === "loading";
 }

@@ -83,7 +83,7 @@ export function RangeGauge({ value, min = 0, max = 100, zones = [], ticks = [], 
               {...trigger}
               role="img"
               aria-label={`${zone.label} (${fmt(zone.from)}–${fmt(zone.to)})`}
-              className="absolute inset-y-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="absolute inset-y-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               style={{ left: `${pct(zone.from)}%`, width: `${Math.max(pct(zone.to) - pct(zone.from), 0)}%` }}
             />
           );
@@ -95,15 +95,15 @@ export function RangeGauge({ value, min = 0, max = 100, zones = [], ticks = [], 
             {...valueTrigger}
             role="img"
             aria-label={`${ariaLabel}: ${fmt(value)}${currentZone ? ` · ${currentZone.label}` : ""}`}
-            className="absolute top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="absolute top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             style={{ left: `${valuePct}%` }}
           >
             {isBelow ? (
-              <span aria-hidden className="text-[10px] font-bold leading-none text-foreground">
+              <span aria-hidden className="text-2xs font-bold leading-none text-foreground">
                 ◂
               </span>
             ) : isAbove ? (
-              <span aria-hidden className="text-[10px] font-bold leading-none text-foreground">
+              <span aria-hidden className="text-2xs font-bold leading-none text-foreground">
                 ▸
               </span>
             ) : (
@@ -113,7 +113,7 @@ export function RangeGauge({ value, min = 0, max = 100, zones = [], ticks = [], 
         ) : null}
       </div>
 
-      <div aria-hidden className="relative mt-0.5 h-3 font-mono text-[9px] tabular-nums text-muted-foreground">
+      <div aria-hidden className="relative mt-0.5 h-4 font-mono text-2xs tabular-nums text-muted-foreground">
         <span className="absolute left-0">{fmt(min)}</span>
         {ticks.map((tick) => (
           <span key={tick} className="absolute -translate-x-1/2" style={{ left: `${pct(tick)}%` }}>

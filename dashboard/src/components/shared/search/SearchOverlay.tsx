@@ -116,7 +116,7 @@ export function SearchOverlay({
       onKeyDown={handleKeyDown}
       className="fixed inset-x-0 bottom-0 top-[var(--search-top,57px)] z-40 md:hidden"
     >
-      <div aria-hidden="true" className="absolute inset-0 bg-black/40 dark:bg-black/60" />
+      <div aria-hidden="true" className="dialog-backdrop absolute z-auto" />
       <div
         className="relative h-full overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-[max(2rem,env(safe-area-inset-bottom,0px))] pt-2"
         onPointerDown={(event) => {
@@ -129,7 +129,7 @@ export function SearchOverlay({
       >
         <div
           ref={panelRef}
-          className="mx-auto max-w-2xl rounded-lg border border-border bg-popover px-2 pb-2 text-popover-foreground shadow-[var(--shadow-dialog)]"
+          className="mx-auto max-w-2xl popover-surface px-2 pb-2"
         >
           <SheetHandle onClose={() => closeRef.current()} label={t("shell.closeSearch")} className="py-1.5" />
           <TickerSearch ref={searchRef} variant="overlay" autoFocus onClose={() => closeRef.current()} />

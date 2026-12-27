@@ -357,7 +357,23 @@ def test_tradingview_values_are_written_like_doviz(value, unit, scale, text):
 
 @pytest.mark.parametrize(
     ("period", "label"),
-    [("Aug", "Ağu"), ("Sept", "Eyl"), ("Sep/04", "4 Eyl"), ("Q3", "3. Çeyrek"), ("H1", "H1"), (None, None)],
+    [
+        ("Aug", "Ağu"),
+        ("Sept", "Eyl"),
+        ("Sep/04", "4 Eyl"),
+        ("Q3", "3. Çeyrek"),
+        ("H1", "H1"),
+        (None, None),
+        # the notation TradingView switched to
+        ("Oct. 2026", "Eki 2026"),
+        ("Oct 2026", "Eki 2026"),
+        ("Dec. 14, 2026", "14 Ara 2026"),
+        ("10 Nov 2026", "10 Kas 2026"),
+        ("w/o Nov. 23, 2026", "23 Kas 2026 haftası"),
+        ("Q3 2026", "3. Çeyrek 2026"),
+        ("2026", "2026"),
+        ("Foo. 2026", "Foo. 2026"),
+    ],
 )
 def test_period_labels_in_turkish(period, label):
     assert cal.period_label_tr(period) == label
@@ -502,6 +518,12 @@ def test_one_bound_opens_the_month_beside_it():
 def test_windows_longer_than_four_months_are_rejected():
     with pytest.raises(cal.InvalidInputError, match="124 gün"):
         cal.resolve_window(date(2026, 1, 1), date(2026, 9, 30), date(2026, 9, 24))
+
+
+@pytest.mark.parametrize("bounds", [{"start": "9999-12-01"}, {"end": "0001-01-15"}, {"start": "9999-12-01", "end": "9999-12-31"}])
+async def test_dates_at_the_edge_of_the_calendar_are_a_bad_request(bounds):
+    result = await cal.get_economic_calendar("TR", **bounds)
+    assert result["error_status"] == 400
 
 
 def test_months_between_crosses_years():
@@ -680,3 +702,75 @@ def test_endpoint_rejects_invalid_filters_with_400(client, source):
 
     assert response.status_code == 400
     assert "Geçersiz ülke kodu" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("title_en", "title_tr"),
+    [
+        ("3-Month Bill Auction Bid-to-Cover", "3 Aylık Bono İhalesi: Talep/Satış Oranı"),
+        ("10-Year Note Auction Total Accepted", "10 Yıllık Tahvil İhalesi: Kabul Edilen Tutar"),
+        ("Istanbul Inflation Rate MoM", "İstanbul Enflasyon Oranı (Aylık)"),
+        ("Industrial Production MoM NSA", "Sanayi Üretimi (Aylık) (Mevsimsellikten Arındırılmamış)"),
+        ("Net Foreign Exchange Reserves", "Net Döviz Rezervleri"),
+    ],
+)
+def test_result_lines_and_late_additions_have_turkish_names(title_en, title_tr):
+    from src.adapters.economic_calendar_titles import translate_title
+
+    assert translate_title(title_en) == title_tr
+
+
+def test_auction_result_lines_and_farm_series_rank_low():
+    def importance(title: str) -> str:
+        event = {"id": "9", "country": "US", "date": "2026-12-14T16:30:00Z", "title": title, "importance": 0}
+        return cal.tradingview_record(event)["Importance"]
+
+    assert importance("3-Month Bill Auction Bid-to-Cover") == "low"
+    assert importance("USDA Pork Net Export Sales") == "low"
+    assert importance("MBA 5/1 ARM Points") == "low"
+    assert importance("Philadelphia Fed Manufacturing Index") == "mid"  # TradingView's own level stays
+
+
+def test_truck_sales_and_rig_counts_get_a_topic():
+    assert cal.tradingview_tags("Truck Sales", None, "bsnss", False) == ["consumer"]
+    assert cal.tradingview_tags("Baker Hughes Gas Rig Count", None, None, False) == ["energy"]
+
+
+def test_raw_database_names_become_readable():
+    event = {"id": "7", "country": "US", "date": "2026-12-17T13:30:00Z", "title": "United States-Imports/Exports-Export Prices YY *"}
+    row = cal.tradingview_record(event)
+
+    assert row["title_en"] == "Export Prices YoY" and row["title_tr"] == "İhracat Fiyatları (Yıllık)"
+    assert row["tags"] == ["inflation", "trade"]
+
+
+async def test_free_form_calendar_queries_cannot_fill_the_store(source, pg_factory, monkeypatch):
+    from sqlalchemy import select
+
+    from src.db.models import DataSnapshot
+    from src.services import macro_service
+
+    monkeypatch.setattr(macro_service, "_CALENDAR_STORE_LIMIT", 2)
+
+    async def ask(countries=None, **filters):
+        payload = await macro_service.get_economic_calendar_store_first(countries, session_factory=pg_factory, **filters)
+        return payload["meta"]["served_from"]
+
+    async def stored():
+        async with pg_factory() as session:
+            return len((await session.execute(select(DataSnapshot))).scalars().all())
+
+    assert await ask(q="tcmb") == "live"
+    assert await stored() == 0  # search text is never kept
+
+    for day in range(3, 9):
+        assert await ask(start=f"2026-09-{day:02d}", end="2026-09-30") == "live"
+    assert await ask("TR,EU", tags="rates") == "live"
+    assert await stored() == 2
+    assert await ask(start="2026-09-03", end="2026-09-30") == "store"  # a copy made earlier stays in use
+
+    # The page's own requests keep their stored copy when the limit is reached.
+    for filters in ({}, {"countries": "TR", "start": "2026-09-01", "end": "2026-09-30"}):
+        assert await ask(**filters) == "live"
+        assert await ask(**filters) == "store"
+    assert await stored() == 4

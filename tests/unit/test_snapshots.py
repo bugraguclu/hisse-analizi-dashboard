@@ -10,9 +10,12 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+import asyncpg
 import pytest
 
 from src.adapters.utils import MarketDataError
+from src.core.time import utcnow
+from src.db.repositories.platform import SnapshotRepository
 from src.services import snapshots
 
 # ---------------------------------------------------------------------------
@@ -84,6 +87,15 @@ async def test_get_or_fetch_live_miss_then_store_hit(pg_session):
     assert payload2 == {"value": 42}
     assert meta2.served_from == "store"
     assert calls == 1  # fetch not called again: the store copy is fresh enough
+
+
+async def test_a_write_is_visible_to_a_session_that_read_the_old_copy(pg_session):
+    await snapshots.put(pg_session, "test:reread", {"value": "old"}, kind="test", source="unittest")
+    held = await snapshots.get(pg_session, "test:reread")
+    assert held is not None and held.payload == {"value": "old"}
+    row = await snapshots.put(pg_session, "test:reread", {"value": "new"}, kind="test", source="unittest")
+    assert row.payload == {"value": "new"}
+    assert (await snapshots.get(pg_session, "test:reread")).payload == {"value": "new"}
 
 
 async def test_get_or_fetch_refetches_live_once_the_store_copy_is_too_old(pg_session):
@@ -210,3 +222,169 @@ async def test_purge_expired_removes_only_rows_past_the_grace_window(pg_session)
     assert await snapshots.get(pg_session, "test:exp1") is None
     assert await snapshots.get(pg_session, "test:exp2") is not None
     assert await snapshots.get(pg_session, "test:exp3") is not None
+
+
+async def test_purge_expired_preserves_fundamentals_manifests_and_supports_now_grace_days(pg_session):
+    await snapshots.put(
+        pg_session,
+        "fundamentals.statements:THYAO",
+        {"periods": ["2026/06"]},
+        kind="fundamentals.refresh",
+        source="kap",
+        ttl=timedelta(days=-30),
+    )
+    await snapshots.put(
+        pg_session,
+        "custom:refresh-kind",
+        {"ok": True},
+        kind="fundamentals.refresh",
+        source="kap",
+        ttl=timedelta(days=-30),
+    )
+    await snapshots.put(pg_session, "test:transient1", {"v": 1}, kind="test", source="unittest", ttl=timedelta(days=-30))
+    await snapshots.put(pg_session, "test:transient2", {"v": 2}, kind="test", source="unittest", ttl=timedelta(days=-30))
+    await snapshots.put(pg_session, "test:never", {"v": 3}, kind="test", source="unittest", ttl=None)
+
+    repo = SnapshotRepository(pg_session)
+    deleted_batch1 = await repo.purge_expired(now=utcnow(), grace_days=14, batch_size=1)
+    assert deleted_batch1 == 1
+    deleted_batch2 = await repo.purge_expired(now=utcnow(), grace_days=14, batch_size=5)
+    assert deleted_batch2 == 1
+    await pg_session.commit()
+
+    assert await snapshots.get(pg_session, "fundamentals.statements:THYAO") is not None
+    assert await snapshots.get(pg_session, "custom:refresh-kind") is not None
+    assert await snapshots.get(pg_session, "test:never") is not None
+    assert await snapshots.get(pg_session, "test:transient1") is None
+    assert await snapshots.get(pg_session, "test:transient2") is None
+
+
+# ---------------------------------------------------------------------------
+# Inner stale meta is never re-stamped as fresh; invalid stored copies are not served
+# ---------------------------------------------------------------------------
+
+
+def _inner_stale_payload(fetched_at: datetime) -> dict:
+    return {
+        "value": 1,
+        "meta": {
+            "source": "tradingview",
+            "served_from": "stale",
+            "stale": True,
+            "fetched_at": fetched_at.isoformat(),
+            "notes": ["Sağlayıcıya ulaşılamadı; son kayıtlı veri"],
+        },
+    }
+
+
+async def test_get_or_fetch_does_not_store_a_payload_whose_inner_meta_is_stale(pg_session):
+    old = utcnow() - timedelta(hours=6)
+
+    async def fetch():
+        return _inner_stale_payload(old)
+
+    payload, meta = await snapshots.get_or_fetch(
+        pg_session, "t:inner-stale", fetch, kind="t", source="tv", max_age=timedelta(minutes=5)
+    )
+    assert payload == {"value": 1}
+    assert meta.stale is True and meta.served_from == "stale"
+    assert await SnapshotRepository(pg_session).get("t:inner-stale") is None
+
+
+async def test_read_through_never_relabels_inner_stale_payload_as_fresh_store(pg_session):
+    old = utcnow() - timedelta(hours=6)
+    calls = 0
+
+    async def fetch():
+        nonlocal calls
+        calls += 1
+        return _inner_stale_payload(old)
+
+    first = await snapshots.read_through(
+        "t:rt-inner-stale", fetch, kind="t", source="tv", max_age=timedelta(minutes=5), session=pg_session
+    )
+    assert first["meta"]["stale"] is True
+    second = await snapshots.read_through(
+        "t:rt-inner-stale", fetch, kind="t", source="tv", max_age=timedelta(minutes=5), session=pg_session
+    )
+    # Nothing was stored, so the second request does not get a "fresh store" label.
+    assert second["meta"]["served_from"] != "store"
+    assert second["meta"]["stale"] is True
+    assert calls == 2
+
+
+async def test_inner_store_copy_keeps_its_real_fetched_at(pg_session):
+    inner_fetched = utcnow() - timedelta(minutes=3)
+
+    async def fetch():
+        return {"value": 2, "meta": {"served_from": "store", "stale": False, "fetched_at": inner_fetched.isoformat()}}
+
+    await snapshots.get_or_fetch(pg_session, "t:inner-store", fetch, kind="t", source="tv", max_age=timedelta(minutes=5))
+    row = await SnapshotRepository(pg_session).get("t:inner-store")
+    assert row is not None
+    assert abs((snapshots._aware_utc(row.fetched_at) - inner_fetched).total_seconds()) < 1
+
+
+async def test_invalid_stored_copy_is_neither_served_fresh_nor_as_stale_fallback(pg_session):
+    await snapshots.put(pg_session, "t:invalid", {"results": []}, kind="t", source="tv")
+
+    def is_valid(p):
+        return bool(p.get("results"))
+
+    async def fetch_ok():
+        return {"results": [1, 2]}
+
+    payload, meta = await snapshots.get_or_fetch(
+        pg_session, "t:invalid", fetch_ok, kind="t", source="tv", max_age=timedelta(hours=1), is_valid=is_valid
+    )
+    assert payload == {"results": [1, 2]} and meta.served_from == "live"
+
+    await snapshots.put(pg_session, "t:invalid-rt", {"results": []}, kind="t", source="tv")
+
+    async def fetch_down():
+        raise MarketDataError("down", status_code=503)
+
+    with pytest.raises(MarketDataError):
+        await snapshots.read_through(
+            "t:invalid-rt",
+            fetch_down,
+            kind="t",
+            source="tv",
+            max_age=timedelta(hours=1),
+            session=pg_session,
+            is_valid=is_valid,
+        )
+
+
+async def test_adhoc_search_and_filter_snapshots_are_purged_without_grace(pg_session):
+    repo = SnapshotRepository(pg_session)
+    now = utcnow()
+    expired = now - timedelta(minutes=5)
+    await repo.upsert("market.search:abc", kind="market.search", payload={"results": []}, source="tv",
+                      fetched_at=expired, expires_at=expired)
+    await repo.upsert("market.screener:f1", kind="market.screener.filtered", payload={"results": []}, source="tv",
+                      fetched_at=expired, expires_at=expired)
+    await repo.upsert("macro.calendar:x", kind="macro.calendar", payload={"calendar": []}, source="tv",
+                      fetched_at=expired, expires_at=expired)
+    await repo.upsert("market.screener:default", kind="market.screener", payload={"results": [1]}, source="tv",
+                      fetched_at=expired, expires_at=expired)
+    await pg_session.commit()
+
+    deleted = await repo.purge_expired(now=now, grace_days=14)
+    await pg_session.commit()
+    assert deleted == 3
+    assert await repo.get("market.screener:default") is not None  # regular kinds keep the grace window
+
+
+@pytest.mark.parametrize("error", [asyncpg.TooManyConnectionsError("too many clients"), asyncpg.CannotConnectNowError("starting up")])
+async def test_live_data_is_served_when_postgres_refuses_the_connection(error):
+    def refusing_factory():
+        raise error
+
+    async def fetch():
+        return {"value": 1}
+
+    payload = await snapshots.read_through(
+        "test:refused", fetch, kind="test", source="unittest", max_age=timedelta(hours=1), session_factory=refusing_factory
+    )
+    assert payload["value"] == 1 and payload["meta"]["served_from"] == "live"

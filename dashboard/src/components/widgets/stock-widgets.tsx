@@ -24,7 +24,7 @@ import type { WidgetComponents } from "./types";
 export const STOCK_WIDGETS: WidgetComponents = {
   "stock.quote": ({ ticker }) => <QuoteStats ticker={ticker} />,
   "stock.chart": ({ ticker, options }) => <PriceChartCard ticker={ticker} variant={options.view === "technical" ? "technical" : "overview"} />,
-  "stock.scorecard": ({ ticker }) => <FinancialHealthScorecard ticker={ticker} />,
+  "stock.scorecard": ({ ticker, options }) => <FinancialHealthScorecard ticker={ticker} compact={options.compact === true} />,
   "stock.analysts": ({ ticker }) => <AnalystRecommendations ticker={ticker} />,
   "stock.kap": ({ ticker }) => <KapEventsCard ticker={ticker} />,
   "stock.news": ({ ticker }) => <NewsCard ticker={ticker} />,

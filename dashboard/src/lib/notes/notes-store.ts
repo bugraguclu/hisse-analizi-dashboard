@@ -6,7 +6,7 @@
 import { ensureDeviceKey } from "@/hooks/use-device-key";
 import { createBrowserStorage, subscribeWorkspaceStorage } from "@/lib/local-store/storage";
 import type { AppliedResult, OutboxEntry } from "@/lib/offline-outbox/core";
-import { enqueueMutation } from "@/lib/offline-outbox/runtime";
+import { enqueueMutation, forgetMissingVersions, forgetVersion } from "@/lib/offline-outbox/runtime";
 import {
   applySyncedNote,
   NOTES_CHANGED_EVENT,
@@ -77,6 +77,7 @@ export async function deleteNote(ticker: string): Promise<void> {
  * (current undefined): make the local copy follow the server again.
  */
 export function adoptServerNote(ticker: string, current: Record<string, unknown> | null | undefined): void {
+  forgetVersion(`note:${ticker}`);
   updateNotes((notes) => {
     const next = { ...notes };
     if (current && typeof current.text === "string" && typeof current.version === "number") {
@@ -117,6 +118,8 @@ export function applyNoteResults(applied: readonly AppliedResult[], remaining: r
 export async function reconcileWithServer(server: readonly ServerNote[], entries: readonly OutboxEntry[]): Promise<void> {
   const pending = new Set(entries.filter((entry) => entry.entity.startsWith("note:")).map((entry) => entry.target));
   const { notes, recreate } = reconcileNotes(getNotesSnapshot(), server, pending);
+  // By remembered version, not by local copy: another tab may have removed that already.
+  forgetMissingVersions("note:", new Set([...server.map((note) => note.ticker), ...pending].map((ticker) => `note:${ticker}`)));
   updateNotes(() => notes);
   const deviceKey = ensureDeviceKey();
   if (!deviceKey) return;

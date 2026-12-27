@@ -142,7 +142,7 @@ export function Sparkline({ data, baseline, tone = "primary", height = 32, forma
         tabIndex={0}
         aria-describedby={activeKey === "point" ? tooltipId : undefined}
         {...scopeProp}
-        className="block h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="block h-full w-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         onMouseMove={(event) => {
           const idx = indexFromClientX(event.clientX);
           if (idx != null) showAt(idx);

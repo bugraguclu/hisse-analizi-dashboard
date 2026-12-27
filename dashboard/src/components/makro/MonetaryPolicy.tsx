@@ -7,25 +7,27 @@ import { EMPTY_VALUE, formatChangePercent, formatMarketDate, formatPercent } fro
 import { useNow } from "@/hooks/use-now";
 import { istanbulClock } from "@/lib/market-hours";
 import { cn } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { useMakroI18n, type MakroKey } from "./i18n";
 import { usePolicyRate, useInflation, useTcmbCalendar, useTcmbRates } from "./queries";
 import { daysUntil, formatBpValue, formatPp } from "./format";
+import { changeFromMeeting, heldAtMeeting } from "./meetings";
 import { inflationSeries, lastMonths, policyInflationSeries, type PolicyInflationPoint } from "./series";
 import {
   AXIS_TICK,
   CURSOR_STYLE,
-  GRID_STROKE,
+  GRID_PROPS,
   SERIES_COLOR,
   ChartLegend,
   ChartTable,
   ChartTooltipBox,
+  edgeSafeTick,
   monthTicks,
   signedAxis,
 } from "./chart-kit";
 import { DataLabel, Panel, PanelEmpty, PanelError, RangePicker, SourceLine, ViewToggle, Shimmer, type ChartView } from "./ui";
-import type { PolicyRateChange, TcmbEvent, TcmbEventType, TcmbRateRow } from "./types";
+import type { TcmbEvent, TcmbEventType, TcmbRateRow } from "./types";
 
 // ---------------------------------------------------------------------------
 // Corridor + meetings + decisions
@@ -34,18 +36,6 @@ import type { PolicyRateChange, TcmbEvent, TcmbEventType, TcmbRateRow } from "./
 function rateOf(rows: readonly TcmbRateRow[] | undefined, type: string, side: "borrowing" | "lending"): number | null {
   const value = rows?.find((row) => row.type === type)?.[side];
   return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-/** The change that the given MPC meeting produced (effective within a few days after it), if any. */
-export function changeFromMeeting(changes: readonly PolicyRateChange[] | undefined, meetingDay: string | undefined): PolicyRateChange | null {
-  if (!changes || !meetingDay) return null;
-  const start = Date.parse(`${meetingDay}T00:00:00Z`);
-  return (
-    changes.find((change) => {
-      const at = Date.parse(`${change.date}T00:00:00Z`);
-      return at >= start && at - start <= 5 * 86_400_000;
-    }) ?? null
-  );
 }
 
 function CorridorTrack({ floor, policy, ceiling, late }: { floor: number; policy: number; ceiling: number; late: number | null }) {
@@ -75,10 +65,10 @@ function CorridorTrack({ floor, policy, ceiling, late }: { floor: number; policy
         className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card"
         style={{ left: pos(policy), backgroundColor: SERIES_COLOR.policy }}
       />
-      <span aria-hidden className="absolute bottom-0 left-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+      <span aria-hidden className="absolute bottom-0 left-0 font-mono text-2xs tabular-nums text-muted-foreground">
         {formatPercent(min, 0)}
       </span>
-      <span aria-hidden className="absolute bottom-0 right-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+      <span aria-hidden className="absolute bottom-0 right-0 font-mono text-2xs tabular-nums text-muted-foreground">
         {formatPercent(max, 0)}
       </span>
     </div>
@@ -96,7 +86,7 @@ function RateRow({ label, value, marker }: { label: string; value: number | null
         </span>
         <span className="truncate">{label}</span>
       </dt>
-      <dd className="font-mono text-[13px] font-medium tabular-nums text-foreground">{value !== null ? formatPercent(value) : EMPTY_VALUE}</dd>
+      <dd className="font-mono text-ui font-medium tabular-nums text-foreground">{value !== null ? formatPercent(value) : EMPTY_VALUE}</dd>
     </div>
   );
 }
@@ -132,8 +122,24 @@ export function CorridorPanel({ className }: { className?: string }) {
   const lastMeeting = calendarQ.data?.last?.mpc_decision;
   const nextMeeting = calendarQ.data?.next?.mpc_decision;
   const meetingChange = changeFromMeeting(changes, lastMeeting?.date);
-  const publications = PUBLICATION_ORDER.map((type) => calendarQ.data?.next?.[type])
-    .filter((event): event is TcmbEvent => Boolean(event))
+  const held = heldAtMeeting(changes, lastMeeting?.date, now !== null ? istanbulClock(now).dateKey : null);
+  // Null while the rate table is loading or down: the date stands alone rather than claim a hold.
+  let outcome: string | null = null;
+  if (meetingChange && meetingChange.previous !== null) {
+    outcome = t("mp.moved", {
+      from: formatPercent(meetingChange.previous),
+      to: formatPercent(meetingChange.rate),
+      change: formatBpValue(meetingChange.change_bp, locale),
+    });
+  } else if (held) {
+    outcome = policy !== null ? t("mp.hold", { rate: formatPercent(policy) }) : null;
+  } else if (!meetingChange && changes && now !== null) {
+    outcome = t("mp.outcomePending");
+  }
+  const publications = PUBLICATION_ORDER.flatMap((type): TcmbEvent[] => {
+    const event = calendarQ.data?.next?.[type];
+    return event?.date ? [{ ...event, type }] : [];
+  })
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const decisions = useMemo(() => [...(changes ?? [])].reverse().filter((c) => c.change_bp !== null), [changes]);
@@ -183,16 +189,7 @@ export function CorridorPanel({ className }: { className?: string }) {
                 <dt className="text-muted-foreground">{t("mp.lastMeeting")}</dt>
                 <dd className="text-foreground">
                   <span className="font-medium">{formatMarketDate(lastMeeting.date, "date")}</span>
-                  {" — "}
-                  {meetingChange && meetingChange.previous !== null
-                    ? t("mp.moved", {
-                        from: formatPercent(meetingChange.previous),
-                        to: formatPercent(meetingChange.rate),
-                        change: formatBpValue(meetingChange.change_bp, locale),
-                      })
-                    : policy !== null
-                      ? t("mp.hold", { rate: formatPercent(policy) })
-                      : EMPTY_VALUE}
+                  {outcome ? ` — ${outcome}` : null}
                 </dd>
               </div>
             ) : null}
@@ -219,23 +216,16 @@ export function CorridorPanel({ className }: { className?: string }) {
             {calendarQ.isError && !calendarQ.data ? (
               <div className="text-muted-foreground">
                 {t("common.loadError")} ·{" "}
-                <button
-                  type="button"
-                  className={cn(
-                    buttonVariants({ variant: "link", size: "sm" }),
-                    "text-xs text-muted-foreground underline hover:text-foreground pointer-coarse:min-h-11",
-                  )}
-                  onClick={() => void calendarQ.refetch()}
-                >
+                <Button variant="text" onClick={() => void calendarQ.refetch()}>
                   {t("common.retry")}
-                </button>
+                </Button>
               </div>
             ) : null}
           </dl>
         )}
         {publications.length > 0 ? (
           <div className="pt-1">
-            <p className="mb-1 text-[11px] text-muted-foreground">{t("mp.upcoming")}</p>
+            <p className="mb-1 text-2xs text-muted-foreground">{t("mp.upcoming")}</p>
             <ul className="space-y-1 text-xs">
               {publications.map((event) => (
                 <li key={`${event.type}-${event.date}`} className="flex items-baseline justify-between gap-3">
@@ -254,6 +244,8 @@ export function CorridorPanel({ className }: { className?: string }) {
         </div>
         {policyQ.isPending ? (
           <Shimmer className="h-28" />
+        ) : policyQ.isError && !policyQ.data ? (
+          <PanelError error={policyQ.error} onRetry={() => void policyQ.refetch()} className="py-4" />
         ) : decisions.length === 0 ? (
           <PanelEmpty className="py-4" />
         ) : (
@@ -262,7 +254,7 @@ export function CorridorPanel({ className }: { className?: string }) {
               <table className="w-full text-xs">
                 <caption className="sr-only">{t("mp.decisionsDesc")}</caption>
                 <thead className="sticky top-0 bg-card">
-                  <tr className="text-[11px] text-muted-foreground">
+                  <tr className="text-2xs text-muted-foreground">
                     <th scope="col" className="py-1 text-left font-normal">{t("mp.effective")}</th>
                     <th scope="col" className="py-1 text-right font-normal">{t("mp.rate")}</th>
                     <th scope="col" className="py-1 text-right font-normal">{t("common.change")}</th>
@@ -280,14 +272,14 @@ export function CorridorPanel({ className }: { className?: string }) {
               </table>
             </div>
             {decisions.length > 6 ? (
-              <button
-                type="button"
+              <Button
+                variant="link"
                 onClick={() => setShowAllDecisions((value) => !value)}
                 aria-expanded={showAllDecisions}
-                className={cn(buttonVariants({ variant: "link", size: "sm" }), "mt-1.5 text-[11px] pointer-coarse:min-h-11")}
+                className="mt-1.5 text-2xs"
               >
                 {showAllDecisions ? t("common.showLess") : t("common.showAll", { count: decisions.length })}
-              </button>
+              </Button>
             ) : null}
           </>
         )}
@@ -303,7 +295,7 @@ export function CorridorPanel({ className }: { className?: string }) {
 type PolicyRange = "1y" | "3y" | "5y" | "10y" | "all";
 const POLICY_RANGES: Record<PolicyRange, number | null> = { "1y": 12, "3y": 36, "5y": 60, "10y": 120, all: null };
 const MAIN_HEIGHT = 230;
-const REAL_HEIGHT = 92;
+const REAL_HEIGHT = 112;
 const Y_WIDTH = 46;
 
 export function PolicyInflationPanel({ className }: { className?: string }) {
@@ -423,7 +415,7 @@ export function PolicyInflationPanel({ className }: { className?: string }) {
           <div className="min-h-0 flex-1" style={{ minHeight: MAIN_HEIGHT }}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 600, height: MAIN_HEIGHT }}>
               <LineChart data={points} syncId="macro-policy-inflation" margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+                <CartesianGrid {...GRID_PROPS} />
                 <XAxis dataKey="month" hide />
                 <YAxis
                   orientation="right"
@@ -476,7 +468,7 @@ export function PolicyInflationPanel({ className }: { className?: string }) {
           <div style={{ height: REAL_HEIGHT }}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 600, height: REAL_HEIGHT }}>
               <AreaChart data={points} syncId="macro-policy-inflation" margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+                <CartesianGrid {...GRID_PROPS} />
                 <XAxis
                   dataKey="month"
                   ticks={ticks}
@@ -484,9 +476,8 @@ export function PolicyInflationPanel({ className }: { className?: string }) {
                   minTickGap={10}
                   axisLine={false}
                   tickLine={false}
-                  tick={AXIS_TICK}
+                  tick={edgeSafeTick((value) => formatMarketDate(String(value), tickStyle))}
                   tickMargin={6}
-                  tickFormatter={(value) => formatMarketDate(String(value), tickStyle)}
                 />
                 <YAxis
                   orientation="right"

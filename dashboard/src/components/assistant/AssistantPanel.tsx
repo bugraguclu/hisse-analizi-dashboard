@@ -5,9 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowUp, ExternalLink, Hourglass, RotateCcw, Sparkles, Square, X } from "lucide-react";
+import { Textarea } from "@/components/ui/input";
 import { useShell } from "@/components/layout/shell-context";
 import { tickerFromPath } from "@/components/layout/nav";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, FOCUS_RING, buttonVariants } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/use-network-status";
 import { useWatchlists } from "@/hooks/use-watchlists";
 import type { TranslationKey } from "@/lib/i18n";
@@ -18,6 +19,7 @@ import {
   MAX_QUESTION_CHARS,
   buildAskBody,
   parseAnswer,
+  rateLimitMessage,
   suggestedQuestions,
   type AnswerBlock,
   type AssistantEvent,
@@ -65,7 +67,6 @@ const KIND_KEYS: Record<Citation["kind"], TranslationKey> = {
   external: "assistant.kind.external",
 };
 
-const ICON_BUTTON = cn(buttonVariants({ variant: "ghost", size: "md" }), "w-8 px-0");
 const isInternal = (url: string) => url.startsWith("/");
 
 function SourceLink({
@@ -118,7 +119,7 @@ function Inline({
         if (token.type === "text") return <span key={index}>{token.text}</span>;
         if (token.type === "strong") return <strong key={index} className="font-semibold text-foreground">{token.text}</strong>;
         const citation = byId.get(token.id);
-        const chip = "ml-0.5 inline-flex h-4 min-w-4 -translate-y-1 items-center justify-center rounded-sm border border-border bg-muted px-1 font-mono text-[10px] font-semibold leading-none text-foreground no-underline";
+        const chip = "relative ml-0.5 inline-flex h-4 min-w-4 -translate-y-1 items-center justify-center rounded-sm border border-border bg-muted px-1 font-mono text-2xs font-semibold leading-none text-foreground no-underline";
         if (!citation) {
           return (
             <span key={index} className={chip} aria-hidden="true">
@@ -132,7 +133,7 @@ function Inline({
             citation={citation}
             onNavigate={onNavigate}
             label={t("assistant.sourceLabel", { n: token.id, title: citation.title })}
-            className={cn(chip, "hover:border-foreground/40 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring")}
+            className={cn(chip, "hover:border-foreground/30 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5")}
           >
             {token.id}
           </SourceLink>
@@ -144,11 +145,11 @@ function Inline({
 
 function AnswerBody({ blocks, byId, onNavigate }: { blocks: AnswerBlock[]; byId: ReadonlyMap<number, Citation>; onNavigate: () => void }) {
   return (
-    <div className="space-y-2.5 text-[13px] leading-relaxed text-foreground">
+    <div className="space-y-2.5 text-ui leading-relaxed text-foreground">
       {blocks.map((block, index) => {
         if (block.type === "heading") {
           return (
-            <p key={index} className="pt-1 text-[13px] font-semibold">
+            <p key={index} className="pt-1 text-ui font-semibold">
               <Inline tokens={block.tokens} byId={byId} onNavigate={onNavigate} />
             </p>
           );
@@ -182,13 +183,13 @@ function Sources({ citations, onNavigate }: { citations: Citation[]; onNavigate:
   if (citations.length === 0) return null;
   const row = (citation: Citation) => (
     <li key={citation.id} className="flex min-w-0 items-start gap-2">
-      <span className="mt-px inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-sm border border-border bg-muted px-1 font-mono text-[10px] font-semibold">
+      <span className="mt-px inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-sm border border-border bg-muted px-1 font-mono text-2xs font-semibold">
         {citation.id}
       </span>
       <SourceLink
         citation={citation}
         onNavigate={onNavigate}
-        className="group min-w-0 flex-1 text-xs text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        className="group min-w-0 flex-1 text-xs text-foreground pointer-coarse:py-1.5 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
       >
         <span className="break-words">{citation.title}</span>
         {!isInternal(citation.url) ? (
@@ -196,20 +197,20 @@ function Sources({ citations, onNavigate }: { citations: Citation[]; onNavigate:
         ) : null}
         {!isInternal(citation.url) ? <span className="sr-only"> {t("assistant.opensNewTab")}</span> : null}
       </SourceLink>
-      <span className="shrink-0 rounded-sm border border-border px-1 py-px text-[10px] text-muted-foreground">{t(KIND_KEYS[citation.kind])}</span>
+      <span className="shrink-0 rounded-sm border border-border px-1 py-px text-2xs text-muted-foreground">{t(KIND_KEYS[citation.kind])}</span>
     </li>
   );
   return (
     <div className="mt-3 border-t border-border pt-2.5">
       {cited.length > 0 ? (
         <>
-          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t("assistant.sources")}</p>
+          <p className="mb-1.5 text-2xs font-medium text-muted-foreground">{t("assistant.sources")}</p>
           <ol className="space-y-1.5">{cited.map(row)}</ol>
         </>
       ) : null}
       {others.length > 0 ? (
         <details className={cn("group", cited.length > 0 && "mt-2")}>
-          <summary className="cursor-pointer text-[11px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <summary className="cursor-pointer pointer-coarse:py-2 text-2xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
             {cited.length > 0 ? t("assistant.moreSources", { count: others.length }) : t("assistant.consulted")}
           </summary>
           <ol className="mt-1.5 space-y-1.5">{others.map(row)}</ol>
@@ -219,11 +220,37 @@ function Sources({ citations, onNavigate }: { citations: Citation[]; onNavigate:
   );
 }
 
+/** Copies the answer with its numbered sources, so a pasted "[2]" still says where it came from. */
+function CopyAnswer({ turn }: { turn: Turn }) {
+  const { t } = useLocale();
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const timer = setTimeout(() => setState("idle"), 2_000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  const copy = async () => {
+    const sources = turn.citations
+      .filter((citation) => citation.cited)
+      .sort((a, b) => a.id - b.id)
+      .map((citation) => `[${citation.id}] ${citation.title} — ${new URL(citation.url, window.location.origin).href}`);
+    try {
+      await navigator.clipboard.writeText([turn.answer.trim(), sources.join("\n")].filter(Boolean).join("\n\n"));
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  };
+  return (
+    <Button variant="link" onClick={() => void copy()} className="mt-2 text-2xs">
+      <span aria-live="polite">{t(state === "copied" ? "assistant.copied" : state === "failed" ? "assistant.copyFailed" : "assistant.copy")}</span>
+    </Button>
+  );
+}
+
 function errorMessage(error: unknown, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
   if (error instanceof AssistantRequestError) {
-    if (error.code === "rate_limited") {
-      return error.retryAfter ? t("assistant.err.rateLimited", { seconds: error.retryAfter }) : t("assistant.err.rateLimitedShort");
-    }
+    if (error.code === "rate_limited") return t("assistant.err.rateLimitedShort");
     if (error.code === "not_configured") return t("assistant.notConfigured");
     if (error.code === "network") return t("assistant.err.network");
     if (error.code === "busy") return t("assistant.err.busy");
@@ -251,6 +278,8 @@ export function AssistantPanel() {
   const disabled = statusQ.data?.enabled === false;
 
   const [turns, setTurns] = useState<Turn[]>([]);
+  /** The conversation "New chat" put away, until the next question. */
+  const [cleared, setCleared] = useState<Turn[] | null>(null);
   const [input, setInput] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const abortRef = useRef<AbortController | null>(null);
@@ -272,10 +301,11 @@ export function AssistantPanel() {
     setTurns((previous) => previous.map((turn) => (turn.id === id ? change(turn) : turn)));
   }, []);
 
+  /** False when nothing was asked (empty, or an answer is still coming): the caller keeps its text. */
   const ask = useCallback(
-    (raw: string) => {
+    (raw: string): boolean => {
       const question = raw.trim().slice(0, MAX_QUESTION_CHARS);
-      if (!question || abortRef.current) return;
+      if (!question || abortRef.current) return false;
       const id = nextId.current++;
       const history: HistoryTurn[] = turns
         .filter((turn) => turn.state === "done" && turn.answer)
@@ -288,7 +318,7 @@ export function AssistantPanel() {
         ...previous,
         { id, question, answer: "", state: "streaming", tool: null, citations: [], disclaimer: "", error: null },
       ]);
-      setInput("");
+      setCleared(null);
       setAnnouncement("");
       stickRef.current = true;
 
@@ -337,13 +367,17 @@ export function AssistantPanel() {
             update(id, (turn) => (turn.state === "streaming" ? { ...turn, state: "stopped", tool: null } : turn));
             return;
           }
-          const message = errorMessage(error, t);
+          const message =
+            error instanceof AssistantRequestError && error.code === "rate_limited" && error.retryAfter
+              ? rateLimitMessage(error.retryAfter, locale)
+              : errorMessage(error, t);
           update(id, (turn) => ({ ...turn, state: "error", tool: null, error: message }));
           setAnnouncement(message);
         })
         .finally(() => {
           if (abortRef.current === controller) abortRef.current = null;
         });
+      return true;
     },
     [turns, locale, pathname, ticker, watchlist, update, t],
   );
@@ -352,11 +386,18 @@ export function AssistantPanel() {
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
+    setCleared(turns.map((turn) => (turn.state === "streaming" ? { ...turn, state: "stopped", tool: null } : turn)));
     setTurns([]);
-    setInput("");
     setAnnouncement("");
     inputRef.current?.focus();
-  }, []);
+  }, [turns]);
+
+  const bringBack = useCallback(() => {
+    if (cleared) setTurns(cleared);
+    setCleared(null);
+    stickRef.current = true;
+    inputRef.current?.focus();
+  }, [cleared]);
 
   // A question handed over by the site search ("Ask the assistant: …").
   useEffect(() => {
@@ -382,13 +423,13 @@ export function AssistantPanel() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    ask(input);
+    if (ask(input)) setInput("");
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      ask(input);
+      if (ask(input)) setInput("");
     }
   }
 
@@ -396,6 +437,20 @@ export function AssistantPanel() {
     setTurns((previous) => previous.filter((item) => item.id !== turn.id));
     ask(turn.question);
   }
+
+  // Reopening shows the end of the conversation, not its first question.
+  const attachScroll = useCallback((node: HTMLDivElement | null) => {
+    scrollRef.current = node;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, []);
+
+  // The Android back gesture closes the sheet instead of leaving the page under it.
+  useEffect(() => {
+    if (!assistantOpen || !("CloseWatcher" in window)) return;
+    const watcher = new (window as unknown as { CloseWatcher: new () => EventTarget & { destroy(): void } }).CloseWatcher();
+    watcher.addEventListener("close", closeAssistant);
+    return () => watcher.destroy();
+  }, [assistantOpen, closeAssistant]);
 
   const finalFocus = useCallback(() => {
     const opener = assistantOpenerRef.current;
@@ -408,7 +463,7 @@ export function AssistantPanel() {
   return (
     <Dialog.Root open={assistantOpen} onOpenChange={(next) => (next ? undefined : closeAssistant())}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40 motion-panel" />
+        <Dialog.Backdrop className="dialog-backdrop motion-panel" />
         <Dialog.Popup
           initialFocus={inputRef}
           finalFocus={finalFocus}
@@ -421,23 +476,29 @@ export function AssistantPanel() {
           <div className="flex items-center gap-1 border-b border-border py-2 pl-4 pr-2">
             <Sparkles aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             <Dialog.Title className="ml-1.5 flex-1 truncate text-sm font-semibold">{t("assistant.title")}</Dialog.Title>
-            <span className="mr-1 rounded-sm border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            <span className="mr-1 rounded-sm border border-border px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
               {t("assistant.beta")}
             </span>
             {turns.length > 0 ? (
-              <button type="button" onClick={reset} className={ICON_BUTTON} aria-label={t("assistant.newChat")} title={t("assistant.newChat")}>
-                <RotateCcw aria-hidden="true" className="h-4 w-4" />
-              </button>
+              <Button variant="ghost" size="icon" onClick={reset} aria-label={t("assistant.newChat")} title={t("assistant.newChat")}>
+                <RotateCcw aria-hidden="true" />
+              </Button>
             ) : null}
-            <Dialog.Close className="close-icon-btn" aria-label={t("assistant.close")} title={`${t("assistant.close")} (Esc)`}>
-              <X aria-hidden="true" className="h-4 w-4" />
+            <Dialog.Close className={buttonVariants({ variant: "close" })} aria-label={t("assistant.close")} title={`${t("assistant.close")} (Esc)`}>
+              <X aria-hidden="true" />
             </Dialog.Close>
           </div>
 
-          <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 scrollbar-thin scrollbar-thin">
+          <div ref={attachScroll} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 scrollbar-thin">
             {turns.length === 0 ? (
               <div className="space-y-4">
-                <Dialog.Description className="text-[13px] leading-relaxed text-muted-foreground">{t("assistant.intro")}</Dialog.Description>
+                <Dialog.Description className="text-ui leading-relaxed text-muted-foreground">{t("assistant.intro")}</Dialog.Description>
+                {cleared && cleared.length > 0 ? (
+                  <Button variant="outline" size="sm" onClick={bringBack}>
+                    <RotateCcw aria-hidden="true" />
+                    {t("assistant.bringBack")}
+                  </Button>
+                ) : null}
                 {notice ? (
                   <p role="status" className="rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-foreground">
                     {notice}{" "}
@@ -449,14 +510,17 @@ export function AssistantPanel() {
                   </p>
                 ) : (
                   <div>
-                    <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t("assistant.suggestions")}</p>
+                    <p className="mb-2 text-2xs font-medium text-muted-foreground">{t("assistant.suggestions")}</p>
                     <ul className="space-y-1.5">
                       {suggestions.map((question) => (
                         <li key={question}>
                           <button
                             type="button"
                             onClick={() => ask(question)}
-                            className="motion-press w-full rounded-md border border-border bg-background px-3 py-2 text-left text-[13px] text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                            className={cn(
+                              "motion-press w-full rounded-md border border-border bg-background px-3 py-2 text-left text-ui text-foreground hover:bg-muted pointer-coarse:min-h-11",
+                              FOCUS_RING,
+                            )}
                           >
                             {question}
                           </button>
@@ -474,7 +538,7 @@ export function AssistantPanel() {
                   const blocks = parseAnswer(turn.answer, known);
                   return (
                     <li key={turn.id} className="space-y-2">
-                      <div className="ml-auto w-fit max-w-[85%] rounded-lg bg-muted px-3 py-2 text-[13px] text-foreground">
+                      <div className="ml-auto w-fit max-w-[85%] rounded-lg bg-muted px-3 py-2 text-ui text-foreground">
                         <span className="sr-only">{t("assistant.you")}: </span>
                         {turn.question}
                       </div>
@@ -498,18 +562,19 @@ export function AssistantPanel() {
                         ) : null}
                         {turn.state === "stopped" ? <p className="mt-1 text-xs text-muted-foreground">{t("assistant.stopped")}</p> : null}
                         {turn.state === "error" ? (
-                          <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 rounded-md border border-down/30 bg-down/5 px-3 py-2 text-xs text-foreground">
+                          <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-foreground">
                             <span className="flex-1">{turn.error}</span>
-                            <button type="button" onClick={() => retry(turn)} disabled={streaming} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                            <Button variant="outline" size="sm" onClick={() => retry(turn)} disabled={streaming}>
                               <RotateCcw aria-hidden="true" />
                               {t("assistant.retry")}
-                            </button>
+                            </Button>
                           </div>
                         ) : null}
                         {turn.state === "done" || turn.state === "refused" ? (
                           <>
                             <Sources citations={turn.citations} onNavigate={closeAssistant} />
-                            {turn.disclaimer ? <p className="mt-2 text-[11px] leading-4 text-muted-foreground">{turn.disclaimer}</p> : null}
+                            {turn.answer ? <CopyAnswer turn={turn} /> : null}
+                            {turn.disclaimer ? <p className="mt-2 text-2xs leading-4 text-muted-foreground">{turn.disclaimer}</p> : null}
                           </>
                         ) : null}
                       </div>
@@ -529,7 +594,7 @@ export function AssistantPanel() {
               {t("assistant.inputLabel")}
             </label>
             <div className="flex items-end gap-2">
-              <textarea
+              <Textarea
                 ref={inputRef}
                 id={inputId}
                 value={input}
@@ -541,25 +606,26 @@ export function AssistantPanel() {
                 placeholder={t("assistant.placeholder")}
                 aria-describedby={hintId}
                 enterKeyHint="send"
-                className="max-h-40 min-h-[2.75rem] flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-ring disabled:opacity-50 md:text-[13px]"
+                className="max-h-40 min-h-[2.75rem] flex-1 resize-none px-3 leading-normal"
               />
               {streaming ? (
-                <button type="button" onClick={stop} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "w-9 px-0")} aria-label={t("assistant.stop")} title={t("assistant.stop")}>
-                  <Square aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
-                </button>
+                <Button variant="outline" size="icon" onClick={stop} className="size-9" aria-label={t("assistant.stop")} title={t("assistant.stop")}>
+                  <Square aria-hidden="true" className="fill-current" />
+                </Button>
               ) : (
-                <button
+                <Button
                   type="submit"
+                  size="icon"
                   disabled={inputDisabled || !input.trim()}
-                  className={cn(buttonVariants({ variant: "default", size: "lg" }), "w-9 px-0")}
+                  className="size-9"
                   aria-label={t("assistant.send")}
                   title={t("assistant.send")}
                 >
-                  <ArrowUp aria-hidden="true" className="h-4 w-4" />
-                </button>
+                  <ArrowUp aria-hidden="true" />
+                </Button>
               )}
             </div>
-            <p id={hintId} className="mt-1.5 flex justify-between gap-2 text-[11px] text-muted-foreground">
+            <p id={hintId} className="mt-1.5 flex justify-between gap-2 text-2xs text-muted-foreground">
               <span className="hidden md:inline">{t("assistant.inputHint")}</span>
               <span className="ml-auto font-mono tabular-nums">
                 {t("assistant.charCount", { count: input.length, max: MAX_QUESTION_CHARS })}

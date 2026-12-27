@@ -1,57 +1,87 @@
 "use client";
 
-import Link from "next/link";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
-import { findQuote, useIndexQuotes } from "@/components/dashboard/queries";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useLiveRefetchInterval } from "@/hooks/use-market-status";
 import { api } from "@/lib/api";
-import { DISCOVERY_INDICES, INDEX_GROUP_LABELS, indexPageHref, type IndexGroup } from "@/lib/discovery";
+import {
+  computeGroupMetrics,
+  DISCOVERY_INDICES,
+  INDEX_GROUP_LABELS,
+  indexPageHref,
+  type DiscoveryGroupMetrics,
+  type IndexGroup,
+} from "@/lib/discovery";
 import { EMPTY_VALUE, formatChangePercent, formatNumber, TREND_TEXT_CLASS, trendTone } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
 import { STALE_TIME } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
+import { HUB_CELL, HUB_HEAD, HUB_ROW_HEAD, HubLinks, HubRowLink } from "./hub-ui";
 
 const GROUPS: readonly IndexGroup[] = ["headline", "sector", "thematic"];
+const CODES = DISCOVERY_INDICES.map((item) => item.code);
 
 const COPY: Record<
   Locale,
   {
-    eyebrow: string;
+    companyDataError: string;
+    breadthShort: (up: number, down: number) => string;
     title: string;
     lead: string;
-    stocksCount: (n: number) => string;
-    openIndex: string;
+    index: string;
+    last: string;
+    change: string;
+    breadth: string;
+    medianPe: string;
+    companies: string;
     browseSectors: string;
     openScreener: string;
   }
 > = {
   tr: {
-    eyebrow: "Kalıcı Keşif Sayfaları · Borsa İstanbul",
+    companyDataError: "Endekslerdeki şirketlerin verileri yüklenemedi",
+    breadthShort: (up, down) => `${up} yükselen, ${down} düşen`,
     title: "BIST Endeksleri",
-    lead: "Her endeksin sabit paylaşılabilir sayfası: canlı grafik, bileşen şirketler, medyan değerleme çarpanları ve hazır tarama geçişleri.",
-    stocksCount: (n) => `${n} şirket`,
-    openIndex: "Sayfayı aç",
+    lead: "Endekslerin son değeri, günlük değişimi ve içindeki şirketlerin durumu.",
+    index: "Endeks",
+    last: "Son",
+    change: "Günlük",
+    breadth: "Yükselen / düşen",
+    medianPe: "Medyan F/K",
+    companies: "Şirket",
     browseSectors: "KAP Sektörleri",
     openScreener: "Hisse Tarama",
   },
   en: {
-    eyebrow: "Canonical Discovery · Borsa Istanbul",
+    companyDataError: "Could not load the data of the companies in the indices",
+    breadthShort: (up, down) => `${up} up, ${down} down`,
     title: "BIST Indices",
-    lead: "Permanent shareable pages for each BIST index: live chart, constituent stocks, valuation medians and pre-filtered screener links.",
-    stocksCount: (n) => `${n} stocks`,
-    openIndex: "Open page",
+    lead: "Latest level, daily change and how the companies in each index are doing.",
+    index: "Index",
+    last: "Last",
+    change: "Day",
+    breadth: "Up / down",
+    medianPe: "Median P/E",
+    companies: "Companies",
     browseSectors: "KAP Sectors",
     openScreener: "Stock Screener",
   },
   fr: {
-    eyebrow: "Découverte canonique · Borsa Istanbul",
+    companyDataError: "Impossible de charger les données des sociétés des indices",
+    breadthShort: (up, down) => `${up} en hausse, ${down} en baisse`,
     title: "Indices BIST",
-    lead: "Pages permanentes partageables pour chaque indice BIST : graphique en direct, composants, médianes et liens vers le filtre.",
-    stocksCount: (n) => `${n} actions`,
-    openIndex: "Ouvrir",
+    lead: "Dernier niveau, variation du jour et situation des sociétés de chaque indice.",
+    index: "Indice",
+    last: "Dernier",
+    change: "Jour",
+    breadth: "Hausses / baisses",
+    medianPe: "PER médian",
+    companies: "Sociétés",
     browseSectors: "Secteurs KAP",
     openScreener: "Filtrage",
   },
@@ -60,17 +90,30 @@ const COPY: Record<
 export function IndexHubView() {
   const { locale, t } = useLocale();
   const copy = COPY[locale];
-  const quotesQ = useIndexQuotes();
+  const refetchInterval = useLiveRefetchInterval(60_000);
+  const quotesQ = useQuery({
+    queryKey: ["indexHubQuotes"],
+    queryFn: ({ signal }) => api.snapshot(CODES, signal),
+    staleTime: STALE_TIME.market,
+    refetchInterval,
+  });
   const universeQ = useQuery({
     queryKey: ["screenerUniverse"],
     queryFn: ({ signal }) => api.screenerUniverse(signal),
     staleTime: STALE_TIME.market,
   });
 
-  const countByCode = new Map((universeQ.data?.indices ?? []).map((item) => [item.code, item.count]));
+  const rows = universeQ.data?.rows;
+  const metricsByCode = useMemo(() => {
+    const map = new Map<string, DiscoveryGroupMetrics>();
+    if (rows) for (const code of CODES) map.set(code, computeGroupMetrics(rows.filter((row) => row.indices?.includes(code))));
+    return map;
+  }, [rows]);
+
+  const pendingCell = <Skeleton as="span" className="inline-block h-3 w-14" />;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="mx-auto max-w-6xl space-y-6">
       <div className="space-y-4">
         <Breadcrumbs
           items={[
@@ -79,86 +122,94 @@ export function IndexHubView() {
           ]}
         />
         <PageHeader
-          eyebrow={copy.eyebrow}
           title={copy.title}
           description={copy.lead}
           className="[&_h1]:font-display [&_h1]:font-normal"
           actions={
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href="/sektor"
-                className="motion-press-subtle inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-              >
-                {copy.browseSectors}
-              </Link>
-              <Link
-                href="/tarama"
-                className="motion-press-subtle inline-flex items-center rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-              >
-                {copy.openScreener}
-              </Link>
-            </div>
+            <HubLinks
+              links={[
+                { href: "/sektor", label: copy.browseSectors },
+                { href: "/tarama", label: copy.openScreener },
+              ]}
+            />
           }
         />
       </div>
 
-      {GROUPS.map((group) => {
-        const items = DISCOVERY_INDICES.filter((item) => item.group === group);
-        return (
-          <section key={group} className="space-y-3" aria-labelledby={`index-group-${group}`}>
-            <h2 id={`index-group-${group}`} className="border-b border-border pb-2 text-base font-semibold text-foreground">
-              {INDEX_GROUP_LABELS[group][locale]}
-            </h2>
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((item) => {
-                const quote = findQuote(quotesQ.data?.quotes, item.code);
-                const count = countByCode.get(item.code);
+      {quotesQ.isError && !quotesQ.data ? (
+        <ErrorState compact error={quotesQ.error} onRetry={() => void quotesQ.refetch()} />
+      ) : null}
+
+      {universeQ.isError && !universeQ.data ? (
+        <ErrorState compact message={copy.companyDataError} onRetry={() => void universeQ.refetch()} />
+      ) : null}
+
+      <div className="card-surface overflow-x-auto overflow-y-hidden scrollbar-thin">
+        <table className="w-full text-xs">
+          <caption className="sr-only">{copy.title}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className={cn(HUB_HEAD, "pl-4 text-left")}>{copy.index}</th>
+              <th scope="col" className={HUB_HEAD}>{copy.last}</th>
+              <th scope="col" className={cn(HUB_HEAD, "max-sm:pr-4")}>{copy.change}</th>
+              <th scope="col" className={cn(HUB_HEAD, "hidden sm:table-cell")}>{copy.breadth}</th>
+              <th scope="col" className={cn(HUB_HEAD, "hidden md:table-cell")}>{copy.medianPe}</th>
+              <th scope="col" className={cn(HUB_HEAD, "hidden pr-4 sm:table-cell")}>{copy.companies}</th>
+            </tr>
+          </thead>
+          {GROUPS.map((group) => (
+            <tbody key={group}>
+              <tr>
+                <th colSpan={6} scope="rowgroup" className="border-b border-border bg-surface px-4 py-1.5 text-left text-2xs font-semibold text-foreground">
+                  {INDEX_GROUP_LABELS[group][locale]}
+                </th>
+              </tr>
+              {DISCOVERY_INDICES.filter((item) => item.group === group).map((item) => {
+                const quote = quotesQ.data?.snapshot?.[item.code];
+                const last = quote?.last_price ?? null;
+                const change = quote?.change_percent ?? null;
+                const metrics = metricsByCode.get(item.code);
+                const known = metrics && metrics.count > 0 ? metrics : null;
                 return (
-                  <li key={item.slug}>
-                    <Link
-                      href={indexPageHref(item.slug)}
-                      className="group card-surface flex h-full flex-col justify-between gap-3 p-4 transition-colors hover:border-foreground/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    >
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-sm bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
-                            {item.code}
+                  <tr key={item.slug} className="group relative border-b border-border/60 transition-colors last:border-b-0 hover:bg-row-hover">
+                    <th scope="row" className={HUB_ROW_HEAD}>
+                      <HubRowLink href={indexPageHref(item.slug)}>{item.name[locale]}</HubRowLink>
+                      <span className="block font-mono text-2xs text-muted-foreground">
+                        {item.code}
+                        {known ? (
+                          <span className="font-sans sm:hidden">
+                            {" · "}
+                            {copy.breadthShort(known.breadth.up, known.breadth.down)}
                           </span>
-                          {quote && quote.last !== null && quote.last > 0 ? (
-                            <span className="inline-flex items-baseline gap-1.5 font-mono text-xs tabular-nums">
-                              <span className="font-medium text-foreground">{formatNumber(quote.last)}</span>
-                              <span className={cn(TREND_TEXT_CLASS[trendTone(quote.change_percent)])}>
-                                {formatChangePercent(quote.change_percent)}
-                              </span>
-                            </span>
-                          ) : count !== undefined ? (
-                            <span className="font-mono tabular-nums text-[11px] text-muted-foreground">{copy.stocksCount(count)}</span>
-                          ) : (
-                            <span className="font-mono tabular-nums text-[11px] text-muted-foreground">{EMPTY_VALUE}</span>
-                          )}
-                        </div>
-                        <h3 className="text-[15px] font-semibold text-foreground group-hover:text-primary">
-                          {item.name[locale]}
-                        </h3>
-                        <p className="text-xs leading-relaxed text-muted-foreground">{item.shortDesc[locale]}</p>
-                      </div>
-                      <div className="flex items-center justify-between border-t border-border/70 pt-2.5 text-xs">
-                        <span className="font-mono tabular-nums text-[11px] text-muted-foreground">
-                          {count !== undefined ? copy.stocksCount(count) : item.slug}
-                        </span>
-                        <span className="inline-flex items-center gap-1 font-medium text-primary">
-                          {copy.openIndex}
-                          <ArrowRight className="h-3.5 w-3.5 transition-transform motion-reduce:transform-none group-hover:translate-x-0.5" aria-hidden="true" />
-                        </span>
-                      </div>
-                    </Link>
-                  </li>
+                        ) : null}
+                      </span>
+                    </th>
+                    <td className={HUB_CELL}>{quotesQ.isPending ? pendingCell : last ? formatNumber(last) : EMPTY_VALUE}</td>
+                    <td className={cn(HUB_CELL, "max-sm:pr-4", TREND_TEXT_CLASS[trendTone(change)])}>
+                      {quotesQ.isPending ? pendingCell : formatChangePercent(change)}
+                    </td>
+                    <td className={cn(HUB_CELL, "hidden sm:table-cell")}>
+                      {universeQ.isPending ? (
+                        pendingCell
+                      ) : known ? (
+                        <>
+                          <span className="text-up">{known.breadth.up}</span>
+                          <span className="text-muted-foreground"> / </span>
+                          <span className="text-down">{known.breadth.down}</span>
+                        </>
+                      ) : (
+                        EMPTY_VALUE
+                      )}
+                    </td>
+                    <td className={cn(HUB_CELL, "hidden md:table-cell")}>{universeQ.isPending ? pendingCell : formatNumber(known?.medians.pe)}</td>
+                    <td className={cn(HUB_CELL, "hidden pr-4 sm:table-cell")}>{universeQ.isPending ? pendingCell : (known?.count ?? EMPTY_VALUE)}</td>
+                  </tr>
                 );
               })}
-            </ul>
-          </section>
-        );
-      })}
+            </tbody>
+          ))}
+        </table>
+      </div>
     </div>
   );
 }

@@ -83,3 +83,48 @@ async def test_legacy_yahoo_rows_cannot_override_canonical_bars(pg_session):
     assert [(b.source, b.close) for b in bars] == [("tradingview", Decimal("330.0000")),
                                                    ("tradingview", Decimal("331.0000"))]
     assert bars[1].company_id == company.id
+
+
+def test_price_adapter_records_from_frame_localizes_naive_and_converts_utc():
+    import pandas as pd
+
+    from src.adapters import price
+
+    assert price.MAX_HISTORY_START.tzinfo == price.ISTANBUL_TZ
+    now = datetime(2026, 9, 25, 19, 0, tzinfo=price.ISTANBUL_TZ)
+    # Naive index localized as Istanbul; UTC 22:00 on 2026-09-22 is 01:00 on 2026-09-23 in Istanbul.
+    df_naive = pd.DataFrame(
+        {"Open": [10.0], "High": [11.0], "Low": [9.5], "Close": [10.5], "Volume": [100.0]},
+        index=pd.DatetimeIndex([datetime(2026, 9, 22, 9, 0)]),
+    )
+    df_utc = pd.DataFrame(
+        {"Open": [10.0], "High": [11.0], "Low": [9.5], "Close": [10.8], "Volume": [200.0]},
+        index=pd.DatetimeIndex([datetime(2026, 9, 22, 22, 0, tzinfo=timezone.utc)]),
+    )
+    adapter = price.PriceAdapter("THYAO")
+    rec_naive = adapter._records_from_frame(df_naive, "borsapy", now=now)
+    rec_utc = adapter._records_from_frame(df_utc, "borsapy", now=now)
+    assert len(rec_naive) == 1 and rec_naive[0].trading_date == date(2026, 9, 22)
+    assert len(rec_utc) == 1 and rec_utc[0].trading_date == date(2026, 9, 23)
+    # Naive `now` in is_session_final does not raise TypeError
+    assert price.is_session_final(date(2026, 9, 24), datetime(2026, 9, 24, 18, 35)) is True
+
+
+async def test_yahoo_fallback_asks_for_closes_without_dividend_adjustment(monkeypatch):
+    import yfinance
+
+    from src.adapters.price import PriceAdapter
+
+    asked: dict = {}
+
+    class FakeTicker:
+        def __init__(self, symbol):
+            pass
+
+        def history(self, **kwargs):
+            asked.update(kwargs)
+            return None
+
+    monkeypatch.setattr(yfinance, "Ticker", FakeTicker)
+    assert await PriceAdapter("THYAO")._fetch_via_yfinance(30) == []
+    assert asked["auto_adjust"] is False  # yfinance adjusts by default; price_bars holds split-adjusted closes only

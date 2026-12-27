@@ -5,7 +5,7 @@ import { titleCaseTr } from "@/lib/sectors";
 import { safeExternalUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { useSlotted } from "@/components/workspace/panel";
-import { useCompanyProfile, useCompanySector, useFastInfo, useQuote, useRatios } from "./hooks";
+import { useCompanyProfile, useCompanySector, useFastInfo, useLossMaking, useQuote, useRatios } from "./hooks";
 import { useStockI18n } from "./i18n";
 import type { SectorMetricKey } from "./sector";
 import { SectorLink, SectorMedianSub } from "./sector-ui";
@@ -65,10 +65,10 @@ function WebsiteLinks({ raw }: { raw: string }) {
           target="_blank"
           rel="noopener noreferrer"
           title={url}
-          className="inline-flex max-w-full items-center gap-1 truncate rounded-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="rounded-sm text-primary [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <span className="truncate">{hostnameOf(url)}</span>
-          <span className="sr-only">{t("common.opensInNewTab")}</span>
+          {hostnameOf(url)}
+          <span className="sr-only"> {t("common.opensInNewTab")}</span>
         </a>
       ))}
     </div>
@@ -85,9 +85,9 @@ function YearRange({ low, high, current }: { low: number; high: number; current:
   return (
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("profile.yearRange")}</span>
+        <span className="text-2xs font-semibold text-muted-foreground">{t("profile.yearRange")}</span>
         {current != null && fromHigh != null ? (
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span className="font-mono text-2xs tabular-nums text-muted-foreground">
             <span className="font-semibold text-foreground">{formatPrice(current)}</span> {t("profile.fromHigh", { value: fromHigh })}
           </span>
         ) : null}
@@ -101,7 +101,7 @@ function YearRange({ low, high, current }: { low: number; high: number; current:
           />
         ) : null}
       </div>
-      <div className="mt-1.5 flex justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
+      <div className="mt-1.5 flex justify-between font-mono text-2xs tabular-nums text-muted-foreground">
         <span>{formatPrice(low)}</span>
         <span>{formatPrice(high)}</span>
       </div>
@@ -132,6 +132,7 @@ export function CompanyProfileCard({ ticker }: { ticker: string }) {
   const ratiosQ = useRatios(ticker);
   const profileQ = useCompanyProfile(ticker);
   const sectorQ = useCompanySector(ticker);
+  const lossMaking = useLossMaking(ticker);
   const { quote } = useQuote(ticker);
   const sector = sectorQ.data ?? null;
   const fi = fastQ.data ?? null;
@@ -175,7 +176,7 @@ export function CompanyProfileCard({ ticker }: { ticker: string }) {
   };
   const valuation = [
     { key: "mcap", label: t("stats.marketCap"), value: formatCompact(fi?.marketCap ?? quote?.marketCap) },
-    { key: "pe", label: t("stats.pe"), value: formatNumber(positive(fi?.pe ?? ratios.pe_ratio)), sub: sectorSub("pe", formatNumber) },
+    { key: "pe", label: t("stats.pe"), value: lossMaking ? t("score.lossMaking") : formatNumber(positive(fi?.pe ?? ratios.pe_ratio)), sub: sectorSub("pe", formatNumber) },
     { key: "pb", label: t("stats.pb"), value: formatNumber(positive(fi?.pb ?? ratios.pb_ratio)), sub: sectorSub("pb", formatNumber) },
     { key: "ps", label: t("profile.ps"), value: formatMultiple(positive(ratios.ps_ratio)), sub: sectorSub("ps_ratio", formatMultiple) },
     {
@@ -207,7 +208,7 @@ export function CompanyProfileCard({ ticker }: { ticker: string }) {
             ))}
           </dl>
           <div className="border-t border-border/40 pt-4">
-            <h3 className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("profile.valuation")}</h3>
+            <h3 className="mb-3 text-2xs font-semibold text-muted-foreground">{t("profile.valuation")}</h3>
             <dl className={cn(statGrid, "skeleton-rows")}>
               {valuation.map((item) => {
                 // Computed ratios are needed for F/S, FD/FAVÖK and as the F/K–PD/DD fallback.

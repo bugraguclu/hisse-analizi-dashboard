@@ -19,26 +19,26 @@ const dict = {
   "scope.label": { tr: "Widget türü", en: "Widget scope", fr: "Type de widget" },
   "scope.stock": { tr: "Hisseye bağlı", en: "Stock-specific", fr: "Liés à une action" },
   "scope.general": { tr: "Genel widget'lar", en: "General widgets", fr: "Widgets généraux" },
-  "scope.stockHint": { tr: "Fiyat, grafik, bilanço ve temettü gibi kartlar seçtiğiniz hisseye göre değişir. Her karta ayrı hisse de seçebilirsiniz.", en: "Prices, charts, statements and dividends follow the selected stock. Each card can also follow its own stock.", fr: "Cours, graphiques, comptes et dividendes suivent l'action choisie. Chaque carte peut aussi suivre sa propre action." },
-  "scope.generalHint": { tr: "Piyasa, makro ekonomi, takvim, başlık ve notlar hisse seçiminden etkilenmez.", en: "Market, macro, calendar, heading and note widgets are independent of the selected stock.", fr: "Marchés, macroéconomie, calendrier, titres et notes ne dépendent pas de l'action choisie." },
+  "scope.stockHint": { tr: "Fiyat, grafik, bilanço ve temettü kartları seçtiğiniz hisseyi izler; her karta ayrı hisse de seçebilirsiniz.", en: "Prices, charts, statements and dividends follow the selected stock; each card can also have its own.", fr: "Cours, graphiques, comptes et dividendes suivent l'action choisie ; chaque carte peut aussi avoir la sienne." },
+  "scope.generalHint": { tr: "Piyasa, makro, takvim, başlık ve notlar hisse seçiminden etkilenmez.", en: "Market, macro, calendar, heading and note widgets ignore the selected stock.", fr: "Marchés, macro, calendrier, titres et notes ne dépendent pas de l'action choisie." },
   "scope.stockAdd": { tr: "Hisse widget'ı ekle", en: "Add stock widget", fr: "Ajouter un widget d'action" },
   "scope.generalAdd": { tr: "Genel widget ekle", en: "Add general widget", fr: "Ajouter un widget général" },
 
   // Stock widgets
   "w.stock.quote": { tr: "Fiyat özeti", en: "Key figures", fr: "Chiffres clés" },
-  "w.stock.quote.desc": { tr: "Son fiyat, gün aralığı, hacim, piyasa değeri ve çarpanlar", en: "Last price, day range, volume, market cap and multiples", fr: "Dernier cours, fourchette, volume, capitalisation et multiples" },
+  "w.stock.quote.desc": { tr: "Açılış, gün aralığı, hacim, piyasa değeri, çarpanlar ve 52 haftalık aralık", en: "Open, day range, volume, market cap, multiples and 52-week range", fr: "Ouverture, fourchette du jour, volume, capitalisation, multiples et fourchette sur 52 semaines" },
   "w.stock.chart": { tr: "Fiyat grafiği", en: "Price chart", fr: "Graphique des cours" },
   "w.stock.chart.desc": { tr: "İndikatörler, çizimler ve karşılaştırma ile etkileşimli grafik", en: "Interactive chart with indicators, drawings and comparison", fr: "Graphique interactif avec indicateurs, tracés et comparaison" },
   "w.stock.scorecard": { tr: "Analiz karnesi", en: "Scorecard", fr: "Bulletin" },
-  "w.stock.scorecard.desc": { tr: "Karlılık, büyüme, borçluluk ve değerlemenin özet notu", en: "Summary grade for profitability, growth, leverage and valuation", fr: "Note de synthèse : rentabilité, croissance, endettement, valorisation" },
+  "w.stock.scorecard.desc": { tr: "Kârlılık, büyüme, borçluluk ve değerleme; geçen yıl ve sektörle", en: "Profitability, growth, leverage and valuation against last year and the sector", fr: "Rentabilité, croissance, endettement, valorisation, face à l'an dernier et au secteur" },
   "w.stock.analysts": { tr: "Analist görüşleri", en: "Analyst views", fr: "Avis des analystes" },
-  "w.stock.analysts.desc": { tr: "Al/tut/sat dağılımı ve hedef fiyatlar", en: "Buy/hold/sell split and price targets", fr: "Répartition achat/conserver/vente et objectifs de cours" },
+  "w.stock.analysts.desc": { tr: "İş Yatırım önerisi ve analistlerin hedef fiyatları", en: "İş Yatırım rating and analyst price targets", fr: "Recommandation d'İş Yatırım et objectifs de cours des analystes" },
   "w.stock.kap": { tr: "KAP bildirimleri", en: "KAP disclosures", fr: "Publications KAP" },
   "w.stock.kap.desc": { tr: "Şirketin son KAP açıklamaları", en: "The company's latest KAP filings", fr: "Dernières publications KAP de la société" },
   "w.stock.news": { tr: "Haberler", en: "News", fr: "Actualités" },
   "w.stock.news.desc": { tr: "Şirketle ilgili son haberler", en: "Latest news about the company", fr: "Dernières actualités sur la société" },
   "w.stock.ratios": { tr: "Finansal oranlar", en: "Financial ratios", fr: "Ratios financiers" },
-  "w.stock.ratios.desc": { tr: "F/K, PD/DD, marjlar, ROE ve borçluluk oranları", en: "P/E, P/B, margins, ROE and leverage ratios", fr: "PER, C/VC, marges, ROE et ratios d'endettement" },
+  "w.stock.ratios.desc": { tr: "Marjlar, ROE, ROA, borçluluk ve büyüme oranları", en: "Margins, ROE, ROA, leverage and growth", fr: "Marges, ROE, ROA, endettement et croissance" },
   "w.stock.signals": { tr: "Zaman dilimi sinyalleri", en: "Signals by timeframe", fr: "Signaux par horizon" },
   "w.stock.signals.desc": { tr: "Saatlikten aylığa teknik al/sat sinyalleri", en: "Technical buy/sell signals from hourly to monthly", fr: "Signaux techniques de l'horaire au mensuel" },
   "w.stock.sector": { tr: "Sektör karşılaştırması", en: "Sector comparison", fr: "Comparaison sectorielle" },
@@ -52,7 +52,7 @@ const dict = {
   "w.stock.statements": { tr: "Finansal tablolar", en: "Financial statements", fr: "États financiers" },
   "w.stock.statements.desc": { tr: "Bilanço, gelir tablosu ve nakit akışı", en: "Balance sheet, income statement and cash flow", fr: "Bilan, compte de résultat et flux de trésorerie" },
   "w.stock.profile": { tr: "Şirket profili", en: "Company profile", fr: "Profil de la société" },
-  "w.stock.profile.desc": { tr: "Faaliyet alanı, sektör ve iletişim bilgileri", en: "Business, sector and contact details", fr: "Activité, secteur et coordonnées" },
+  "w.stock.profile.desc": { tr: "Sektör, pazar, pay sayısı, web sitesi ve değerleme çarpanları", en: "Sector, market, share count, website and valuation multiples", fr: "Secteur, marché, nombre d'actions, site web et multiples de valorisation" },
   "w.stock.holders": { tr: "Ortaklık yapısı", en: "Shareholders", fr: "Actionnariat" },
   "w.stock.holders.desc": { tr: "Büyük ortaklar ve halka açıklık oranı", en: "Major holders and free float", fr: "Principaux actionnaires et flottant" },
   "w.stock.technicalSummary": { tr: "Teknik özet", en: "Technical summary", fr: "Synthèse technique" },
@@ -73,12 +73,14 @@ const dict = {
   "w.market.breadth.desc": { tr: "Yükselen/düşen dağılımı ve günün hareketlileri", en: "Advancers vs decliners and the day's movers", fr: "Hausses/baisses et plus fortes variations du jour" },
   "w.market.events": { tr: "Son KAP bildirimleri", en: "Latest KAP disclosures", fr: "Dernières publications KAP" },
   "w.market.events.desc": { tr: "Tüm şirketlerden en yeni açıklamalar", en: "The newest filings from every company", fr: "Les publications les plus récentes de toutes les sociétés" },
+  "w.market.news": { tr: "Şirket haberleri", en: "Company news", fr: "Actualités des sociétés" },
+  "w.market.news.desc": { tr: "Tüm şirketlerle ilgili basın haberleri, gün gün", en: "Press coverage of every company, day by day", fr: "La presse sur toutes les sociétés, jour par jour" },
 
   // Macro widgets
   "w.macro.kpis": { tr: "Makro göstergeler şeridi", en: "Macro headline figures", fr: "Chiffres macro clés" },
   "w.macro.kpis.desc": { tr: "Politika faizi, enflasyon, kur ve tahvil özeti", en: "Policy rate, inflation, FX and bond summary", fr: "Taux directeur, inflation, change et obligations" },
   "w.macro.corridor": { tr: "Faiz koridoru", en: "Rate corridor", fr: "Corridor de taux" },
-  "w.macro.corridor.desc": { tr: "TCMB politika faizi ve koridor oranları", en: "CBRT policy rate and corridor rates", fr: "Taux directeur et corridor de la CBRT" },
+  "w.macro.corridor.desc": { tr: "TCMB politika faizi ve koridor oranları", en: "CBRT policy rate and corridor rates", fr: "Taux directeur et corridor de la BCRT" },
   "w.macro.policyInflation": { tr: "Faiz ve enflasyon", en: "Rates and inflation", fr: "Taux et inflation" },
   "w.macro.policyInflation.desc": { tr: "Politika faizi, enflasyon ve reel faiz grafiği", en: "Policy rate, inflation and real rate chart", fr: "Taux directeur, inflation et taux réel" },
   "w.macro.inflationTiles": { tr: "Enflasyon özeti", en: "Inflation summary", fr: "Synthèse de l'inflation" },
@@ -89,7 +91,7 @@ const dict = {
   "w.macro.monthlyCpi.desc": { tr: "Aylık fiyat değişimleri", en: "Month-on-month price changes", fr: "Variations mensuelles des prix" },
   "w.macro.markets": { tr: "Döviz, altın ve tahvil", en: "FX, gold and bonds", fr: "Change, or et obligations" },
   "w.macro.markets.desc": { tr: "Kur ve emtia panosu, grafik ve getiri eğrisi", en: "FX and commodities board, chart and yield curve", fr: "Tableau change et matières, graphique et courbe des taux" },
-  "w.macro.fxBulletin": { tr: "TCMB gösterge kurları", en: "CBRT indicative rates", fr: "Cours indicatifs de la CBRT" },
+  "w.macro.fxBulletin": { tr: "TCMB gösterge kurları", en: "CBRT indicative rates", fr: "Cours indicatifs de la BCRT" },
   "w.macro.fxBulletin.desc": { tr: "Günlük döviz alış/satış bülteni", en: "Daily FX buying/selling bulletin", fr: "Bulletin quotidien des cours d'achat/vente" },
   "w.macro.calendar": { tr: "Ekonomik takvim", en: "Economic calendar", fr: "Calendrier économique" },
   "w.macro.calendar.desc": { tr: "Beklenen veri açıklamaları ve sonuçlar", en: "Upcoming releases and results", fr: "Publications à venir et résultats" },
@@ -132,7 +134,10 @@ const dict = {
   "edit.done": { tr: "Bitti", en: "Done", fr: "Terminé" },
   "edit.mode": { tr: "Düzenleme modu", en: "Editing layout", fr: "Mode édition" },
   "edit.hint": { tr: "Kartları sürükleyin, kenarlarından boyutlandırın", en: "Drag cards to move them, pull an edge to resize", fr: "Glissez les cartes, tirez un bord pour redimensionner" },
-  "edit.hintMobile": { tr: "Taşımak ve boyutlandırmak için kart menüsünü kullanın", en: "Use a card's menu to move or resize it", fr: "Utilisez le menu d'une carte pour la déplacer ou la redimensionner" },
+  "edit.hintMobile": { tr: "Kartları oklarla taşıyın, yükseklik ve diğer seçenekler için kart menüsünü açın", en: "Move cards with the arrows; open a card's menu for its height and other options", fr: "Déplacez les cartes avec les flèches ; hauteur et autres options dans leur menu" },
+  "edit.saved": { tr: "Değişiklikler kendiliğinden kaydedilir.", en: "Changes save themselves.", fr: "Les modifications s'enregistrent automatiquement." },
+  "edit.savedStock": { tr: "Değişiklikler kendiliğinden kaydedilir ve bütün hisselerde geçerli olur.", en: "Changes save themselves and apply to every stock.", fr: "Les modifications s'enregistrent automatiquement et valent pour toutes les actions." },
+  "edit.unsaved": { tr: "Tarayıcı değişiklikleri kaydedemiyor (depolama dolu ya da kapalı). Düzeniniz bu sekme kapanınca kaybolur.", en: "Your browser can't save the changes (storage is full or blocked). This layout is lost when the tab closes.", fr: "Le navigateur ne peut pas enregistrer les modifications (stockage plein ou bloqué). La mise en page sera perdue à la fermeture de l'onglet." },
   "edit.add": { tr: "Widget ekle", en: "Add widget", fr: "Ajouter un widget" },
   "edit.undo": { tr: "Geri al", en: "Undo", fr: "Annuler" },
   "edit.redo": { tr: "Yinele", en: "Redo", fr: "Rétablir" },
@@ -151,6 +156,10 @@ const dict = {
   "widget.width": { tr: "Genişlik", en: "Width", fr: "Largeur" },
   "widget.height": { tr: "Yükseklik", en: "Height", fr: "Hauteur" },
   "widget.move": { tr: "Taşı", en: "Move", fr: "Déplacer" },
+  "widget.duplicate": { tr: "Çoğalt", en: "Duplicate", fr: "Dupliquer" },
+  "widget.duplicated": { tr: "{name} çoğaltıldı", en: "{name} duplicated", fr: "{name} dupliqué" },
+  "widget.moveUp": { tr: "{name}: yukarı taşı", en: "Move {name} up", fr: "Monter {name}" },
+  "widget.moveDown": { tr: "{name}: aşağı taşı", en: "Move {name} down", fr: "Descendre {name}" },
   "widget.settings": { tr: "Ayarlar…", en: "Settings…", fr: "Réglages…" },
   "widget.settingsTitle": { tr: "{name} ayarları", en: "{name} settings", fr: "Réglages de {name}" },
   "widget.unknown": { tr: "Bu widget artık mevcut değil", en: "This widget is no longer available", fr: "Ce widget n'est plus disponible" },
@@ -172,12 +181,11 @@ const dict = {
   "resize.height": { tr: "{name} yüksekliği (çift tıklayınca otomatik)", en: "{name} height (double-click for auto)", fr: "Hauteur de {name} (double-clic : auto)" },
   "drop.newRow": { tr: "Yeni satır", en: "New row", fr: "Nouvelle ligne" },
   "slot.add": { tr: "Buraya ekle", en: "Add here", fr: "Ajouter ici" },
-  "slot.addRow": { tr: "Satır ekle", en: "Add a row", fr: "Ajouter une ligne" },
   "announce.moved": { tr: "{name} taşındı", en: "{name} moved", fr: "{name} déplacé" },
   "announce.width": { tr: "{name}: {span}/12 sütun", en: "{name}: {span}/12 columns", fr: "{name} : {span}/12 colonnes" },
   "announce.height": { tr: "{name}: {height}", en: "{name}: {height}", fr: "{name} : {height}" },
   "board.empty": { tr: "Bu sayfada henüz widget yok", en: "No widgets on this page yet", fr: "Aucun widget sur cette page" },
-  "board.emptyHint": { tr: "Hisseye bağlı kartlar veya genel widget'larla başlayın; ikisini aynı sayfada kullanabilirsiniz.", en: "Start with stock-specific or general widgets; you can use both on the same page.", fr: "Commencez par des widgets liés à une action ou généraux ; vous pouvez les combiner sur la même page." },
+  "board.emptyHint": { tr: "Hisseye bağlı veya genel widget'larla başlayın; ikisi aynı sayfada olabilir.", en: "Start with stock-specific or general widgets; a page can hold both.", fr: "Commencez par des widgets liés à une action ou généraux ; une page accepte les deux." },
   "board.stockFor": { tr: "{ticker} için", en: "for {ticker}", fr: "pour {ticker}" },
   "board.noData": { tr: "Bu hisse için veri yok", en: "No data for this stock", fr: "Aucune donnée pour cette action" },
 
@@ -194,11 +202,14 @@ const dict = {
 
   // Gallery
   "gallery.title": { tr: "Widget ekle", en: "Add a widget", fr: "Ajouter un widget" },
-  "gallery.subtitle": { tr: "Bir karta tıklayın; sayfaya eklenir, sonra sürükleyip boyutlandırabilirsiniz.", en: "Click a card to add it, then drag and resize it on the page.", fr: "Cliquez sur une carte pour l'ajouter, puis déplacez-la et redimensionnez-la." },
+  "gallery.subtitle": { tr: "Eklemek için bir karta tıklayın. Sonra sayfada sürükleyip boyutlandırabilirsiniz.", en: "Click a card to add it. You can drag and resize it on the page afterwards.", fr: "Cliquez sur une carte pour l'ajouter. Vous pourrez ensuite la déplacer et la redimensionner." },
   "gallery.search": { tr: "Widget ara…", en: "Search widgets…", fr: "Rechercher un widget…" },
+  "gallery.clearSearch": { tr: "Aramayı temizle", en: "Clear search", fr: "Effacer la recherche" },
   "gallery.empty": { tr: "Eşleşen widget yok", en: "No matching widget", fr: "Aucun widget correspondant" },
   "gallery.onPage": { tr: "Sayfada ×{count}", en: "On page ×{count}", fr: "Sur la page ×{count}" },
   "gallery.added": { tr: "{name} eklendi", en: "{name} added", fr: "{name} ajouté" },
+  "gallery.addedCount": { tr: "Sayfaya {count} widget eklendi", en: "Widgets added to the page: {count}", fr: "Widgets ajoutés à la page : {count}" },
+  "gallery.back": { tr: "Sayfaya dön", en: "Back to the page", fr: "Retour à la page" },
   "gallery.full": { tr: "Bir sayfada en fazla {max} widget olabilir", en: "A page holds at most {max} widgets", fr: "Une page contient au plus {max} widgets" },
   "gallery.categories": { tr: "Kategoriler", en: "Categories", fr: "Catégories" },
 
@@ -222,6 +233,8 @@ const dict = {
   "pages.menu": { tr: "Sayfa işlemleri", en: "Page actions", fr: "Actions de la page" },
   "pages.rename": { tr: "Yeniden adlandır", en: "Rename", fr: "Renommer" },
   "pages.duplicate": { tr: "Çoğalt", en: "Duplicate", fr: "Dupliquer" },
+  "pages.moveLeft": { tr: "Sekmeyi sola taşı", en: "Move tab left", fr: "Déplacer l'onglet à gauche" },
+  "pages.moveRight": { tr: "Sekmeyi sağa taşı", en: "Move tab right", fr: "Déplacer l'onglet à droite" },
   "pages.delete": { tr: "Sayfayı sil", en: "Delete page", fr: "Supprimer la page" },
   "pages.deleted": { tr: "“{name}” silindi", en: "“{name}” deleted", fr: "« {name} » supprimée" },
   "pages.name": { tr: "Sayfa adı", en: "Page name", fr: "Nom de la page" },
@@ -231,7 +244,7 @@ const dict = {
   "pages.limit": { tr: "En fazla {max} sayfa oluşturabilirsiniz", en: "You can create up to {max} pages", fr: "Vous pouvez créer jusqu'à {max} pages" },
   "pages.stock": { tr: "Hisse", en: "Stock", fr: "Action" },
   "pages.stockNotFound": { tr: "“{ticker}” Borsa İstanbul'da bulunamadı, bu yüzden hisseye bağlı kartlar veri gösteremiyor. Sayfanın hissesini yukarıdan değiştirin.", en: "“{ticker}” wasn't found on Borsa Istanbul, so stock-specific cards can't show data. Change the page's stock above.", fr: "« {ticker} » est introuvable à la Bourse d'Istanbul : les cartes liées à une action ne peuvent rien afficher. Changez l'action de la page ci-dessus." },
-  "pages.stockHint": { tr: "Sayfanın hissesi yalnızca hisseye bağlı widget'ları değiştirir. Her karta ayarlarından ayrı hisse seçebilirsiniz; genel widget'lar bu seçimden etkilenmez.", en: "The page's stock only changes stock-specific widgets. Each card can follow its own stock in settings; general widgets stay independent.", fr: "L'action de la page modifie uniquement les widgets liés à une action. Chaque carte peut suivre sa propre action dans ses réglages ; les widgets généraux restent indépendants." },
+  "pages.stockHint": { tr: "Sayfanın hissesi yalnızca hisseye bağlı widget'ları değiştirir. Bir karta ayarlarından ayrı hisse de seçebilirsiniz.", en: "The page's stock only changes stock-specific widgets. A card can have its own stock in its settings.", fr: "L'action de la page ne modifie que les widgets liés à une action. Une carte peut avoir la sienne dans ses réglages." },
   "pages.changeStock": { tr: "Sayfanın hissesini değiştir", en: "Change the page's stock", fr: "Changer l'action de la page" },
   "pages.storageNote": { tr: "Sayfalar yalnızca bu tarayıcıda saklanır.", en: "Pages are stored in this browser only.", fr: "Les pages sont stockées dans ce navigateur uniquement." },
   "pages.loading": { tr: "Sayfalar yükleniyor…", en: "Loading pages…", fr: "Chargement des pages…" },
@@ -246,7 +259,9 @@ function interpolate(template: string, vars?: WidgetVars): string {
 }
 
 export function widgetText(key: WidgetKey, locale: Locale, vars?: WidgetVars): string {
-  const entry: Entry = dict[key];
+  const entry: Entry | undefined = dict[key];
+  // Keys built from a server value ("rec.…") can be new to this build: no label, never a broken page.
+  if (!entry) return "";
   return interpolate(entry[locale] ?? entry.tr, vars);
 }
 

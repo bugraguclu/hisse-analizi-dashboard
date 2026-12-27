@@ -4,8 +4,9 @@ from datetime import UTC, date, datetime
 
 import httpx
 import pytest
+from bs4 import BeautifulSoup
 
-from src.adapters import kap
+from src.adapters import fundamentals_common, kap
 from src.db.models import PollingState
 from src.parsers.helpers import compute_content_hash
 
@@ -103,6 +104,15 @@ def test_missing_summary_falls_back_to_the_form_name_and_apostrophes_are_repaire
     assert no_summary is not None and no_summary.summary == "Finansal Rapor"
     broken = kap.event_from_item(_item(2, "Özel Durum Açıklaması (Genel)", "TRMET", summary="BIST 30 Endeksi?ne Dahil\nEdilmesi"))
     assert broken is not None and broken.summary == "BIST 30 Endeksi'ne Dahil Edilmesi"
+
+
+def test_question_marks_inside_links_are_kept():
+    text = "Toplantı: https://egk.mkk.com.tr/toplanti?id=5&x=1 ve www.a.com/p?token=abc BIST Endeksi?ne"
+    assert kap.clean_kap_text(text) == text.replace("Endeksi?ne", "Endeksi'ne")
+    body = kap._text_of(BeautifulSoup("<div><p>Bkz. https://a.com/p?token=abc</p><p>Şirket?in</p></div>", "html.parser"))
+    assert "https://a.com/p?token=abc" in body and "Şirket'in" in body
+    # A suffix after a site's address is not a query.
+    assert kap.clean_kap_text("www.kap.org.tr?de ve https://www.a.com.tr?den") == "www.kap.org.tr'de ve https://www.a.com.tr'den"
 
 
 def test_events_for_ticker_matches_publisher_and_related_stocks_exactly():
@@ -479,7 +489,17 @@ async def test_missing_or_oversized_files_are_settled_without_a_cooldown(monkeyp
 
     assert [a["status"] for a in content.attachments] == ["unreadable", "too_large"]
     assert content.attachments_settled
-    assert kap._failed_until == 0.0
+    assert fundamentals_common.kap_gate.blocked_for() == 0.0
+
+
+async def test_a_file_kap_cannot_serve_does_not_pause_other_kap_requests(monkeypatch):
+    client = FakeFileClient(_detail_with(("eeeeeeee01", "bozuk.pdf")), {"eeeeeeee01": 500})
+    monkeypatch.setattr(kap, "_get_client", lambda: client)
+
+    content = await kap.fetch_disclosure_content("1700907")
+
+    assert content.attachments[0]["status"] == "failed" and not content.attachments_settled
+    assert fundamentals_common.kap_gate.blocked_for() == 0.0
 
 
 async def test_a_kap_outage_during_a_download_is_retried_on_a_later_view(monkeypatch):
@@ -493,6 +513,6 @@ async def test_a_kap_outage_during_a_download_is_retried_on_a_later_view(monkeyp
 
     assert content.attachments[0]["status"] == "failed"
     assert not content.attachments_settled
-    assert kap._failed_until > 0  # same back-off as the disclosure requests
+    assert fundamentals_common.kap_gate.blocked_for() > 0  # same back-off as the disclosure requests
     # The disclosure detail cached for other viewers is not modified.
     assert "status" not in (await kap._fetch_disclosure_content("1700907")).attachments[0]

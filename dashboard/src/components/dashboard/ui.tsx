@@ -3,6 +3,7 @@
 import type { CSSProperties, ReactNode, Ref } from "react";
 import Link from "next/link";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus } from "lucide-react";
+import { CardHeader } from "@/components/ui/card";
 import { PANEL_CONTENT, TRANSIENT, usePanel, usePanelBody } from "@/components/workspace/panel";
 import { formatChangePercent, formatSigned, TREND_TEXT_CLASS, trendTone } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -87,21 +88,13 @@ export function CardHeading({
   className?: string;
 }) {
   // h3 under a heading the visitor placed above the card (or a custom page's section).
-  const Heading = useSectionHeadingLevel() === 3 ? "h3" : "h2";
+  const level = useSectionHeadingLevel();
   return (
-    <div className={cn("flex shrink-0 items-baseline justify-between gap-3 border-b border-border px-4 py-3", className)}>
-      <div className="min-w-0">
-        <Heading id={id} className="text-[13px] font-semibold text-foreground">
-          {title}
-        </Heading>
-        {subtitle && <p className="mt-0.5 text-[11px] text-muted-foreground">{subtitle}</p>}
-      </div>
-      {action && <div className="shrink-0 text-xs">{action}</div>}
-    </div>
+    <CardHeader id={id} title={title} subtitle={subtitle} actions={action} level={level} className={className} />
   );
 }
 
-const GROUP_LABEL_CLASS = "px-4 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
+const GROUP_LABEL_CLASS = "px-4 pb-1 pt-3 text-2xs font-medium text-muted-foreground";
 
 /**
  * Small-caps label above a group of rows inside a panel ("EN ÇOK YÜKSELENLER").
@@ -124,7 +117,7 @@ export function GroupLabel({
       href={href}
       className={cn(
         GROUP_LABEL_CLASS,
-        "group flex items-baseline justify-between gap-3 transition-colors motion-press-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring pointer-coarse:min-h-11",
+        "group flex items-baseline justify-between gap-3 motion-press-subtle hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
         className,
       )}
     >
@@ -184,8 +177,8 @@ export function ChangeLine({
 export function StatItem({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="truncate text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="truncate font-mono text-[13px] font-medium tabular-nums text-foreground">{value}</dd>
+      <dt className="truncate text-2xs text-muted-foreground">{label}</dt>
+      <dd className="truncate font-mono text-ui font-medium tabular-nums text-foreground">{value}</dd>
     </div>
   );
 }
