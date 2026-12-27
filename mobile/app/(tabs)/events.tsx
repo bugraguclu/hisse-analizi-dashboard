@@ -19,7 +19,7 @@ import { mobileApi, type EventItemPayload } from "../../lib/api";
 import { EVENTS_PAGE_SIZE, type EventPages, withFirstPage, withNextPage } from "../../lib/eventPages";
 import { formatIstanbulTime, parseIsoOrEpoch } from "../../lib/format";
 import { describeApiFailure, isAbortError, RequestGuard } from "../../lib/requestState";
-import { BorderRadius, FontSize, Spacing, Type, useIsDarkTheme, useThemeColors, type ThemeColors } from "../../lib/theme";
+import { BorderRadius, FontSize, Spacing, Type, useIsDarkTheme, useThemeColors, type ThemeColors, MaxFontScale } from "../../lib/theme";
 import { isFetching, useResource } from "../../lib/useResource";
 
 type SeverityFilter = "" | "high" | "watch";
@@ -330,13 +330,13 @@ function EventRow({
     >
       <View style={[styles.rowBody, !last ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator } : null]}>
         <View style={styles.rowMeta}>
-          <Text style={{ color: colors.textPrimary, fontWeight: "700", fontSize: FontSize.sm }} numberOfLines={1}>
+          <Text style={{ color: colors.textPrimary, fontWeight: "700", fontSize: FontSize.sm, flexShrink: 1 }} numberOfLines={1}>
             {item.ticker ?? "KAP"}
             {item.company_name ? (
               <Text style={{ color: colors.textMuted, fontWeight: "400" }}>{`  ${item.company_name}`}</Text>
             ) : null}
           </Text>
-          <Text style={[Type.number, { color: colors.textMuted, fontSize: 11 }]}>
+          <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: colors.textMuted, fontSize: 11 }]}>
             {item.published_at ? formatIstanbulTime(item.published_at) : ""}
           </Text>
         </View>

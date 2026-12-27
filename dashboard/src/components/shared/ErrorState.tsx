@@ -89,9 +89,9 @@ export function ErrorState({
       data-transient=""
       className={cn("flex flex-col items-center justify-center gap-2 px-4 text-center", compact ? "py-6" : "py-10", className)}
     >
-      <span className="inline-flex items-start gap-1.5 text-ui leading-5 text-foreground">
+      <span className="inline-flex max-w-full items-start gap-1.5 text-ui leading-5 text-foreground">
         <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-        {errorText(error, message)}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{errorText(error, message)}</span>
       </span>
       {detail ? <p className="max-w-md break-words text-xs text-muted-foreground">{detail}</p> : null}
       {onRetry && <RetryButton onRetry={onRetry} />}

@@ -8,11 +8,11 @@ import { Card, ChangePill, Icon, ListRow, SkeletonRows, trUpper } from "../compo
 import { useAppContext } from "../contexts/AppContext";
 import { mobileApi } from "../lib/api";
 import { normalizeTicker } from "../lib/externalLinking";
-import { formatPrice } from "../lib/format";
+import { formatPrice, formatSignedPercent } from "../lib/format";
 import { describeApiFailure, isAbortError, RequestGuard } from "../lib/requestState";
 import type { ScreenerStockRow } from "../lib/screener";
 import { searchLocal, type SearchHit, type StockHit } from "../lib/searchHits";
-import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../lib/theme";
+import { BorderRadius, FontSize, Spacing, Type, useThemeColors, MaxFontScale } from "../lib/theme";
 import { useMarketUniverse } from "../lib/useMarketUniverse";
 import { useStockActions } from "../lib/useStockActions";
 
@@ -129,6 +129,8 @@ export default function SearchModalScreen() {
 
   return (
     <View
+      // A flattened root makes the sheet stretch the list over the search field.
+      collapsable={false}
       style={[
         styles.container,
         {
@@ -151,6 +153,7 @@ export default function SearchModalScreen() {
             onSubmitEditing={submit}
             placeholder="Hisse kodu, şirket veya endeks"
             placeholderTextColor={colors.textMuted}
+            maxFontSizeMultiplier={MaxFontScale.control}
             style={[styles.input, { color: colors.textPrimary }]}
             accessibilityLabel="Hisse, şirket veya endeks ara"
           />
@@ -161,7 +164,7 @@ export default function SearchModalScreen() {
           ) : null}
         </View>
         <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-          <Text style={{ color: colors.accent, fontSize: FontSize.md }}>Vazgeç</Text>
+          <Text maxFontSizeMultiplier={MaxFontScale.control} style={{ color: colors.accent, fontSize: FontSize.md }}>Vazgeç</Text>
         </Pressable>
       </View>
 
@@ -199,13 +202,13 @@ export default function SearchModalScreen() {
                     : undefined
                 }
                 isLast={i === list.length - 1}
-                accessibilityLabel={hit.kind === "index" ? `${hit.name} endeksini aç` : `${hit.code} ${hit.name ?? ""} analizini aç`}
+                accessibilityLabel={hit.kind === "index" ? `${hit.name} endeksini aç` : `${hit.code} ${hit.name ?? ""} analizini aç${hit.row ? `, ${formatPrice(hit.row.close)}, ${formatSignedPercent(hit.row.change_pct)}` : ""}`}
                 trailing={
                   hit.kind === "index" ? (
                     <Text style={{ color: colors.textMuted, fontSize: FontSize.xs }}>Endeks</Text>
                   ) : hit.row ? (
                     <View style={styles.trailing}>
-                      <Text style={[Type.number, { color: colors.textPrimary, fontSize: FontSize.sm, fontWeight: "600" }]}>
+                      <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.number, { color: colors.textPrimary, fontSize: FontSize.sm, fontWeight: "600" }]}>
                         {formatPrice(hit.row.close)}
                       </Text>
                       <ChangePill value={hit.row.change_pct} size="sm" />

@@ -164,7 +164,7 @@ export function IndicatorMenu({
       />
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[90]">
-          <MotionPopoverPopup initialFocus={inputRef} className={cn(POPUP_CLASS, "flex max-h-[min(34rem,calc(100dvh-6rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col")}>
+          <MotionPopoverPopup aria-label={t("ind.button")} initialFocus={inputRef} className={cn(POPUP_CLASS, "flex max-h-[min(34rem,var(--available-height))] w-[min(24rem,calc(100vw-1.5rem))] flex-col")}>
             <div className="flex items-center gap-2 border-b border-border px-3">
               <Search aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <input
@@ -308,7 +308,8 @@ export function IndicatorMenu({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 border-t border-border px-3 py-2 text-2xs">
+            {/* Telefonda klavye açıkken yer dar: arama sırasında alt satır sonuçlara bırakılır. */}
+            <div className={cn("flex items-center gap-2 border-t border-border px-3 py-2 text-2xs", needle && !full && "pointer-coarse:hidden")}>
               <label className={cn("inline-flex cursor-pointer items-center gap-2", !hasVolume && "cursor-not-allowed opacity-50")}>
                 <input
                   type="checkbox"

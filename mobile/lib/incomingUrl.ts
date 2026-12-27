@@ -98,10 +98,14 @@ export type IncomingUrlNavigation =
   | { method: "push" | "replace" | "dismissTo"; route: ResolvedRoute }
   | { method: "reject"; rejection: ExternalLinkRejection };
 
+/** Screens shown as a sheet (`SHEET_SCREENS` in `app/_layout.tsx`). */
+const SHEET_PATHS: ReadonlySet<string> = new Set(["/search", "/asistan"]);
+
 /**
  * Decides the exact navigation action for an incoming URL given the current pathname.
  * - Tab roots use `dismissTo` (or `replace` if already on that tab with new params) to avoid stacking duplicates.
  * - Stock/Makro/Search screens use `replace` when the same route family is already on top, else `push`.
+ * - An open sheet is replaced: a screen pushed over it would open underneath, out of sight.
  */
 export function incomingUrlNavigation(
   url: string,
@@ -125,9 +129,10 @@ export function incomingUrlNavigation(
   const sameFamily =
     normalizedCurrent === normalizedTarget ||
     (normalizedTarget.startsWith("/stock/") && normalizedCurrent.startsWith("/stock/"));
+  const sheetOnTop = SHEET_PATHS.has(normalizedCurrent);
 
   return {
-    method: sameFamily ? "replace" : "push",
+    method: sameFamily || sheetOnTop ? "replace" : "push",
     route,
   };
 }

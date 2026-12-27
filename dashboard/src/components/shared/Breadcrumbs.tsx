@@ -35,7 +35,7 @@ export function Breadcrumbs({
                 href={item.href}
                 aria-current={isCurrent ? "page" : undefined}
                 className={cn(
-                  "rounded-sm underline-offset-[3px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  "relative rounded-sm underline-offset-[3px] transition-colors pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2 pointer-coarse:after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   isCurrent
                     ? "font-medium text-foreground"
                     : "text-muted-foreground hover:text-foreground hover:underline",

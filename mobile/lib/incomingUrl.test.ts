@@ -86,6 +86,11 @@ describe("incomingUrlNavigation", () => {
     assert.ok(tabDismiss && tabDismiss.method === "dismissTo");
     assert.equal(tabDismiss.route.pathname, "/(tabs)/events");
 
+    for (const sheet of ["/search", "/asistan"]) {
+      const overSheet = incomingUrlNavigation("hisseanalizi://hisse/THYAO", sheet);
+      assert.ok(overSheet && overSheet.method === "replace", `${sheet} would hide the pushed screen`);
+    }
+
     const rejected = incomingUrlNavigation("hisseanalizi://hisse/!!!", "/(tabs)/markets");
     assert.ok(rejected && rejected.method === "reject");
   });

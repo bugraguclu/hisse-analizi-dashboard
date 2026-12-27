@@ -183,7 +183,10 @@ export function IndicatorSettingsPopover({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[90]">
-          <MotionPopoverPopup className={POPUP_CLASS}>
+          <MotionPopoverPopup
+            aria-label={t("ind.settings", { name: view.label })}
+            className={cn(POPUP_CLASS, "max-h-(--available-height) overflow-y-auto overscroll-contain")}
+          >
             <IndicatorSettingsPanel
               view={view}
               onChange={onChange}

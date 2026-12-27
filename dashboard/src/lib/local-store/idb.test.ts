@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createIndexedDbArchiveStore, type RestorePointRecord } from "./idb.ts";
+import { createIndexedDbArchiveStore, hasIndexedDb, openLocalDb, type RestorePointRecord } from "./idb.ts";
 
 test("a restore point remains readable when IndexedDB writes fail but reads recover", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
@@ -34,6 +34,23 @@ test("a restore point remains readable when IndexedDB writes fail but reads reco
     await archive.write(record);
     assert.equal((await archive.list()).find((item) => item.id === record.id)?.name, record.name);
     assert.deepEqual(await archive.read(record.id), record);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "indexedDB", descriptor);
+    else Reflect.deleteProperty(globalThis, "indexedDB");
+  }
+});
+
+test("a browser that forbids touching IndexedDB counts as having none", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  Object.defineProperty(globalThis, "indexedDB", {
+    configurable: true,
+    get() {
+      throw new DOMException("denied", "SecurityError");
+    },
+  });
+  try {
+    assert.equal(hasIndexedDb(), false);
+    assert.equal(await openLocalDb(), null);
   } finally {
     if (descriptor) Object.defineProperty(globalThis, "indexedDB", descriptor);
     else Reflect.deleteProperty(globalThis, "indexedDB");

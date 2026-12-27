@@ -77,6 +77,8 @@ export class ApiError extends Error {
   path: string;
   detail: string;
   code?: ApiErrorCode;
+  /** True when `detail` is the backend's own explanation rather than our technical fallback. */
+  explained = false;
 
   constructor(message: string, path: string, status: number | null = null, code?: ApiErrorCode) {
     super(message);
@@ -95,6 +97,15 @@ export class ApiError extends Error {
 
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
+}
+
+/**
+ * The reason to show a visitor: only what the backend explained. Our own fallbacks name
+ * the endpoint and are Turkish in every language; for those the caller shows its
+ * translated text (undefined here).
+ */
+export function serverDetail(error: unknown): string | undefined {
+  return isApiError(error) && error.explained ? error.detail : undefined;
 }
 
 /**
@@ -143,7 +154,9 @@ async function toApiError(res: Response, path: string): Promise<ApiError> {
   } catch {
     // Non-JSON error responses fall back to a stable, user-safe message.
   }
-  return new ApiError(detail ?? `API ${res.status}: ${path}`, path, res.status, code);
+  const error = new ApiError(detail ?? `API ${res.status}: ${path}`, path, res.status, code);
+  error.explained = detail !== null;
+  return error;
 }
 
 async function request<T, R = T>(
@@ -191,7 +204,9 @@ async function request<T, R = T>(
     if (payload && typeof payload === "object" && "error" in payload) {
       const upstreamError = (payload as { error?: unknown }).error;
       if (typeof upstreamError === "string" && upstreamError.trim()) {
-        throw new ApiError(upstreamError, path, 502, "upstream_error");
+        const error = new ApiError(upstreamError, path, 502, "upstream_error");
+        error.explained = true;
+        throw error;
       }
     }
     if (method === "GET") recordApiMeta(path, payload, res.headers);

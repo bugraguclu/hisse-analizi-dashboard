@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { expect, PAGES, test } from "./support/test";
+import { expect, PAGES, settle, test } from "./support/test";
 
 async function expectAccessible(page: Page) {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
@@ -13,9 +13,10 @@ async function expectAccessible(page: Page) {
 for (const theme of ["light", "dark"]) {
   for (const { path } of PAGES) {
     test(`${path} is accessible (${theme})`, async ({ page }) => {
+      test.slow();
       await page.addInitScript((value) => window.localStorage.setItem("theme", value), theme);
       await page.goto(path);
-      await expect(page.locator("main .skeleton, main [aria-busy='true']")).toHaveCount(0);
+      await settle(page);
       await expectAccessible(page);
     });
   }

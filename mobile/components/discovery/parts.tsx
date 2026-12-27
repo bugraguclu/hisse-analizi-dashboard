@@ -2,7 +2,7 @@ import React from "react";
 import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BorderRadius, FontSize, Spacing, Type, useThemeColors } from "../../lib/theme";
+import { BorderRadius, FontSize, Spacing, Type, useThemeColors, MaxFontScale } from "../../lib/theme";
 import BottomSheetModal from "../BottomSheetModal";
 import { SheetScrollView } from "../SwipeDismissSheet";
 import { Icon, IconButton, Touchable, trUpper, type IconName } from "../ui";
@@ -24,6 +24,7 @@ export function DiscoveryHeader({ title, eyebrow, lead }: { title: string; eyebr
         {eyebrow ? <Text style={[Type.overline, { color: colors.textMuted }]}>{trUpper(eyebrow)}</Text> : null}
         <Text
           style={[title.length > 20 ? Type.title : Type.largeTitle, { color: colors.textPrimary }]}
+          maxFontSizeMultiplier={MaxFontScale.title}
           accessibilityRole="header"
         >
           {title}

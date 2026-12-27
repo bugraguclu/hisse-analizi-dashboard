@@ -39,7 +39,7 @@ import {
   type HomeSectionPref,
   moveItem,
 } from "../../lib/reorder";
-import { BorderRadius, FontSize, Spacing, type ThemeMode, Type, useThemeColors } from "../../lib/theme";
+import { BorderRadius, FontSize, Spacing, type ThemeMode, Type, useThemeColors, MaxFontScale } from "../../lib/theme";
 import { computeMovers, useMarketUniverse } from "../../lib/useMarketUniverse";
 import { useResource } from "../../lib/useResource";
 import { useStockActions } from "../../lib/useStockActions";
@@ -151,11 +151,11 @@ export default function MarketsScreen() {
             ) : (
               <Card style={{ gap: Spacing.md }}>
                 {hero ? (
-                  <Touchable onPress={() => openIndex(hero.code)} scaleTo={0.99} accessibilityRole="button" accessibilityLabel={indexActionLabel(hero.code, hero.name)}>
+                  <Touchable onPress={() => openIndex(hero.code)} scaleTo={0.99} accessibilityRole="button" accessibilityLabel={`${indexActionLabel(hero.code, hero.name)}, ${formatNumber(hero.price)}, ${formatSignedPercent(hero.change_pct)}`}>
                     <View style={styles.heroTop}>
-                      <View style={{ gap: 2 }}>
-                        <Text style={[styles.heroLabel, { color: colors.textSecondary }]}>{hero.code === "XU100" ? "BIST 100" : hero.code}</Text>
-                        <Text style={[styles.heroValue, Type.number, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
+                      <View style={{ gap: 2, flexShrink: 1 }}>
+                        <Text maxFontSizeMultiplier={MaxFontScale.title} style={[styles.heroLabel, { color: colors.textSecondary }]}>{hero.code === "XU100" ? "BIST 100" : hero.code}</Text>
+                        <Text maxFontSizeMultiplier={MaxFontScale.title} style={[styles.heroValue, Type.number, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
                           {formatNumber(hero.price)}
                         </Text>
                       </View>
@@ -176,12 +176,12 @@ export default function MarketsScreen() {
                     {secondary.map((idx) => {
                       const tone = changeTone(idx.change_pct, colors);
                       return (
-                        <Touchable key={idx.code} style={styles.secondaryCell} onPress={() => openIndex(idx.code)} accessibilityRole="button" accessibilityLabel={indexActionLabel(idx.code, idx.code)}>
-                          <Text style={[styles.secondaryCode, { color: colors.textMuted }]}>{idx.code}</Text>
-                          <Text style={[Type.number, styles.secondaryValue, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
+                        <Touchable key={idx.code} style={styles.secondaryCell} onPress={() => openIndex(idx.code)} accessibilityRole="button" accessibilityLabel={`${indexActionLabel(idx.code, idx.code)}, ${formatNumber(idx.price, 0)}, ${formatSignedPercent(idx.change_pct)}`}>
+                          <Text maxFontSizeMultiplier={MaxFontScale.control} style={[styles.secondaryCode, { color: colors.textMuted }]}>{idx.code}</Text>
+                          <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, styles.secondaryValue, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
                             {formatNumber(idx.price, 0)}
                           </Text>
-                          <Text style={[Type.number, { color: tone.fg, fontSize: 11, fontWeight: "600" }]}>
+                          <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: tone.fg, fontSize: 11, fontWeight: "600" }]}>
                             {formatSignedPercent(idx.change_pct)}
                           </Text>
                         </Touchable>
@@ -219,14 +219,14 @@ export default function MarketsScreen() {
                     onLongPress={() => stockActions(ticker, { name: row?.name, price: row?.close, changePct: row?.change_pct })}
                     delayLongPress={320}
                     accessibilityRole="button"
-                    accessibilityLabel={`${ticker} analizini aç`}
+                    accessibilityLabel={`${ticker} analizini aç, ${formatPrice(row?.close)}, ${formatSignedPercent(row?.change_pct)}`}
                     style={[styles.watchCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
                   >
-                    <Text style={[styles.watchTicker, { color: colors.textPrimary }]}>{ticker}</Text>
-                    <Text style={[Type.number, styles.watchPrice, { color: colors.textPrimary }]} numberOfLines={1}>
+                    <Text maxFontSizeMultiplier={MaxFontScale.control} style={[styles.watchTicker, { color: colors.textPrimary }]}>{ticker}</Text>
+                    <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, styles.watchPrice, { color: colors.textPrimary }]} numberOfLines={1}>
                       {row ? formatPrice(row.close) : "—"}
                     </Text>
-                    <Text style={[Type.number, { color: tone.fg, fontSize: FontSize.xs, fontWeight: "600" }]}>
+                    <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: tone.fg, fontSize: FontSize.xs, fontWeight: "600" }]}>
                       {formatSignedPercent(row?.change_pct)}
                     </Text>
                   </Touchable>
@@ -258,11 +258,11 @@ export default function MarketsScreen() {
                     subtitle={row.name ?? null}
                     onPress={() => openStock(row.symbol)}
                     onLongPress={() => stockActions(row.symbol, { name: row.name, price: row.close, changePct: row.change_pct })}
-                    accessibilityLabel={`${row.symbol} ${row.name ?? ""}`}
+                    accessibilityLabel={`${row.symbol} ${row.name ?? ""}, ${moverTab === "active" ? formatCompactTry(row.turnover) : formatPrice(row.close)}, ${formatSignedPercent(row.change_pct)}`}
                     isLast={i === moverRows.length - 1}
                     trailing={
                       <View style={styles.rowTrailing}>
-                        <Text style={[Type.number, styles.rowPrice, { color: colors.textPrimary }]}>
+                        <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.number, styles.rowPrice, { color: colors.textPrimary }]}>
                           {moverTab === "active" ? formatCompactTry(row.turnover) : formatPrice(row.close)}
                         </Text>
                         <ChangePill value={row.change_pct} size="sm" />
@@ -301,7 +301,7 @@ export default function MarketsScreen() {
                   isLast={i === visibleIndices.length - 1}
                   trailing={
                     <View style={styles.rowTrailing}>
-                      <Text style={[Type.number, styles.rowPrice, { color: colors.textPrimary }]}>{formatNumber(item.price)}</Text>
+                      <Text maxFontSizeMultiplier={MaxFontScale.title} style={[Type.number, styles.rowPrice, { color: colors.textPrimary }]}>{formatNumber(item.price)}</Text>
                       <ChangePill value={item.change_pct} size="sm" />
                     </View>
                   }
@@ -533,9 +533,9 @@ function BreadthBar({ breadth }: { breadth: { up: number; down: number; flat: nu
         <View style={{ flex: breadth.down, backgroundColor: colors.down }} />
       </View>
       <View style={styles.breadthLegend}>
-        <Text style={[Type.number, { color: colors.up, fontSize: 11, fontWeight: "600" }]}>▲ {breadth.up} yükselen</Text>
-        <Text style={[Type.number, { color: colors.textMuted, fontSize: 11 }]}>{breadth.flat} yatay</Text>
-        <Text style={[Type.number, { color: colors.down, fontSize: 11, fontWeight: "600" }]}>{breadth.down} düşen ▼</Text>
+        <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: colors.up, fontSize: 11, fontWeight: "600" }]}>▲ {breadth.up} yükselen</Text>
+        <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: colors.textMuted, fontSize: 11 }]}>{breadth.flat} yatay</Text>
+        <Text maxFontSizeMultiplier={MaxFontScale.control} style={[Type.number, { color: colors.down, fontSize: 11, fontWeight: "600" }]}>{breadth.down} düşen ▼</Text>
       </View>
     </View>
   );

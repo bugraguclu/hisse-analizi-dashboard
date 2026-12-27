@@ -49,7 +49,7 @@ export function TickerPicker({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[95]">
-          <MotionPopoverPopup className={cn(POPUP_CLASS, "w-[min(22rem,calc(100vw-2rem))] p-2")}>
+          <MotionPopoverPopup aria-label={label} className={cn(POPUP_CLASS, "w-[min(22rem,calc(100vw-2rem))] p-2")}>
             <TickerSearch
               variant="overlay"
               autoFocus

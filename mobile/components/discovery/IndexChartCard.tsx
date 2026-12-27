@@ -198,7 +198,8 @@ const styles = StyleSheet.create({
   periodPill: {
     minWidth: 30,
     alignItems: "center",
-    paddingHorizontal: 4,
+    // Nine periods share the row: more padding cuts "Tümü" off.
+    paddingHorizontal: 1,
     paddingVertical: 6,
     borderRadius: 8,
   },
