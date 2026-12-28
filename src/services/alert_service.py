@@ -52,7 +52,7 @@ PRICE_KINDS = ("price_above", "price_below")
 QUOTE_KINDS = (*PRICE_KINDS, "change_pct")
 _MAX_TITLE = 200
 _MAX_BODY = 500
-# The closing price arrives with the run after SESSION_FINAL_TIME; a worker that starts
+# The closing price arrives with the run after the session became final; a worker that starts
 # later in the evening must not wake anybody up with it.
 _CLOSING_GRACE = timedelta(hours=1)
 # A stored close and today's reference price describe the same closing price: a larger
@@ -295,18 +295,17 @@ def _time_label(moment: datetime | None) -> str:
 
 
 def evaluation_window(now_istanbul: datetime) -> tuple[datetime, datetime] | None:
-    """Opening auction … an hour after the session became final (the closing price); None at weekends."""
-    from src.adapters.price import SESSION_FINAL_TIME
+    """Opening auction … an hour after the session became final (the closing price); None when the exchange is closed."""
     from src.services import market_service as ms
 
     day = now_istanbul.date()
-    if not ms.is_weekday(day):
+    if not ms.is_trading_day(day):
         return None
 
     def at(moment: time) -> datetime:
         return datetime.combine(day, moment, tzinfo=now_istanbul.tzinfo)
 
-    return at(ms.session_open_time()), at(SESSION_FINAL_TIME) + _CLOSING_GRACE
+    return at(ms.session_open_time()), at(ms.session_final_time(day)) + _CLOSING_GRACE
 
 
 async def rescale_thresholds(session: AsyncSession, now_istanbul: datetime, session_start: datetime, fresh_after: datetime) -> int:

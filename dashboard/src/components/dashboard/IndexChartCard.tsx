@@ -307,7 +307,7 @@ export function IndexChartCard({ className }: { className?: string }) {
       </div>
 
       {/* A short card keeps its height for the plot: the figures and the credits go. */}
-      <dl className="mx-4 mt-3 grid shrink-0 grid-cols-2 gap-x-4 gap-y-2 border-t border-border py-3 skeleton-rows sm:grid-cols-4 slot-short:hidden">
+      <dl className="mx-4 mt-3 grid shrink-0 grid-cols-2 gap-x-4 gap-y-2 pb-3 skeleton-rows sm:grid-cols-4 slot-short:hidden">
         {statItems.map(([label, value]) => {
           const formattedValue = value == null ? formatNumber(null) : formatLevel(value);
           return <StatItem key={label} label={label} value={statsPending && value == null ? statPlaceholder : formattedValue} />;

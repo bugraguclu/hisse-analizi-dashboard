@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { NotebookPen } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Textarea } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useDeviceKey } from "@/hooks/use-device-key";

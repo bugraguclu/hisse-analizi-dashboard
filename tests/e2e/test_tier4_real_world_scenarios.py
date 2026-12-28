@@ -444,12 +444,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {{ clearApiMeta, latestFor, recordApiMeta }} from './src/lib/api-meta.ts';
 import {{ readDataMetaFromHeaders }} from './src/lib/data-meta.ts';
+import {{ WAIT }} from './src/lib/timing.ts';
 
 const routeSrc = fs.readFileSync({json.dumps(str(route_path))}, 'utf8');
 const apiSrc = fs.readFileSync({json.dumps(str(api_path))}, 'utf8');
 
 const proxyMs = Number(routeSrc.match(/UPSTREAM_TIMEOUT_MS\\s*=\\s*([0-9_]+)/)[1].replace(/_/g, ''));
-const clientMs = Number(apiSrc.match(/REQUEST_TIMEOUT_MS\\s*=\\s*([0-9_]+)/)[1].replace(/_/g, ''));
+const clientMs = WAIT.requestTimeout;
 assert.ok({settings.fundamentals_live_timeout_seconds} * 1000 < proxyMs);
 assert.ok(proxyMs < clientMs);
 

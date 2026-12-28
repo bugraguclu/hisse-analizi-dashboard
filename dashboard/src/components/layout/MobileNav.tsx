@@ -102,7 +102,7 @@ export function MobileNav() {
         data-ending-style={ending}
         onTransitionEnd={finishExit}
       >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
+        <div className="flex h-14 shrink-0 items-center justify-between px-4">
           <Link href="/" onClick={closeMobileNav} aria-label={t("shell.home")} className="rounded-sm">
             <Wordmark />
           </Link>
@@ -123,7 +123,7 @@ export function MobileNav() {
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "relative flex min-h-11 items-center rounded-md px-3 py-2.5 text-base transition-colors",
-                      "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                      "focus-inset",
                       active ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
                     )}
                   >

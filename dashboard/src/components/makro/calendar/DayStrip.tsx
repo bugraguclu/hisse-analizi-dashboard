@@ -2,7 +2,6 @@
 
 import { motionScrollBehavior } from "@/hooks/use-motion-allowed";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { FOCUS_RING } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/lib/locale-context";
 import { useCalendarText } from "./i18n";
@@ -119,8 +118,7 @@ export function DayStrip({
                 className={cn(
                   "relative flex w-12 shrink-0 flex-col items-center rounded-md border px-1 pb-1.5 pt-1 motion-press-subtle pointer-coarse:min-h-11",
                   // The strip scrolls sideways and would clip a ring outside the cell.
-                  FOCUS_RING,
-                  "focus-visible:-outline-offset-2",
+                  "focus-inset",
                   selected
                     ? "border-border bg-muted text-foreground"
                     : cn(

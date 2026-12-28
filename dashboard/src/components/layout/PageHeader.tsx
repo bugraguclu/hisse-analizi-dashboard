@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Page title block shared by every section: optional eyebrow line (date, section),
- * serif title, one-line description and right-aligned actions, closed by a rule.
+ * serif title, one-line description and right-aligned actions.
  * No icon tiles — the typography carries the hierarchy.
  */
 export function PageHeader({
@@ -20,7 +20,7 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <header className={cn("flex flex-wrap items-end justify-between gap-x-8 gap-y-3 border-b border-border pb-4", className)}>
+    <header className={cn("flex flex-wrap items-end justify-between gap-x-8 gap-y-3", className)}>
       <div className="min-w-0 space-y-1">
         {eyebrow ? <p className="text-xs text-muted-foreground first-letter:uppercase">{eyebrow}</p> : null}
         <h1 className="text-title font-medium tracking-[-0.018em] text-foreground">{title}</h1>

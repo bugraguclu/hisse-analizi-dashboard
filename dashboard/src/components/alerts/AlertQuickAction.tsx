@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BellPlus, Check, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { emptyAlertForm, sameAlert, type AlertRuleInput } from "@/lib/alerts/model";
 import { useLocale } from "@/lib/locale-context";
@@ -95,7 +95,7 @@ export function AlertQuickAction({
         {...({ closedby: "any" } as Record<string, string>)}
         className="dialog-surface m-auto w-[calc(100%-1.5rem)] max-w-lg p-0 text-left motion-dialog"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
+        <div className="flex items-center justify-between gap-3 px-5 pb-1 pt-3">
           <h2 id={titleId} className="text-base font-semibold">
             {t("alerts.quickTitle", { ticker })}
           </h2>

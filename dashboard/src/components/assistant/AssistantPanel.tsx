@@ -8,11 +8,13 @@ import { ArrowUp, ExternalLink, Hourglass, RotateCcw, Sparkles, Square, X } from
 import { Textarea } from "@/components/ui/input";
 import { useShell } from "@/components/layout/shell-context";
 import { tickerFromPath } from "@/components/layout/nav";
-import { Button, FOCUS_RING, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/use-network-status";
+import { useSteadyValue, useWaitSeconds } from "@/hooks/use-wait";
 import { useWatchlists } from "@/hooks/use-watchlists";
 import type { TranslationKey } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
+import { NOTICE, WAIT } from "@/lib/timing";
 import { cn } from "@/lib/utils";
 import { AssistantRequestError, askAssistant, useAssistantStatus } from "./client";
 import {
@@ -133,7 +135,7 @@ function Inline({
             citation={citation}
             onNavigate={onNavigate}
             label={t("assistant.sourceLabel", { n: token.id, title: citation.title })}
-            className={cn(chip, "hover:border-foreground/30 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5")}
+            className={cn(chip, "hover:border-foreground/30 hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5")}
           >
             {token.id}
           </SourceLink>
@@ -189,7 +191,7 @@ function Sources({ citations, onNavigate }: { citations: Citation[]; onNavigate:
       <SourceLink
         citation={citation}
         onNavigate={onNavigate}
-        className="group min-w-0 flex-1 text-xs text-foreground pointer-coarse:py-1.5 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        className="group min-w-0 flex-1 text-xs text-foreground pointer-coarse:py-1.5 underline-offset-4 hover:underline"
       >
         <span className="break-words">{citation.title}</span>
         {!isInternal(citation.url) ? (
@@ -210,7 +212,7 @@ function Sources({ citations, onNavigate }: { citations: Citation[]; onNavigate:
       ) : null}
       {others.length > 0 ? (
         <details className={cn("group", cited.length > 0 && "mt-2")}>
-          <summary className="cursor-pointer pointer-coarse:py-2 text-2xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <summary className="cursor-pointer pointer-coarse:py-2 text-2xs font-medium text-muted-foreground hover:text-foreground">
             {cited.length > 0 ? t("assistant.moreSources", { count: others.length }) : t("assistant.consulted")}
           </summary>
           <ol className="mt-1.5 space-y-1.5">{others.map(row)}</ol>
@@ -220,13 +222,31 @@ function Sources({ citations, onNavigate }: { citations: Citation[]; onNavigate:
   );
 }
 
+/** The step the server is really on. Each stays long enough to read; the answer never waits for it. */
+function Progress({ tool }: { tool: string | null }) {
+  const { t } = useLocale();
+  const step = useSteadyValue(tool, WAIT.stepMin);
+  const seconds = useWaitSeconds();
+  return (
+    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+      <Hourglass aria-hidden="true" className="h-3.5 w-3.5 skeleton-pulse" />
+      {step ? t(TOOL_KEYS[step] ?? "assistant.tool.data") : t("assistant.thinking")}
+      {seconds === null ? null : (
+        <span aria-hidden="true" className="tabular-nums">
+          {t("assistant.seconds", { count: seconds })}
+        </span>
+      )}
+    </p>
+  );
+}
+
 /** Copies the answer with its numbered sources, so a pasted "[2]" still says where it came from. */
 function CopyAnswer({ turn }: { turn: Turn }) {
   const { t } = useLocale();
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
     if (state === "idle") return;
-    const timer = setTimeout(() => setState("idle"), 2_000);
+    const timer = setTimeout(() => setState("idle"), NOTICE.copied);
     return () => clearTimeout(timer);
   }, [state]);
   const copy = async () => {
@@ -473,7 +493,7 @@ export function AssistantPanel() {
             "md:inset-y-0 md:left-auto md:right-0 md:w-full md:max-w-[30rem] md:border-l md:border-border",
           )}
         >
-          <div className="flex items-center gap-1 border-b border-border py-2 pl-4 pr-2">
+          <div className="flex items-center gap-1 py-2 pl-4 pr-2">
             <Sparkles aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             <Dialog.Title className="ml-1.5 flex-1 truncate text-sm font-semibold">{t("assistant.title")}</Dialog.Title>
             <span className="mr-1 rounded-sm border border-border px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
@@ -489,7 +509,7 @@ export function AssistantPanel() {
             </Dialog.Close>
           </div>
 
-          <div ref={attachScroll} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 scrollbar-thin">
+          <div ref={attachScroll} onScroll={onScroll} className="scroll-edge min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 scrollbar-thin">
             {turns.length === 0 ? (
               <div className="space-y-4">
                 <Dialog.Description className="text-ui leading-relaxed text-muted-foreground">{t("assistant.intro")}</Dialog.Description>
@@ -519,7 +539,6 @@ export function AssistantPanel() {
                             onClick={() => ask(question)}
                             className={cn(
                               "motion-press w-full rounded-md border border-border bg-background px-3 py-2 text-left text-ui text-foreground hover:bg-muted pointer-coarse:min-h-11",
-                              FOCUS_RING,
                             )}
                           >
                             {question}
@@ -545,10 +564,7 @@ export function AssistantPanel() {
                       <div aria-busy={turn.state === "streaming"}>
                         <span className="sr-only">{t("assistant.answer")}: </span>
                         {turn.state === "streaming" && !turn.answer ? (
-                          <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <Hourglass aria-hidden="true" className="h-3.5 w-3.5 skeleton-pulse" />
-                            {turn.tool ? t(TOOL_KEYS[turn.tool] ?? "assistant.tool.data") : t("assistant.thinking")}
-                          </p>
+                          <Progress tool={turn.tool} />
                         ) : null}
                         {blocks.length > 0 ? (
                           <AnswerBody blocks={blocks} byId={byId} onNavigate={closeAssistant} />

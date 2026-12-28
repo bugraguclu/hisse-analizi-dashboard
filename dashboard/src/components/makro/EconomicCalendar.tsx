@@ -2,16 +2,15 @@
 
 import { Suspense, useCallback, useMemo, useState, type JSX, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AlertTriangle, CalendarPlus, Crosshair, Download, Hourglass, Info, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatMarketDate } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import { istanbulClock } from "@/lib/market-hours";
 import { useNow } from "@/hooks/use-now";
-import { Button, FOCUS_RING } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { StaleNotice } from "@/components/shared/ErrorState";
-import { cn } from "@/lib/utils";
 import { MACRO_QUERY_ROOT } from "@/components/makro/queries";
 import { PanelEmpty, PanelError, Shimmer } from "@/components/makro/ui";
 import { CalendarTable, PAGE_SIZE } from "./calendar/CalendarTable";
@@ -40,6 +39,8 @@ import {
   toCsv,
   toIcs,
 } from "./calendar/utils";
+import { useBusyIndicator } from "@/hooks/use-wait";
+import { askAgain } from "@/lib/ask-again";
 
 /** @deprecated Legacy row shape (the calendar now fetches and normalizes its own data). */
 export interface CalendarItem {
@@ -126,7 +127,7 @@ function CalendarBody() {
         await api.economicCalendar({ countries: countriesKey.split(","), start: requested?.from, end: requested?.to }, signal),
       ),
     staleTime: 5 * 60_000,
-    refetchInterval: 10 * 60_000,
+    refetchInterval: askAgain(10 * 60_000),
     placeholderData: keepPreviousData,
   });
   // Viewing another window (a past month), the default one still supplies what is
@@ -138,6 +139,7 @@ function CalendarBody() {
     staleTime: 5 * 60_000,
     enabled: requested !== null,
   });
+  const [refreshing, beginRefresh] = useBusyIndicator(query.isFetching);
   const data = query.data;
   const allRows = data?.rows ?? EMPTY_ROWS;
   const homeData = requested !== null ? homeQuery.data : undefined;
@@ -265,7 +267,7 @@ function CalendarBody() {
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
         <div className="flex min-w-0 flex-wrap items-stretch gap-x-5 gap-y-2">
           {next.key && <NextRelease label={tt("nextKey")} row={next.key} now={now} onSelect={() => focusRow(next.key!)} />}
           {next.decision && next.decision.id !== next.key?.id && (
@@ -277,9 +279,12 @@ function CalendarBody() {
         </div>
         <div className="flex items-center gap-1.5">
           <ToolbarButton
-            onClick={() => void query.refetch()}
-            label={query.isFetching ? tt("updating") : tt("refresh")}
-            icon={query.isFetching ? <Hourglass className="skeleton-pulse" aria-hidden /> : <RefreshCw aria-hidden />}
+            onClick={() => {
+              beginRefresh();
+              void query.refetch();
+            }}
+            label={refreshing ? tt("updating") : tt("refresh")}
+            icon={refreshing ? <Hourglass className="skeleton-pulse" aria-hidden /> : <RefreshCw aria-hidden />}
             iconOnly
           />
           <ToolbarButton
@@ -301,7 +306,7 @@ function CalendarBody() {
         </div>
       </header>
 
-      <div className="px-4 py-3">
+      <div className="px-4 pb-3">
         <QueryBar
           value={filters.q}
           onCommit={(q) => update({ q })}
@@ -333,7 +338,7 @@ function CalendarBody() {
         total={sorted.length}
       />
       <DayStrip
-        className="border-b border-border px-4 py-2"
+        className="px-4 pt-2"
         range={range}
         today={today}
         window={dataWindow}
@@ -342,10 +347,10 @@ function CalendarBody() {
       />
 
       {query.isError && (
-        <StaleNotice error={query.error} onRetry={() => void query.refetch()} className="border-b border-border px-4 py-2" />
+        <StaleNotice error={query.error} onRetry={() => void query.refetch()} className="px-4 py-2" />
       )}
       {(failed.length > 0 || data.unavailableMonths.length > 0) && (
-        <p role="status" className="flex flex-wrap items-center gap-2 border-b border-border bg-warn/10 px-4 py-2 text-2xs text-warn">
+        <p role="status" className="flex flex-wrap items-center gap-2 bg-warn/10 px-4 py-2 text-2xs text-warn">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           {[
             data.unavailableMonths.length > 0 ? tt("monthsUnavailable", { months: data.unavailableMonths.map(monthName).join(", ") }) : "",
@@ -359,13 +364,13 @@ function CalendarBody() {
         </p>
       )}
       {data.providers.includes("doviz") && (
-        <p role="status" className="flex items-center gap-2 border-b border-border px-4 py-2 text-2xs text-muted-foreground">
+        <p role="status" className="flex items-center gap-2 px-4 py-2 text-2xs text-muted-foreground">
           <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           {tt("fallbackNote")}
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-2xs">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-2xs">
         <span className="font-medium text-foreground" aria-live="polite">
           {sorted.length === rows.length ? tt("resultCount", { n: sorted.length }) : tt("resultOf", { n: sorted.length, total: rows.length })}
         </span>
@@ -475,7 +480,7 @@ function NextRelease({ label, row, now, onSelect }: { label: string; row: Calend
     <button
       type="button"
       onClick={onSelect}
-      className={cn("group min-w-0 rounded-md text-left motion-press-subtle pointer-coarse:min-h-11", FOCUS_RING)}
+      className="group min-w-0 rounded-md text-left motion-press-subtle pointer-coarse:min-h-11"
     >
       <span className="block text-2xs font-medium text-muted-foreground">{label}</span>
       <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2">

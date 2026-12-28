@@ -109,14 +109,14 @@ export function OfflineView() {
         ) : saved.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">{t("pwa.offlineSavedNone")}</p>
         ) : (
-          <ul className="mt-2 divide-y divide-border border-y border-border">
+          <ul className="mt-2 divide-y divide-border">
             {saved.map((path) => (
               <li key={path}>
                 {/* A full navigation, so the service worker answers from its page cache. */}
                 <a
                   href={path}
                   title={path}
-                  className="flex min-h-9 items-center break-words py-2 text-ui text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+                  className="flex min-h-9 items-center break-words py-2 text-ui text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11"
                 >
                   {pageName(path, t, locale)}
                 </a>

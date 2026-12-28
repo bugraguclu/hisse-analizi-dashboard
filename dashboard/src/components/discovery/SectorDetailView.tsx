@@ -391,7 +391,7 @@ export function SectorDetailView({ sectorKey }: { sectorKey: string }) {
               <Link
                 key={concept.slug}
                 href={atlasHref(concept.slug)}
-                className="group rounded-md border border-border bg-surface/40 p-3 transition-colors hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="group rounded-md border border-border bg-surface/40 p-3 transition-colors hover:border-foreground/30"
               >
                 <p className="text-xs font-semibold text-foreground group-hover:text-primary">
                   {concept.title[locale]}

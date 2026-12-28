@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { EMPTY_VALUE, formatMarketDate, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { FOCUS_RING } from "@/components/ui/button";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { useMakroI18n } from "./i18n";
 import { useIndicators, useMarkets, usePolicyRate } from "./queries";
@@ -191,7 +190,7 @@ export function YieldCurvePanel({ selected, onSelect, className }: { selected: s
                           onClick={() => onSelect(point.key)}
                           aria-pressed={active}
                           aria-label={t("mk.select", { name: t("yc.years", { n: point.years }) })}
-                          className={cn("w-full rounded-md py-1.5 text-left text-foreground underline-offset-2 motion-press-subtle hover:underline pointer-coarse:min-h-11", FOCUS_RING)}
+                          className="w-full rounded-md py-1.5 text-left text-foreground underline-offset-2 motion-press-subtle hover:underline pointer-coarse:min-h-11"
                         >
                           {point.tenor}
                         </button>

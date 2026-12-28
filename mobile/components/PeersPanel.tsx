@@ -116,7 +116,7 @@ function ComparisonTable({ columns, rows }: { columns: readonly Column[]; rows: 
         <View style={[styles.nameCell, line]}>
           <Text style={[styles.head, { color: colors.textMuted }]}>{stockText("peers.stock", "tr")}</Text>
         </View>
-        {rows.map((row) => (
+        {rows.map((row, idx) => (
           <Pressable
             key={row.key}
             onPress={row.onPress}
@@ -125,6 +125,7 @@ function ComparisonTable({ columns, rows }: { columns: readonly Column[]; rows: 
             style={({ pressed }) => [
               styles.nameCell,
               line,
+              idx === rows.length - 1 && styles.lastRow,
               { backgroundColor: background(row), opacity: pressed && row.onPress ? 0.6 : 1 },
             ]}
           >
@@ -150,14 +151,14 @@ function ComparisonTable({ columns, rows }: { columns: readonly Column[]; rows: 
               </Text>
             ))}
           </View>
-          {rows.map((row) => (
+          {rows.map((row, idx) => (
             <View
               key={row.key}
               accessible
               accessibilityLabel={`${row.spoken}: ${columns
                 .map((column, i) => `${stockText(column.label, "tr")} ${row.cells[i] === EMPTY_VALUE ? "veri yok" : row.cells[i]}`)
                 .join(", ")}`}
-              style={[styles.cells, line, { backgroundColor: background(row) }]}
+              style={[styles.cells, line, idx === rows.length - 1 && styles.lastRow, { backgroundColor: background(row) }]}
             >
               {row.cells.map((cell, i) => (
                 <Text
@@ -410,6 +411,8 @@ export function PeersPanel({ ticker }: PeersPanelProps): React.ReactElement | nu
 }
 
 const styles = StyleSheet.create({
+  // A rule stands between two rows, never after the last one.
+  lastRow: { borderBottomWidth: 0 },
   peer: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: Spacing.md, paddingVertical: 10 },
   peerTop: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: Spacing.sm },
   table: { flexDirection: "row" },

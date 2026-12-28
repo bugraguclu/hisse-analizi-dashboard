@@ -19,7 +19,7 @@ import {
   type Peer,
   type PeerValueKey,
 } from "./peers";
-import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, ShowAllButton, TABLE_SCROLLER } from "./ui";
+import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, ShowAllButton, TABLE_FRAME, TABLE_SCROLLER } from "./ui";
 
 /** Companies listed before "Tümünü göster". */
 const TOP_PEERS = 5;
@@ -158,7 +158,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
           <th scope="row" className={cn(STICKY, "bg-card font-normal transition-colors group-hover:bg-row-hover")}>
             <Link
               href={`/hisse/${encodeURIComponent(peer.symbol)}`}
-              className="block min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+              className="block min-w-0 rounded-sm"
             >
               {nameBlock(peer.symbol, peer.name, false)}
             </Link>
@@ -173,7 +173,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
           ))}
         </tr>
         <tr>
-          <td colSpan={columns.length + 2} className="border-b border-border px-4 pb-2 text-left transition-colors group-hover:bg-row-hover">
+          <td colSpan={columns.length + 2} className="border-b border-border px-4 pb-2 text-left group-last:border-b-0 transition-colors group-hover:bg-row-hover">
             <p
               className="sticky left-4 w-[100cqw] whitespace-normal text-2xs leading-snug text-muted-foreground"
               title={t("similar.reasonTitle", { ticker })}
@@ -189,7 +189,7 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
   return (
     <SectionCard title={title} footer={footer}>
       {intro ? <p className="mb-3 text-xs text-muted-foreground">{intro}</p> : null}
-      <div className={TABLE_SCROLLER}>
+      <div className={cn(TABLE_FRAME, TABLE_SCROLLER)}>
         <table className="w-full border-separate border-spacing-0 text-xs">
           <caption className="sr-only">{t("similar.caption", { ticker })}</caption>
           <thead>
@@ -209,12 +209,12 @@ export function SimilarCompaniesCard({ ticker, compact = false }: { ticker: stri
           </thead>
           <tbody>
             <tr className="font-semibold">
-              <th scope="row" className={cn(STICKY, "border-b border-border bg-muted pb-2 font-normal")}>
+              <th scope="row" className={cn(STICKY, "bg-muted pb-2 font-normal")}>
                 <span className="block min-w-0">{nameBlock(data.company.symbol, data.company.name, true)}</span>
               </th>
-              <td className={cn(CELL, "border-b border-border bg-muted text-muted-foreground/70")}>{EMPTY_VALUE}</td>
+              <td className={cn(CELL, "bg-muted text-muted-foreground/70")}>{EMPTY_VALUE}</td>
               {columns.map((column) => (
-                <td key={column.metric} className={cn(CELL, "border-b border-border bg-muted text-foreground")}>
+                <td key={column.metric} className={cn(CELL, "bg-muted text-foreground")}>
                   {cell({ ...data.company.values, ...own }, data.company.loss && own.pe === undefined, column)}
                 </td>
               ))}

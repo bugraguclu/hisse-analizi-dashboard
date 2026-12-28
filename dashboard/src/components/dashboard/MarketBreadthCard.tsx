@@ -116,7 +116,7 @@ function MoverList({ title, empty, movers, href }: { title: string; empty: strin
               <Link
                 href={`/hisse/${mover.ticker}`}
                 title={mover.name || undefined}
-                className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto_4.25rem] items-center gap-x-3 px-4 py-[5px] motion-press-subtle hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+                className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto_4.25rem] items-center gap-x-3 px-4 py-[5px] motion-press-subtle hover:bg-row-hover focus-inset pointer-coarse:min-h-11"
               >
                 <span className="font-mono text-xs font-semibold text-foreground">{mover.ticker}</span>
                 <span className="truncate text-2xs text-muted-foreground">{mover.name}</span>
@@ -181,7 +181,7 @@ export function MarketBreadthCard({ className }: { className?: string }) {
               aria-label={`${breadth.up} ${t("dashboard.advancers")}`}
               tabIndex={0}
               className={cn(
-                "rounded-sm motion-fade focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                "rounded-sm motion-fade",
                 "text-up",
                 highlight != null && highlight !== "up" && "opacity-50",
               )}
@@ -197,7 +197,7 @@ export function MarketBreadthCard({ className }: { className?: string }) {
               aria-label={`${breadth.flat} ${t("dashboard.unchanged")}`}
               tabIndex={0}
               className={cn(
-                "rounded-sm motion-fade focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                "rounded-sm motion-fade",
                 "text-muted-foreground",
                 highlight != null && highlight !== "flat" && "opacity-50",
               )}
@@ -213,7 +213,7 @@ export function MarketBreadthCard({ className }: { className?: string }) {
               aria-label={`${breadth.down} ${t("dashboard.decliners")}`}
               tabIndex={0}
               className={cn(
-                "rounded-sm motion-fade focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                "rounded-sm motion-fade",
                 "text-down",
                 highlight != null && highlight !== "down" && "opacity-50",
               )}
@@ -249,7 +249,6 @@ export function MarketBreadthCard({ className }: { className?: string }) {
     <DashboardCard labelledBy={headingId} className={className} entranceOrder={2}>
       <CardHeading
         id={headingId}
-        className="border-b-0 pb-2"
         title={t("dashboard.breadth")}
         subtitle={breadth ? t(breadth.scope === "bist100" ? "dashboard.universeBist100" : "dashboard.universeAll") : undefined}
       />

@@ -7,6 +7,7 @@ import { CardHeader } from "@/components/ui/card";
 import { PANEL_CONTENT, TRANSIENT, usePanel, usePanelBody } from "@/components/workspace/panel";
 import { formatChangePercent, formatSigned, TREND_TEXT_CLASS, trendTone } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WaitNote } from "@/components/ui/wait-note";
 import { useSectionHeadingLevel } from "@/components/stock/heading-level";
 import { staggerDelay } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -64,7 +65,7 @@ export function CardBody({
     <div
       ref={endless ? ref : bodyRef}
       aria-busy={pending || undefined}
-      className={cn(fill && "min-h-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin", className)}
+      className={cn(fill && "scroll-edge min-h-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin", className)}
     >
       <div {...PANEL_CONTENT} className={reveal ? "motion-data-in" : undefined}>{children}</div>
     </div>
@@ -117,7 +118,7 @@ export function GroupLabel({
       href={href}
       className={cn(
         GROUP_LABEL_CLASS,
-        "group flex items-baseline justify-between gap-3 motion-press-subtle hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
+        "group flex items-baseline justify-between gap-3 motion-press-subtle hover:text-foreground focus-inset pointer-coarse:min-h-11",
         className,
       )}
     >
@@ -185,17 +186,20 @@ export function StatItem({ label, value }: { label: ReactNode; value: ReactNode 
 
 export function RowSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
   return (
-    <div {...TRANSIENT} className={cn("divide-y divide-border px-4 skeleton-rows", className)} aria-hidden="true">
-      {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className="flex h-11 items-center gap-3">
-          <Skeleton className="h-3 w-10 shrink-0" />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <Skeleton className="h-3 max-w-64 origin-left" style={{ width: `${[84, 68, 76][index % 3]}%` }} />
-            <Skeleton className="h-2 w-1/3 max-w-24 origin-left bg-skeleton/70" />
+    <div {...TRANSIENT} className="relative">
+      <div className={cn("divide-y divide-border px-4 skeleton-rows", className)} aria-hidden="true">
+        {Array.from({ length: rows }, (_, index) => (
+          <div key={index} className="flex h-11 items-center gap-3">
+            <Skeleton className="h-3 w-10 shrink-0" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Skeleton className="h-3 max-w-64 origin-left" style={{ width: `${[84, 68, 76][index % 3]}%` }} />
+              <Skeleton className="h-2 w-1/3 max-w-24 origin-left bg-skeleton/70" />
+            </div>
+            <Skeleton className="h-3 w-12 shrink-0 bg-skeleton/70" />
           </div>
-          <Skeleton className="h-3 w-12 shrink-0 bg-skeleton/70" />
-        </div>
-      ))}
+        ))}
+      </div>
+      <WaitNote />
     </div>
   );
 }

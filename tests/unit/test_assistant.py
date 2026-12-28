@@ -587,8 +587,8 @@ async def test_llm_client_streams_text_and_assembles_tool_calls() -> None:
     assert seen["auth"] == "Bearer k"
 
 
-@pytest.mark.parametrize(("model", "off"), [("nvidia/nemotron-3-ultra-550b-a55b", True), ("meta/llama-3.3-70b-instruct", False)])
-async def test_llm_client_turns_nemotron_thinking_off(model: str, off: bool) -> None:
+@pytest.mark.parametrize(("model", "off"), [("nvidia/nemotron-3-ultra-550b-a55b", True), ("nvidia/nemotron-3.5-super-vl-120b-a12b", True), ("qwen/qwen4-35b-a3b", True), ("meta/llama-3.3-70b-instruct", False)])
+async def test_llm_client_turns_thinking_off(model: str, off: bool) -> None:
     seen: dict[str, Any] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -599,7 +599,7 @@ async def test_llm_client_turns_nemotron_thinking_off(model: str, off: bool) -> 
     client = OpenAICompatibleChat(api_key="k", base_url="https://llm.test/v1", model=model, timeout_seconds=5,
                                   max_tokens=10, transport=httpx.MockTransport(handler))
     _ = [item async for item in client.stream_chat([{"role": "user", "content": "x"}], None)]
-    # Other providers may reject the unknown field, so it is only sent to Nemotron.
+    # Other providers may reject the unknown field, so it is only sent to models that think by default.
     assert ("chat_template_kwargs" in seen["body"]) is off
     if off:
         assert seen["body"]["chat_template_kwargs"] == {"enable_thinking": False}
@@ -1075,7 +1075,7 @@ def test_internal_tool_and_field_names_are_scrubbed() -> None:
 
 def test_non_turkish_questions_restate_the_answer_language() -> None:
     messages = engine.build_messages(engine.AskRequest(question="Quel est le PER de BIMAS ?", locale="fr"), datetime(2026, 12, 8, 10, 0))
-    assert messages[-1]["content"].endswith("(Réponds entièrement en français.)")
+    assert "\n\n(Réponds entièrement en français." in messages[-1]["content"]
     tr = engine.build_messages(engine.AskRequest(question="BIMAS F/K?", locale="tr"), datetime(2026, 12, 8, 10, 0))
     assert tr[-1]["content"] == "BIMAS F/K?"
 

@@ -268,7 +268,7 @@ export function DiscoveryIndexChart({ symbol, title }: { symbol: string; title: 
         />
       </div>
 
-      <dl className="mx-4 mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-border py-3 sm:grid-cols-4">
+      <dl className="mx-4 mt-3 grid grid-cols-2 gap-x-4 gap-y-2 pb-3 sm:grid-cols-4">
         {statItems.map(([label, value]) => (
           <StatItem
             key={label}

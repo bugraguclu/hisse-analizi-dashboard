@@ -20,7 +20,7 @@ const CATEGORIES: ReadonlyArray<{ id: "all" | GuideCategory; label: LocalizedTex
 ];
 
 const LINK_CLASS =
-  "motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+  "motion-press-subtle inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11";
 
 const COPY = {
   eyebrow: { tr: "Yardım & Kavramlar", en: "Help & Concepts", fr: "Aide & Notions" },
@@ -114,7 +114,7 @@ function GuideContent() {
                 )}
               </div>
 
-              <div className="space-y-2 border-t border-border pt-3">
+              <div className="space-y-2">
                 {entry.methodology && (
                   <p className="text-2xs leading-4 text-muted-foreground">{entry.methodology[locale]}</p>
                 )}

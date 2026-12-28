@@ -13,7 +13,8 @@
  *   of "active filter" chips: the summary and the panel are the only places a
  *   choice is shown and removed.
  * - One menu open at a time. A click outside or Escape closes it (Escape and
- *   the panel's own buttons hand focus back to the summary); while a panel is
+ *   the panel's own buttons hand focus back to the summary), and so does Tab
+ *   past its last control; while a panel is
  *   open, the first tap on a link or button outside the bar only closes it.
  * - Groups panel (FİLTRELE): head with ✕, one scrolling body of collapsible
  *   groups (sticky headers, per-group selection count, "select all" with an
@@ -211,7 +212,7 @@ function useCanScroll(ref: RefObject<HTMLElement | null>, active: boolean): bool
 function CountText({ option, picked }: { option: FilterOption; picked: boolean }) {
   const text = useFilterBarText();
   if (option.loading) {
-    return <Hourglass role="img" aria-label={text.loading} className="h-3 w-3 shrink-0 text-muted-foreground skeleton-pulse" />;
+    return <Hourglass role="img" aria-label={text.loading} className="h-3 w-3 shrink-0 text-muted-foreground skeleton-wait" />;
   }
   if (option.count === undefined || option.count === null) return null;
   // aria-hidden: the count changes on every pick and would otherwise become part of
@@ -434,11 +435,24 @@ export function FilterBar({
         (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
       if (!typingElsewhere) focusSummary(openId);
     }
+    // Tab past the panel's end closes it: it lies over the list, and would hide what has the focus there.
+    let tabbed = false;
+    function onAnyKey(event: KeyboardEvent) {
+      tabbed = event.key === "Tab";
+    }
+    function onFocusIn(event: FocusEvent) {
+      const menu = barRef.current?.querySelector(`[data-fb-menu="${CSS.escape(openId ?? "")}"]`);
+      if (tabbed && menu && event.target instanceof Node && !menu.contains(event.target)) setOpenId(null);
+    }
     document.addEventListener("click", onClick, true);
     document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onAnyKey, true);
+    document.addEventListener("focusin", onFocusIn);
     return () => {
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onAnyKey, true);
+      document.removeEventListener("focusin", onFocusIn);
     };
   }, [openId, focusSummary]);
 
@@ -568,7 +582,7 @@ export function FilterFacet<V extends string>({
                   // against a distant ancestor it would otherwise widen the page from.
                   "relative inline-flex min-h-11 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-md border px-3.5 py-2 text-sm motion-press-subtle",
                   "sm:text-ui pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:py-2 pointer-fine:sm:min-h-0 pointer-fine:sm:px-[11px] pointer-fine:sm:py-[5px]",
-                  "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
+                  "focus-host",
                   on
                     ? "border-foreground bg-muted font-semibold text-foreground"
                     : dimmed
@@ -766,7 +780,12 @@ export function FilterMenu({
             rightColumn ? "pl-3" : "pl-0",
             index > 0 ? "sm:pl-4" : "sm:pl-0",
             facet && (lg ? "lg:pointer-fine:min-h-0 lg:pl-5 lg:pr-1" : "xl:pointer-fine:min-h-0 xl:pl-5 xl:pr-1"),
-            "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            // ::after carries the focus ring: a name without padding starts at the bar's very edge, and
+            // the ring needs some room before it.
+            "focus-stretched after:pointer-events-none after:absolute after:inset-0 after:content-['']",
+            !rightColumn && "after:-left-2.5",
+            index > 0 && "sm:after:left-0",
+            facet && (lg ? "lg:after:left-0" : "xl:after:left-0"),
             open ? "text-primary" : "text-foreground hover:text-primary",
           )}
         >
@@ -857,7 +876,7 @@ export function FilterChoiceList<V extends string>({
             title={option.title}
             className={cn(
               "relative flex min-h-11 items-center gap-[0.6rem] px-[18px] py-2.5 text-sm motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-2 pointer-fine:sm:text-ui",
-              "has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
+              "focus-host focus-inset",
               on ? "font-semibold text-foreground" : "text-foreground/70",
               dimmed ? "cursor-default opacity-35" : "cursor-pointer hover:bg-muted hover:text-foreground",
               described && DESCRIBED_ROW,
@@ -909,7 +928,7 @@ export function FilterPanelSection({
   className?: string;
 }) {
   return (
-    <div className={cn("border-t border-border px-[18px] py-3", className)}>
+    <div className={cn("border-t border-border px-[18px] py-3 first:border-t-0", className)}>
       {label || actions ? (
         <div className="flex min-h-5 items-center justify-between gap-2 pb-2">
           <span id={labelId} className="text-2xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
@@ -976,7 +995,7 @@ function OptionRows<V extends string>({ group }: { group: FilterGroupSpec<V> }) 
   const rowClass = (on: boolean, dimmed: boolean) =>
     cn(
       "relative flex min-h-11 items-center gap-[0.6rem] px-[18px] py-2.5 text-sm motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-2 pointer-fine:sm:text-ui",
-      "has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
+      "focus-host focus-inset",
       on ? "font-semibold text-foreground" : "text-foreground/70",
       dimmed ? "cursor-default opacity-35" : "cursor-pointer hover:bg-muted hover:text-foreground",
     );
@@ -988,7 +1007,7 @@ function OptionRows<V extends string>({ group }: { group: FilterGroupSpec<V> }) 
         <label
           className={cn(
             "relative flex min-h-11 items-center gap-[0.6rem] border-b border-border/60 px-[18px] py-2.5 text-ui leading-[18px] motion-press-subtle pointer-fine:sm:min-h-0 pointer-fine:sm:py-[5px] pointer-fine:sm:text-xs",
-            "has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
+            "focus-host focus-inset",
             allState === "on" && minSelected > 0 ? "cursor-default" : "cursor-pointer hover:bg-muted",
           )}
         >
@@ -1088,7 +1107,7 @@ function GroupSection<V extends string>({
           // Sticky while its list scrolls under it; opaque so the rows do not show through.
           "sticky top-0 z-[1] flex min-h-11 cursor-pointer list-none items-center gap-2 bg-popover px-[18px] motion-press-subtle pointer-fine:sm:min-h-0 [&::-webkit-details-marker]:hidden",
           MICRO,
-          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+          "focus-inset",
           folded
             ? "py-2 text-foreground hover:text-primary"
             : "py-3 text-foreground hover:text-primary group-open/fg:pb-1 group-open/fg:text-primary",
@@ -1281,7 +1300,7 @@ function GroupsPanel({
     <>
       <div
         data-sheet-header=""
-        className="flex shrink-0 items-center justify-between border-b border-border py-1 pl-[18px] pr-1.5 text-2xs font-semibold uppercase tracking-[0.2em] text-muted-foreground"
+        className="flex shrink-0 items-center justify-between py-1 pl-[18px] pr-1.5 text-2xs font-semibold uppercase tracking-[0.2em] text-muted-foreground"
       >
         <span>{title}</span>
         <Button variant="close" onClick={() => menu.close(true)} aria-label={text.closePanel}>
@@ -1297,7 +1316,7 @@ function GroupsPanel({
           if (foldable && event.currentTarget.scrollTop > 0) unfold();
         }}
         className={cn(
-          "fb-fade-y min-h-0 flex-1 overflow-y-auto [scroll-padding-block-start:44px]",
+          "fb-fade-y scroll-edge min-h-0 flex-1 overflow-y-auto [scroll-padding-block-start:44px]",
           bodyCanScroll ? "overscroll-contain" : "overscroll-auto",
         )}
       >

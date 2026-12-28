@@ -36,6 +36,7 @@ import structlog
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core import market_calendar
 from src.core.config import settings
 from src.core.time import to_utc, utcnow
 from src.db.models import IngestionRun
@@ -186,7 +187,7 @@ async def _housekeeping() -> dict[str, Any]:
 
 
 async def _mark_skipped_days(session: AsyncSession, day: date) -> None:
-    """Mark the weekdays between the last archive run and ``day``: nothing was collected on them."""
+    """Mark the trading days between the last archive run and ``day``: nothing was collected on them."""
     last_run = await session.scalar(
         select(func.max(IngestionRun.started_at)).where(
             IngestionRun.job == ARCHIVE_JOB_NAME,
@@ -198,7 +199,7 @@ async def _mark_skipped_days(session: AsyncSession, day: date) -> None:
         return
     skipped = to_utc(last_run).astimezone(ISTANBUL_TZ).date() + timedelta(days=1)
     while skipped < day:
-        if skipped.weekday() < 5:
+        if market_calendar.current().is_trading_day(skipped):
             for dataset in archive.DATASETS:
                 await archive.mark_missing(session, dataset, skipped)
         skipped += timedelta(days=1)

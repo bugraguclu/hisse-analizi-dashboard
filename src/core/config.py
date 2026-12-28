@@ -165,6 +165,17 @@ class Settings(BaseSettings):
     market_quote_interval_seconds: int = 60  # quotes + running daily bar refresh inside the window
     market_session_open: str = "09:55"  # quote polling window (opening auction ... closing auction)
     market_session_close: str = "18:20"  # one more run follows once the session is final (18:30)
+    # Holidays, half days, closures and halts (src/services/market_calendar_service.py).
+    market_calendar_enabled: bool = True  # false = bundled official tables only, no updates
+    market_calendar_poll_seconds: int = 20  # look at the KAP list (shared 45 s cache with the poller)
+    market_calendar_refresh_hours: float = 1.0  # re-read of the official tables on borsaistanbul.com
+    market_calendar_fail_hours: float = 26.0  # tables unread for longer than this: the audit fails
+    market_calendar_reload_seconds: float = 10.0  # API processes follow the stored calendar
+    # A changed day enters the record only after this model, reading the official text on its
+    # own, arrives at the same days (LLM_* key and endpoint). Empty = no second reader.
+    market_calendar_verify_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    market_calendar_verify_fallback_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    market_calendar_verify_timeout_seconds: float = 45.0  # one model, retries included
     market_quote_max_age_seconds: int = 180  # in session: older stored quotes are refreshed live
     market_bar_max_age_seconds: int = 300  # in session: older running bars are refreshed from the quote
     market_isy_fallback_max_symbols: int = 60  # İş Yatırım OneEndeks requests per quote cycle
@@ -296,10 +307,10 @@ class Settings(BaseSettings):
     # coupons, ...) never reach the model. Uses the LLM_* key and endpoint; without a key
     # (or with KAP_TRIAGE_ENABLED=false) the keyword rules keep deciding.
     kap_triage_enabled: bool = True
-    kap_triage_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
-    # Tried once when kap_triage_model stays rate limited (429); empty = off. Lightning
-    # scored 124/140 on the labelled test set (Ultra 132/140, the rules 95/140).
-    kap_triage_fallback_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    kap_triage_model: str = "qwen/qwen4-35b-a3b"
+    # Tried once when kap_triage_model stays rate limited (429); empty = off. On 89
+    # labelled disclosures: Qwen4 81, Super VL 76, Lightning 63 (docs/kap-onem-siniflandirma.md).
+    kap_triage_fallback_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     kap_triage_timeout_seconds: float = 60.0
     kap_triage_lookback_hours: float = 72.0  # disclosures published this recently are triaged
     kap_triage_batch_size: int = 20
@@ -326,7 +337,7 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     nvidia_api_key: str = ""  # accepted as a fallback for LLM_API_KEY
     llm_base_url: str = "https://integrate.api.nvidia.com/v1"
-    llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    llm_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     # Tried once when llm_model is still rate limited (429) after its retries; empty = off.
     llm_fallback_model: str = ""
     llm_timeout_seconds: float = 45.0  # one completion request (streamed: time to the next chunk)

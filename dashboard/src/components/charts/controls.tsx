@@ -2,7 +2,7 @@
 
 import type { ComponentProps } from "react";
 import { Check } from "lucide-react";
-import { Button, FOCUS_RING_INSET } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /**
@@ -30,7 +30,7 @@ export function ToolButton({ label, pressed, action, size = "sm", className, ...
       title={label}
       aria-label={label}
       aria-pressed={pressed}
-      className={cn(FOCUS_RING_INSET, className)}
+      className={cn("focus-inset", className)}
       {...rest}
     />
   );
@@ -38,7 +38,7 @@ export function ToolButton({ label, pressed, action, size = "sm", className, ...
 
 /** Text button with an optional leading icon/key (toolbar menus and toggles). */
 export function ChipButton({ pressed, className, ...rest }: ComponentProps<"button"> & { pressed?: boolean }) {
-  return <Button variant="toggle" aria-pressed={pressed} className={cn("px-2 text-2xs text-foreground", FOCUS_RING_INSET, className)} {...rest} />;
+  return <Button variant="toggle" aria-pressed={pressed} className={cn("px-2 text-2xs text-foreground", "focus-inset", className)} {...rest} />;
 }
 
 /** Hairline divider between toolbar groups. */
@@ -52,7 +52,7 @@ export const POPUP_CLASS =
 
 /** Row of a Base UI menu (highlight follows pointer and arrows alike). */
 export const MENU_ITEM_CLASS =
-  "flex min-h-8 cursor-default select-none items-center gap-2.5 rounded-md px-2 py-1 text-xs text-foreground outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-muted";
+  "flex min-h-8 cursor-default select-none items-center gap-2.5 rounded-md px-2 py-1 text-xs text-foreground focus-inset data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-muted";
 
 export const MENU_GROUP_LABEL_CLASS = "px-2 pb-1 pt-1.5 text-2xs font-medium text-muted-foreground";
 

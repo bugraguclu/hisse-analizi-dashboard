@@ -116,11 +116,11 @@ export function ScreenerResults({
         }
       />
 
-      {error && status === "ready" ? <StaleNotice error={error} onRetry={onRetry} className="border-b border-border px-4 py-2" /> : null}
+      {error && status === "ready" ? <StaleNotice error={error} onRetry={onRetry} className="px-4 py-2" /> : null}
 
       {data?.warnings.map((warning) =>
         warning === "analyst" || warning === "indices" || warning === "sectors" ? (
-          <p key={warning} className="flex items-start gap-2 border-b border-border bg-surface px-4 py-2 text-xs text-warn">
+          <p key={warning} className="flex items-start gap-2 bg-surface px-4 py-2 text-xs text-warn">
             <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {t(warning === "analyst" ? "warn.analyst" : warning === "indices" ? "warn.indices" : "warn.sectors")}
           </p>
@@ -128,7 +128,7 @@ export function ScreenerResults({
       )}
 
       {sortHidden && status === "ready" && (
-        <p className="flex flex-wrap items-center gap-x-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-x-2 px-4 py-2 text-xs text-muted-foreground">
           {t("results.sortedBy", {
             column: columnLabel(state.sort, t),
             direction: t(state.dir === "asc" ? "results.asc" : "results.desc"),

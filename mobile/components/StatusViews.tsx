@@ -1,16 +1,23 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { EMPTY_VALUE, formatFreshnessStamp, formatIstanbulDateTime, parseIsoOrEpoch } from "../lib/format";
 import { sessionQuoteTime } from "../lib/indexApi";
 import type { ResourceStatus } from "../lib/requestState";
 import { BorderRadius, FontSize, Spacing, useThemeColors } from "../lib/theme";
+import { INDICATOR_DELAY_MS } from "../lib/timing";
 import { Icon, type IconName, PillButton } from "./ui";
 
 export function LoadingBlock({ message = "Veriler yükleniyor…" }: { message?: string }) {
   const colors = useThemeColors();
+  // Keeps its place from the start, but a fast answer shows no spinner at all.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), INDICATOR_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <View
-      style={[styles.stateBox, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+      style={[styles.stateBox, { backgroundColor: colors.bgCard, borderColor: colors.border, opacity: shown ? 1 : 0 }]}
       accessibilityRole="progressbar"
       accessibilityLabel={message}
     >

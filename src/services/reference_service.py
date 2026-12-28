@@ -24,10 +24,11 @@ Kaynak eşlemesi: temettü + sermaye artırımı + İş Yatırım önerisi tek �
 
 from __future__ import annotations
 
+import asyncio
 import re
 import unicodedata
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, TypeVar
@@ -72,6 +73,7 @@ from src.adapters.fundamentals_reference import (
 )
 from src.adapters.utils import ISTANBUL_TZ, MarketDataError, finite_float, tradingview_scan
 from src.core.config import settings
+from src.core.latency import REFRESHING_NOTE
 from src.core.meta import DataMeta, ServedFrom
 from src.core.time import to_utc, utcnow
 from src.db.models import AnalystTarget, Company, DataQualityCheck, DataSnapshot, Dividend
@@ -232,6 +234,35 @@ def _meta(
     )
 
 
+class _StillFetching(MarketDataError):
+    """The provider is slow and a stored copy exists: serve that; the shared fetch goes on."""
+
+    def __init__(self) -> None:
+        super().__init__(REFRESHING_NOTE, status_code=503)
+
+
+async def _live(fetch: Awaitable[T], *, has_copy: bool, copy_wait: float | None) -> T:
+    """``fetch``, waiting at most ``copy_wait`` seconds when there is a stored copy to serve instead.
+
+    The next request finds the finished answer in the adapter cache and stores it.
+    """
+    budget = asyncio.timeout(copy_wait if has_copy else None)
+    try:
+        async with budget:
+            return await fetch
+    except TimeoutError as e:
+        if budget.expired():
+            raise _StillFetching from e
+        raise
+
+
+def _explain(answer: tuple[dict[str, Any], DataMeta], reason: MarketDataError) -> tuple[dict[str, Any], DataMeta]:
+    """A stored copy, saying why it is served: the live answer failed, or is not there yet."""
+    body, meta = answer
+    refreshing = isinstance(reason, _StillFetching)
+    return body, replace(meta, notes=[REFRESHING_NOTE if refreshing else NOTE_STALE], refreshing=refreshing)
+
+
 def _latest(*stamps: datetime | None) -> datetime | None:
     values = [to_utc(s) for s in stamps if s is not None]
     return max(values) if values else None
@@ -379,7 +410,7 @@ async def _save_targets(
 # ---------------------------------------------------------------------------
 
 async def get_dividends(
-    session: AsyncSession, ticker: str, *, max_age: timedelta | None = None
+    session: AsyncSession, ticker: str, *, max_age: timedelta | None = None, copy_wait: float | None = None
 ) -> tuple[dict[str, Any], DataMeta]:
     """Nakit temettü geçmişi (İş Yatırım), depo öncelikli."""
     store = _Store(session)
@@ -402,11 +433,11 @@ async def get_dividends(
     await store.release()
     try:
         await _ensure_listed(company, ticker)
-        bundle = await fetch_sermaye(ticker)
+        bundle = await _live(fetch_sermaye(ticker), has_copy=stored is not None, copy_wait=copy_wait)
     except MarketDataError as e:
         if stored is not None:
             logger.info("reference_served_stale", dataset="dividends", ticker=ticker, error=e.message)
-            return body(stored[0]), _meta(SOURCE_ISYATIRIM, stored[1], "stale", source_url=url, notes=[NOTE_STALE])
+            return _explain((body(stored[0]), _meta(SOURCE_ISYATIRIM, stored[1], "stale", source_url=url)), e)
         raise
     fetched_at = utcnow()
     if company is not None:
@@ -438,7 +469,7 @@ async def fresh_dividends(session: AsyncSession) -> dict[str, list[DividendRecor
 
 
 async def get_recommendations(
-    session: AsyncSession, ticker: str, *, max_age: timedelta | None = None
+    session: AsyncSession, ticker: str, *, max_age: timedelta | None = None, copy_wait: float | None = None
 ) -> tuple[dict[str, Any], DataMeta]:
     """İş Yatırım'ın kendi önerisi ve hedef fiyatı, depo öncelikli."""
     store = _Store(session)
@@ -465,11 +496,11 @@ async def get_recommendations(
     await store.release()
     try:
         await _ensure_listed(company, ticker)
-        bundle = await fetch_sermaye(ticker)
+        bundle = await _live(fetch_sermaye(ticker), has_copy=stored is not None, copy_wait=copy_wait)
     except MarketDataError as e:
         if stored is not None:
             logger.info("reference_served_stale", dataset="recommendations", ticker=ticker, error=e.message)
-            return respond(stored[0], stored[1], "stale", [NOTE_STALE])
+            return _explain(respond(stored[0], stored[1], "stale"), e)
         raise
     fetched_at = utcnow()
     if company is not None:
@@ -482,7 +513,7 @@ async def get_recommendations(
 
 
 async def get_holders(
-    session: AsyncSession, ticker: str, *, max_age: timedelta | None = None
+    session: AsyncSession, ticker: str, *, max_age: timedelta | None = None, copy_wait: float | None = None
 ) -> tuple[dict[str, Any], DataMeta]:
     """Ortaklık yapısı (İş Yatırım şirket kartı), depo öncelikli."""
     store = _Store(session)
@@ -505,11 +536,11 @@ async def get_holders(
     await store.release()
     try:
         await _ensure_listed(company, ticker)
-        records = await fetch_holders(ticker)
+        records = await _live(fetch_holders(ticker), has_copy=stored is not None, copy_wait=copy_wait)
     except MarketDataError as e:
         if stored is not None:
             logger.info("reference_served_stale", dataset="holders", ticker=ticker, error=e.message)
-            return body(stored[0]), _meta(SOURCE_ISYATIRIM, stored[1], "stale", source_url=url, notes=[NOTE_STALE])
+            return _explain((body(stored[0]), _meta(SOURCE_ISYATIRIM, stored[1], "stale", source_url=url)), e)
         raise
     fetched_at = utcnow()
     if company is not None and records:
@@ -530,7 +561,7 @@ async def _price_or_none(ticker: str) -> float | None:
 
 
 async def get_price_targets(
-    session: AsyncSession, ticker: str, *, max_age: timedelta | None = None
+    session: AsyncSession, ticker: str, *, max_age: timedelta | None = None, copy_wait: float | None = None
 ) -> tuple[dict[str, Any], DataMeta]:
     """Analist hedef fiyat konsensüsü (hedeffiyat.com.tr) + güncel fiyat (TradingView, 15 dk gecikmeli)."""
     store = _Store(session)
@@ -556,11 +587,11 @@ async def get_price_targets(
     await store.release()
     try:
         await _ensure_listed(company, ticker)
-        record = await fetch_price_targets(ticker)
+        record = await _live(fetch_price_targets(ticker), has_copy=stored is not None, copy_wait=copy_wait)
     except MarketDataError as e:
         if stored is not None:
             logger.info("reference_served_stale", dataset="price_targets", ticker=ticker, error=e.message)
-            return await respond(stored[0], stored[1], "stale", await _price_or_none(ticker), [NOTE_STALE])
+            return _explain(await respond(stored[0], stored[1], "stale", await _price_or_none(ticker)), e)
         raise
     price = await _price_or_none(ticker)
     fetched_at = utcnow()
@@ -574,7 +605,7 @@ async def get_price_targets(
 
 
 async def get_earnings_dates(
-    session: AsyncSession, ticker: str, *, max_age: timedelta | None = None
+    session: AsyncSession, ticker: str, *, max_age: timedelta | None = None, copy_wait: float | None = None
 ) -> tuple[dict[str, Any], DataMeta]:
     """KAP beklenen finansal rapor tarihleri. Boş/erişilemez kaynak hata değil, ``available: false``."""
     store = _Store(session)
@@ -604,11 +635,12 @@ async def get_earnings_dates(
         raise
     try:
         oid = oid or await resolve_member_oid(ticker)
-        records = await fetch_expected_disclosures(oid, _today()) if oid else []
+        fetch = fetch_expected_disclosures(oid, _today()) if oid else None
+        records = await _live(fetch, has_copy=stored is not None, copy_wait=copy_wait) if fetch else []
     except MarketDataError as e:
         if stored is not None:
             logger.info("reference_served_stale", dataset="earnings_dates", ticker=ticker, error=e.message)
-            return body(stored[0]), _meta(SOURCE_KAP, stored[1], "stale", source_url=url, notes=[NOTE_STALE])
+            return _explain((body(stored[0]), _meta(SOURCE_KAP, stored[1], "stale", source_url=url)), e)
         logger.warning("fundamentals_earnings_unavailable", ticker=ticker, error=e.message)
         return body([]), _meta(SOURCE_KAP, utcnow(), "live", source_url=url, notes=[NOTE_UNAVAILABLE])
     fetched_at = utcnow()

@@ -96,7 +96,7 @@ export function WidgetGallery({
             "md:inset-x-auto md:bottom-auto md:left-1/2 md:top-[8dvh] md:max-h-[84dvh] md:w-[min(56rem,calc(100vw-3rem))] md:transform-[translateX(-50%)] md:rounded-2xl",
           )}
         >
-          <div className="flex items-start gap-3 border-b border-border px-5 pb-3 pt-4">
+          <div className="flex items-start gap-3 px-5 pb-1 pt-4">
             <div className="min-w-0 grow">
               <Dialog.Title className="text-lg font-semibold">{t("gallery.title")}</Dialog.Title>
               <Dialog.Description className="sr-only">{t("gallery.subtitle")}</Dialog.Description>
@@ -106,7 +106,7 @@ export function WidgetGallery({
             </Dialog.Close>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3">
+          <div className={cn("flex flex-wrap items-center gap-3 px-5 pt-2", availableCategories.length > 1 ? "pb-1" : "pb-3")}>
             <SearchField
               ref={searchRef}
               value={query}
@@ -128,7 +128,7 @@ export function WidgetGallery({
               ]}
             />
           </div>
-          {availableCategories.length > 1 ? <div className="border-b border-border px-5 py-2">
+          {availableCategories.length > 1 ? <div className="px-5 py-2">
             <SegmentedControl
               label={t("gallery.categories")}
               size="sm"
@@ -139,7 +139,7 @@ export function WidgetGallery({
             />
           </div> : null}
 
-          <div className="min-h-0 grow overflow-y-auto overscroll-contain px-5 pb-6 pt-2 scrollbar-thin">
+          <div className="scroll-edge min-h-0 grow overflow-y-auto overscroll-contain px-5 pb-6 pt-2 scrollbar-thin">
             {grouped.length === 0 ? <p className="py-10 text-center text-ui text-muted-foreground">{t("gallery.empty")}</p> : null}
             {scopes.map((sectionScope) => {
               const sectionGroups = grouped.filter((group) => (group.category === "stock" ? "stock" : "general") === sectionScope);

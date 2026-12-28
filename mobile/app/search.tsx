@@ -15,6 +15,7 @@ import { searchLocal, type SearchHit, type StockHit } from "../lib/searchHits";
 import { BorderRadius, FontSize, Spacing, Type, useThemeColors, MaxFontScale } from "../lib/theme";
 import { useMarketUniverse } from "../lib/useMarketUniverse";
 import { useStockActions } from "../lib/useStockActions";
+import { SEARCH_PAUSE_MS } from "../lib/timing";
 
 const POPULAR = ["THYAO", "GARAN", "AKBNK", "ASELS", "EREGL", "TUPRS", "KCHOL", "SISE"] as const;
 
@@ -73,7 +74,7 @@ export default function SearchModalScreen() {
           setRemoteResults([]);
           setLoading(false);
         });
-    }, 200);
+    }, SEARCH_PAUSE_MS);
 
     return () => {
       clearTimeout(timer);

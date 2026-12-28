@@ -110,13 +110,13 @@ function DesktopNav() {
         {NAV_ITEMS.map((item) => {
           const active = item.isActive(pathname);
           return (
-            <li key={item.key} className="flex">
+            <li key={item.key} className="relative flex items-center">
               <Link
                 href={item.href(ticker)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex items-center whitespace-nowrap text-ui font-medium transition-colors",
-                  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
+                  // The focus ring hugs the word; ::after makes the whole height of the bar the target.
+                  "whitespace-nowrap rounded-sm text-ui font-medium transition-colors after:absolute after:inset-0 after:content-['']",
                   active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -215,7 +215,7 @@ export function SiteHeader() {
             <Link
               href="/"
               aria-label={t("shell.home")}
-              className="shrink-0 justify-self-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+              className="shrink-0 justify-self-center rounded-sm"
             >
               <Wordmark />
             </Link>

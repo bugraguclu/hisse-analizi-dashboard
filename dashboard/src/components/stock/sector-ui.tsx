@@ -63,7 +63,7 @@ export function SectorLink({
       href={sectorHref(sector.key, view)}
       title={t("sector.open", { sector: name })}
       className={cn(
-        "rounded-sm underline decoration-foreground/25 underline-offset-[3px] transition-colors hover:text-foreground hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        "rounded-sm underline decoration-foreground/25 underline-offset-[3px] transition-colors hover:text-foreground hover:decoration-foreground",
         className,
       )}
     >

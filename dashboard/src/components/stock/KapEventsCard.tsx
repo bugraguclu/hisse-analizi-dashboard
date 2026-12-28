@@ -121,7 +121,7 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
       <Dialog.Portal>
         <Dialog.Backdrop className="dialog-backdrop motion-dialog" />
         <Dialog.Popup className="dialog-surface fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden motion-dialog">
-          <div className="flex items-center justify-between gap-3 border-b border-border py-2 pl-5 pr-3">
+          <div className="flex items-center justify-between gap-3 py-2 pl-5 pr-3">
             <Dialog.Title className="text-ui font-semibold text-foreground">{t("kap.detailTitle")}</Dialog.Title>
             <Dialog.Close
               aria-label={t("common.close")}
@@ -130,7 +130,7 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
               <X aria-hidden className="h-4 w-4" strokeWidth={1.75} />
             </Dialog.Close>
           </div>
-          <div className="space-y-4 overflow-y-auto p-5 scrollbar-thin">
+          <div className="scroll-edge space-y-4 overflow-y-auto px-5 pb-5 pt-3 scrollbar-thin">
             {detailQ.isPending ? (
               <SectionSkeleton rows={5} />
             ) : detailQ.isError ? (
@@ -171,7 +171,7 @@ function EventDetailDialog({ eventId, onClose }: { eventId: string | null; onClo
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline"
                   >
                     {t("kap.openOnKap")}
                     <ArrowUpRight aria-hidden className="h-3.5 w-3.5" />
@@ -227,7 +227,7 @@ function KapRow({ item, now, onOpen }: { item: KapItem; now: number | null; onOp
 
   const rowClass = "group relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left";
   const interactiveClass =
-    "motion-press-subtle hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+    "motion-press-subtle hover:bg-row-hover focus-inset pointer-coarse:min-h-11";
 
   if (item.id) {
     const id = item.id;
@@ -280,7 +280,7 @@ export function KapEventsCard({ ticker }: { ticker: string }) {
       actions={
         <Link
           href={`/events?ticker=${ticker}`}
-          className="inline-flex h-8 items-center gap-1 rounded-sm text-xs text-primary underline-offset-4 motion-press-subtle hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+          className="inline-flex h-8 items-center gap-1 rounded-sm text-xs text-primary underline-offset-4 motion-press-subtle hover:underline pointer-coarse:min-h-11"
         >
           {t("kap.viewAll")}
           <ArrowRight aria-hidden className="h-3 w-3" />

@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /**
- * Every text field, select and text area of the app. Focus shows on the border alone, for pointer
- * and keyboard alike: a text field matches :focus-visible on a click too, so a ring would flash.
+ * Every text field, select and text area of the app. Focus shows on the border, for a mouse too;
+ * reached with the keyboard, the field gets the app's focus ring over that border (globals.css).
  * 16px below md, because iOS zooms the page into any smaller field it focuses.
  */
 export const FIELD =
-  "w-full min-w-0 rounded-md border border-input bg-card px-2.5 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-foreground/30 focus:border-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive md:text-ui";
+  "w-full min-w-0 rounded-md border border-input bg-card px-2.5 text-base text-foreground transition-colors placeholder:text-muted-foreground hover:border-foreground/30 focus:border-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive md:text-ui";
 
 /** sm 32px (inside forms and cards), md 36px (a page's own search and filters); 44px under a finger. */
 const HEIGHT = { sm: "h-8 pointer-coarse:h-11", md: "h-9 pointer-coarse:h-11" } as const;
@@ -36,6 +36,18 @@ export function Select({ className, size, ...props }: Sized<ComponentProps<"sele
 
 export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
   return <textarea className={cn(FIELD, "block resize-y py-2 leading-relaxed", className)} {...props} />;
+}
+
+/**
+ * The browser's own checkbox. Browsers ignore corners set on it, so the focus ring would be a sharp
+ * square: the box around it carries the ring instead. `className` places and sizes that box.
+ */
+export function Checkbox({ className, ...props }: Omit<ComponentProps<"input">, "type">) {
+  return (
+    <span className={cn("focus-host inline-flex size-4 shrink-0 rounded-sm", className)}>
+      <input type="checkbox" className="size-full accent-foreground" {...props} />
+    </span>
+  );
 }
 
 /** Search field with its magnifier and a clear button that gives the focus back. */

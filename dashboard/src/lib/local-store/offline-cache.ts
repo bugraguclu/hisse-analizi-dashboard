@@ -8,7 +8,7 @@
 
 import type { Company, EventOut, IndexQuote, SnapshotOut, SnapshotQuote } from "../../types/index.ts";
 import type { MarketQuote } from "../../components/makro/types.ts";
-import { getMarketStatus, istanbulClock, isWeekday, sessionQuoteTime } from "../market-hours.ts";
+import { getMarketStatus, istanbulClock, isTradingDay, MAX_CLOSED_DAYS, sessionQuoteTime } from "../market-hours.ts";
 import { clearIdbOfflineSnapshot, writeIdbOfflineSnapshot } from "./idb.ts";
 import { createBrowserStorage, type StorageAdapter } from "./storage.ts";
 
@@ -230,12 +230,12 @@ export function latestExpectedBistSessionDateKey(ms: number): string {
   let cursor = ms;
   let clock = istanbulClock(cursor);
 
-  // Before 10:00 on a weekday, the latest settled BIST session is still the prior weekday.
-  if (isWeekday(clock) && clock.minutes < 10 * 60) {
+  // Before 10:00 on a trading day, the latest settled BIST session is still the one before.
+  if (isTradingDay(clock) && clock.minutes < 10 * 60) {
     cursor -= (clock.minutes + 1) * MINUTE_MS;
     clock = istanbulClock(cursor);
   }
-  for (let guard = 0; !isWeekday(clock) && guard < 4; guard += 1) {
+  for (let guard = 0; !isTradingDay(clock) && guard < MAX_CLOSED_DAYS; guard += 1) {
     cursor -= (clock.minutes + 1) * MINUTE_MS;
     clock = istanbulClock(cursor);
   }

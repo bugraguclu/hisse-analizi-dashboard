@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowUp, ChevronsUpDown, Star } from "lucide-react";
 import { ChangePill } from "@/components/dashboard/ui";
 import { Button } from "@/components/ui/button";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import {
   EMPTY_VALUE,
   formatChangePercent,
@@ -235,7 +236,7 @@ function PinnedTableRow({ pinned, columns, context }: { pinned: PinnedRow; colum
       <th
         scope="row"
         title={pinned.title}
-        className="sticky left-0 z-10 border-b border-border bg-surface py-2 pl-2 pr-3 text-left font-normal max-lg:border-r"
+        className="sticky left-0 z-10 bg-surface py-2 pl-2 pr-3 text-left font-normal max-lg:border-r"
       >
         <div className="flex items-center gap-1.5">
           <span aria-hidden className="w-6 shrink-0 pointer-coarse:w-11" />
@@ -251,7 +252,7 @@ function PinnedTableRow({ pinned, columns, context }: { pinned: PinnedRow; colum
           <td
             key={key}
             className={cn(
-              "whitespace-nowrap border-b border-border bg-surface px-3 py-2 font-mono font-semibold tabular-nums text-foreground",
+              "whitespace-nowrap bg-surface px-3 py-2 font-mono font-semibold tabular-nums text-foreground",
               spec.align === "right" ? "text-right" : "text-left",
               spec.className,
             )}
@@ -326,11 +327,9 @@ export function ScreenerTable({
   };
 
   return (
-    <div
-      role="region"
+    <ScrollRegion
       aria-label={t("results.caption")}
-      tabIndex={0}
-      className="overflow-x-auto overflow-y-hidden scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      className="overflow-x-auto overflow-y-hidden"
     >
       <table className="w-full border-separate border-spacing-0 text-ui">
         <caption className="sr-only">{t("results.caption")}</caption>
@@ -365,7 +364,7 @@ export function ScreenerTable({
                     </Button>
                     <Link
                       href={`/hisse/${encodeURIComponent(row.symbol)}`}
-                      className="min-w-0 rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
+                      className="min-w-0 rounded-md focus-inset pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
                     >
                       <span className="block font-mono text-ui font-semibold text-foreground group-hover:text-primary">{row.symbol}</span>
                       {row.name && <span className="block max-w-[11rem] truncate text-2xs text-muted-foreground sm:max-w-[14rem]">{row.name}</span>}
@@ -392,6 +391,6 @@ export function ScreenerTable({
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

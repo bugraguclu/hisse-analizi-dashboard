@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import Link from "next/link";
 import { Dialog } from "@base-ui/react/dialog";
 import { Check, ChevronDown, ChevronUp, ExternalLink, LineChart, Link2, ListFilter, Hourglass, RefreshCw, Sparkles, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { categoryKeys, SEVERITY_TEXT_CLASS, severityKeys } from "@/components/shared/SeverityBadge";
 import { useNow } from "@/hooks/use-now";
 import { isApiError } from "@/lib/api";
@@ -30,6 +30,7 @@ import {
 } from "./model";
 import { useEventContent, useEventDetail } from "./queries";
 import { SeverityMarker } from "./ui";
+import { NOTICE } from "@/lib/timing";
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -129,7 +130,7 @@ function EventDetailBody({
       await navigator.clipboard.writeText(window.location.href);
       setCopied(true);
       clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => setCopied(false), 2000);
+      copyTimer.current = setTimeout(() => setCopied(false), NOTICE.copied);
       toast.success(t("drawer.copied"));
     } catch {
       toast.error(t("drawer.copyFailed"));
@@ -160,7 +161,7 @@ function EventDetailBody({
       ) : null}
 
       {tickers.length > 0 || publisher ? (
-        <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-y border-border py-3 text-ui">
+        <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-ui">
           {tickers.length > 0 ? (
             <>
               <dt className="text-muted-foreground">{t("drawer.companies")}</dt>
@@ -170,7 +171,7 @@ function EventDetailBody({
                     <li key={ticker} className="flex min-w-0 items-baseline gap-2">
                       <Link
                         href={`/hisse/${encodeURIComponent(ticker)}`}
-                        className="inline-flex shrink-0 items-center rounded-md font-mono text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+                        className="inline-flex shrink-0 items-center rounded-md font-mono text-xs font-semibold text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11"
                       >
                         {ticker}
                       </Link>
@@ -371,7 +372,7 @@ export function EventDrawer({
             "md:inset-y-0 md:left-auto md:right-0 md:w-full md:max-w-[44rem] md:border-l md:border-border",
           )}
         >
-          <div className="flex items-center gap-1 border-b border-border py-2 pl-4 pr-2 sm:pl-6 sm:pr-3">
+          <div className="flex items-center gap-1 py-2 pl-4 pr-2 sm:pl-6 sm:pr-3">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
               {event && severity !== "INFO" ? (
                 <span
@@ -418,7 +419,7 @@ export function EventDrawer({
             </Dialog.Close>
           </div>
 
-          <div ref={bodyRef} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none scrollbar-thin">
+          <div ref={bodyRef} tabIndex={-1} className="scroll-edge min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none scrollbar-thin">
             <article className="px-4 py-5 sm:px-6 sm:py-6">
               {body}
               {rows.length > 1 && index >= 0 ? (

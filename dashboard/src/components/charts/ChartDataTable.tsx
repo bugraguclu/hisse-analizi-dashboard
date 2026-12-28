@@ -1,6 +1,7 @@
 "use client";
 
 import { formatChangePercent, formatCompact, trendTone, TREND_TEXT_CLASS } from "@/lib/format";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { cn } from "@/lib/utils";
 import { useChartI18n } from "./i18n";
 import { barLabelStyle, formatBarTime } from "./time";
@@ -37,11 +38,10 @@ export function ChartDataTable({
   const truncated = to - from + 1 > MAX_ROWS;
 
   return (
-    <div
-      role="region"
+    <ScrollRegion
       aria-label={t("table.caption", { symbol })}
-      tabIndex={0}
-      className={cn("max-h-80 overflow-auto rounded-md border border-border scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", className)}
+      frameClassName={cn("rounded-md", className)}
+      className="max-h-80 overflow-auto rounded-md border border-border"
     >
       <table className="w-full border-collapse text-right font-mono text-2xs tabular-nums">
         <caption className="sr-only">{t("table.caption", { symbol })}</caption>
@@ -90,6 +90,6 @@ export function ChartDataTable({
       {truncated ? (
         <p className="border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">{t("table.truncated", { n: MAX_ROWS })}</p>
       ) : null}
-    </div>
+    </ScrollRegion>
   );
 }

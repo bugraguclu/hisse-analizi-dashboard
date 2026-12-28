@@ -4,6 +4,7 @@ import { Hourglass, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMarketDate, formatRelativeTime } from "@/lib/format";
+import { useBusyIndicator } from "@/hooks/use-wait";
 import { cn } from "@/lib/utils";
 import { useEventsI18n } from "./i18n";
 import type { FeedStatusInfo } from "./queries";
@@ -21,6 +22,7 @@ export function FeedStatus({
   onRefresh: () => void;
 }) {
   const { t } = useEventsI18n();
+  const [busy, begin] = useBusyIndicator(refreshing);
   const { health, lastSuccess, failures, pollSeconds } = status;
 
   // "loading" also covers hydration (now === null): render nothing data-driven until then,
@@ -68,8 +70,19 @@ export function FeedStatus({
           </>
         )}
       </p>
-      <Button variant="ghost" size="icon" className="shrink-0" onClick={onRefresh} aria-label={t("action.refresh")} title={t("action.refresh")} aria-busy={refreshing}>
-        {refreshing ? <Hourglass aria-hidden className="skeleton-pulse" /> : <RefreshCw aria-hidden />}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="shrink-0"
+        onClick={() => {
+          begin();
+          onRefresh();
+        }}
+        aria-label={t("action.refresh")}
+        title={t("action.refresh")}
+        aria-busy={busy}
+      >
+        {busy ? <Hourglass aria-hidden className="skeleton-pulse" /> : <RefreshCw aria-hidden />}
       </Button>
     </div>
   );

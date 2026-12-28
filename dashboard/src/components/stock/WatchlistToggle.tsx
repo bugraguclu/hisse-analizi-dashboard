@@ -1,7 +1,7 @@
 "use client";
 
 import { Star } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_WATCHLIST_ID, useWatchlists } from "@/hooks/use-watchlists";
 import { cn } from "@/lib/utils";

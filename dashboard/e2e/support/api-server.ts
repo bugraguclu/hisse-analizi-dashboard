@@ -106,6 +106,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   switch (route) {
     case "GET /health/ready":
       return json({ status: "ok" });
+    case "GET /market/session":
+      return json({ as_of: CAPTURED_AT, days: [], halts: [], no_trades: false });
     case "GET /data/status":
       return json(DATA_STATUS);
     case "GET /data/quality":

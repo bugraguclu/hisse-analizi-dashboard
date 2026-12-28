@@ -65,7 +65,9 @@ from src.adapters.utils import (
     cached,
     finite_float,
 )
+from src.core import market_calendar
 from src.core.config import settings
+from src.core.latency import EXTRA_WAIT_SECONDS
 from src.core.meta import DataMeta, ServedFrom
 from src.core.time import period_months_ago, utcnow
 from src.db.repositories.market import (
@@ -103,7 +105,7 @@ CLOSE_TOLERANCE = 0.0005
 
 
 # ---------------------------------------------------------------------------
-# Istanbul session calendar (weekdays; exchange holidays are detected from the data)
+# Istanbul session calendar (src/core/market_calendar.py: holidays, half days, closures)
 # ---------------------------------------------------------------------------
 
 def parse_hhmm(value: str, default: time) -> time:
@@ -126,44 +128,63 @@ def _istanbul(now: datetime | None) -> datetime:
     return (now or price.now_istanbul()).astimezone(ISTANBUL_TZ)
 
 
-def is_weekday(day: date) -> bool:
-    return day.weekday() < 5
+def is_trading_day(day: date) -> bool:
+    return market_calendar.current().is_trading_day(day)
 
 
-def previous_weekday(day: date) -> date:
-    day -= timedelta(days=1)
-    while not is_weekday(day):
-        day -= timedelta(days=1)
-    return day
+def previous_trading_day(day: date) -> date:
+    """Last trading day strictly before ``day``."""
+    return market_calendar.current().previous_trading_day(day)
+
+
+def next_trading_day(day: date) -> date:
+    """First trading day strictly after ``day``."""
+    return market_calendar.current().next_trading_day(day)
+
+
+def session_final_time(day: date) -> time:
+    """When the bar of ``day`` stops changing (18:30; 13:00 on half days)."""
+    return market_calendar.current().hours(day).final
+
+
+def quote_window_end(day: date) -> time:
+    """Last regular quote cycle: ``MARKET_SESSION_CLOSE``, as much earlier as a half day is shorter."""
+    if not market_calendar.current().is_half_day(day):
+        return session_close_time()
+    full, half = market_calendar.FULL_DAY.end, market_calendar.HALF_DAY.end
+    shorter = datetime.combine(day, full) - datetime.combine(day, half)
+    return (datetime.combine(day, session_close_time()) - shorter).time()
 
 
 def in_quote_window(now: datetime | None = None) -> bool:
-    """Inside the configured polling window (weekday, open … close)."""
+    """Inside the configured polling window (trading day, open … close)."""
     current = _istanbul(now)
-    return is_weekday(current.date()) and session_open_time() <= current.time() <= session_close_time()
+    day = current.date()
+    return is_trading_day(day) and session_open_time() <= current.time() <= quote_window_end(day)
 
 
 def in_session(now: datetime | None = None) -> bool:
     """Between the opening auction and the moment the day's bar becomes final."""
     current = _istanbul(now)
-    return is_weekday(current.date()) and session_open_time() <= current.time() < price.SESSION_FINAL_TIME
+    day = current.date()
+    return is_trading_day(day) and session_open_time() <= current.time() < session_final_time(day)
 
 
 def expected_session_date(now: datetime | None = None) -> date:
-    """Trading day whose bar should be the latest one (holidays are not known here)."""
+    """Trading day whose bar should be the latest one."""
     current = _istanbul(now)
-    if is_weekday(current.date()) and current.time() >= session_open_time():
+    if is_trading_day(current.date()) and current.time() >= session_open_time():
         return current.date()
-    return previous_weekday(current.date())
+    return previous_trading_day(current.date())
 
 
 def last_final_moment(now: datetime | None = None) -> datetime:
-    """Most recent weekday ``SESSION_FINAL_TIME`` at or before ``now``."""
+    """Most recent moment at or before ``now`` at which a session's bar became final."""
     current = _istanbul(now)
     day = current.date()
-    if not (is_weekday(day) and current.time() >= price.SESSION_FINAL_TIME):
-        day = previous_weekday(day)
-    return datetime.combine(day, price.SESSION_FINAL_TIME, tzinfo=ISTANBUL_TZ)
+    if not (is_trading_day(day) and current.time() >= session_final_time(day)):
+        day = previous_trading_day(day)
+    return datetime.combine(day, session_final_time(day), tzinfo=ISTANBUL_TZ)
 
 
 def _aware_utc(value: datetime) -> datetime:
@@ -697,7 +718,7 @@ async def get_quote_extras() -> QuoteExtras | None:
 # ---------------------------------------------------------------------------
 
 # An optional İş Yatırım read may add at most this much latency to a per-symbol payload.
-OFFICIAL_TIMEOUT_SECONDS = 3.0
+OFFICIAL_TIMEOUT_SECONDS = EXTRA_WAIT_SECONDS
 # Multi-symbol snapshots (watchlists) only add the official figures up to this size.
 OFFICIAL_OVERLAY_MAX_SYMBOLS = 3
 # companies.paid_in_capital is read for the whole table at most this often (it changes with statements).

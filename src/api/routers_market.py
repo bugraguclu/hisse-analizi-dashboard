@@ -31,11 +31,12 @@ from src.adapters.utils import (
     upstream_failure,
 )
 from src.api.limiter import limiter
+from src.core.latency import COPY_WAIT_SECONDS
 from src.core.meta import DataMeta, with_meta
 from src.core.time import utcnow
 from src.db.repository import CompanyRepository
 from src.db.session import get_db
-from src.services import market_service, snapshots
+from src.services import market_calendar_service, market_service, snapshots
 from src.services.sector_service import annotate_universe
 
 market_router = APIRouter(prefix="/market", tags=["market"])
@@ -55,6 +56,25 @@ def _ok(payload: dict) -> dict:
     if failure is not None:
         raise HTTPException(status_code=failure[0], detail=failure[1])
     return payload
+
+
+@market_router.get("/session")
+async def get_session() -> dict[str, Any]:
+    """Borsanın şu anki durumu: açık/kapalı, tatil, yarım gün, devre kesici ve yaklaşan özel günler.
+
+    Resmî tatil tablosundan ve Borsa İstanbul'un KAP bildirimlerinden; veritabanına gitmez.
+    """
+    return market_calendar_service.session_payload()
+
+
+@market_router.get("/calendar")
+async def get_calendar(year: int | None = Query(None, ge=2016, le=2100)) -> dict[str, Any]:
+    """Borsanın ana takvim kaydı: yılın her günü (çalışma günü, yarım gün, tatil, hafta sonu),
+    kaydı kimin doğruladığı, geçmiş değişiklikler ve doğrulama bekleyenler."""
+    record = market_calendar_service.record_payload(year)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Bu yılın borsa takvimi henüz yayımlanmadı.")
+    return record
 
 
 def _symbol(raw: str) -> str:
@@ -200,6 +220,7 @@ async def screener(db: DB):
             session=db,
             delay_seconds=market_service.TV_DELAY_SECONDS,
             is_valid=lambda p: bool(p.get("results")),
+            copy_wait=COPY_WAIT_SECONDS,
         )
     )
 
@@ -262,6 +283,7 @@ async def screener_universe(db: DB):
             as_of=lambda p: p.get("as_of"),
             delay_seconds=market_service.TV_DELAY_SECONDS,
             is_valid=lambda p: bool(p.get("rows")),
+            copy_wait=COPY_WAIT_SECONDS,
         )
     )
     # Rows carry their KAP sector (``kap_sector``) for the SEKTÖR filter and sector medians.

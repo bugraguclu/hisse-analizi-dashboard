@@ -181,7 +181,7 @@ export const IndexChartCard = React.memo(function IndexChartCard({
       </View>
 
       {summary ? (
-        <View style={[styles.figures, { borderTopColor: colors.separator }]}>
+        <View style={styles.figures}>
           <MetricGrid items={summary.figures.map((item) => ({ ...item, key: item.label }))} />
         </View>
       ) : null}
@@ -206,5 +206,5 @@ const styles = StyleSheet.create({
   // Keeps the page from jumping while another period loads.
   plot: { minHeight: 236, justifyContent: "center" },
   plotContent: { gap: Spacing.sm },
-  figures: { paddingTop: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
+  figures: { paddingTop: Spacing.xs },
 });

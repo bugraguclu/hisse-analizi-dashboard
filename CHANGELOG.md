@@ -2,6 +2,49 @@
 
 ## Yayımlanmamış
 
+### Yapay zekâ yeni modellerde: KAP önemi Qwen4, asistan Nemotron 3.5 Super VL
+
+- **Neden:** NVIDIA, `nemotron-3-ultra-550b-a55b` modelini 23 Aralık'tan beri "bulunamadı" (404) diye geri çeviriyordu; KAP önem ayrımı durmuştu. Beş model aynı işlerde denendi. KAP önemi artık `qwen/qwen4-35b-a3b` (`KAP_TRIAGE_MODEL`, yoğunlukta yedeği Super VL), asistan `nvidia/nemotron-3.5-super-vl-120b-a12b` (`LLM_MODEL`) kullanır.
+- **KAP önemi:** yönerge netleşti: ulusal kredi notundaki kademe değişikliği, yaklaşık 1 milyar TL ve üzerindeki sözleşmeler ve pazar değişikliği "yüksek"; fon, banka ve yabancı kurumların alım satımları ile MKK'nın günlük pay listeleri "bilgi" (`TRIAGE_VERSION` 4).
+- **Asistan:** milyar ile milyon karışırsa rakam veriyle karşılaştırılıp düzeltilir; yanıta karışan Çince sözcükler silinir; "BIST 100 bugün kaç?" gibi sorular veriye bakılmadan yanıtlanmaz.
+
+### Borsa takvimi resmî kaynaktan, kendiliğinden
+
+- **Tatiller ve yarım günler** Borsa İstanbul'un resmî tablosundan saatte bir okunur; sonradan eklenen ya da değişen bir gün siteye kendiliğinden geçer. 2027 tablosu şimdiden yüklü.
+- **Ana kayıt ve doğrulama:** her yılın çalışma günleri ve tatilleri tek kayıtta durur (`GET /market/calendar`). Resmî kaynakta değişen bir gün, NVIDIA Nemotron aynı metni kendi başına okuyup aynı sonuca varınca kayda geçer. Farklı okursa kayıt değişmez, uyarı gelir.
+- **Devre kesici, ani kapanış, durdurma:** Borsa İstanbul'un KAP duyurusundan 1–2 dakika içinde sitede görünür; yeniden başlama saati ve resmî duyurunun bağlantısıyla.
+- **Site:** üst şerit "Resmî tatil", "İşlemler durdu · devam 16:24", "Piyasa Açık · 12:30'a kadar" gibi gerçek durumu yazar. Özel günlerde ve bir gün öncesinde kısa bir bilgi satırı çıkar. Hisse sayfası tatil günü artık "açık" göstermiyor.
+- **Arka plan işleri, alarmlar ve asistan** aynı takvimi kullanır; yarım günlerde kapanış 12:40'ta kesinleşir.
+- **Kontrol testi:** bekçi, resmî kaynakları uygulamadan bağımsız okuyup canlı siteyle karşılaştırır. Ayrıca takvim ile hisselerde gerçekten işlem geçip geçmediği karşılaştırılır. Fark varsa uyarı gelir. Ayrıntı: `docs/borsa-takvimi.md`.
+
+### Gereksiz ince çizgiler kalktı
+
+- Çizgi artık yalnızca iki öğenin arasında durur. Kart ve sayfa başlıklarının altındaki, listelerin sonundaki ve renkli gün bantlarının yanındaki çizgiler sitede ve iPhone uygulamasında kaldırıldı; satır araları duruyor.
+- Yüksekliği sabitlenmiş kartlarda, yan panellerde ve pencerelerde başlığın altındaki çizgi yalnızca içerik başlığın altından kayarken görünür.
+- Uyarı bantları, medyan ve seçili hisse satırları gibi renkli satırların yanında ayrıca çizgi yok.
+- Kural `dashboard/AGENTS.md`'de yazılı; sitede ve iPhone uygulamasında bozulursa testler hata verir.
+- Endeks grafiğinin altındaki rakamlar, ekonomik takvimin arama ve gün şeridi, KAP bildiriminin şirket bilgisi ayrı kutular gibi bölünmüyor.
+
+### Süre standardı: her işin kaç milisaniye süreceği tek yerde
+
+- **Yavaş kaynak bekletmiyor:** kayıtlı veri varken yeni yanıt en çok 1 saniye beklenir; gelmezse kayıtlı veri tarihiyle gösterilir, yenisi arkada alınıp ekrana kendiliğinden gelir. Önceden ziyaretçi 20 saniyeye kadar bekliyordu (temettü, analist önerisi, canlı oranlar, bilanço, makro, tarama).
+- **Fiyat kartı** halka açıklık bilgisini en çok 2 saniye bekler, sonra son bilinen oranla gösterilir.
+- **Göz kırpma yok:** yükleniyor işaretleri 200 ms'den önce görünmez; yenile düğmesinin işareti en az yarım saniye kalır.
+- **Uzun beklemede açıklama:** 4 saniyede ne beklendiği, 10 saniyede kaynağın yavaş olduğu yazılır. Asistan geçen saniyeyi gösterir.
+- **Yazma, mesaj ve kopyalama süreleri** sitede ve iPhone'da eşitlendi; geri al düğmeleri 10 saniye kalır. Zaman aşımına uğrayan istek sessizce iki kez daha denenmez.
+- Tablo, kaynaklar ve gerekçe: `docs/sure-standardi.md`. Ölçüm: `scripts/latency_report.py`.
+
+### Klavye odağı: her yerde aynı ve tam çerçeve
+
+- **Tek çerçeve:** bütün sitede aynı renk, 2 piksel kalınlık ve aynı mesafe. Önceden dört ayrı mesafe, yer yer tarayıcının kendi çerçevesi (onay kutusu, makro grafikleri, "İçeriğe geç") vardı. Çerçeve artık solarak değil, hemen kendi renginde gelir.
+- **Kesilmiyor:** tablolarda yapışkan sütun ve başlık, fiyat grafiğinde grafiğin kendisi, sekmelerde alt çizgi, dağılım çubuklarında yuvarlak kenar çerçeveyi örtüyordu. Ekranın altında ya da kaydırılan bir tablonun kenarında yarım kalan öğe bütünüyle görünür yere gelir; geriye doğru gezerken üst menü odaktaki öğeyi örtmez.
+- **Takılı kalmıyor:** fareyle bir yere tıkladıktan sonra ok, Page Down ya da End ile sayfayı kaydırınca tıklanan yerde çerçeve belirmiyor. Fareyle tıklanan makro grafiğinde de çerçeve kalmıyor.
+- **Alanlar ve menüler:** klavyeyle gelinen arama kutusu, liste ve metin alanı da aynı çerçeveyi alır; fareyle tıklanınca eskisi gibi yalnızca kenarlığı renklenir. Açılır menülerde seçili satır yalnızca gri zeminle değil çerçeveyle de gösterilir.
+- **Filtre paneli:** Tab ile panelin sonundan çıkınca panel kapanır, odak panelin altında kalmaz. Yedekleme penceresindeki görünmeyen odak durağı kaldırıldı.
+- Kaydırılan seçenek gruplarında ve makro bölüm menüsünde ilk öğenin sol kenarı artık soluk görünmüyor.
+- **Onay kutusu:** ortak `Checkbox` (`ui/input.tsx`). Tarayıcılar onay kutusunda köşe yuvarlamayı yok saydığı için çerçeveyi kutunun sarmalı taşır.
+- **Koruma:** `e2e/focus.spec.ts` sayfaları Tab ile gezip her durakta çerçeveyi ölçer; `design-usage.test.ts` elle yazılmış ikinci bir çerçeveyi yakalar.
+
 ### Ortak tasarım: tek buton, tek alan, tek pencere, tek hareket
 
 - **Butonlar:** grafik, haber, hisse ve kart düzenleme ekranlarında elle yazılmış son butonlar da ortak `Button` bileşenine geçti; geçiş bekleyen dosya kalmadı.

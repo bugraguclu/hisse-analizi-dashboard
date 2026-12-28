@@ -15,9 +15,10 @@ import {
   Landmark,
   Minus,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { Button, buttonVariants, FOCUS_RING } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { EMPTY_VALUE } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import type { Locale } from "@/lib/i18n";
@@ -39,6 +40,7 @@ import {
   toIcs,
   type ValueChange,
 } from "./utils";
+import { NOTICE } from "@/lib/timing";
 
 /** Rows rendered per "show more" step — keeps month-wide, all-country views fast. */
 export const PAGE_SIZE = 150;
@@ -129,14 +131,13 @@ export function CalendarTable(props: TableProps) {
   const groups = useMemo(() => (grouped ? groupByDay(shown) : []), [grouped, shown]);
 
   return (
-    <div
+    <ScrollRegion
       ref={scrollRef}
-      role="region"
       aria-label={tt("tableCaption", { n: rows.length })}
-      tabIndex={0}
-      className="relative max-h-[min(72vh,780px)] overflow-auto overscroll-contain scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      // The sticky header and day rows cover what scrolls to the very top.
+      className="relative max-h-[min(72vh,780px)] scroll-pt-16 overflow-auto overscroll-contain"
     >
-      <table className="w-full border-separate border-spacing-0 text-xs">
+      <table className="w-full border-separate border-spacing-0 text-xs [&>tbody>tr:last-child>*]:border-b-0">
         <caption className="sr-only">{tt("tableCaption", { n: rows.length })}</caption>
         <thead>
           <tr className="[&>th]:sticky [&>th]:top-0 [&>th]:z-20 [&>th]:border-b [&>th]:border-border [&>th]:bg-card">
@@ -162,7 +163,7 @@ export function CalendarTable(props: TableProps) {
                     colSpan={columns}
                     scope="rowgroup"
                     data-day-header={group.date}
-                    className="sticky top-8 z-10 border-b border-border bg-card px-4 py-1.5 text-left font-normal"
+                    className="sticky top-8 z-10 bg-surface px-4 py-1.5 text-left font-normal"
                   >
                     <DayHeader date={group.date} today={today} totals={totals} locale={locale} tt={tt} />
                   </th>
@@ -185,7 +186,7 @@ export function CalendarTable(props: TableProps) {
           </Button>
         </div>
       )}
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -329,7 +330,7 @@ function CalendarRowView({
         data-row-id={row.id}
         className={cn(
           "group transition-colors [&>td]:border-b [&>td]:border-border hover:bg-row-hover",
-          expanded && "bg-muted/40",
+          expanded && "bg-muted/40 [&>td]:border-b-0",
         )}
       >
         <td className="relative w-[4.75rem] whitespace-nowrap py-2 pl-4 pr-2 align-top font-mono text-2xs tabular-nums">
@@ -358,7 +359,6 @@ function CalendarRowView({
               aria-controls={expanded ? detailId : undefined}
               className={cn(
                 "relative inline-flex min-h-5 items-center rounded-md text-left text-ui leading-snug text-foreground underline-offset-2 motion-press-subtle hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-bottom-2.5 pointer-coarse:after:-top-3.5",
-                FOCUS_RING,
               )}
             >
               <Highlight text={row.title} terms={terms} />
@@ -441,7 +441,7 @@ function CalendarRowView({
       </tr>
       {expanded && (
         <tr id={detailId}>
-          <td colSpan={columns} className="border-b border-border bg-muted/20 p-0">
+          <td colSpan={columns} className="bg-muted/20 p-0">
             <EventDetail
               row={row}
               scheduled={scheduled}
@@ -512,7 +512,7 @@ function EventDetail({
 
   useEffect(() => {
     if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1_500);
+    const timer = setTimeout(() => setCopied(false), NOTICE.copied);
     return () => clearTimeout(timer);
   }, [copied]);
 

@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { NOTICE } from "@/lib/timing";
+import { toast } from "@/lib/toast";
 import { useDeviceKey } from "@/hooks/use-device-key";
 import { toAnnounce } from "@/lib/alerts/inbox";
 import { useLocale } from "@/lib/locale-context";
@@ -59,7 +60,7 @@ export function AlertsRuntime() {
       toast(delivery.title, {
         id: `alert-${delivery.id}`,
         description: delivery.body,
-        duration: 20_000,
+        duration: NOTICE.alarm,
         action: { label: t("alerts.show"), onClick: () => router.push(delivery.url) },
       });
     }

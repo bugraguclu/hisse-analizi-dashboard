@@ -767,6 +767,13 @@ async def fetch_disclosure_content(index: str) -> DisclosureContent:
     return dataclasses.replace(content, attachments=attachments)
 
 
+async def fetch_disclosure_text(index: str) -> DisclosureContent:
+    """The disclosure's own text only: one request, attachments listed but not downloaded."""
+    if not str(index).isdigit():
+        raise ValueError(f"invalid KAP disclosure index: {index!r}")
+    return await _fetch_disclosure_content(str(index))
+
+
 async def _attachment_text_entry(index: str, obj_id: str) -> dict[str, Any]:
     try:
         pdf = await _fetch_attachment_text(index, obj_id)

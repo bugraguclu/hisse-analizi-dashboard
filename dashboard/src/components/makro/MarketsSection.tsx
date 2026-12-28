@@ -5,7 +5,6 @@ import { Suspense, useMemo, useRef, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { EMPTY_VALUE, formatMarketDate, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { FOCUS_RING } from "@/components/ui/button";
 import { ChartSkeleton } from "@/components/ui/chart-skeleton";
 import { useMakroI18n, type MakroKey } from "./i18n";
 import { useMarketHistory, useMarkets } from "./queries";
@@ -52,8 +51,7 @@ function QuoteRow({ quote, selected, onSelect }: { quote: MarketQuote; selected:
         title={t("mk.select", { name })}
         className={cn(
           "grid w-full grid-cols-[minmax(0,1fr)_auto_4.75rem] items-center gap-3 px-3 py-1.5 text-left motion-press-subtle pointer-coarse:min-h-11",
-          FOCUS_RING,
-          "focus-visible:-outline-offset-2",
+          "focus-inset",
           selected ? "bg-muted" : "hover:bg-row-hover",
         )}
       >
@@ -266,7 +264,7 @@ function MarketChartPanel({ selectedKey, className }: { selectedKey: string; cla
             low: value(history?.low),
           })}
           aria-busy={historyQ.isPlaceholderData}
-          className={cn("min-h-0 flex-1 motion-fade", historyQ.isPlaceholderData && "opacity-60")}
+          className={cn("min-h-0 flex-1 motion-fade", historyQ.isPlaceholderData && "dim-late")}
           style={{ minHeight: CHART_HEIGHT }}
         >
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 600, height: CHART_HEIGHT }}>

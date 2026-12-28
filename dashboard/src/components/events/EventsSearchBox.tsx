@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
 import type { Company } from "@/types";
 import { useEventsI18n } from "./i18n";
 import { matchCompanies, MAX_QUERY_LENGTH, MIN_QUERY_LENGTH, type CompanyMatch } from "./model";
+import { TYPING } from "@/lib/timing";
 
-const COMMIT_DELAY_MS = 400;
 
 function normalizeQuery(value: string): string {
   const trimmed = value.trim();
@@ -85,7 +85,7 @@ export function EventsSearchBox({
     const timer = setTimeout(() => {
       ownQueryRef.current = next;
       commitRef.current(next);
-    }, COMMIT_DELAY_MS);
+    }, TYPING.search);
     return () => clearTimeout(timer);
   }, [text]);
 

@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { OPTION_CARD } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/input";
 import { MotionPopoverPopup } from "@/components/ui/motion-surface";
 import { useId, useMemo, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
@@ -165,7 +166,7 @@ export function IndicatorMenu({
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[90]">
           <MotionPopoverPopup aria-label={t("ind.button")} initialFocus={inputRef} className={cn(POPUP_CLASS, "flex max-h-[min(34rem,var(--available-height))] w-[min(24rem,calc(100vw-1.5rem))] flex-col")}>
-            <div className="flex items-center gap-2 border-b border-border px-3">
+            <div className="focus-field focus-inset flex items-center gap-2 rounded-t-lg border-b border-border px-3">
               <Search aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <input
                 ref={inputRef}
@@ -186,7 +187,7 @@ export function IndicatorMenu({
                     if (kind) add(kind);
                   }
                 }}
-                className="h-10 min-w-0 flex-1 bg-transparent text-ui text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+                className="h-10 min-w-0 flex-1 bg-transparent text-ui text-foreground placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
               />
               {query ? (
                 <Button
@@ -311,12 +312,11 @@ export function IndicatorMenu({
             {/* Telefonda klavye açıkken yer dar: arama sırasında alt satır sonuçlara bırakılır. */}
             <div className={cn("flex items-center gap-2 border-t border-border px-3 py-2 text-2xs", needle && !full && "pointer-coarse:hidden")}>
               <label className={cn("inline-flex cursor-pointer items-center gap-2", !hasVolume && "cursor-not-allowed opacity-50")}>
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={volume && hasVolume}
                   disabled={!hasVolume}
                   onChange={(event) => onVolumeChange(event.target.checked)}
-                  className="h-3.5 w-3.5 accent-foreground"
+                  className="size-3.5"
                 />
                 <span className="text-foreground">{t("ind.volume")}</span>
               </label>

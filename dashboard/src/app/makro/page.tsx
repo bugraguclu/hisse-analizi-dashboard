@@ -4,7 +4,7 @@ import { Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useMakroI18n } from "@/components/makro/i18n";
@@ -19,6 +19,7 @@ import type { LayoutEditor } from "@/components/widgets/use-layout-editor";
 import { useSitePageEditor } from "@/components/widgets/use-site-page";
 import { MACRO_WIDGETS } from "@/components/widgets/macro-widgets";
 import { WidgetBoard } from "@/components/widgets/WidgetBoard";
+import { useBusyIndicator } from "@/hooks/use-wait";
 import { useMotionAllowed } from "@/hooks/use-motion-allowed";
 import styles from "./refresh-button.module.css";
 
@@ -31,7 +32,7 @@ function RefreshButton() {
   const motionAllowed = useMotionAllowed();
   const [refreshing, setRefreshing] = useState(false);
   const [spinning, setSpinning] = useState(false);
-  const busy = fetching || refreshing;
+  const [busy, begin] = useBusyIndicator(fetching || refreshing);
 
   useEffect(() => {
     if (busy || motionAllowed || !spinning) return;
@@ -45,6 +46,7 @@ function RefreshButton() {
   }, [busy, motionAllowed, spinning]);
 
   async function refresh() {
+    begin();
     setRefreshing(true);
     if (motionAllowed) setSpinning(true);
     try {
@@ -92,7 +94,6 @@ function MissingMarketsNotice({ editor }: { editor: LayoutEditor }) {
   const show = useEffectEvent(() => {
     toast(t("page.marketsRemoved"), {
       id: "macro-markets-removed",
-      duration: 10_000,
       // The parameter is still in the URL, so the card charts the instrument once it is in.
       action: { label: t("page.addBack"), onClick: () => editor.commit(addWidget(editor.layout, { type: "macro.markets" }, 12).layout) },
     });
@@ -154,7 +155,7 @@ function SectionNav({ layout }: { layout: Layout }) {
             <a
               href={`#${section.id}`}
               // The row scrolls sideways and would clip a ring outside the link.
-              className={buttonVariants({ variant: "ghost", size: "sm", className: "focus-visible:-outline-offset-2" })}
+              className={buttonVariants({ variant: "ghost", size: "sm", className: "focus-inset" })}
             >
               {section.title}
             </a>

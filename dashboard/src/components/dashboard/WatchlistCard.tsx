@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Archive, Plus, Trash2, WifiOff, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
@@ -193,7 +193,7 @@ export function WatchlistCard({ className }: { className?: string }) {
       )}
 
       {editing && (
-        <div className="shrink-0 space-y-3 border-b border-border bg-surface/60 px-4 py-3">
+        <div className="shrink-0 space-y-3 bg-surface/60 px-4 py-3">
           <div>
             <p className="mb-1.5 text-2xs text-muted-foreground">{t("watchlist.addHint")}</p>
             <TickerSearch onSelect={handleAdd} />
@@ -266,7 +266,7 @@ export function WatchlistCard({ className }: { className?: string }) {
       )}
 
       {unsaved && (
-        <p role="alert" className="border-b border-border px-4 py-2 text-2xs text-warn">
+        <p role="alert" className="px-4 py-2 text-2xs text-warn">
           {t("watchlist.unsaved")}
         </p>
       )}
@@ -285,7 +285,7 @@ export function WatchlistCard({ className }: { className?: string }) {
         ) : (
           <>
             {usingOfflineCache && offlineWatchlist && (
-              <div role="status" className="flex items-center justify-between gap-2 border-b border-border bg-warn/10 px-4 py-1.5 text-2xs text-warn">
+              <div role="status" className="flex items-center justify-between gap-2 bg-warn/10 px-4 py-1.5 text-2xs text-warn">
                 <span className="inline-flex items-center gap-1.5">
                   <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
                   {t("offline.cachedBadge", { time: formatMarketDate(offlineWatchlist.newestSavedAt, "dayMonthTime") })}
@@ -304,11 +304,11 @@ export function WatchlistCard({ className }: { className?: string }) {
                 return (
                   <li
                     key={ticker}
-                    className="flex items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-b-0 hover:bg-row-hover slot-wide:last:border-b"
+                    className="flex items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-b-0 hover:bg-row-hover slot-wide:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
                   >
                     <Link
                       href={`/hisse/${ticker}`}
-                      className="min-w-0 flex-1 rounded-md focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
+                      className="min-w-0 flex-1 rounded-md pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
                     >
                       <span className="block font-mono text-ui font-semibold text-foreground">{ticker}</span>
                       {names.get(ticker) && <span className="block truncate text-2xs text-muted-foreground">{names.get(ticker)}</span>}

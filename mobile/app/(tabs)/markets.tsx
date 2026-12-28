@@ -172,7 +172,7 @@ export default function MarketsScreen() {
                 <BreadthBar breadth={universe.data ? movers.breadth : null} />
 
                 {secondary.length > 0 ? (
-                  <View style={[styles.secondaryRow, { borderTopColor: colors.separator }]}>
+                  <View style={styles.secondaryRow}>
                     {secondary.map((idx) => {
                       const tone = changeTone(idx.change_pct, colors);
                       return (
@@ -551,8 +551,7 @@ const styles = StyleSheet.create({
   breadthLegend: { flexDirection: "row", justifyContent: "space-between" },
   secondaryRow: {
     flexDirection: "row",
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: Spacing.md,
+    paddingTop: Spacing.xs,
     marginHorizontal: -4,
   },
   secondaryCell: { flex: 1, paddingHorizontal: 4, gap: 1 },

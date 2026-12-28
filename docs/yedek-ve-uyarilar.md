@@ -86,7 +86,13 @@ Docker, veritabanı, uygulama ya da arka plan işleri durduğunda yalnızca ası
 | Arka plan servisi | `worker.restarts` | Servis son bir saatte en az 3 kez çöküp yeniden başladı | `docker compose logs worker`, sunucunun boş belleği |
 | Veritabanındaki iş kayıtları | `db.query` | Veritabanı açık ama iş kayıtları okunamıyor | `docker compose logs migrate db` |
 | KAP bildirimleri, Veri kaynağı | `poll.*` | Kaynak üst üste alınamadı ya da KAP bir saattir güncellenmedi | Kaynağın sitesi, worker günlüğü |
-| Fiyat güncellemesi, Döviz kurları, Haber toplama… | `job.*` | Zamanlanmış iş vaktinde tamamlanmadı, takıldı ya da üst üste başarısız oldu. Hafta sonu hesaba katılır, resmî tatiller katılmaz | Worker günlüğünde işin adı |
+| Fiyat güncellemesi, Döviz kurları, Haber toplama… | `job.*` | Zamanlanmış iş vaktinde tamamlanmadı, takıldı ya da üst üste başarısız oldu. Hafta sonları ve borsa tatilleri hesaba katılır | Worker günlüğünde işin adı |
+| Borsa duyurusu sitede eksik | `calendar.site_notices` | Borsa İstanbul'un bir duyurusu yayımlandı ama canlı sitede yok | Mesajdaki KAP bağlantısı, worker günlüğü, [borsa takvimi](borsa-takvimi.md) |
+| Resmî tatiller sitede farklı | `calendar.site_days` | Resmî tablodaki bir gün sitede farklı ve 80 dakikadır düzelmedi | [Borsa takvimi](borsa-takvimi.md) |
+| Takvim ile gerçek işlemler | `calendar.trading` | Site açık derken işlem geçmiyor ya da kapalı derken geçiyor | Borsa İstanbul duyuruları; gerekirse elle düzeltme |
+| Doğrulanmayan takvim değişikliği | `calendar.confirmation` | Resmî kaynakta bir gün değişti, ama Nemotron farklı okudu ya da 10 dakikadır yanıt vermiyor; site eski kaydı gösteriyor | Mesajdaki belgeyi okuyun, `--approve` ya da `--reject` ile karar verin ([borsa takvimi](borsa-takvimi.md)) |
+| Okunamayan borsa duyurusu | `calendar.unread_notice` | Duyuru tüm piyasayı ilgilendiriyor ama kesin okunamadı | Duyuruyu okuyun, `--day` ve `--ack` ile işleyin |
+| Resmî tatil tablosu, Borsa İstanbul duyuruları, Gelecek yılın tatil tablosu, Borsa takvimi | `calendar.*` | Resmî kaynak okunamıyor, yeni yılın tablosu yok ya da takvim güncellenmiyor | Kaynağın sitesi, worker günlüğü |
 | Fiyatların güncelliği ve tutarlılığı… | `quality.*` | Günlük veri kontrolünün son çalışması sorun buldu | Sitedeki veri durumu, `/data/quality` |
 | Bildirim gönderimi | `notifications` | Son 24 saatte bazı bildirimler bütün denemelere rağmen gönderilemedi | SMTP ayarları, worker günlüğü |
 | Sunucu diski | `disk` | Disk yüzde 85'ten fazla dolu; yüzde 93'te yeniden uyarır | `df -h`, `docker system df` |

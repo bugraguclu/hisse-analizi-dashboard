@@ -270,7 +270,7 @@ test("interaction CSS parser finds rules across globals and CSS modules", () => 
   assert.ok(cssFiles.length >= 3, "expected globals.css and CSS modules under src/");
   assert.ok(allRules.some((r) => r.file === "app/globals.css" && r.selectors.includes(".motion-press")));
   assert.ok(allRules.some((r) => r.file === "components/ui/date-picker.module.css" && r.selectors.includes(":hover")));
-  assert.ok(allRules.some((r) => r.file === "components/ui/date-picker.module.css" && r.selectors.includes(":focus-visible")));
+  assert.ok(allRules.some((r) => r.file === "app/globals.css" && r.selectors.includes(":focus-visible")));
   assert.ok(allRules.some((r) => r.file === "components/widgets/widget-board.module.css" && r.selectors.includes("data-dragging")));
 });
 

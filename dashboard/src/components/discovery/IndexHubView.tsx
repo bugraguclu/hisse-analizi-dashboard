@@ -160,7 +160,7 @@ export function IndexHubView() {
           {GROUPS.map((group) => (
             <tbody key={group}>
               <tr>
-                <th colSpan={6} scope="rowgroup" className="border-b border-border bg-surface px-4 py-1.5 text-left text-2xs font-semibold text-foreground">
+                <th colSpan={6} scope="rowgroup" className="bg-surface px-4 py-1.5 text-left text-2xs font-semibold text-foreground">
                   {INDEX_GROUP_LABELS[group][locale]}
                 </th>
               </tr>

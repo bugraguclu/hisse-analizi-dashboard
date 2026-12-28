@@ -154,7 +154,7 @@ function AreaTable({
   return (
     <table className="w-full table-fixed border-collapse">
       <thead>
-        <tr className="border-b border-border">
+        <tr>
           <th scope="col" className="pb-1.5 text-left align-bottom text-xs font-semibold text-foreground">
             {t(AREA_LABEL[area.id])}
           </th>
@@ -236,7 +236,7 @@ function Method({ card }: { card: Scorecard }) {
   return (
     <div className="mt-3 space-y-3 border-t border-border pt-3 text-2xs leading-relaxed text-muted-foreground">
       <p>{t("score.methodIntro")}</p>
-      <div role="region" aria-label={t("score.metric")} tabIndex={0} className="overflow-x-auto overflow-y-hidden scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+      <div role="region" aria-label={t("score.metric")} tabIndex={0} className="overflow-x-auto overflow-y-hidden rounded-sm scrollbar-thin">
         <table className="w-full min-w-[30rem] border-collapse text-left">
           <thead>
             <tr className="border-b border-border">

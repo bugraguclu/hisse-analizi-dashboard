@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { toast } from "sonner";
+import { NOTICE } from "@/lib/timing";
+import { toast } from "@/lib/toast";
 import { useLocale } from "@/lib/locale-context";
 import { UNSAVED_EVENT } from "@/lib/local-store/unsaved";
 
@@ -11,7 +12,7 @@ export function UnsavedNotice() {
   useEffect(() => {
     const notify = () => {
       window.removeEventListener(UNSAVED_EVENT, notify);
-      toast.warning(t("watchlist.unsaved"), { duration: 10_000 });
+      toast.warning(t("watchlist.unsaved"), { duration: NOTICE.action });
     };
     window.addEventListener(UNSAVED_EVENT, notify);
     return () => window.removeEventListener(UNSAVED_EVENT, notify);

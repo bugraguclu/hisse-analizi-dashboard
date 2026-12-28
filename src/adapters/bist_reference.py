@@ -790,6 +790,7 @@ def parse_expected_disclosures(payload: Any) -> list[ExpectedDisclosureRecord]:
     return records
 
 
+@cached(60, "kap_expected")  # shared, so a request that stops waiting does not waste the KAP call
 async def fetch_expected_disclosures(member_oid: str, today: date) -> list[ExpectedDisclosureRecord]:
     """Open and upcoming (``today`` .. +180 days) reporting windows of one KAP member."""
     payload = {

@@ -100,6 +100,35 @@ Diğer ölçümler:
 
 İlk ölçüm (140 bildirim, %94 doğruluk, %93 Yüksek isabeti) istemi yazan kişinin kendi etiketleriyle yapılmıştı. Kuralları da yeni istemin ölçütüyle puanladığı için gerçek performansı olduğundan iyi gösterdi.
 
+### Model değişikliği (27 Aralık 2026, istem v4)
+
+Nemotron 3 Ultra bu anahtarda 23 Aralık'tan beri 404 döndürdüğü için önce `nemotron-3.5-super-vl-120b-a12b` denendi. Ultra'nın Aralık'ta karar verdiği 119 bildirim yeni modele verildi. İkisinin ayrıştığı 40 bildirim, modellerin kararları görülmeden etiketlendi (etiketleyen: Claude).
+
+| 40 tartışmalı bildirim | Ultra, v3 | Super VL, v3 | Super VL, v4 |
+|---|---|---|---|
+| Doğru önem | 21 | 19 | 32 |
+
+- v4 aynı 40 bildirime bakılarak yazıldı; bu sayı gerçek performansı olduğundan iyi gösterir.
+- İstem ayarında kullanılmayan 50 bildirimde Super VL (v4) 44 kez Ultra ile aynı kararı verdi. Bunlar etiketlenmedi.
+
+### Model yarışı (28 Aralık 2026, istem v4)
+
+Anahtarda çalışan beş model aynı 89 etiketli bildirimle denendi: yukarıdaki tartışmalı bildirimlerin 39'u ve istem yazılırken hiç kullanılmayan, Ekim-Aralık'tan 50 yeni bildirim. Yeni 50'nin etiketleri modeller çalışmadan önce yazıldı (etiketleyen: Claude); 14'ünde iki önem de doğru sayıldı.
+
+| Model | Tartışmalı 39 | Yeni 50 | Kaçan "Yüksek" (10) | Fazladan "Yüksek" |
+|---|---|---|---|---|
+| **qwen4-35b-a3b** | 33 | 48 | 0 | 5 |
+| nemotron-3.5-super-vl-120b-a12b | 29 | 47 | 3 | 3 |
+| laguna-xs-2.1 | 26 | 40 | 2 | 13 |
+| nemotron-3.5-lightning-30b-a3b | 24 | 39 | 4 | 11 |
+| nemotron-3-nano-omni-30b-a3b | 16 | 26 | 2 | 27 |
+
+- Qwen4 ikinci turda 89'da 83 bildi ve yine "Yüksek" kaçırmadı. Yeni 50 bildirimde Super VL ile arasındaki 1 bildirimlik fark tek başına anlamlı değildir; seçim kaçırılan "Yüksek"lere ve özetlerin diline dayanır.
+- İkisi de art arda çok istekte 429 verdi; sınır modele özeldir (Super VL reddederken Qwen4 yanıtladı). Bu yüzden asıl model Qwen4 (`KAP_TRIAGE_MODEL`), yedek Super VL'dir.
+- Şirket adı verilmeyen denemede Qwen4 bir özette yanlış şirket adı yazdı. Canlıdaki gibi ad verilen turda yanıt gelen 53 bildirimde (16'sı 429) başka şirketin adı görülmedi, önem 50/53 doğruydu.
+- Asistanda Qwen4 seçilmedi: SISE sorularının yarısında şirkete "Tüpraş" dedi ve ortanca yanıt süresi 7,8 sn oldu (Super VL 3,7 sn, bir gün önceki ölçüm).
+- Kimi K3.1 Pro, GLM 5.3 Flash, MiniMax M3.1 Flash, Step 5 ve Inkling 2 Small bu anahtarla 80 saniyeden geç yanıt verdi ya da hiç vermedi; denenemedi.
+
 ## Bilinen sınırlar
 
 - Taramalardan yalnızca tam sayfa JPEG olanlar okunur. Faks (CCITT), JBIG2 ve şerit taramalar "okunamadı" olarak modele bildirilir.

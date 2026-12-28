@@ -14,6 +14,8 @@ export interface DataMetaInfo {
   ageSeconds: number | null;
   servedFrom: ServedFrom | null;
   stale: boolean;
+  /** The stored copy was sent because the source is slow; the new one is being fetched. */
+  refreshing: boolean;
   delaySeconds: number | null;
   notes: string[];
 }
@@ -71,6 +73,7 @@ function parseMetaObject(raw: unknown): DataMetaInfo | null {
     ageSeconds: finiteNumber(raw.age_seconds),
     servedFrom,
     stale: raw.stale === true || servedFrom === "stale",
+    refreshing: raw.refreshing === true,
     delaySeconds: finiteNumber(raw.delay_seconds),
     notes: Array.isArray(raw.notes) ? raw.notes.map(text).filter((note): note is string => note !== null) : [],
   };

@@ -261,10 +261,10 @@ async def test_t1_f9_timeout_ordering_invariant_across_backend_proxy_and_client(
     from src.core.config import settings
 
     route_ts = (DASHBOARD_SRC / "app" / "api" / "[...path]" / "route.ts").read_text(encoding="utf-8")
-    api_ts = (DASHBOARD_SRC / "lib" / "api.ts").read_text(encoding="utf-8")
+    timing_ts = (DASHBOARD_SRC / "lib" / "timing.ts").read_text(encoding="utf-8")
 
     proxy_m = re.search(r"UPSTREAM_TIMEOUT_MS\s*=\s*([0-9_]+)", route_ts)
-    client_m = re.search(r"REQUEST_TIMEOUT_MS\s*=\s*([0-9_]+)", api_ts)
+    client_m = re.search(r"requestTimeout:\s*([0-9_]+)", timing_ts)
     assert proxy_m and client_m
     proxy_ms = int(proxy_m.group(1).replace("_", ""))
     client_ms = int(client_m.group(1).replace("_", ""))

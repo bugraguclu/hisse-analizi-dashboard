@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CloudUpload, TriangleAlert } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/use-network-status";
 import { useOutbox } from "@/hooks/use-outbox";
@@ -65,7 +65,6 @@ export function OutboxStatus() {
         if (entry.entity.startsWith("note:")) adoptServerNote(entry.target, resolution === "use-server" ? entry.current ?? null : undefined);
         void queryClient.invalidateQueries({ queryKey: ["me"] });
         toast(t("outbox.dropped", { what: whatOf(entry) }), {
-          duration: 10_000,
           action: { label: t("watchlist.undo"), onClick: () => void bringBack(entry).catch(() => toast.error(t("outbox.failed"))) },
         });
       }
@@ -77,7 +76,7 @@ export function OutboxStatus() {
   };
 
   return (
-    <div className="border-b border-border bg-muted/40 px-4 py-2 text-xs md:px-6">
+    <div className="bg-muted/40 px-4 py-2 text-xs md:px-6">
       <div className="mx-auto max-w-7xl space-y-1.5">
         {pending > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-2">

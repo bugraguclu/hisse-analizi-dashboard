@@ -33,6 +33,8 @@ import type {
 } from "@/types";
 import { recordApiMeta } from "./api-meta.ts";
 import { DEMO_BASE_PATH } from "./demo.ts";
+import type { MarketSessionOut } from "./market-calendar.ts";
+import { WAIT } from "./timing.ts";
 
 /**
  * Single source of truth for browser requests.
@@ -120,7 +122,7 @@ export function serverDetail(error: unknown): string | undefined {
 type CacheStrategy = "no-store" | "default";
 
 /** Slightly above the proxy's 30 s upstream budget, so its JSON 504 arrives first. */
-export const REQUEST_TIMEOUT_MS = 35_000;
+export const REQUEST_TIMEOUT_MS = WAIT.requestTimeout;
 
 interface RequestOptions<T = unknown, R = T> {
   cache?: CacheStrategy;
@@ -128,6 +130,7 @@ interface RequestOptions<T = unknown, R = T> {
   signal?: AbortSignal;
   method?: "GET" | "POST";
   body?: unknown;
+  timeoutMs?: number;
   /** Optional mapper that can also inspect response headers (e.g. X-Total-Count). */
   mapResponse?: (payload: T, res: Response) => R;
 }
@@ -161,14 +164,14 @@ async function toApiError(res: Response, path: string): Promise<ApiError> {
 
 async function request<T, R = T>(
   path: string,
-  { cache = "default", signal, method = "GET", body, mapResponse }: RequestOptions<T, R> = {},
+  { cache = "default", signal, method = "GET", body, timeoutMs = REQUEST_TIMEOUT_MS, mapResponse }: RequestOptions<T, R> = {},
 ): Promise<R> {
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, REQUEST_TIMEOUT_MS);
+  }, timeoutMs);
   const forwardAbort = () => controller.abort();
   if (signal?.aborted) controller.abort();
   else signal?.addEventListener("abort", forwardAbort, { once: true });
@@ -471,12 +474,14 @@ export const api = {
     }),
   scanner: (condition?: string) =>
     get(`/market/scanner${condition ? `?${new URLSearchParams({ condition })}` : ""}`),
+  /** Session state of the exchange: holidays, half days, closures, halts. */
+  marketSession: (signal?: AbortSignal) => get<MarketSessionOut>("/market/session", "no-store", signal),
   indices: (signal?: AbortSignal) => get<IndicesOut>("/market/indices", "default", signal),
   /** Canonical yfinance-style periods (1d, 5d, 1mo, 3mo, 6mo, ytd, 1y, 5y, max). */
   indexData: (symbol: string, period: ChartPeriod | (string & {}) = "1mo", signal?: AbortSignal) =>
     get<IndexHistoryOut>(`/market/index/${seg(symbol)}?period=${encodeURIComponent(period)}`, "default", signal),
   search: (q: string, signal?: AbortSignal) =>
-    get<SymbolSearchOut>(`/market/search?q=${encodeURIComponent(q)}`, "default", signal),
+    request<SymbolSearchOut>(`/market/search?q=${encodeURIComponent(q)}`, { signal, timeoutMs: WAIT.searchTimeout }),
   allCompanies: (signal?: AbortSignal) => get<AllCompaniesOut>("/market/companies/all", "default", signal),
   snapshot: (symbols: string[], signal?: AbortSignal) =>
     request<SnapshotOut>(`/market/snapshot?symbols=${symbols.map(seg).join(",")}`, {

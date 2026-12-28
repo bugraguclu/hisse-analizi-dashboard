@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { TREND_PILL_CLASS, TREND_TEXT_CLASS, formatChangePercent, formatDay, formatPrice, trendTone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useMovingAverageCross, usePivots, useQuote, useSignals } from "./hooks";
@@ -8,7 +9,7 @@ import { useSlotted } from "@/components/workspace/panel";
 import { useStockI18n } from "./i18n";
 import { movingAverageRows } from "./parsers";
 import type { Pivots } from "./types";
-import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, SignalBadge, TABLE_SCROLLER } from "./ui";
+import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, SignalBadge, TABLE_FRAME, TABLE_SCROLLER } from "./ui";
 
 /**
  * SMA/EMA values and per-average votes from TradingView's daily technical
@@ -56,7 +57,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
               ) : null}
             </p>
           ) : null}
-          <div role="region" aria-label={t("ma.title")} tabIndex={0} className={cn(TABLE_SCROLLER, "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}>
+          <ScrollRegion aria-label={t("ma.title")} frameClassName={TABLE_FRAME} className={TABLE_SCROLLER}>
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-border/50 text-2xs text-muted-foreground">
@@ -71,7 +72,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
                 {rows.map((row) => {
                   const distance = price != null && row.sma ? (price / row.sma - 1) * 100 : null;
                   return (
-                    <tr key={row.period} className="group border-b border-border/20 transition-colors hover:bg-row-hover">
+                    <tr key={row.period} className="group border-b border-border/20 last:border-b-0 transition-colors hover:bg-row-hover">
                       <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-card py-2 pl-4 pr-3 text-left font-medium text-foreground group-hover:bg-row-hover">
                         {t("ma.days", { count: row.period })}
                       </th>
@@ -98,7 +99,7 @@ export function MovingAveragesTable({ ticker }: { ticker: string }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         </>
       )}
     </SectionCard>

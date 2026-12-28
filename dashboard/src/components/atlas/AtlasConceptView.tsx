@@ -122,7 +122,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
           ]}
         />
 
-        <div className="border-b border-border pb-6">
+        <div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="rounded-sm bg-surface px-1.5 py-0.5 font-mono text-2xs font-semibold text-foreground">
               {concept.badge}
@@ -142,7 +142,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
           {concept.formula && (
             <div className="px-5 py-4">
               <p className="text-2xs font-medium text-muted-foreground">{copy.formula}</p>
-              <p tabIndex={0} className="mt-1.5 overflow-x-auto overflow-y-hidden rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring font-mono text-ui font-medium text-foreground">
+              <p tabIndex={0} className="mt-1.5 overflow-x-auto overflow-y-hidden rounded-sm font-mono text-ui font-medium text-foreground">
                 {concept.formula[locale]}
               </p>
             </div>
@@ -243,11 +243,11 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
       )}
 
       {/* Sequential prev / next navigation */}
-      <nav aria-label={copy.back} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5 text-xs">
+      <nav aria-label={copy.back} className="flex flex-wrap items-center justify-between gap-3 text-xs">
         {prev ? (
           <Link
             href={atlasHref(prev.slug)}
-            className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+            className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
@@ -256,7 +256,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
             </span>
           </Link>
         ) : (
-          <Link href="/atlas" className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11">
+          <Link href="/atlas" className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-muted-foreground hover:text-foreground pointer-coarse:min-h-11">
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             {copy.back}
           </Link>
@@ -265,7 +265,7 @@ export function AtlasConceptView({ concept }: { concept: AtlasConcept }) {
         {next ? (
           <Link
             href={atlasHref(next.slug)}
-            className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-right text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+            className="motion-press-subtle inline-flex items-center gap-1.5 rounded-sm text-right text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
           >
             <span>
               <span className="block text-2xs text-muted-foreground">{copy.next}</span>

@@ -30,7 +30,7 @@ from src.services.disclosure_content import blocks_to_text
 from src.services.event_service import fixed_form_severity
 
 #: Stored with every verdict; bump it when the prompt changes enough to re-triage.
-TRIAGE_VERSION = 3
+TRIAGE_VERSION = 4
 
 MAX_TEXT_CHARS = 4_000  # the disclosure's own form/text
 MAX_ATTACHMENTS_CHARS = 7_000  # all attachments together
@@ -59,11 +59,11 @@ HIGH — hisse sahibinin aynı gün bilmesi gereken, şirketin değerini, pay sa
 - bedelli, bedelsiz veya tahsisli sermaye artırımı ya da azaltımı kararı veya SPK onayı;
 - yeni bir pay geri alım programının başlatılması veya yeni geri alım kararı (programın günlük işlemleri değil);
 - birleşme, bölünme, devralma, önemli iştirak veya varlık alımı/satımı, pay alım teklifi, kontrol değişikliği, bunlara ilişkin görüşme veya onay;
-- tutarı veya ölçeği belirtilen yeni iş sözleşmesi, ihale kazanımı, büyük sipariş;
-- şirket veya payları hakkında SPK ya da Borsa tedbiri, işlem yasağı, işlem durdurma, kottan çıkarma;
+- tutarı veya ölçeği belirtilen yeni iş sözleşmesi, ihale kazanımı, büyük sipariş; toplam bedeli yaklaşık 1 milyar TL (25 milyon dolar veya avro) ve üzerindeki yeni sözleşme (satış, tedarik, hizmet) ile iştirak veya pay alım/satım sözleşmesi her durumda HIGH;
+- şirket veya payları hakkında SPK ya da Borsa tedbiri, işlem yasağı, işlem durdurma, kottan çıkarma; payın işlem gördüğü pazarın değişmesi (ör. Yıldız Pazar'dan Ana Pazar'a geçiş);
 - iflas, konkordato, tasfiye; önemli dava, ceza veya soruşturma; üretimi durduran olay (yangın, kaza, doğal afet);
 - yönetim kurulu başkanının veya hâkim ortağın vefatı ya da ayrılması;
-- kredi notunun kendisinin bir veya daha fazla kademe indirilmesi ya da yükseltilmesi (ör. B'den B-'ye, BBB'den A-'ya).
+- kredi notunun kendisinin bir veya daha fazla kademe indirilmesi ya da yükseltilmesi (ör. B'den B-'ye, BBB'den A-'ya); ulusal "(tr)" notlar da buna dahildir ve görünüm aynı kalsa bile HIGH'dır.
 
 WATCH — şirkete özgü, takip etmeye değer ama tek başına belirleyici olmayan gelişme. Örnekler:
 - sürmekte olan bir geri alım programı kapsamındaki günlük veya dönemsel geri alım işlemleri;
@@ -79,7 +79,8 @@ WATCH — şirkete özgü, takip etmeye değer ama tek başına belirleyici olma
 INFO — rutin, usule ilişkin veya tekrar niteliğindeki bildirim. Örnekler:
 - borçlanma aracı, kira sertifikası, varant veya sertifika ihraç tavanı, ihraç belgesi, izahname, satışın tamamlanması, kupon/faiz oranı, itfa ve ödeme bildirimleri;
 - piyasa yapıcılığı ve likidite sağlayıcılığı işlemleri;
-- yatırım fonları, portföy yönetim şirketleri, bankalar, aracı kurumlar ve yabancı finansal kuruluşların (ör. Goldman Sachs, Bank of America, Morgan Stanley, Arrowstreet, Norges Bank) bildirdiği pay alım/satımları — %5 gibi bir eşiği aşsalar bile;
+- yatırım fonları, portföy yönetim şirketleri, bankalar, aracı kurumlar ve yabancı finansal kuruluşların (ör. Goldman Sachs, Bank of America, Merrill Lynch, Morgan Stanley, Arrowstreet, Norges Bank) ile emeklilik şirketi fonlarının bildirdiği pay alım/satımları — %5 gibi bir eşiği aşsalar bile;
+- MKK'nın Özel Durumlar Tebliği 12-(4) kapsamında yayımladığı günlük pay sahipliği listeleri;
 - kredi notunun ve görünümünün teyit edilmesi;
 - sorumluluk beyanı, faaliyet raporu, yatırımcı sunumu, finansal sonuç bülteni veya sunumu, şirket genel bilgi formu, kurumsal yönetim ve sürdürülebilirlik raporları, finansal takvim, değerleme raporu;
 - genel kurul çağrısı, nisap sağlanamadığı için ertelenmesi veya kâr payı ya da sermaye kararı içermeyen genel kurul sonucu;
@@ -93,7 +94,8 @@ Kurallar:
 - Karar bildirimin içeriğine göre verilir, başlığa göre değil: "Özel Durum Açıklaması (Genel)" her düzeyde olabilir; ekte (PDF) yazanlar da içeriğe dahildir.
 - HIGH ile WATCH arasında kaldığında tutarı şirketin ölçeğiyle karşılaştır; küçükse veya etkisi belirsizse WATCH seç. Bir holdingin veya büyük bir şirketin birkaç milyon dolarlık şirket ya da varlık alımı HIGH değil WATCH'tır; %100 pay alınması tek başına HIGH yapmaz.
 - Daha önce açıklanmış bir işlemin tamamlanması, tescili veya ara adımı yeni bir gelişme değildir; HIGH verme.
-- Kredi notunda hem not hem görünüm değiştiyse notun kendisine bak: not kademe değiştirdiyse HIGH.
+- Kredi notunda önce eski ve yeni notu karşılaştır: "X seviyesinden Y seviyesine revize edildi" ve X ile Y farklıysa not kademe değiştirmiştir, HIGH; görünümün korunması bunu değiştirmez. Yalnızca görünüm değiştiyse WATCH, ikisi de aynıysa INFO.
+- Pay alım/satımında önce kimin işlem yaptığına bak: fon, banka, aracı kurum veya yabancı finansal kuruluşsa INFO; ortak, yönetici veya onlarla bağlantılı şirketse WATCH.
 - Ek okunamadıysa başlığa, özete ve okunabilen metne göre karar ver.
 
 summary alanı: bildirimde ne olduğunu anlatan tek Türkçe cümle, en fazla 200 karakter. Kim, ne yaptı, varsa tutar veya oran. Sayıları ve tarihleri metinde yazdığı gibi aktar; metinde olmayan bilgi veya yorum ("olumlu", "önemli", "al", "sat") ekleme.

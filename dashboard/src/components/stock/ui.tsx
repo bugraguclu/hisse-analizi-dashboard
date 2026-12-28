@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { CARD_NOTE, CardHeader } from "@/components/ui/card";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WaitNote } from "@/components/ui/wait-note";
 import { isApiError } from "@/lib/api";
 import { TREND_PILL_CLASS } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -75,7 +76,7 @@ export function SectionCard({
       <CardHeader id={headingId} title={title} actions={actions} level={headingLevel} />
       <div
         ref={stretch ? undefined : bodyRef}
-        className={cn("flex min-w-0 grow flex-col", fill && "min-h-0 basis-0", scrolls && "overflow-x-hidden overflow-y-auto scrollbar-thin")}
+        className={cn("flex min-w-0 grow flex-col", fill && "min-h-0 basis-0", scrolls && "scroll-edge overflow-x-hidden overflow-y-auto scrollbar-thin")}
       >
         <div {...PANEL_CONTENT} className={cn("flex min-w-0 flex-col", scrolls ? "min-h-full shrink-0" : "min-h-0 grow")}>
           <div className={cn("@container min-w-0 p-4", scrolls ? "shrink-0" : "min-h-0 grow", bodyClassName)}>{children}</div>
@@ -138,7 +139,9 @@ const SKELETON_LABEL_WIDTHS = [46, 62, 38, 56, 42, 58, 50];
 export function SectionSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
   const { t } = useStockI18n();
   return (
-    <div {...TRANSIENT} className={cn("space-y-3.5 py-1 skeleton-rows", className)} role="status" aria-live="polite">
+    <div {...TRANSIENT} className={cn("relative space-y-3.5 py-1 skeleton-rows", className)} role="status" aria-live="polite">
+      {/* First, so it does not add a gap under the last row. */}
+      <WaitNote />
       <span className="sr-only">{t("state.loading")}</span>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} aria-hidden className="flex items-center justify-between gap-6">
@@ -200,7 +203,8 @@ const SIGNAL_LABEL: Record<SignalLevel, StockKey> = {
 };
 
 /** Sideways-scrolling table in a card: edge to edge, and the right edge fades while columns are hidden there. */
-export const TABLE_SCROLLER = "relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin fb-fade-x";
+export const TABLE_FRAME = "-mx-4";
+export const TABLE_SCROLLER = "relative overflow-x-auto overflow-y-hidden scrollbar-thin fb-fade-x";
 
 /** "Tümünü göster (12)" / "Daha az göster" under a shortened list. */
 export function ShowAllButton({ expanded, count, onToggle, className }: { expanded: boolean; count: number; onToggle: () => void; className?: string }) {

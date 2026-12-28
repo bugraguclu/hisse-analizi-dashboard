@@ -7,7 +7,7 @@ function Skeleton({ as: Element = "div", className, ...props }: SkeletonProps) {
     <Element
       data-slot="skeleton"
       aria-hidden="true"
-      className={cn("block rounded-sm bg-skeleton skeleton-pulse", className)}
+      className={cn("block rounded-sm bg-skeleton skeleton-wait", className)}
       {...props}
     />
   );
