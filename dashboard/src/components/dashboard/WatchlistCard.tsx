@@ -308,7 +308,7 @@ export function WatchlistCard({ className }: { className?: string }) {
                   >
                     <Link
                       href={`/hisse/${ticker}`}
-                      className="min-w-0 flex-1 rounded-md focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
+                      className="min-w-0 flex-1 rounded-md pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
                     >
                       <span className="block font-mono text-ui font-semibold text-foreground">{ticker}</span>
                       {names.get(ticker) && <span className="block truncate text-2xs text-muted-foreground">{names.get(ticker)}</span>}

@@ -7,7 +7,9 @@
 .panel { position: fixed; inset: auto; margin: 0; padding: 12px; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--popover); color: var(--popover-foreground); font-family: var(--font-sans); font-size: var(--text-sm); box-shadow: 0 4px 16px -4px rgb(0 0 0 / 0.12); }
 .panel button { display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-md); background: transparent; color: inherit; font: inherit; cursor: pointer; font-variant-numeric: tabular-nums; }
 .panel button:disabled { opacity: .3; cursor: default; }
-:global(html[data-keyboard]) .panel button:focus-visible, :global(html[data-keyboard]) .open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* The app's focus ring (globals.css): inside the field here, and just clear of a cell, as wide as the gap between two. */
+.open { outline-offset: -2px; }
+.days button, .options button { outline-offset: 1px; }
 .caption { display: flex; align-items: center; gap: 2px; margin-bottom: 14px; }
 .heading { display: flex; flex: 1; justify-content: center; align-items: center; min-width: 0; gap: 3px; }
 .heading button { min-height: 36px; padding: 2px; font-weight: 500; font-variant-numeric: tabular-nums; }

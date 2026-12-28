@@ -27,7 +27,7 @@ export function HubRowLink({ href, children, className }: { href: string; childr
     <Link
       href={href}
       className={cn(
-        "text-ui font-medium text-foreground after:absolute after:inset-0 after:content-[''] group-hover:text-primary focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring",
+        "text-ui font-medium text-foreground after:absolute after:inset-0 after:content-[''] group-hover:text-primary focus-stretched",
         className,
       )}
     >

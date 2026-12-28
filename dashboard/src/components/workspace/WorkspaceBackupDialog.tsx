@@ -582,6 +582,9 @@ export function WorkspaceBackupDialog() {
                 type="file"
                 accept=".json,application/json"
                 onChange={(e) => void handleFileChange(e)}
+                // The button below opens it: on its own it would be a stop without anything to see.
+                tabIndex={-1}
+                aria-hidden="true"
                 className="sr-only"
               />
 
@@ -883,7 +886,7 @@ export function WorkspaceBackupDialog() {
                         <Link
                           href={`/hisse/${ticker}`}
                           onClick={() => dialogRef.current?.close()}
-                          className="min-w-0 flex-1 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
+                          className="min-w-0 flex-1 rounded-sm hover:underline pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:flex-col pointer-coarse:justify-center"
                         >
                           <span className="block font-mono text-xs font-semibold text-foreground">{ticker}</span>
                           {name && <span className="block truncate text-2xs text-muted-foreground">{name}</span>}

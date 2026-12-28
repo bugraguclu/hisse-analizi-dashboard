@@ -19,7 +19,6 @@ export interface NewsListLabels {
 }
 
 const DAY_MS = 86_400_000;
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 function Clock({ item }: { item: NewsCopy }) {
   const published = parseDate(item.publishedAt);
@@ -40,7 +39,7 @@ function NewsRow({ item, labels, hideTicker }: { item: NewsItem; labels: NewsLis
       <Clock item={item} />
       <div className="min-w-0">
         {item.url ? (
-          <a href={item.url} target="_blank" rel="noopener noreferrer" className={cn("group flex items-start gap-1.5 rounded-sm text-ui leading-snug text-foreground hover:underline", FOCUS)}>
+          <a href={item.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-1.5 rounded-sm text-ui leading-snug text-foreground hover:underline">
             <span lang="tr" className="line-clamp-2 min-w-0" title={item.title}>{item.title}</span>
             <ArrowUpRight aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
             <span className="sr-only">{labels.opensInNewTab}</span>
@@ -64,7 +63,7 @@ function NewsRow({ item, labels, hideTicker }: { item: NewsItem; labels: NewsLis
             </Button>
           ) : null}
           {tickers.map((ticker) => (
-            <Link key={ticker} href={`/hisse/${encodeURIComponent(ticker)}`} className={cn("rounded-sm bg-muted px-1.5 py-px font-mono text-2xs font-semibold text-foreground hover:bg-border", FOCUS)}>
+            <Link key={ticker} href={`/hisse/${encodeURIComponent(ticker)}`} className="rounded-sm bg-muted px-1.5 py-px font-mono text-2xs font-semibold text-foreground hover:bg-border">
               {ticker}
             </Link>
           ))}
@@ -75,7 +74,7 @@ function NewsRow({ item, labels, hideTicker }: { item: NewsItem; labels: NewsLis
               <li key={other.url ?? `${other.title}-${index}`} className="text-xs leading-snug">
                 {other.source ? <span className="text-muted-foreground">{other.source}: </span> : null}
                 {other.url ? (
-                  <a href={other.url} target="_blank" rel="noopener noreferrer" className={cn("rounded-sm text-foreground hover:underline", FOCUS)}>
+                  <a href={other.url} target="_blank" rel="noopener noreferrer" className="rounded-sm text-foreground hover:underline">
                     <span lang="tr">{other.title}</span>
                     <span className="sr-only"> {labels.opensInNewTab}</span>
                   </a>

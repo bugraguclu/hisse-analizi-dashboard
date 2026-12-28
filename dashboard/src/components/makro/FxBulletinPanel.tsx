@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { EMPTY_VALUE, formatMarketDate, formatNumber, getIntlLocale } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { useMakroI18n } from "./i18n";
 import { useFxBulletin } from "./queries";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
@@ -61,11 +62,9 @@ export function FxBulletinPanel({ className }: { className?: string }) {
         <PanelEmpty />
       ) : (
         <>
-          <div
-            role="region"
+          <ScrollRegion
             aria-label={t("fx.title")}
-            tabIndex={0}
-            className={cn("overflow-x-auto scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", expanded && "max-h-[26rem] overflow-y-auto")}
+            className={cn("overflow-x-auto", expanded && "max-h-[26rem] overflow-y-auto")}
           >
             <table className="w-full min-w-[34rem] text-xs">
               <caption className="sr-only">{t("fx.title")}</caption>
@@ -100,7 +99,7 @@ export function FxBulletinPanel({ className }: { className?: string }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
           {rates.length > COLLAPSED_ROWS ? (
             <Button
               variant="link"

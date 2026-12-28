@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { useNow } from "@/hooks/use-now";
 import { formatCompact, formatDay, formatNumber, formatPercent } from "@/lib/format";
 import { useCompanySector, useDividends, useFastInfo, useQuote } from "./hooks";
@@ -9,7 +10,7 @@ import { trailingDividendYield } from "./parsers";
 import { useSectorName } from "./sector-ui";
 import { cn } from "@/lib/utils";
 import { usePanel, useSlotted } from "@/components/workspace/panel";
-import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, ShowAllButton, TABLE_SCROLLER } from "./ui";
+import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, ShowAllButton, TABLE_FRAME, TABLE_SCROLLER } from "./ui";
 
 const VISIBLE_ROWS = 8;
 
@@ -81,7 +82,7 @@ export function DividendHistory({ ticker }: { ticker: string }) {
           ) : sectorLine ? (
             <p className="mb-4 text-xs text-muted-foreground">{sectorLine}</p>
           ) : null}
-          <div role="region" aria-label={t("div.title")} tabIndex={0} className={cn(TABLE_SCROLLER, "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}>
+          <ScrollRegion aria-label={t("div.title")} frameClassName={TABLE_FRAME} className={TABLE_SCROLLER}>
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-border/50 text-2xs text-muted-foreground">
@@ -109,7 +110,7 @@ export function DividendHistory({ ticker }: { ticker: string }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
           {!fill && dividends.length > VISIBLE_ROWS ? (
             <ShowAllButton expanded={expanded} count={dividends.length} onToggle={() => setExpanded((v) => !v)} className="mt-3" />
           ) : null}

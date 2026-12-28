@@ -34,17 +34,12 @@ import { cn } from "@/lib/utils";
  *           touch={null} and shape the tap area in className.
  *
  * Elements that are not buttons to the eye (rows, day cells, options, whole cards) stay a raw
- * <button> with FOCUS_RING; button-usage.test.ts lists them with the reason.
+ * <button>; button-usage.test.ts lists them with the reason.
  */
-export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-/** The same ring drawn inside: rows, cells and controls in a scroller or popup that would clip it. */
-export const FOCUS_RING_INSET = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
-
 const BOX = "shrink-0 whitespace-nowrap font-medium";
 
 const styles = cva(
-  `inline-flex items-center justify-center gap-1.5 rounded-md ${FOCUS_RING} disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0`,
+  "inline-flex items-center justify-center gap-1.5 rounded-md disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     // Sizes come first: a variant may override them.
     variants: {
@@ -72,7 +67,7 @@ const styles = cva(
         toggle:
           "border border-border bg-card text-muted-foreground motion-press-subtle hover:border-foreground/30 hover:text-foreground data-popup-open:border-foreground/30 data-popup-open:bg-muted data-popup-open:text-foreground aria-pressed:border-foreground/30 aria-pressed:bg-muted aria-pressed:text-foreground aria-[current=page]:border-foreground/30 aria-[current=page]:bg-muted aria-[current=page]:text-foreground",
         // The ring goes inside: tab rows scroll sideways and would clip it.
-        tab: "-mb-px rounded-t-sm rounded-b-none border-b-2 border-transparent text-muted-foreground motion-press-subtle hover:text-foreground focus-visible:-outline-offset-2 aria-pressed:border-foreground aria-pressed:text-foreground aria-selected:border-foreground aria-selected:text-foreground",
+        tab: "-mb-px rounded-t-sm rounded-b-none border-b-2 border-transparent text-muted-foreground motion-press-subtle hover:text-foreground focus-inset aria-pressed:border-foreground aria-pressed:text-foreground aria-selected:border-foreground aria-selected:text-foreground",
         link: "font-medium text-primary underline-offset-4 motion-press-subtle hover:underline",
         text: "underline underline-offset-2 motion-press-subtle hover:text-foreground",
         add: "rounded-2xl border border-dashed border-border text-muted-foreground motion-press-subtle hover:border-primary/60 hover:bg-primary/[0.04] hover:text-foreground",

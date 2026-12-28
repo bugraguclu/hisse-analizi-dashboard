@@ -32,7 +32,7 @@ export function SheetHandle({
       onClick={onClose}
       disabled={disabled}
       className={cn(
-        "flex w-full shrink-0 touch-none select-none items-center justify-center py-2.5 text-muted-foreground/60 transition-colors hover:text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring disabled:cursor-default pointer-coarse:min-h-11",
+        "flex w-full shrink-0 touch-none select-none items-center justify-center py-2.5 text-muted-foreground/60 transition-colors hover:text-muted-foreground focus-inset disabled:cursor-default pointer-coarse:min-h-11",
         className,
       )}
     >

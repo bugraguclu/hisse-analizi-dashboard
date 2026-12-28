@@ -3,7 +3,7 @@
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { foldTr } from "@/components/shared/search/fold";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/input";
+import { Checkbox, Input, Select } from "@/components/ui/input";
 import { formatChangePercent, formatPercent, formatPrice } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
@@ -212,13 +212,12 @@ export function AlertRuleForm({
             </div>
           ) : (
             <div className="flex items-start gap-2 sm:pt-6">
-              <input
+              <Checkbox
                 id={`${id}-rearm`}
-                type="checkbox"
                 checked={values.rearm}
                 onChange={(event) => set("rearm", event.target.checked)}
                 aria-describedby={`${id}-rearm-hint`}
-                className="mt-0.5 h-4 w-4 accent-foreground"
+                className="mt-0.5"
               />
               <div>
                 <label htmlFor={`${id}-rearm`} className="text-ui text-foreground">

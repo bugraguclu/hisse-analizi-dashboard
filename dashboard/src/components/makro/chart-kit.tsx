@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { cn } from "@/lib/utils";
 
 /**
@@ -116,11 +117,9 @@ export function ChartTable({
   height: number;
 }) {
   return (
-    <div
-      role="region"
+    <ScrollRegion
       aria-label={caption}
-      tabIndex={0}
-      className="overflow-auto scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      className="overflow-auto"
       style={{ maxHeight: height }}
     >
       <table className="w-full text-xs">
@@ -159,7 +158,7 @@ export function ChartTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 

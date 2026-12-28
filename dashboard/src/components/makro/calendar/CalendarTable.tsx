@@ -17,7 +17,8 @@ import {
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { Button, buttonVariants, FOCUS_RING } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { EMPTY_VALUE } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import type { Locale } from "@/lib/i18n";
@@ -130,12 +131,11 @@ export function CalendarTable(props: TableProps) {
   const groups = useMemo(() => (grouped ? groupByDay(shown) : []), [grouped, shown]);
 
   return (
-    <div
+    <ScrollRegion
       ref={scrollRef}
-      role="region"
       aria-label={tt("tableCaption", { n: rows.length })}
-      tabIndex={0}
-      className="relative max-h-[min(72vh,780px)] overflow-auto overscroll-contain scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      // The sticky header and day rows cover what scrolls to the very top.
+      className="relative max-h-[min(72vh,780px)] scroll-pt-16 overflow-auto overscroll-contain"
     >
       <table className="w-full border-separate border-spacing-0 text-xs [&>tbody>tr:last-child>*]:border-b-0">
         <caption className="sr-only">{tt("tableCaption", { n: rows.length })}</caption>
@@ -186,7 +186,7 @@ export function CalendarTable(props: TableProps) {
           </Button>
         </div>
       )}
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -359,7 +359,6 @@ function CalendarRowView({
               aria-controls={expanded ? detailId : undefined}
               className={cn(
                 "relative inline-flex min-h-5 items-center rounded-md text-left text-ui leading-snug text-foreground underline-offset-2 motion-press-subtle hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-bottom-2.5 pointer-coarse:after:-top-3.5",
-                FOCUS_RING,
               )}
             >
               <Highlight text={row.title} terms={terms} />

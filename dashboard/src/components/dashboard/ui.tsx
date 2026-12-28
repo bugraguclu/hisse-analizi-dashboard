@@ -118,7 +118,7 @@ export function GroupLabel({
       href={href}
       className={cn(
         GROUP_LABEL_CLASS,
-        "group flex items-baseline justify-between gap-3 motion-press-subtle hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11",
+        "group flex items-baseline justify-between gap-3 motion-press-subtle hover:text-foreground focus-inset pointer-coarse:min-h-11",
         className,
       )}
     >

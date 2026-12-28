@@ -9,9 +9,8 @@ import { formatMarketDate } from "@/lib/format";
 import { useLocale } from "@/lib/locale-context";
 import { istanbulClock } from "@/lib/market-hours";
 import { useNow } from "@/hooks/use-now";
-import { Button, FOCUS_RING } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { StaleNotice } from "@/components/shared/ErrorState";
-import { cn } from "@/lib/utils";
 import { MACRO_QUERY_ROOT } from "@/components/makro/queries";
 import { PanelEmpty, PanelError, Shimmer } from "@/components/makro/ui";
 import { CalendarTable, PAGE_SIZE } from "./calendar/CalendarTable";
@@ -481,7 +480,7 @@ function NextRelease({ label, row, now, onSelect }: { label: string; row: Calend
     <button
       type="button"
       onClick={onSelect}
-      className={cn("group min-w-0 rounded-md text-left motion-press-subtle pointer-coarse:min-h-11", FOCUS_RING)}
+      className="group min-w-0 rounded-md text-left motion-press-subtle pointer-coarse:min-h-11"
     >
       <span className="block text-2xs font-medium text-muted-foreground">{label}</span>
       <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2">

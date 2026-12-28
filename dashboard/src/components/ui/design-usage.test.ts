@@ -11,7 +11,9 @@ const SRC = path.resolve(import.meta.dirname, "../..");
 
 const RULES: { pattern: RegExp; instead: string; allowed?: string[] }[] = [
   { pattern: /border-input/, instead: "Input, Select, Textarea, SearchField or fieldClass() (ui/input.tsx)", allowed: ["components/ui/input.tsx"] },
-  { pattern: /focus-visible:ring-/, instead: "FOCUS_RING or FOCUS_RING_INSET (ui/button.tsx)", allowed: ["components/widgets/WidgetFrame.tsx"] },
+  { pattern: /focus-visible:ring-/, instead: "the focus ring every element has, or a focus-… class that places it (globals.css)", allowed: ["components/widgets/WidgetFrame.tsx"] },
+  { pattern: /focus(-visible|-within)?:(after:|before:)?-?outline|\boutline-(ring|offset)|-outline-offset/, instead: "the focus ring every element has, or a focus-… class that places it (globals.css)" },
+  { pattern: /type="checkbox"/, instead: "Checkbox (ui/input.tsx)", allowed: ["components/ui/input.tsx", "components/ui/filter-bar.tsx"] },
   { pattern: /<(Popover|Menu)\.Popup/, instead: "MotionPopoverPopup or MotionMenuPopup (ui/motion-surface.tsx)", allowed: ["components/ui/motion-surface.tsx"] },
   { pattern: /bg-black\/|backdrop:/, instead: "dialog-backdrop (globals.css); a native <dialog> has it already" },
   { pattern: /shadow-(\[var\(--shadow|(xs|sm|md|lg|xl|2xl)\b)/, instead: "popover-surface or dialog-surface (globals.css)" },

@@ -62,7 +62,7 @@ function Marker({
       role="img"
       aria-label={ariaLabel}
       className={cn(
-        "absolute top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        "absolute top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center focus-inset",
         className,
       )}
       style={{ left: `${leftPct}%` }}

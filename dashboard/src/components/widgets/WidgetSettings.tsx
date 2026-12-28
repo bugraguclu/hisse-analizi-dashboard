@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import { Input, Textarea } from "@/components/ui/input";
+import { Checkbox, Input, Textarea } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
@@ -181,12 +181,10 @@ function SettingsForm({
           if (field.kind === "toggle") {
             return (
               <label key={field.key} htmlFor={id} className="flex cursor-pointer items-center gap-2.5 text-ui">
-                <input
+                <Checkbox
                   id={id}
-                  type="checkbox"
                   checked={options[field.key] === true}
                   onChange={(event) => setOptions((current) => ({ ...current, [field.key]: event.target.checked }))}
-                  className="size-4 accent-foreground"
                 />
                 {t(field.label)}
               </label>

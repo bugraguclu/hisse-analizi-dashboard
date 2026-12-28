@@ -203,7 +203,8 @@ const SIGNAL_LABEL: Record<SignalLevel, StockKey> = {
 };
 
 /** Sideways-scrolling table in a card: edge to edge, and the right edge fades while columns are hidden there. */
-export const TABLE_SCROLLER = "relative -mx-4 overflow-x-auto overflow-y-hidden scrollbar-thin fb-fade-x";
+export const TABLE_FRAME = "-mx-4";
+export const TABLE_SCROLLER = "relative overflow-x-auto overflow-y-hidden scrollbar-thin fb-fade-x";
 
 /** "Tümünü göster (12)" / "Daha az göster" under a shortened list. */
 export function ShowAllButton({ expanded, count, onToggle, className }: { expanded: boolean; count: number; onToggle: () => void; className?: string }) {

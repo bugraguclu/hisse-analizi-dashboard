@@ -268,7 +268,7 @@ export function SegmentedControl<T extends string | number>({
             onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
               "relative z-[1] inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-medium motion-press-subtle",
-              "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40",
+              "focus-inset disabled:pointer-events-none disabled:opacity-40",
               SIZE_CLASS[size],
               pill ? "rounded-sm" : "rounded-t-sm",
               active ? "text-foreground" : "text-muted-foreground hover:text-foreground",

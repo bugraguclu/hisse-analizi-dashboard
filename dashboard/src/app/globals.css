@@ -210,18 +210,75 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    /* The ring's own colour at rest too: `transition-colors` also moves outline-color, so with any
+       other colour here the ring would fade in from it. */
+    @apply border-border outline-ring;
   }
-  :where(:not(
-    input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"], [type="reset"]),
-    textarea,
-    select,
-    [contenteditable]:not([contenteditable="false"])
-  )):focus-visible {
+  /* The one focus ring of the app: 2px, in --ring, 2px away from the element. Shown only while the
+     keyboard is in use (lib/focus-ring.ts). Classes that place it differently:
+       focus-inset      inside the edge: rows, cells, tabs and all that a scroller or card would clip
+       focus-over       above the element's own content, which would cover the ring (a chart)
+       focus-frame      around a scroll box (ui/scroll-region.tsx)
+       focus-host       on the box around a checkbox, or the label of a visually hidden input
+       focus-stretched  on a link whose ::after covers its whole row
+       focus-field      on the box around a bare input
+       outline-none     none: only for a container that takes the focus by script */
+  :focus {
     outline: none;
   }
+  html[data-keyboard] :is(:focus-visible, .focus-host:has(:focus-visible)) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* A text field shows its focus on the border, for a mouse too; the keyboard's ring lies over that border. */
+  html[data-keyboard] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"], [type="reset"]), textarea, select):focus-visible {
+    outline-offset: -1px;
+  }
+  html[data-keyboard] :is(.focus-stretched, .focus-over, .focus-frame > [role="region"], .focus-host > input, .focus-field > input):focus-visible {
+    outline: none;
+  }
+  .focus-field:has(> input:focus) {
+    border-color: var(--ring);
+  }
+  .focus-field > input:focus {
+    outline: none;
+  }
+  html[data-keyboard] .focus-field:has(> input:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: -1px;
+  }
+  html[data-keyboard] .focus-stretched:focus-visible::after {
+    border-radius: var(--radius-2xl);
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .focus-frame,
+  .focus-over {
+    position: relative;
+  }
+  html[data-keyboard] :is(.focus-over:focus-visible, .focus-frame:has(> [role="region"]:focus-visible))::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    border: 2px solid var(--ring);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  /* Corners for what has none of its own: a square ring looks unlike the others, and a card's round
+     corner would cut it off in the first and last row. */
   html[data-keyboard] :focus-visible {
-    outline: revert;
+    border-radius: var(--radius-sm);
+  }
+  html[data-keyboard] .focus-inset:is(:focus-visible, :has(:focus-visible)) {
+    border-radius: var(--radius-2xl);
+  }
+  html[data-keyboard] input[type="radio"]:focus-visible {
+    border-radius: 50%;
+  }
+  /* Room for the ring when the browser scrolls a focused element into view. */
+  :where(a, button, input, select, textarea, summary, [tabindex]) {
+    scroll-margin: 0.5rem;
   }
   body {
     @apply bg-background text-foreground;
@@ -308,10 +365,6 @@
 .close-icon-btn:active:not(:disabled) svg {
   stroke-width: 2.6;
 }
-html[data-keyboard] .close-icon-btn:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 /* iOS zooms the page when a focused field is under 16px, in landscape and on iPad widths too. */
 @media (pointer: coarse) {
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
@@ -336,9 +389,8 @@ html[data-keyboard] .close-icon-btn:focus-visible {
 }
 
 @media (forced-colors: active) {
-  html[data-keyboard] :where(a:any-link, button, summary, input, select, textarea):focus-visible {
-    outline: 2px solid Highlight;
-    outline-offset: 2px;
+  :root {
+    --ring: Highlight;
   }
 }
 /* Printing and "save as PDF": the page's content only, whole tables, rows never cut in half. */
@@ -515,12 +567,17 @@ dialog.motion-dialog[open]::backdrop {
 [data-sonner-toaster].toaster [data-sonner-toast].cn-toast[data-swiping="true"] {
   transition: none;
 }
-html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast][data-styled="true"]:focus-visible {
+/* The site's ring in place of the toast library's own grey shadow. */
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled="true"]:focus {
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.1);
 }
-html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast]:not([data-styled="true"]):focus-visible,
-html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast][data-styled="true"] :is([data-button], [data-close-button]):focus-visible {
+[data-sonner-toaster].toaster [data-sonner-toast]:not([data-styled="true"]):focus,
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled="true"] :is([data-button], [data-close-button]):focus {
   box-shadow: none;
+}
+html[data-keyboard] [data-sonner-toaster].toaster :is([data-sonner-toast], [data-button], [data-close-button]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 [data-sonner-toaster].toaster .cn-toast:not([data-mounted="true"]),
 [data-sonner-toaster].toaster .cn-toast[data-removed="true"]:not([data-swipe-out="true"]) {
@@ -580,6 +637,11 @@ html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast][data
 /* ---------------------------------------------------------------------------
    Utilities
    --------------------------------------------------------------------------- */
+
+/* Draws the focus ring inside the edge. See "The one focus ring" above. */
+@utility focus-inset {
+  outline-offset: -2px;
+}
 
 /* The one card surface used by every panel (DashboardCard, SectionCard, ...). */
 @utility card-surface {
@@ -854,7 +916,11 @@ html:not([data-keyboard]) [data-sonner-toaster].toaster [data-sonner-toast][data
   @supports (animation-timeline: scroll()) {
     .scroll-fade-x {
       transition: none;
-      animation: reveal-fade-start linear both, hide-fade-end linear both;
+      /* Longhands: Lightning CSS writes two joined `animation` shorthands with a duration of 0s, and both
+         fades would then always show, over the first option and its focus ring too. */
+      animation-name: reveal-fade-start, hide-fade-end;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
       animation-timeline: scroll(self inline);
       animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
     }

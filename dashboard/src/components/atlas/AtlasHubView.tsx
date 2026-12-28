@@ -180,7 +180,7 @@ export function AtlasHubView() {
                     <li key={concept.slug}>
                       <Link
                         href={atlasHref(concept.slug)}
-                        className="group grid gap-x-6 gap-y-1 px-4 py-3.5 transition-colors hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:grid-cols-[16rem_minmax(0,1fr)]"
+                        className="group grid gap-x-6 gap-y-1 px-4 py-3.5 transition-colors hover:bg-row-hover focus-inset sm:grid-cols-[16rem_minmax(0,1fr)]"
                       >
                         <h3 className="text-sm font-medium leading-snug text-foreground group-hover:text-primary">{concept.title[locale]}</h3>
                         <p className="text-ui leading-relaxed text-muted-foreground">{concept.cardDesc[locale]}</p>
@@ -208,7 +208,7 @@ export function AtlasHubView() {
         <div className="divide-y divide-border card-surface">
           {ATLAS_FAQS.map((faq, idx) => (
             <details key={idx} className="group">
-              <summary className="flex items-center gap-2.5 px-5 py-4 text-sm font-medium text-foreground transition-colors hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+              <summary className="flex items-center gap-2.5 px-5 py-4 text-sm font-medium text-foreground transition-colors hover:bg-row-hover focus-inset">
                 <span>{faq.question[locale]}</span>
               </summary>
               <div className="px-5 pb-4 pl-9 text-ui leading-relaxed text-muted-foreground">

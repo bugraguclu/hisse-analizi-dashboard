@@ -8,7 +8,7 @@ import { ArrowUp, ExternalLink, Hourglass, RotateCcw, Sparkles, Square, X } from
 import { Textarea } from "@/components/ui/input";
 import { useShell } from "@/components/layout/shell-context";
 import { tickerFromPath } from "@/components/layout/nav";
-import { Button, FOCUS_RING, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/use-network-status";
 import { useSteadyValue, useWaitSeconds } from "@/hooks/use-wait";
 import { useWatchlists } from "@/hooks/use-watchlists";
@@ -135,7 +135,7 @@ function Inline({
             citation={citation}
             onNavigate={onNavigate}
             label={t("assistant.sourceLabel", { n: token.id, title: citation.title })}
-            className={cn(chip, "hover:border-foreground/30 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5")}
+            className={cn(chip, "hover:border-foreground/30 hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5")}
           >
             {token.id}
           </SourceLink>
@@ -191,7 +191,7 @@ function Sources({ citations, onNavigate }: { citations: Citation[]; onNavigate:
       <SourceLink
         citation={citation}
         onNavigate={onNavigate}
-        className="group min-w-0 flex-1 text-xs text-foreground pointer-coarse:py-1.5 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        className="group min-w-0 flex-1 text-xs text-foreground pointer-coarse:py-1.5 underline-offset-4 hover:underline"
       >
         <span className="break-words">{citation.title}</span>
         {!isInternal(citation.url) ? (
@@ -212,7 +212,7 @@ function Sources({ citations, onNavigate }: { citations: Citation[]; onNavigate:
       ) : null}
       {others.length > 0 ? (
         <details className={cn("group", cited.length > 0 && "mt-2")}>
-          <summary className="cursor-pointer pointer-coarse:py-2 text-2xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <summary className="cursor-pointer pointer-coarse:py-2 text-2xs font-medium text-muted-foreground hover:text-foreground">
             {cited.length > 0 ? t("assistant.moreSources", { count: others.length }) : t("assistant.consulted")}
           </summary>
           <ol className="mt-1.5 space-y-1.5">{others.map(row)}</ol>
@@ -539,7 +539,6 @@ export function AssistantPanel() {
                             onClick={() => ask(question)}
                             className={cn(
                               "motion-press w-full rounded-md border border-border bg-background px-3 py-2 text-left text-ui text-foreground hover:bg-muted pointer-coarse:min-h-11",
-                              FOCUS_RING,
                             )}
                           >
                             {question}

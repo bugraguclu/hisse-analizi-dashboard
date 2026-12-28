@@ -116,7 +116,7 @@ export function OfflineView() {
                 <a
                   href={path}
                   title={path}
-                  className="flex min-h-9 items-center break-words py-2 text-ui text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+                  className="flex min-h-9 items-center break-words py-2 text-ui text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11"
                 >
                   {pageName(path, t, locale)}
                 </a>

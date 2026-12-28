@@ -125,7 +125,7 @@ function AttachmentText({ attachment, open, kapLink }: { attachment: Attachment;
           role="region"
           aria-label={t("drawer.attachment.textLabel", { name: attachment.name })}
           tabIndex={0}
-          className="max-h-[28rem] overflow-auto whitespace-pre rounded-sm bg-surface p-2 font-mono text-2xs leading-snug text-foreground scrollbar-thin focus-visible:outline-2 focus-visible:outline-ring"
+          className="max-h-[28rem] overflow-auto whitespace-pre rounded-sm bg-surface p-2 font-mono text-2xs leading-snug text-foreground scrollbar-thin"
         >
           {attachment.text}
         </pre>
@@ -149,7 +149,7 @@ function ContentTable({ header, rows, index }: { header: string[]; rows: string[
       role="region"
       aria-label={t("drawer.table", { index })}
       tabIndex={0}
-      className="overflow-x-auto overflow-y-hidden rounded-md border border-border scrollbar-thin focus-visible:outline-2 focus-visible:outline-ring"
+      className="overflow-x-auto overflow-y-hidden rounded-md border border-border scrollbar-thin"
     >
       <table className="w-full border-collapse text-xs">
         <thead>
@@ -209,7 +209,7 @@ export function EventContentBody({ content, kapUrl }: { content: EventContentOut
         href={kapUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="rounded-sm font-medium text-primary underline-offset-4 hover:underline"
       >
         {children}
         <span className="sr-only"> {t("common.opensInNewTab")}</span>

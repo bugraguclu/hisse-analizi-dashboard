@@ -5,6 +5,7 @@ import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ApiDataMeta } from "@/components/shared/DataMeta";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { seg } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -13,7 +14,7 @@ import { useStockI18n, type StockKey } from "./i18n";
 import { CASHFLOW_SUMMARY, isEmphasisLine, statementLabel } from "./statementLabels";
 import type { StatementPeriod } from "./types";
 import { statementNoteText } from "./statementNotes";
-import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, TABLE_SCROLLER } from "./ui";
+import { SectionCard, SectionEmpty, SectionError, SectionSkeleton, TABLE_FRAME, TABLE_SCROLLER } from "./ui";
 
 const KINDS: Array<{ value: StatementKind; label: StockKey }> = [
   { value: "balance", label: "fin.balance" },
@@ -107,7 +108,7 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
               href={table.sourceUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-0.5 rounded-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex items-center gap-0.5 rounded-sm text-primary hover:underline"
             >
               {t("fin.openSource")} <ExternalLink aria-hidden className="h-3 w-3" />
               <span className="sr-only">{t("common.opensInNewTab")}</span>
@@ -171,11 +172,10 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
         <SectionEmpty message={t("fin.notAvailable")} />
       ) : (
         <>
-          <div
-            role="region"
+          <ScrollRegion
             aria-label={`${t(KINDS.find((k) => k.value === kind)?.label ?? "fin.income")} · ${t("fin.unitShort")}`}
-            tabIndex={0}
-            className={cn(TABLE_SCROLLER, "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}
+            frameClassName={TABLE_FRAME}
+            className={TABLE_SCROLLER}
           >
             {/* Separate borders drawn on the cells: in the collapsed model the sticky label cell
                 paints over the row rules, which then stop short of the label column. */}
@@ -238,7 +238,7 @@ export function FinancialStatements({ ticker }: { ticker: string }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
           {kind === "cashflow" && summaryRows.length > 0 && summaryRows.length < allRows.length ? (
             <Button variant="link" onClick={() => setShowAll((v) => !v)} aria-pressed={showAll} className="mt-3 text-xs">
               {showAll ? t("fin.showSummary") : t("fin.showAll")}
